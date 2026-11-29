@@ -12,7 +12,12 @@ export interface paths {
         /**
          * @description The caller's cart. Reading it makes no comm call.
          *
-         *     **Permissions:** `IsAuthenticated`
+         *     A visitor with no session yet reads the empty cart (200, ``id: null``,
+         *     no lines) and no row is created: the guest identity a cart belongs to is
+         *     minted at the first add, so before it there is nothing to own. Emptying
+         *     the cart still needs a session.
+         *
+         *     **Permissions:** `CartReadOpen`
          */
         get: operations["orders_cart_retrieve"];
         put?: never;
@@ -20,7 +25,12 @@ export interface paths {
         /**
          * @description The caller's cart. Reading it makes no comm call.
          *
-         *     **Permissions:** `IsAuthenticated`
+         *     A visitor with no session yet reads the empty cart (200, ``id: null``,
+         *     no lines) and no row is created: the guest identity a cart belongs to is
+         *     minted at the first add, so before it there is nothing to own. Emptying
+         *     the cart still needs a session.
+         *
+         *     **Permissions:** `CartReadOpen`
          */
         delete: operations["orders_cart_clear"];
         options?: never;
@@ -73,6 +83,30 @@ export interface paths {
          *     **Permissions:** `IsAuthenticated`
          */
         patch: operations["orders_cart_lines_update"];
+        trace?: never;
+    };
+    "/orders/api/v1/cart/quote/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Price the cart through the ADJUSTERS with the client's ``context``.
+         *
+         *     Never fails on an adjuster's refusal: errors come back in ``errors`` (the
+         *     same ones checkout would refuse with). Asks no purchasable resolver.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["orders_cart_quote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/orders/api/v1/checkout/": {
@@ -162,6 +196,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/api/v1/orders/{order_id}/refund/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Staff refund a paid order in full (partial refunds are not built).
+         *
+         *     The PAYMENT provider refunds first; then status and payment_status become
+         *     ``refunded``, the checkout hooks release (reason ``cancelled``) and
+         *     ``orders.order.refunded`` is emitted. Idempotent: a refunded order is
+         *     answered as it is. A cancelled order is not refundable here.
+         *
+         *     **Permissions:** `IsStaffUser`
+         */
+        post: operations["orders_orders_refund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/api/v1/orders/{order_id}/transition/": {
         parameters: {
             query?: never;
@@ -198,6 +258,22 @@ export interface components {
             postal_code: string;
             country: string;
         };
+        Adjustment: {
+            kind: components["schemas"]["AdjustmentKindEnum"];
+            code: string;
+            label: string;
+            /** Format: decimal */
+            amount: string;
+            line_index: number | null;
+        };
+        /**
+         * @description * `discount` - Discount
+         *     * `shipping` - Shipping
+         *     * `tax` - Tax
+         *     * `fee` - Fee
+         * @enum {string}
+         */
+        AdjustmentKindEnum: "discount" | "shipping" | "tax" | "fee";
         CartLine: {
             id: number;
             purchasable_type: string;
@@ -212,12 +288,36 @@ export interface components {
             image: string | null;
             url: string | null;
             seller_id: string | null;
+            /** @description Resolver fields beyond the purchasables contract (string, number, bool or null values), snapshotted with the line: what adjusters and checkout hooks receive as lines[].attrs, e.g. weight_grams for a delivery quote. */
+            attrs: {
+                [key: string]: unknown;
+            };
         };
         CartLineAddRequest: {
             purchasable_type: string;
             purchasable_key: string;
             /** @default 1 */
             quantity: number;
+        };
+        CartQuoteRequest: {
+            /** @description Opaque object for the adjusters and hooks (e.g. codes, delivery); each key is validated by the adjuster that owns it, never by orders. */
+            context?: {
+                [key: string]: unknown;
+            };
+        };
+        CartQuoteResponse: {
+            id: number | null;
+            currency: string | null;
+            lines: components["schemas"]["CartLine"][];
+            line_count: number;
+            /** Format: decimal */
+            subtotal: string;
+            /** Format: decimal */
+            total: string;
+            /** Format: date-time */
+            updated_at: string | null;
+            adjustments: components["schemas"]["Adjustment"][];
+            errors: components["schemas"]["QuoteError"][];
         };
         CartResponse: {
             id: number | null;
@@ -240,6 +340,15 @@ export interface components {
             shipping_method: string;
             /** @default  */
             comment: string;
+            /** @description Opaque object for the adjusters and hooks (e.g. codes, delivery); each key is validated by the adjuster that owns it, never by orders. */
+            context?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: decimal
+             * @description The total the shopper was shown (cart quote). When present and the re-quoted total differs, checkout refuses with error.409.total_changed and the fresh quote. Absent: no comparison.
+             */
+            expected_total?: string;
         };
         ContactSnapshot: {
             name: string;
@@ -273,6 +382,10 @@ export interface components {
             has_prev: boolean;
             count: number;
         };
+        OrderRefundRequest: {
+            /** @default  */
+            reason: string;
+        };
         OrderResponse: {
             id: number;
             number: string;
@@ -284,8 +397,11 @@ export interface components {
             /** Format: decimal */
             total: string;
             lines: components["schemas"]["OrderLine"][];
+            adjustments: components["schemas"]["Adjustment"][];
             contact: components["schemas"]["ContactSnapshot"];
             shipping_address: components["schemas"]["AddressSnapshot"];
+            /** @description True when the order was placed with a delivery key in the checkout context: the delivery companion's address is the authoritative one for fulfilment; shipping_address is the shopper's copy, never compared. */
+            address_from_delivery: boolean;
             shipping_method: string;
             comment: string;
             /** Format: date-time */
@@ -301,9 +417,10 @@ export interface components {
          *     * `completed` - Completed
          *     * `cancelled` - Cancelled
          *     * `needs_review` - Needs review
+         *     * `refunded` - Refunded
          * @enum {string}
          */
-        OrderStatusEnum: "new" | "confirmed" | "shipped" | "completed" | "cancelled" | "needs_review";
+        OrderStatusEnum: "new" | "confirmed" | "shipped" | "completed" | "cancelled" | "needs_review" | "refunded";
         OrderTransitionRequest: {
             to: components["schemas"]["OrderStatusEnum"];
             /** @default  */
@@ -320,6 +437,13 @@ export interface components {
          * @enum {string}
          */
         PaymentStatusEnum: "unpaid" | "pending" | "paid" | "refunded";
+        QuoteError: {
+            code: string;
+            field: string | null;
+            params: {
+                [key: string]: unknown;
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -440,6 +564,31 @@ export interface operations {
             };
         };
     };
+    orders_cart_quote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CartQuoteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CartQuoteRequest"];
+                "multipart/form-data": components["schemas"]["CartQuoteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartQuoteResponse"];
+                };
+            };
+        };
+    };
     orders_checkout_create: {
         parameters: {
             query?: never;
@@ -483,7 +632,7 @@ export interface operations {
                 /** @description Page size, default 20, max 100. */
                 limit?: number;
                 /** @description Filter by status (repeatable). */
-                status?: ("cancelled" | "completed" | "confirmed" | "needs_review" | "new" | "shipped")[];
+                status?: ("cancelled" | "completed" | "confirmed" | "needs_review" | "new" | "refunded" | "shipped")[];
             };
             header?: never;
             path?: never;
@@ -532,6 +681,33 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+        };
+    };
+    orders_orders_refund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OrderRefundRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderRefundRequest"];
+                "multipart/form-data": components["schemas"]["OrderRefundRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

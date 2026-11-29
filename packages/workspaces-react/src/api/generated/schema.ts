@@ -867,6 +867,7 @@ export interface components {
             /**
              * Format: uuid
              * @description Audit event UUID
+             * @example 0192f1a4-af40-7e3d-c5b7-8d9e0f1a2b3c
              */
             id: string;
             /**
@@ -880,7 +881,10 @@ export interface components {
              * @example 0192a...
              */
             actor_id: string | null;
-            /** @description Best-effort name of the actor, resolved like every other name in this module (stapel-profiles first); "" when unknown */
+            /**
+             * @description Best-effort name of the actor, resolved like every other name in this module (stapel-profiles first); "" when unknown
+             * @example Ada Lovelace
+             */
             actor_display_name: string;
             /**
              * Format: uuid
@@ -888,7 +892,10 @@ export interface components {
              * @example 0192b...
              */
             subject_id: string | null;
-            /** @description Best-effort name of the subject; "" when unknown */
+            /**
+             * @description Best-effort name of the subject; "" when unknown
+             * @example Alan Turing
+             */
             subject_display_name: string;
             /**
              * @description The invited address, when the row is about an invitation
@@ -900,7 +907,13 @@ export interface components {
              * @example member
              */
             role: string;
-            /** @description Action-specific extras — old_role/new_role for a role change, reason for a suspension */
+            /**
+             * @description Action-specific extras — old_role/new_role for a role change, reason for a suspension
+             * @example {
+             *       "old_role": "member",
+             *       "new_role": "admin"
+             *     }
+             */
             metadata: {
                 [key: string]: unknown;
             };
@@ -946,7 +959,7 @@ export interface components {
             landing: string;
             /**
              * @description Whether self-registration is available
-             * @example True
+             * @example true
              */
             registration_open: boolean;
         };
@@ -990,7 +1003,10 @@ export interface components {
              * @example pending
              */
             status: string;
-            /** @description Whether an account already exists for the invited email — steers the frontend to login vs claim */
+            /**
+             * @description Whether an account already exists for the invited email — steers the frontend to login vs claim
+             * @example false
+             */
             email_registered: boolean;
             /**
              * @description ISO 8601 expiry time
@@ -1015,12 +1031,13 @@ export interface components {
             /**
              * Format: uuid
              * @description Invitation UUID
-             * @example 0192f...
+             * @example 0192f1a4-9e3f-7d2c-b4a6-7c8d9e0f1a2b
              */
             id: string;
             /**
              * Format: uuid
              * @description Workspace UUID
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
              */
             workspace_id: string;
             /**
@@ -1049,7 +1066,10 @@ export interface components {
             declined_at: string | null;
             /** @description ISO 8601 revocation time (the workspace withdrew it); null unless revoked */
             revoked_at: string | null;
-            /** @description ISO 8601 creation time */
+            /**
+             * @description ISO 8601 creation time
+             * @example 2026-07-24T10:00:00Z
+             */
             created_at: string;
             /**
              * Format: uuid
@@ -1153,6 +1173,7 @@ export interface components {
             /**
              * Format: uuid
              * @description UUID of the member whose password was reset
+             * @example 3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
              */
             user_id: string;
             /**
@@ -1180,33 +1201,50 @@ export interface components {
             /**
              * Format: uuid
              * @description Membership UUID
-             * @example 0192...
+             * @example 0192f1a4-8d2e-7c1b-a3f5-6b7c8d9e0f1a
              */
             id: string;
             /**
              * Format: uuid
              * @description Workspace UUID
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
              */
             workspace_id: string;
             /**
              * Format: uuid
              * @description User UUID
+             * @example 3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
              */
             user_id: string;
-            /** @description User email (best-effort, from JWT claim cache) */
+            /**
+             * @description User email (best-effort, from JWT claim cache)
+             * @example alice@example.com
+             */
             email: string | null;
             /**
              * @description owner / admin / member / viewer
              * @example admin
              */
             role: string;
-            /** @description ISO 8601 invite timestamp */
+            /**
+             * @description ISO 8601 invite timestamp
+             * @example 2026-05-20T10:00:00Z
+             */
             invited_at: string;
-            /** @description ISO 8601 acceptance timestamp; null while pending */
+            /**
+             * @description ISO 8601 acceptance timestamp; null while pending
+             * @example 2026-05-21T09:15:00Z
+             */
             accepted_at: string | null;
-            /** @description ISO 8601 last access; null if never accessed */
+            /**
+             * @description ISO 8601 last access; null if never accessed
+             * @example 2026-05-22T08:00:00Z
+             */
             last_accessed_at: string | null;
-            /** @description Whether this is an org-created (synthetic) member joined via members/provision */
+            /**
+             * @description Whether this is an org-created (synthetic) member joined via members/provision
+             * @example false
+             */
             provisioned?: boolean;
             /** @description ISO 8601 suspension timestamp; null while active. Suspension is not removal — the role stays but access is closed */
             suspended_at?: string | null;
@@ -1222,46 +1260,94 @@ export interface components {
              * @example true
              */
             mfa_compliant?: boolean | null;
-            /** @description Whether this row IS the caller. Server-derived — the client is never asked to compare ids it may not have. Always false on the service-to-service membership read, where the caller is a service and not a member of anything */
+            /**
+             * @description Whether this row IS the caller. Server-derived — the client is never asked to compare ids it may not have. Always false on the service-to-service membership read, where the caller is a service and not a member of anything
+             * @example false
+             */
             is_self?: boolean;
         };
         PaginatedAuditEventResponseList: {
             items: components["schemas"]["AuditEventResponse"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         PaginatedInvitationResponseList: {
             items: components["schemas"]["InvitationResponse"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         PaginatedMemberResponseList: {
             items: components["schemas"]["MemberResponse"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         /** @description Roster-side name correction (one field, both name-edit endpoints). */
@@ -1328,6 +1414,7 @@ export interface components {
             /**
              * Format: uuid
              * @description UUID of the created account
+             * @example 3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
              */
             user_id: string;
             /**
@@ -1426,7 +1513,10 @@ export interface components {
         WorkspaceListResponse: {
             /** @description The caller's active memberships (empty for a guest — see is_guest) */
             workspaces?: components["schemas"]["WorkspaceResponse"][];
-            /** @description True when the caller holds NO active mandate anywhere (permissions.is_guest) — the wire form of the guest predicate, so a frontend can render the "incomplete dashboard" without re-deriving it from workspaces == [] */
+            /**
+             * @description True when the caller holds NO active mandate anywhere (permissions.is_guest) — the wire form of the guest predicate, so a frontend can render the "incomplete dashboard" without re-deriving it from workspaces == []
+             * @example false
+             */
             is_guest?: boolean;
             /**
              * @description Which workspace a client should open when the person has expressed no choice — the instance's STAPEL_WORKSPACES["DEFAULT_WORKSPACE_ID"], echoed back ONLY when the caller actually holds an active membership in it, else "". Clients read this instead of guessing: `workspaces[0]` of a list ordered by last access lands a person who belongs to several spaces wherever they happened to be last. A default, not a cage: an explicit choice (preferred_workspace_id) still wins
@@ -1449,7 +1539,7 @@ export interface components {
             /**
              * Format: uuid
              * @description Workspace UUID
-             * @example 0192f...
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
              */
             id: string;
             /**
@@ -1473,15 +1563,27 @@ export interface components {
              * @example 0192a...
              */
             owner_id: string;
-            /** @description Workspace settings JSON */
+            /**
+             * @description Workspace settings JSON
+             * @example {}
+             */
             settings: {
                 [key: string]: unknown;
             };
-            /** @description Bytes currently stored */
+            /**
+             * @description Bytes currently stored
+             * @example 1048576
+             */
             storage_used_bytes: number;
-            /** @description Plan-determined cap */
+            /**
+             * @description Plan-determined cap
+             * @example 10737418240
+             */
             storage_limit_bytes: number;
-            /** @description Number of members */
+            /**
+             * @description Number of members
+             * @example 3
+             */
             member_count: number;
             /**
              * @description Role of the requesting user
@@ -1513,7 +1615,10 @@ export interface components {
             owner_display_name?: string;
             /** @description State of the security.require_mfa policy — present on the single-workspace responses (GET/PATCH detail) when the policy is on, null otherwise. The settings block says what was asked for; this says what actually holds, so an administrator who switched MFA on is not told "done" while half the organization was never checked */
             mfa_enforcement?: components["schemas"]["MFAEnforcementStatus"] | null;
-            /** @description Whether THIS caller may delete THIS workspace right now. The ANSWER, not the inputs: a client deriving it from my_role alone draws a delete button on the instance's default workspace and on a personal workspace the next sign-in re-mints — both of which the endpoint refuses, which is the "button that leads to a refusal" defect. Same shape and same reason as can_create_workspace on the list response */
+            /**
+             * @description Whether THIS caller may delete THIS workspace right now. The ANSWER, not the inputs: a client deriving it from my_role alone draws a delete button on the instance's default workspace and on a personal workspace the next sign-in re-mints — both of which the endpoint refuses, which is the "button that leads to a refusal" defect. Same shape and same reason as can_create_workspace on the list response
+             * @example false
+             */
             can_delete?: boolean;
             /**
              * @description The error code the DELETE would return, or "" when can_delete is true. The CODE rather than a sentence, so the client renders the refusal in the caller's own language through the error map it already ships. Server verdict and screen explanation are ONE evaluation (services.deletion_block_reason), so a screen cannot promise what the endpoint denies

@@ -114,6 +114,25 @@ export const ORDERS_FLOWS = {
         "noteKey": "flow.orders.fulfilment.step.2.note",
         "ref": "orders.order.status_changed",
         "endpoints": []
+      },
+      {
+        "kind": "http",
+        "order": 2,
+        "noteKey": "flow.orders.fulfilment.step.2.note",
+        "ref": "stapel_orders.views.OrderRefundView.post",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/orders/api/v1/orders/<int:order_id>/refund/"
+          }
+        ]
+      },
+      {
+        "kind": "action",
+        "order": 3,
+        "noteKey": "flow.orders.fulfilment.step.3.note",
+        "ref": "orders.order.refunded",
+        "endpoints": []
       }
     ]
   },
@@ -203,6 +222,18 @@ export const ORDERS_FLOWS = {
         "noteKey": "flow.orders.purchase.step.4.note",
         "ref": "payment.completed",
         "endpoints": []
+      },
+      {
+        "kind": "http",
+        "order": 5,
+        "noteKey": "flow.orders.purchase.step.5.note",
+        "ref": "stapel_orders.views.CartQuoteView.post",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/orders/api/v1/cart/quote/"
+          }
+        ]
       }
     ]
   },

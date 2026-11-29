@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/forms-react",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "backend": {
     "module": "stapel-forms",
     "contract": ">=0.6 <0.7"
@@ -519,6 +519,14 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -667,6 +675,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -843,6 +853,7 @@
     "error.400.forms_too_many_open",
     "error.400.forms_unknown_field",
     "error.400.invalid_ad_id",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

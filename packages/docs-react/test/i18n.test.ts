@@ -34,8 +34,8 @@ function engineFor(locale: "en" | "ru" | "es") {
 }
 
 describe("the backend registry actually reaches the pair", () => {
-  it("carries all 95 codes, including the ones only this module raises", () => {
-    expect(DOCS_ERROR_CODES.length).toBe(95);
+  it("carries all 96 codes, including the ones only this module raises", () => {
+    expect(DOCS_ERROR_CODES.length).toBe(96);
     expect(DOCS_OWNED.length).toBe(53);
     // 0.7.0: the crdt write door refuses a corrupt Y payload by name.
     expect(DOCS_ERROR_CODES).toContain("error.400.docs_invalid_crdt_payload");

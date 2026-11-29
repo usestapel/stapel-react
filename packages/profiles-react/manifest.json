@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/profiles-react",
-  "version": "0.27.1",
+  "version": "0.27.2",
   "backend": {
     "module": "stapel-profiles",
     "contract": ">=0.23 <0.24"
@@ -625,6 +625,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"

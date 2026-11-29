@@ -1,4 +1,4 @@
-# @stapel/currencies-react 0.4.0
+# @stapel/currencies-react 0.4.1
 
 Headless React flow pair for stapel-currencies (contract >=0.1 <0.2) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -34,7 +34,7 @@ Paths are relative to `/currencies/api/v1/`.
 - usePrice(options: UsePriceOptions — required { amount: string; currency: string }, 1 optional) → PriceBag
 
 ## Errors (render t(code, params); UX from remediation)
-45 keys (full catalog: manifest.json §errors). By remediation: fix_input 18 · retry 14 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+46 keys (full catalog: manifest.json §errors). By remediation: fix_input 19 · retry 14 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -47,7 +47,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

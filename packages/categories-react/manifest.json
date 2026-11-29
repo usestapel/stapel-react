@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/categories-react",
-  "version": "0.36.0",
+  "version": "0.36.1",
   "backend": {
     "module": "stapel-categories",
     "contract": ">=0.25 <0.26"
@@ -575,6 +575,14 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -703,6 +711,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -1079,6 +1089,7 @@
     "error.400.field.required",
     "error.400.field.unique",
     "error.400.invalid_ad_id",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

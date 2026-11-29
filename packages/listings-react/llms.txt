@@ -1,6 +1,6 @@
-# @stapel/listings-react 0.43.0
+# @stapel/listings-react 0.43.1
 
-Headless React flow pair for stapel-listings (contract >=0.28 <0.29) — business + state, zero visual opinion.
+Headless React flow pair for stapel-listings (contract >=0.30 <0.31) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -77,7 +77,7 @@ Paths are relative to `/listings/api/v1/`.
 - useListingActions(id: number, status: ListingLifecycleStatus | undefined, options?: UseListingActionsOptions — 1 optional) → ListingActionsBag
 
 ## Errors (render t(code, params); UX from remediation)
-72 keys (full catalog: manifest.json §errors). By remediation: fix_input 43 · retry 16 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+73 keys (full catalog: manifest.json §errors). By remediation: fix_input 44 · retry 16 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.description_too_long [400] → fix_input {max_length}
 - error.400.description_too_short [400] → fix_input {min_length}
@@ -109,7 +109,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.listing_features_draft_unknown_slug [400] → fix_input {index,example}
 - error.400.listing_features_draft_value_shape [400] → fix_input {slug,got_type,example}
 - error.400.listing_invalid_status_filter [400] → fix_input {status}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

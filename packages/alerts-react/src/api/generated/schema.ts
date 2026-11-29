@@ -311,6 +311,15 @@ export interface components {
             /** @default  */
             exc_class: string;
         };
+        /** @description What ``POST /report`` answers with: how the batch was disposed of. */
+        ReportResult: {
+            /** @description Events stored (new or grouped into an issue). */
+            accepted: number;
+            /** @description Events dropped by the ingest rules. */
+            ignored: number;
+            /** @description Events that could not be stored; logged locally, never a 500. */
+            unstorable: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -443,12 +452,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReportResult"];
+                };
             };
         };
     };

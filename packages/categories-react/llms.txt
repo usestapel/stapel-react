@@ -1,4 +1,4 @@
-# @stapel/categories-react 0.36.0
+# @stapel/categories-react 0.36.1
 
 Headless React flow pair for stapel-categories (contract >=0.25 <0.26) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -75,7 +75,7 @@ Paths are relative to `/categories/api/v1/`.
 - useCategoryCascade(options?: UseCategoryCascadeOptions — 7 optional) → CategoryCascadeBag
 
 ## Errors (render t(code, params); UX from remediation)
-64 keys (full catalog: manifest.json §errors). By remediation: fix_input 37 · retry 14 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+65 keys (full catalog: manifest.json §errors). By remediation: fix_input 38 · retry 14 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.categories_duplicate_slug [400] → fix_input {slug}
 - error.400.categories_feature_editor_invalid [400] → fix_input {reason}
@@ -103,9 +103,10 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.404.categories_slug_not_found [404] → retry {slug}
 - error.409.categories_feature_editor_conflict [409] → fix_input {expected,actual}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

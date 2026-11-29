@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/search-react",
-  "version": "0.52.1",
+  "version": "0.52.2",
   "backend": {
     "module": "stapel-search",
     "contract": ">=0.18 <0.19"
@@ -262,6 +262,14 @@
       ],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -380,6 +388,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -767,6 +777,7 @@
     "error.400.search_unknown_doc_type",
     "error.400.search_unknown_sort",
     "error.400.search_window_exceeded",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

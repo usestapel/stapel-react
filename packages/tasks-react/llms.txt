@@ -1,4 +1,4 @@
-# @stapel/tasks-react 0.1.2
+# @stapel/tasks-react 0.1.3
 
 Headless React flow pair for stapel-tasks (contract >=0.4 <0.5) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -76,8 +76,20 @@ Paths are relative to `/tasks/api/v1/`.
 - useCreateTask(boardId: string | undefined, initialColumn?: string) → CreateTaskBag
 
 ## Errors (render t(code, params); UX from remediation)
-57 keys (full catalog: manifest.json §errors). By remediation: fix_input 24 · retry 20 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+70 keys (full catalog: manifest.json §errors). By remediation: fix_input 37 · retry 20 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
+- error.400.description_too_long [400] → fix_input {max_length}
+- error.400.description_too_short [400] → fix_input {min_length}
+- error.400.feature_above_maximum [400] → fix_input {feature}
+- error.400.feature_below_minimum [400] → fix_input {feature}
+- error.400.feature_invalid_config [400] → fix_input {feature}
+- error.400.feature_invalid_format [400] → fix_input {feature}
+- error.400.feature_invalid_type [400] → fix_input {feature}
+- error.400.feature_mandatory_missing [400] → fix_input {feature}
+- error.400.feature_not_allowed [400] → fix_input {feature}
+- error.400.feature_not_in_options [400] → fix_input {feature}
+- error.400.feature_unknown [400] → fix_input {feature}
+- error.400.feature_unknown_type [400] → fix_input {feature}
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
 - error.400.field.invalid [400] → fix_input {field}
@@ -89,7 +101,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

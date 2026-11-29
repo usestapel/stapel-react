@@ -60,6 +60,11 @@ export const chatI18nBundleRu: I18nDictionary = {
   "error.403.chat_send_refused": "Это сообщение не удалось отправить",
   "error.404.chat_conversation_not_found": "Диалог не найден",
   "error.404.chat_message_not_found": "Сообщение в этом диалоге не найдено",
+  "error.400.chat_invalid_membership": "Комната — это групповой разговор, список участников для неё не задаётся",
+  "error.403.chat_attachment_not_owned": "Вложение {index} в этом сообщении принадлежит не вам",
+  "error.403.chat_rooms_forbidden": "Вы не можете создать комнату в этом пространстве",
+  "error.404.chat_attachment_not_found": "Это вложение не существует или больше недоступно",
+  "error.503.chat_attachment_unavailable": "Вложение временно недоступно, попробуйте ещё раз",
   "error.409.chat_already_assigned": "Это обращение уже взято в работу",
   // A 503: the block check could not be reached, which is NOT a refusal. The
   // copy has to invite another try, or a transient outage reads as a ban.

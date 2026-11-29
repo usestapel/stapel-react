@@ -1,6 +1,6 @@
-# @stapel/notifications-react 0.13.1
+# @stapel/notifications-react 0.13.2
 
-Headless React flow pair for stapel-notifications (contract >=0.28 <0.29) — business + state, zero visual opinion.
+Headless React flow pair for stapel-notifications (contract >=0.31 <0.32) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -28,6 +28,7 @@ Paths are relative to `/notifications/api/v1/`.
 - register_device_token: POST /devices/
 - unregister_device: DELETE /devices/by-id/{device_id}/
 - unregister_device_token: DELETE /devices/{token}/
+- unregister_push_device: POST /devices/unregister/
 
 ## Query hooks (server state; keys come only from the key factory)
 - useDevices (query) → listDevices : UseQueryResult< readonly DeviceListItem[], StapelApiError >
@@ -44,7 +45,7 @@ Paths are relative to `/notifications/api/v1/`.
 - usePageVisible() → boolean
 
 ## Errors (render t(code, params); UX from remediation)
-47 keys (full catalog: manifest.json §errors). By remediation: fix_input 20 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+49 keys (full catalog: manifest.json §errors). By remediation: fix_input 22 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -57,7 +58,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

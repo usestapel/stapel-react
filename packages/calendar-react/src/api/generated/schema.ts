@@ -110,7 +110,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Export an event (series RRULE included) as an RFC 5545 .ics file.
+         * @description The event as an RFC 5545 calendar file (attachment).
          *
          *     **Permissions:** `HasWorkspaceMandateIfScoped`
          */
@@ -551,12 +551,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/calendar": string;
+                };
             };
         };
     };

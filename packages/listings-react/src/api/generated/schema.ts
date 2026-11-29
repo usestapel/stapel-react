@@ -1060,6 +1060,7 @@ export interface components {
             countable?: boolean;
             /** Format: int64 */
             stock_quantity?: number | null;
+            readonly stock: components["schemas"]["ListingStock"];
             /** Format: date-time */
             published_at?: string | null;
             /** Format: date-time */
@@ -1216,6 +1217,25 @@ export interface components {
          */
         ListingStatusScopeEnum: "owner";
         /**
+         * @description The stock indicator of a listing detail.
+         *
+         *     Attributes:
+         *         in_stock: Whether one more unit can be bought now.
+         *         quantity: Units available, or null when uncounted or unlimited.
+         *         source: Who answered: "inventory" (the inventory Function) or "listing" (the listing's own count).
+         */
+        ListingStock: {
+            in_stock: boolean;
+            quantity: number | null;
+            source: components["schemas"]["ListingStockSourceEnum"];
+        };
+        /**
+         * @description * `inventory` - inventory
+         *     * `listing` - listing
+         * @enum {string}
+         */
+        ListingStockSourceEnum: "inventory" | "listing";
+        /**
          * @description The body of ``POST listings/{id}/transition/``: where to move it.
          *
          *     A ``ChoiceField`` over the whole lifecycle rather than over the moves this
@@ -1356,28 +1376,58 @@ export interface components {
         NullEnum: null;
         PaginatedListingCardList: {
             items: components["schemas"]["ListingCard"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         PaginatedMyListingCardList: {
             items: components["schemas"]["MyListingCard"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         /**

@@ -290,7 +290,9 @@ export interface paths {
          * @description Get all translations for a specific language as a cacheable key-value dictionary.
          *
          *     The `revision` parameter is required for cache busting - clients should use the current
-         *     max revision from `/translations/revision` endpoint.
+         *     max revision from `/translations/revision` endpoint. The body is always the current one;
+         *     it is served `public, max-age=2592000, immutable` only when `revision` equals the current
+         *     revision (echoed in `X-Translations-Revision`), and `no-cache` otherwise.
          *
          *     **Supported languages:** en, ru, de, fr, es, it, pt
          *
@@ -510,7 +512,18 @@ export interface components {
         };
         /** @description Dashboard translation statistics across all languages. */
         DashboardStatsResponse: {
-            /** @description Per-language statistics list */
+            /**
+             * @description Per-language statistics list
+             * @example [
+             *       {
+             *         "lang": "fr",
+             *         "name": "French",
+             *         "total": 350,
+             *         "verified": 280,
+             *         "unverified": 70
+             *       }
+             *     ]
+             */
             languages: components["schemas"]["LanguageStats"][];
             /**
              * @description Total translation entries
@@ -711,9 +724,15 @@ export interface components {
              * @example true
              */
             created: boolean;
-            /** @description True if an existing entry was modified */
+            /**
+             * @description True if an existing entry was modified
+             * @example false
+             */
             updated?: boolean | null;
-            /** @description Verification status after upsert */
+            /**
+             * @description Verification status after upsert
+             * @example false
+             */
             verified?: boolean | null;
         };
         /** @description Serializer for LLM translation help request. */
@@ -733,7 +752,10 @@ export interface components {
              * @example Speichern
              */
             suggestion: string;
-            /** @description Whether the suggestion was auto-applied */
+            /**
+             * @description Whether the suggestion was auto-applied
+             * @example false
+             */
             applied: boolean;
             /**
              * @description Target language code
@@ -812,27 +834,57 @@ export interface components {
         };
         PaginatedTranslationEntryPublicList: {
             pagination: {
-                /** @description Current page number */
+                /**
+                 * @description Current page number
+                 * @example 1
+                 */
                 page: number;
-                /** @description Number of items per page */
+                /**
+                 * @description Number of items per page
+                 * @example 20
+                 */
                 page_size: number;
-                /** @description Total number of pages */
+                /**
+                 * @description Total number of pages
+                 * @example 1
+                 */
                 total_pages: number;
-                /** @description Total number of items */
+                /**
+                 * @description Total number of items
+                 * @example 1
+                 */
                 total_count: number;
-                /** @description Whether there is a next page */
+                /**
+                 * @description Whether there is a next page
+                 * @example false
+                 */
                 has_next: boolean;
-                /** @description Whether there is a previous page */
+                /**
+                 * @description Whether there is a previous page
+                 * @example false
+                 */
                 has_previous: boolean;
             };
             revisions: {
-                /** @description Minimum revision in current response */
+                /**
+                 * @description Minimum revision in current response
+                 * @example 1
+                 */
                 min: number | null;
-                /** @description Maximum revision in current response */
+                /**
+                 * @description Maximum revision in current response
+                 * @example 1
+                 */
                 max: number | null;
-                /** @description Global maximum revision in the table */
+                /**
+                 * @description Global maximum revision in the table
+                 * @example 1
+                 */
                 global_max: number;
-                /** @description IDs of soft-deleted items since min_revision */
+                /**
+                 * @description IDs of soft-deleted items since min_revision
+                 * @example []
+                 */
                 deleted_ids: number[];
             };
             results: components["schemas"]["TranslationEntryPublic"][];
@@ -918,7 +970,10 @@ export interface components {
              * @example AgentProvider
              */
             provider: string;
-            /** @description Whether every returned text came from the cache */
+            /**
+             * @description Whether every returned text came from the cache
+             * @example false
+             */
             cached: boolean;
         };
         /** @description Serializer for translation detail view with all languages. */

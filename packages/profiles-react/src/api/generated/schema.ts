@@ -541,7 +541,23 @@ export interface components {
          *     show options its own API refuses.
          */
         ContactListResponse: {
-            /** @description The caller's own contacts, oldest first */
+            /**
+             * @description The caller's own contacts, oldest first
+             * @example [
+             *       {
+             *         "id": 7,
+             *         "kind": "phone",
+             *         "value": "+15550100",
+             *         "label": "Work",
+             *         "policy": "members",
+             *         "enabled": true,
+             *         "verified": true,
+             *         "verified_at": "2026-09-11T09:00:00Z",
+             *         "reveal_count": 12,
+             *         "created_at": "2026-09-11T08:00:00Z"
+             *       }
+             *     ]
+             */
             contacts: components["schemas"]["ContactResponse"][];
             /**
              * @description Policy values this deployment accepts, in picker order; the first is the default for a new contact
@@ -758,7 +774,10 @@ export interface components {
              * @example verified
              */
             policy?: string | null;
-            /** @description Switch it off without deleting it or changing its policy */
+            /**
+             * @description Switch it off without deleting it or changing its policy
+             * @example false
+             */
             enabled?: boolean | null;
         };
         /** @description Update profile fields (PATCH, all optional). */
@@ -806,7 +825,10 @@ export interface components {
              * @example true
              */
             use_device_language?: boolean | null;
-            /** @description Auto-translate ad content */
+            /**
+             * @description Auto-translate ad content
+             * @example false
+             */
             auto_translate_content?: boolean | null;
             /**
              * @description Toggle message email notifications
@@ -887,7 +909,29 @@ export interface components {
          *     The status is 200 in every one of those cases, including "all missing".
          */
         ProfileBatchResponse: {
-            /** @description Profiles that exist, in the order their ids were first requested */
+            /**
+             * @description Profiles that exist, in the order their ids were first requested
+             * @example [
+             *       {
+             *         "user_id": "550e8400-e29b-41d4-a716-446655440000",
+             *         "display_name": "Grace Hopper",
+             *         "avatar_source": "file",
+             *         "avatar": "avatar/def456",
+             *         "avatar_image": null,
+             *         "location_id": 42,
+             *         "location_display_name_narrow": "LU - Mamer",
+             *         "location_display_name_broad": "LU - Differdange",
+             *         "followers_count": 120,
+             *         "following_count": 30,
+             *         "relationship_status": "following",
+             *         "seller_type": "business",
+             *         "created_at": "2025-01-15T12:00:00Z",
+             *         "contacts": {
+             *           "phone": true
+             *         }
+             *       }
+             *     ]
+             */
             profiles: components["schemas"]["ProfilePublicResponse"][];
             /**
              * @description Requested ids with no profile row — a normal state, not an error
@@ -942,9 +986,15 @@ export interface components {
              * @example UI theme preference.
              */
             docstring: string;
-            /** @description Whether the field is required (not blank) */
+            /**
+             * @description Whether the field is required (not blank)
+             * @example false
+             */
             required: boolean;
-            /** @description Manifest declaration order — identity first, then standard_fields in listed order, then custom_fields */
+            /**
+             * @description Manifest declaration order — identity first, then standard_fields in listed order, then custom_fields
+             * @example 0
+             */
             order: number;
             /**
              * @description Choice values, only present when kind is enum
@@ -1023,6 +1073,10 @@ export interface components {
              * @example 550e8400-e29b-41d4-a716-446655440000
              */
             user_id: string;
+            /**
+             * @description The name shown to other users
+             * @example Grace Hopper
+             */
             display_name: string;
             /**
              * @description Where avatar points (file, url, gravatar, cdn)
@@ -1034,22 +1088,23 @@ export interface components {
              * @example avatar/def456
              */
             avatar: string | null;
+            /** @description Renderable avatar descriptor, or null when there is no avatar */
             avatar_image: components["schemas"]["StapelImageDTO"] | null;
             /**
-             * @description Geo service location ID
+             * @description Geo service location ID, or null when unset or withheld from this caller
              * @example 42
              */
             location_id: number | null;
             /**
-             * @description Short location
+             * @description Short location, or null when withheld from this caller (a caller without an account, by default)
              * @example LU - Mamer
              */
-            location_display_name_narrow: string;
+            location_display_name_narrow: string | null;
             /**
-             * @description Broad location
+             * @description Broad location, or null when withheld from this caller (a caller without an account, by default)
              * @example LU - Differdange
              */
-            location_display_name_broad: string;
+            location_display_name_broad: string | null;
             /**
              * @description Number of followers
              * @example 120
@@ -1061,7 +1116,7 @@ export interface components {
              */
             following_count: number;
             /**
-             * @description Relationship to current user
+             * @description Relationship to the caller (following, blocked, neutral, self), or null for a caller without an account
              * @example following
              */
             relationship_status: string | null;
@@ -1099,7 +1154,15 @@ export interface components {
              * @example 550e8400-e29b-41d4-a716-446655440000
              */
             user_id: string;
+            /**
+             * @description The name shown to other users
+             * @example Ada Lovelace
+             */
             display_name: string;
+            /**
+             * @description UI theme preference (light/dark/system)
+             * @example dark
+             */
             theme: string;
             /**
              * @description Where avatar points (file, url, gravatar, cdn)
@@ -1111,6 +1174,7 @@ export interface components {
              * @example avatar/abc123
              */
             avatar: string | null;
+            /** @description Renderable avatar descriptor, or null when there is no avatar */
             avatar_image: components["schemas"]["StapelImageDTO"] | null;
             /**
              * @description Geo service location ID
@@ -1127,7 +1191,14 @@ export interface components {
              * @example LU - Differdange
              */
             location_display_name_broad: string;
-            /** @description Selected app language */
+            /**
+             * @description Selected app language, or null when none is chosen
+             * @example {
+             *       "code": "en",
+             *       "name": "English",
+             *       "flag": "/flags/en.svg"
+             *     }
+             */
             app_language: components["schemas"]["LanguageResponse"] | null;
             /**
              * @description List of language codes the user understands
@@ -1147,7 +1218,10 @@ export interface components {
              * @example de
              */
             auto_detected_language: string;
-            /** @description Auto-translate ad content */
+            /**
+             * @description Auto-translate ad content
+             * @example false
+             */
             auto_translate_content: boolean;
             /**
              * @description Receive message notifications via email

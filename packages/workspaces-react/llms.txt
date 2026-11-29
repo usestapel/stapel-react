@@ -1,6 +1,6 @@
-# @stapel/workspaces-react 0.23.0
+# @stapel/workspaces-react 0.23.1
 
-Headless React flow pair for stapel-workspaces (contract >=0.37 <0.38) — business + state, zero visual opinion.
+Headless React flow pair for stapel-workspaces (contract >=0.39 <0.40) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -90,7 +90,7 @@ Paths are relative to `/workspaces/api/v1/`.
 - useMandateSource() → MandateSource
 
 ## Errors (render t(code, params); UX from remediation)
-74 keys (full catalog: manifest.json §errors). By remediation: fix_input 35 · retry 13 · wait_and_retry 10 · contact_support 9 · verify 5 · reauthenticate 2.
+75 keys (full catalog: manifest.json §errors). By remediation: fix_input 36 · retry 13 · wait_and_retry 10 · contact_support 9 · verify 5 · reauthenticate 2.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -103,13 +103,14 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.402.member_limit_reached [402] → fix_input {limit}
 - error.403.membership_suspended [403] → fix_input {reason}
 - error.403.missing_capability [403] → contact_support {capability}
 - error.403.role_exceeds_inviter_rank [403] → fix_input {role}
 - error.429.invitation_grant_pending [429] → wait_and_retry {retry_after}
 - error.429.invitation_resend_cooldown [429] → wait_and_retry {retry_after}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/workspaces-react",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "backend": {
     "module": "stapel-workspaces",
-    "contract": ">=0.37 <0.38"
+    "contract": ">=0.39 <0.40"
   },
   "layers": [
     "api",
@@ -661,6 +661,14 @@
       "params": [],
       "remediation": "contact_support"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -871,6 +879,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -1058,6 +1068,7 @@
     "error.400.invitation_declined",
     "error.400.invitation_expired",
     "error.400.invitation_revoked",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

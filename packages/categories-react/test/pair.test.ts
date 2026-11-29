@@ -121,7 +121,8 @@ describe("errors", () => {
     // lookup brought error.404.categories_slug_not_found; before that, 63
     // since 0.7.0, when the embedded stapel_attributes registry gained
     // error.400.feature_invalid_rules with the rule grammar.
-    expect(CATEGORIES_ERROR_CODES.length).toBe(64);
+    // 65 since the 2026-11-29 catch-up: core's error.400.too_many_ids.
+    expect(CATEGORIES_ERROR_CODES.length).toBe(65);
     expect(CATEGORIES_ERROR_CODES).toContain("error.400.feature_invalid_rules");
     for (const code of CATEGORIES_ERROR_CODES) {
       expect(explainCategoriesError(code)).toBeTruthy();

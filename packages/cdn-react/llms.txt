@@ -1,6 +1,6 @@
-# @stapel/cdn-react 0.8.2
+# @stapel/cdn-react 0.8.3
 
-Headless React flow pair for stapel-cdn (contract >=0.30 <0.31) — business + state, zero visual opinion.
+Headless React flow pair for stapel-cdn (contract >=0.31 <0.32) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -49,7 +49,7 @@ Paths are relative to `/cdn/api/v1/`.
 - useUploadPreview(item: UploadItem) → UploadPreview
 
 ## Errors (render t(code, params); UX from remediation)
-56 keys (full catalog: manifest.json §errors). By remediation: fix_input 26 · retry 16 · verify 5 · wait_and_retry 5 · contact_support 3 · reauthenticate 1.
+57 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 16 · verify 5 · wait_and_retry 5 · contact_support 3 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -62,8 +62,9 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.400.too_many_refs [400] → fix_input {count,max}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 - error.503.image_decoder_unavailable [503] → contact_support {extension}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)

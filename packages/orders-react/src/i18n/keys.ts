@@ -55,6 +55,7 @@ export const ORDERS_I18N_KEYS = {
   statusCompleted: "orders.status.completed",
   statusCancelled: "orders.status.cancelled",
   statusNeedsReview: "orders.status.needs_review",
+  statusRefunded: "orders.status.refunded",
   statusUnknown: "orders.status.unknown",
 } as const;
 
@@ -117,6 +118,7 @@ export const ordersI18nBundleEn: I18nDictionary = {
   "orders.status.completed": "Completed",
   "orders.status.cancelled": "Cancelled",
   "orders.status.needs_review": "Under review",
+  "orders.status.refunded": "Refunded",
   "orders.status.unknown": "Unknown status",
 };
 

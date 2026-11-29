@@ -8,7 +8,7 @@ import type { ChatErrorCode } from "./errors.gen.js";
 /**
  * `es` texts for the backend error codes this catalog carries.
  *
- * PARTIAL, and deliberately typed to say so: 23 key(s) owned by
+ * PARTIAL, and deliberately typed to say so: 28 key(s) owned by
  * stapel_chat are absent, because that owner ships no locale catalog
  * (ERRORS_LOCALE_EXEMPT_OWNERS). English for them still comes from the registry
  * artifact via the en bundle; the pair layers its own authored `es`
@@ -35,6 +35,7 @@ export const chatErrorBundleEs: Partial<Record<ChatErrorCode, string>> = {
   "error.400.field.required": "{field} es obligatorio",
   "error.400.field.unique": "{field} debe ser único",
   "error.400.invalid_ad_id": "ID de anuncio no válido",
+  "error.400.too_many_ids": "Demasiados identificadores: {requested} solicitados, como máximo {limit} por solicitud por lotes",
   "error.400.validation_error": "Error de validación",
   "error.400.verification_failed": "La verificación ha fallado",
   "error.400.verification_invalid_factor": "Este factor de verificación no está disponible",
@@ -57,7 +58,7 @@ export const chatErrorBundleEs: Partial<Record<ChatErrorCode, string>> = {
   "error.422.unprocessable_entity": "Entidad no procesable",
   "error.423.locked": "El recurso está bloqueado",
   "error.423.verification_locked": "Demasiados intentos fallidos — verificación bloqueada",
-  "error.429.rate_limit": "Demasiados intentos. Inténtalo de nuevo en {retry_after_minutes} minutos.",
+  "error.429.rate_limit": "Demasiados intentos. Inténtalo de nuevo en {retry_after_display} ({retry_after} s, unos {retry_after_minutes} min).",
   "error.429.too_many_requests": "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
   "error.500.internal": "Algo salió mal",
   "error.503.mandate_unavailable": "No se puede verificar el mandato del espacio de trabajo",

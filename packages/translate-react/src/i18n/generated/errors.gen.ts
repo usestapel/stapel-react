@@ -51,6 +51,7 @@ export const TRANSLATE_ERRORS = {
   "error.400.field.required": { status: 400, params: ["field"], remediation: "fix_input", en: "{field} is required" },
   "error.400.field.unique": { status: 400, params: ["field"], remediation: "fix_input", en: "{field} must be unique" },
   "error.400.invalid_ad_id": { status: 400, params: [], remediation: "fix_input", en: "Invalid advertisement ID" },
+  "error.400.too_many_ids": { status: 400, params: ["requested","limit"], remediation: "fix_input", en: "Too many ids: {requested} requested, at most {limit} per batch request" },
   "error.400.translate.batch_too_large": { status: 400, params: ["max_items"], remediation: "fix_input", en: "A batch may hold at most {max_items} texts" },
   "error.400.translate.batch_too_long": { status: 400, params: ["max_chars"], remediation: "fix_input", en: "The batch holds more than {max_chars} characters in total" },
   "error.400.translate.text_required": { status: 400, params: [], remediation: "fix_input", en: "Provide either a text or a non-empty list of texts" },
@@ -78,11 +79,12 @@ export const TRANSLATE_ERRORS = {
   "error.422.unprocessable_entity": { status: 422, params: [], remediation: "wait_and_retry", en: "Unprocessable entity" },
   "error.423.locked": { status: 423, params: [], remediation: "wait_and_retry", en: "Resource is locked" },
   "error.423.verification_locked": { status: 423, params: [], remediation: "wait_and_retry", en: "Too many failed attempts — verification locked" },
-  "error.429.rate_limit": { status: 429, params: ["retry_after_minutes"], remediation: "wait_and_retry", en: "Too many attempts. Try again in {retry_after_minutes} minutes." },
+  "error.429.rate_limit": { status: 429, params: ["retry_after_display","retry_after","retry_after_minutes"], remediation: "wait_and_retry", en: "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)." },
   "error.429.too_many_requests": { status: 429, params: [], remediation: "wait_and_retry", en: "Too many requests. Please try again later." },
   "error.500.internal": { status: 500, params: [], remediation: "contact_support", en: "Something went wrong" },
   "error.502.translate.provider_unavailable": { status: 502, params: [], remediation: "retry", en: "The translation provider is unavailable" },
   "error.503.mandate_unavailable": { status: 503, params: [], remediation: "retry", en: "Cannot verify workspace mandate right now" },
+  "error.503.translate.unavailable": { status: 503, params: [], remediation: "retry", en: "Content translation is not available here" },
 } as const;
 
 export type TranslateErrorCode = keyof typeof TRANSLATE_ERRORS;
@@ -105,6 +107,7 @@ export const TRANSLATE_ERROR_CODES: readonly TranslateErrorCode[] = [
   "error.400.field.required",
   "error.400.field.unique",
   "error.400.invalid_ad_id",
+  "error.400.too_many_ids",
   "error.400.translate.batch_too_large",
   "error.400.translate.batch_too_long",
   "error.400.translate.text_required",
@@ -137,6 +140,7 @@ export const TRANSLATE_ERROR_CODES: readonly TranslateErrorCode[] = [
   "error.500.internal",
   "error.502.translate.provider_unavailable",
   "error.503.mandate_unavailable",
+  "error.503.translate.unavailable",
 ];
 
 /**
@@ -161,6 +165,7 @@ export const translateErrorBundleEn: Record<TranslateErrorCode, string> = {
   "error.400.field.required": "{field} is required",
   "error.400.field.unique": "{field} must be unique",
   "error.400.invalid_ad_id": "Invalid advertisement ID",
+  "error.400.too_many_ids": "Too many ids: {requested} requested, at most {limit} per batch request",
   "error.400.translate.batch_too_large": "A batch may hold at most {max_items} texts",
   "error.400.translate.batch_too_long": "The batch holds more than {max_chars} characters in total",
   "error.400.translate.text_required": "Provide either a text or a non-empty list of texts",
@@ -188,9 +193,10 @@ export const translateErrorBundleEn: Record<TranslateErrorCode, string> = {
   "error.422.unprocessable_entity": "Unprocessable entity",
   "error.423.locked": "Resource is locked",
   "error.423.verification_locked": "Too many failed attempts — verification locked",
-  "error.429.rate_limit": "Too many attempts. Try again in {retry_after_minutes} minutes.",
+  "error.429.rate_limit": "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min).",
   "error.429.too_many_requests": "Too many requests. Please try again later.",
   "error.500.internal": "Something went wrong",
   "error.502.translate.provider_unavailable": "The translation provider is unavailable",
   "error.503.mandate_unavailable": "Cannot verify workspace mandate right now",
+  "error.503.translate.unavailable": "Content translation is not available here",
 };

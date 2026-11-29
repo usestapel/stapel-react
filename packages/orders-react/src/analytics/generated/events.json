@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-events.mjs — do not edit; drift-gated (pnpm gen:events:check)",
   "package": "@stapel/orders-react",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "defined": [],
   "flows": [
     {
@@ -80,6 +80,16 @@
           "order": 2,
           "kind": "action",
           "noteKey": "flow.orders.fulfilment.step.2.note"
+        },
+        {
+          "order": 2,
+          "kind": "http",
+          "noteKey": "flow.orders.fulfilment.step.2.note"
+        },
+        {
+          "order": 3,
+          "kind": "action",
+          "noteKey": "flow.orders.fulfilment.step.3.note"
         }
       ],
       "source": "flows.json"
@@ -155,6 +165,11 @@
           "order": 4,
           "kind": "action",
           "noteKey": "flow.orders.purchase.step.4.note"
+        },
+        {
+          "order": 5,
+          "kind": "http",
+          "noteKey": "flow.orders.purchase.step.5.note"
         }
       ],
       "source": "flows.json"

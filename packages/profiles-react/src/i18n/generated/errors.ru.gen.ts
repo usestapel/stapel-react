@@ -74,7 +74,7 @@ export const profilesErrorBundleRu: Record<ProfilesErrorCode, string> = {
   "error.423.verification_locked": "Слишком много неудачных попыток — подтверждение заблокировано",
   "error.429.contacts_code_rate": "Слишком много попыток. Повторите через {retry_after} с.",
   "error.429.contacts_reveal_budget": "Слишком много запросов телефонов. Повторите через {retry_after} с.",
-  "error.429.rate_limit": "Слишком много попыток. Повторите попытку через {retry_after_minutes} мин.",
+  "error.429.rate_limit": "Слишком много попыток. Повторите попытку через {retry_after_display} ({retry_after} с, около {retry_after_minutes} мин).",
   "error.429.too_many_requests": "Слишком много запросов. Пожалуйста, повторите попытку позже.",
   "error.500.internal": "Что-то пошло не так",
   "error.503.contacts_code_unavailable": "Сейчас не удалось отправить код. Попробуйте чуть позже.",

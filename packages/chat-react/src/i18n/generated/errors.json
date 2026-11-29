@@ -70,6 +70,13 @@
     "en": "Unknown conversation kind"
   },
   {
+    "code": "error.400.chat_invalid_membership",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "A room is a group conversation with no participant list"
+  },
+  {
     "code": "error.400.chat_invalid_reply",
     "status": 400,
     "params": [],
@@ -243,6 +250,16 @@
     "en": "Invalid advertisement ID"
   },
   {
+    "code": "error.400.too_many_ids",
+    "status": 400,
+    "params": [
+      "requested",
+      "limit"
+    ],
+    "remediation": "fix_input",
+    "en": "Too many ids: {requested} requested, at most {limit} per batch request"
+  },
+  {
     "code": "error.400.validation_error",
     "status": 400,
     "params": [],
@@ -278,6 +295,15 @@
     "en": "Payment required"
   },
   {
+    "code": "error.403.chat_attachment_not_owned",
+    "status": 403,
+    "params": [
+      "index"
+    ],
+    "remediation": "fix_input",
+    "en": "Attachment {index} of this message is not yours to share"
+  },
+  {
     "code": "error.403.chat_not_author",
     "status": 403,
     "params": [],
@@ -297,6 +323,13 @@
     "params": [],
     "remediation": "retry",
     "en": "You are not a participant of this conversation"
+  },
+  {
+    "code": "error.403.chat_rooms_forbidden",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "You may not create a room in this space"
   },
   {
     "code": "error.403.chat_send_refused",
@@ -339,6 +372,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Listing not found"
+  },
+  {
+    "code": "error.404.chat_attachment_not_found",
+    "status": 404,
+    "params": [],
+    "remediation": "retry",
+    "en": "This attachment does not exist or can no longer be opened"
   },
   {
     "code": "error.404.chat_conversation_not_found",
@@ -449,10 +489,12 @@
     "code": "error.429.rate_limit",
     "status": 429,
     "params": [
+      "retry_after_display",
+      "retry_after",
       "retry_after_minutes"
     ],
     "remediation": "wait_and_retry",
-    "en": "Too many attempts. Try again in {retry_after_minutes} minutes."
+    "en": "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)."
   },
   {
     "code": "error.429.too_many_requests",
@@ -467,6 +509,13 @@
     "params": [],
     "remediation": "contact_support",
     "en": "Something went wrong"
+  },
+  {
+    "code": "error.503.chat_attachment_unavailable",
+    "status": 503,
+    "params": [],
+    "remediation": "retry",
+    "en": "This attachment is temporarily unavailable, please try again"
   },
   {
     "code": "error.503.chat_blocks_unavailable",

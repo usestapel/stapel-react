@@ -8,6 +8,7 @@ const STATUS_KEYS: Readonly<Record<OrderStatus, string>> = {
   completed: ORDERS_I18N_KEYS.statusCompleted,
   cancelled: ORDERS_I18N_KEYS.statusCancelled,
   needs_review: ORDERS_I18N_KEYS.statusNeedsReview,
+  refunded: ORDERS_I18N_KEYS.statusRefunded,
 };
 
 /**
@@ -28,6 +29,7 @@ const STATUS_FAMILY: Readonly<Record<OrderStatus, OrderStatusFamily>> = {
   completed: "success",
   cancelled: "neutral",
   needs_review: "warning",
+  refunded: "neutral",
 };
 
 export function orderStatusFamily(status: string): OrderStatusFamily {

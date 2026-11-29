@@ -74,7 +74,7 @@ export const profilesErrorBundleEs: Record<ProfilesErrorCode, string> = {
   "error.423.verification_locked": "Demasiados intentos fallidos — verificación bloqueada",
   "error.429.contacts_code_rate": "Demasiados intentos. Inténtalo de nuevo en {retry_after} segundos.",
   "error.429.contacts_reveal_budget": "Demasiadas consultas de teléfonos. Inténtalo de nuevo en {retry_after} segundos.",
-  "error.429.rate_limit": "Demasiados intentos. Inténtalo de nuevo en {retry_after_minutes} minutos.",
+  "error.429.rate_limit": "Demasiados intentos. Inténtalo de nuevo en {retry_after_display} ({retry_after} s, unos {retry_after_minutes} min).",
   "error.429.too_many_requests": "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
   "error.500.internal": "Algo salió mal",
   "error.503.contacts_code_unavailable": "No se ha podido enviar el código ahora mismo. Inténtalo en breve.",

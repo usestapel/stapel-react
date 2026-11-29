@@ -1,6 +1,6 @@
-# @stapel/orders-react 0.2.0
+# @stapel/orders-react 0.2.1
 
-Headless React flow pair for stapel-orders (contract >=0.1 <0.2) — business + state, zero visual opinion.
+Headless React flow pair for stapel-orders (contract >=0.2 <0.3) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -18,9 +18,9 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 
 ## Documented flows (flows.json — canonical id, steps, endpoints)
 - orders.cart: GET /orders/api/v1/cart/, POST /orders/api/v1/cart/lines/, PATCH /orders/api/v1/cart/lines/<int:line_id>/, DELETE /orders/api/v1/cart/lines/<int:line_id>/, DELETE /orders/api/v1/cart/
-- orders.fulfilment: POST /orders/api/v1/orders/<int:order_id>/transition/
+- orders.fulfilment: POST /orders/api/v1/orders/<int:order_id>/transition/, POST /orders/api/v1/orders/<int:order_id>/refund/
 - orders.history: GET /orders/api/v1/orders/, GET /orders/api/v1/orders/<int:order_id>/, POST /orders/api/v1/orders/<int:order_id>/cancel/
-- orders.purchase: POST /orders/api/v1/checkout/
+- orders.purchase: POST /orders/api/v1/checkout/, POST /orders/api/v1/cart/quote/
 
 ## Operations (typed; use the named op, never a path string)
 Request/response schema names are in manifest.json + the generated types.
@@ -29,10 +29,12 @@ Paths are relative to `/orders/api/v1/`.
 - orders_cart_lines_create: POST /cart/lines/
 - orders_cart_lines_destroy: DELETE /cart/lines/{line_id}/
 - orders_cart_lines_update: PATCH /cart/lines/{line_id}/
+- orders_cart_quote: POST /cart/quote/
 - orders_cart_retrieve: GET /cart/
 - orders_checkout_create: POST /checkout/
 - orders_orders_cancel: POST /orders/{order_id}/cancel/
 - orders_orders_list: GET /orders/
+- orders_orders_refund: POST /orders/{order_id}/refund/
 - orders_orders_retrieve: GET /orders/{order_id}/
 - orders_orders_transition: POST /orders/{order_id}/transition/
 
@@ -52,8 +54,9 @@ Paths are relative to `/orders/api/v1/`.
 - useAddToCartButton(props: AddToCartProps — required { purchasableType: string; purchasableKey: string }, 3 optional) → AddToCartBag
 
 ## Errors (render t(code, params); UX from remediation)
-54 keys (full catalog: manifest.json §errors). By remediation: fix_input 23 · retry 16 · wait_and_retry 6 · verify 5 · contact_support 2 · reauthenticate 2.
+64 keys (full catalog: manifest.json §errors). By remediation: fix_input 30 · retry 17 · wait_and_retry 8 · verify 5 · contact_support 2 · reauthenticate 2.
 Param-bearing keys (interpolation slots matter):
+- error.400.checkout_context_too_large [400] → fix_input {max_bytes}
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
 - error.400.field.invalid [400] → fix_input {field}
@@ -65,9 +68,13 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.409.cart_too_many_lines [409] → fix_input {max}
+- error.409.order_not_refundable [409] → fix_input {payment_status}
 - error.409.order_transition_invalid [409] → fix_input {from,to}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.409.refund_unsupported [409] → fix_input {provider}
+- error.409.total_changed [409] → retry {total}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the
@@ -75,9 +82,9 @@ Param-bearing keys (interpolation slots matter):
 
 ## Flow funnels (auto-instrumented: flow.<id>.<step> {phase})
 - flow.orders.cart.<step> — 6 documented step(s)
-- flow.orders.fulfilment.<step> — 2 documented step(s)
+- flow.orders.fulfilment.<step> — 4 documented step(s)
 - flow.orders.history.<step> — 3 documented step(s)
-- flow.orders.purchase.<step> — 4 documented step(s)
+- flow.orders.purchase.<step> — 5 documented step(s)
 
 ```tsx
 // Typed event + tracked() click (the one right way; §3.1).

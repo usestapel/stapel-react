@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/reviews-react",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "backend": {
     "module": "stapel-reviews",
     "contract": ">=0.8 <0.9"
@@ -258,6 +258,14 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -406,6 +414,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -589,6 +599,7 @@
     "error.400.reviews_response_not_allowed",
     "error.400.reviews_too_many_owner_keys",
     "error.400.reviews_unknown_target_type",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

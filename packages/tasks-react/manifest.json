@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/tasks-react",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "backend": {
     "module": "stapel-tasks",
     "contract": ">=0.4 <0.5"
@@ -542,9 +542,93 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.400.description_too_long": {
+      "status": 400,
+      "params": [
+        "max_length"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.description_too_short": {
+      "status": 400,
+      "params": [
+        "min_length"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.expected_list": {
       "status": 400,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_above_maximum": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_below_minimum": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_invalid_config": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_invalid_format": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_invalid_type": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_mandatory_missing": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_not_allowed": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_not_in_options": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_unknown": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.feature_unknown_type": {
+      "status": 400,
+      "params": [
+        "feature"
+      ],
       "remediation": "fix_input"
     },
     "error.400.field.blank": {
@@ -661,6 +745,14 @@
     "error.400.tasks_unknown_preset": {
       "status": 400,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
       "remediation": "fix_input"
     },
     "error.400.validation_error": {
@@ -816,6 +908,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -933,7 +1027,19 @@
     "error.400.bad_request",
     "error.400.captcha_invalid",
     "error.400.captcha_required",
+    "error.400.description_too_long",
+    "error.400.description_too_short",
     "error.400.expected_list",
+    "error.400.feature_above_maximum",
+    "error.400.feature_below_minimum",
+    "error.400.feature_invalid_config",
+    "error.400.feature_invalid_format",
+    "error.400.feature_invalid_type",
+    "error.400.feature_mandatory_missing",
+    "error.400.feature_not_allowed",
+    "error.400.feature_not_in_options",
+    "error.400.feature_unknown",
+    "error.400.feature_unknown_type",
     "error.400.field.blank",
     "error.400.field.does_not_exist",
     "error.400.field.invalid",
@@ -952,6 +1058,7 @@
     "error.400.tasks_invalid_features",
     "error.400.tasks_invalid_move",
     "error.400.tasks_unknown_preset",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

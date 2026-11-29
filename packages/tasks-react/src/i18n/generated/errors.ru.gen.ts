@@ -6,12 +6,19 @@
 import type { TasksErrorCode } from "./errors.gen.js";
 
 /**
- * `ru` texts for every backend error code — complete over the registry by
- * construction (the generator fails on a gap; the Record type fails compilation
- * on drift). Import from the pair's `./i18n/ru` subpath, NOT the main
- * entry, so the locale stays out of hosts that don't ship it.
+ * `ru` texts for the backend error codes this catalog carries.
+ *
+ * PARTIAL, and deliberately typed to say so: 12 key(s) owned by
+ * stapel_attributes are absent, because that owner ships no locale catalog
+ * (ERRORS_LOCALE_EXEMPT_OWNERS). English for them still comes from the registry
+ * artifact via the en bundle; the pair layers its own authored `ru`
+ * strings over this one until upstream ships translations. `Partial` is what
+ * makes the gap visible to TypeScript instead of a silent English fallback.
+ *
+ * Import from the pair's `./i18n/ru` subpath, NOT the main entry, so
+ * the locale stays out of hosts that don't ship it.
  */
-export const tasksErrorBundleRu: Record<TasksErrorCode, string> = {
+export const tasksErrorBundleRu: Partial<Record<TasksErrorCode, string>> = {
   "error.400.bad_request": "Некорректный запрос",
   "error.400.captcha_invalid": "Проверка капчи не пройдена. Пожалуйста, попробуйте ещё раз.",
   "error.400.captcha_required": "Требуется токен капчи.",
@@ -34,6 +41,7 @@ export const tasksErrorBundleRu: Record<TasksErrorCode, string> = {
   "error.400.tasks_invalid_features": "Неверные значения дополнительных полей для этой доски",
   "error.400.tasks_invalid_move": "Неверное перемещение: неизвестная колонка или позиция",
   "error.400.tasks_unknown_preset": "Неизвестный шаблон доски",
+  "error.400.too_many_ids": "Слишком много идентификаторов: запрошено {requested}, максимум {limit} за один запрос",
   "error.400.validation_error": "Ошибка валидации",
   "error.400.verification_failed": "Проверка не пройдена",
   "error.400.verification_invalid_factor": "Этот способ подтверждения недоступен",
@@ -64,7 +72,7 @@ export const tasksErrorBundleRu: Record<TasksErrorCode, string> = {
   "error.422.unprocessable_entity": "Невозможно обработать данные запроса",
   "error.423.locked": "Ресурс заблокирован",
   "error.423.verification_locked": "Слишком много неудачных попыток — подтверждение заблокировано",
-  "error.429.rate_limit": "Слишком много попыток. Повторите попытку через {retry_after_minutes} мин.",
+  "error.429.rate_limit": "Слишком много попыток. Повторите попытку через {retry_after_display} ({retry_after} с, около {retry_after_minutes} мин).",
   "error.429.too_many_requests": "Слишком много запросов. Пожалуйста, повторите попытку позже.",
   "error.500.internal": "Что-то пошло не так",
   "error.503.mandate_unavailable": "Не удалось проверить доступ к рабочему пространству",

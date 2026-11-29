@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/auth-react",
-  "version": "0.28.1",
+  "version": "0.28.2",
   "backend": {
     "module": "stapel-auth",
-    "contract": ">=0.50 <0.51"
+    "contract": ">=0.54 <0.55"
   },
   "layers": [
     "api",
@@ -491,7 +491,7 @@
       "path": "/auth/api/v1/passkey/authenticate/complete/",
       "tag": "Passkeys",
       "request": "_PasskeyAuthCompleteBody",
-      "response": null
+      "response": "AuthResponse"
     },
     "auth_api_v1_passkey_destroy": {
       "method": "DELETE",
@@ -533,7 +533,7 @@
       "path": "/auth/api/v1/password/change/",
       "tag": "Password Auth",
       "request": "PasswordChangeDirect",
-      "response": null
+      "response": "PasswordChangedResponse"
     },
     "auth_api_v1_password_change_otp_request_create": {
       "method": "POST",
@@ -778,14 +778,14 @@
       "path": "/auth/api/v1/sessions/",
       "tag": "Session",
       "request": null,
-      "response": null
+      "response": "SimpleStatusResponse"
     },
     "auth_api_v1_sessions_destroy_2": {
       "method": "DELETE",
       "path": "/auth/api/v1/sessions/{session_id}/",
       "tag": "Session",
       "request": null,
-      "response": null
+      "response": "SimpleStatusResponse"
     },
     "auth_api_v1_sessions_list": {
       "method": "GET",
@@ -799,7 +799,7 @@
       "path": "/auth/api/v1/site/",
       "tag": "auth",
       "request": null,
-      "response": null
+      "response": "SiteBootstrap"
     },
     "auth_api_v1_sso_login_retrieve": {
       "method": "GET",
@@ -932,7 +932,7 @@
       "path": "/auth/api/v1/totp/challenge/verify/",
       "tag": "auth",
       "request": "TOTPChallengeVerify",
-      "response": null
+      "response": "LoginResponse"
     },
     "auth_api_v1_totp_change_delayed_cancel_create": {
       "method": "POST",
@@ -960,14 +960,14 @@
       "path": "/auth/api/v1/totp/disable/",
       "tag": "auth",
       "request": "TOTPDisableRequest",
-      "response": null
+      "response": "SimpleStatusResponse"
     },
     "auth_api_v1_totp_disable_otp_request_create": {
       "method": "POST",
       "path": "/auth/api/v1/totp/disable-otp/request/",
       "tag": "auth",
       "request": null,
-      "response": null
+      "response": "OtpSentResponse"
     },
     "auth_api_v1_totp_setup_confirm_create": {
       "method": "POST",
@@ -1829,6 +1829,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.signup_context_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.sso_invalid_response": {
       "status": 400,
       "params": [],
@@ -1847,6 +1852,14 @@
     "error.400.token_required": {
       "status": 400,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
       "remediation": "fix_input"
     },
     "error.400.totp_not_enabled": {
@@ -2222,6 +2235,8 @@
     "error.422.blocked": {
       "status": 422,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -2234,6 +2249,8 @@
     "error.423.account_locked": {
       "status": 423,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -2261,6 +2278,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -3051,10 +3070,12 @@
     "error.400.qr_expired",
     "error.400.qr_fulfilled",
     "error.400.qr_type_required",
+    "error.400.signup_context_invalid",
     "error.400.sso_invalid_response",
     "error.400.sso_not_configured",
     "error.400.staff_role_target_not_staff",
     "error.400.token_required",
+    "error.400.too_many_ids",
     "error.400.totp_not_enabled",
     "error.400.totp_not_pending",
     "error.400.totp_proof_required",

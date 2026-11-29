@@ -6,12 +6,19 @@
 import type { TasksErrorCode } from "./errors.gen.js";
 
 /**
- * `es` texts for every backend error code — complete over the registry by
- * construction (the generator fails on a gap; the Record type fails compilation
- * on drift). Import from the pair's `./i18n/es` subpath, NOT the main
- * entry, so the locale stays out of hosts that don't ship it.
+ * `es` texts for the backend error codes this catalog carries.
+ *
+ * PARTIAL, and deliberately typed to say so: 12 key(s) owned by
+ * stapel_attributes are absent, because that owner ships no locale catalog
+ * (ERRORS_LOCALE_EXEMPT_OWNERS). English for them still comes from the registry
+ * artifact via the en bundle; the pair layers its own authored `es`
+ * strings over this one until upstream ships translations. `Partial` is what
+ * makes the gap visible to TypeScript instead of a silent English fallback.
+ *
+ * Import from the pair's `./i18n/es` subpath, NOT the main entry, so
+ * the locale stays out of hosts that don't ship it.
  */
-export const tasksErrorBundleEs: Record<TasksErrorCode, string> = {
+export const tasksErrorBundleEs: Partial<Record<TasksErrorCode, string>> = {
   "error.400.bad_request": "Solicitud incorrecta",
   "error.400.captcha_invalid": "La verificación del captcha ha fallado. Inténtalo de nuevo.",
   "error.400.captcha_required": "Se requiere el token del captcha.",
@@ -34,6 +41,7 @@ export const tasksErrorBundleEs: Record<TasksErrorCode, string> = {
   "error.400.tasks_invalid_features": "Valores de campos personalizados no válidos para este tablero",
   "error.400.tasks_invalid_move": "Movimiento no válido: columna o posición desconocida",
   "error.400.tasks_unknown_preset": "Plantilla de tablero desconocida",
+  "error.400.too_many_ids": "Demasiados identificadores: {requested} solicitados, como máximo {limit} por solicitud por lotes",
   "error.400.validation_error": "Error de validación",
   "error.400.verification_failed": "La verificación ha fallado",
   "error.400.verification_invalid_factor": "Este factor de verificación no está disponible",
@@ -64,7 +72,7 @@ export const tasksErrorBundleEs: Record<TasksErrorCode, string> = {
   "error.422.unprocessable_entity": "Entidad no procesable",
   "error.423.locked": "El recurso está bloqueado",
   "error.423.verification_locked": "Demasiados intentos fallidos — verificación bloqueada",
-  "error.429.rate_limit": "Demasiados intentos. Inténtalo de nuevo en {retry_after_minutes} minutos.",
+  "error.429.rate_limit": "Demasiados intentos. Inténtalo de nuevo en {retry_after_display} ({retry_after} s, unos {retry_after_minutes} min).",
   "error.429.too_many_requests": "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
   "error.500.internal": "Algo salió mal",
   "error.503.mandate_unavailable": "No se puede verificar el mandato del espacio de trabajo",

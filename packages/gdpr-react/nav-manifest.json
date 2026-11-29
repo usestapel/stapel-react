@@ -1,6 +1,6 @@
 {
   "package": "@stapel/gdpr-react",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "entries": [
     {
       "id": "account.privacy",

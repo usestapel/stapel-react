@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/drive-react",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "backend": {
     "module": "stapel-docs",
     "contract": ">=0.10 <0.11"
@@ -322,7 +322,7 @@
       "path": "/docs/api/v1/starred",
       "tag": "Docs / starred",
       "request": null,
-      "response": null
+      "response": "WorkspaceListing"
     },
     "docs_api_v1_trash_empty_create": {
       "method": "POST",
@@ -336,7 +336,7 @@
       "path": "/docs/api/v1/trash",
       "tag": "Docs / trash",
       "request": null,
-      "response": null
+      "response": "WorkspaceListing"
     },
     "docs_api_v1_uploads_content_update": {
       "method": "PUT",
@@ -664,6 +664,14 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -877,6 +885,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -1256,6 +1266,7 @@
     "error.400.field.required",
     "error.400.field.unique",
     "error.400.invalid_ad_id",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",

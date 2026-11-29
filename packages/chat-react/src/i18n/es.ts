@@ -60,6 +60,11 @@ export const chatI18nBundleEs: I18nDictionary = {
   "error.404.chat_conversation_not_found": "Conversación no encontrada",
   "error.404.chat_message_not_found":
     "Mensaje no encontrado en esta conversación",
+  "error.400.chat_invalid_membership": "Una sala es una conversación de grupo sin lista de participantes",
+  "error.403.chat_attachment_not_owned": "El adjunto {index} de este mensaje no es tuyo para compartir",
+  "error.403.chat_rooms_forbidden": "No puedes crear una sala en este espacio",
+  "error.404.chat_attachment_not_found": "Este adjunto no existe o ya no se puede abrir",
+  "error.503.chat_attachment_unavailable": "Este adjunto no está disponible temporalmente, inténtalo de nuevo",
   "error.409.chat_already_assigned": "Esta conversación de soporte ya está asignada",
   // A 503: the block check could not be reached, which is NOT a refusal. The
   // copy has to invite another try, or a transient outage reads as a ban.

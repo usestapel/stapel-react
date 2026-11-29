@@ -58,6 +58,7 @@ export const ordersI18nBundleRu: I18nDictionary = {
   "orders.status.completed": "Выполнен",
   "orders.status.cancelled": "Отменён",
   "orders.status.needs_review": "На проверке",
+  "orders.status.refunded": "Возвращён",
   "orders.status.unknown": "Неизвестный статус",
 };
 

@@ -1,4 +1,4 @@
-# @stapel/profiles-react 0.27.1
+# @stapel/profiles-react 0.27.2
 
 Headless React flow pair for stapel-profiles (contract >=0.23 <0.24) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -89,7 +89,7 @@ Param-bearing keys (interpolation slots matter):
 - error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.429.contacts_code_rate [429] → wait_and_retry {retry_after}
 - error.429.contacts_reveal_budget [429] → wait_and_retry {retry_after}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

@@ -51,9 +51,13 @@ describe("generated ru error bundle", () => {
   it("param-bearing keys interpolate in ru", () => {
     const i18n = createI18n({ locale: "ru" });
     registerAuthI18nRu(i18n);
-    const text = i18n.t("error.422.blocked", { retry_after_minutes: 5 });
-    expect(text).toContain("5");
-    expect(text).not.toContain("{retry_after_minutes}");
+    const text = i18n.t("error.422.blocked", {
+      retry_after_display: "5 мин",
+      retry_after: 300,
+      retry_after_minutes: 5,
+    });
+    expect(text).toContain("300");
+    expect(text).not.toContain("{retry_after");
   });
 });
 

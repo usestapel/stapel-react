@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/notifications-react",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "backend": {
     "module": "stapel-notifications",
-    "contract": ">=0.28 <0.29"
+    "contract": ">=0.31 <0.32"
   },
   "layers": [
     "api",
@@ -63,6 +63,13 @@
       "path": "/notifications/api/v1/devices/{token}/",
       "tag": "Devices",
       "request": null,
+      "response": null
+    },
+    "unregister_push_device": {
+      "method": "POST",
+      "path": "/notifications/api/v1/devices/unregister/",
+      "tag": "Devices",
+      "request": "DeviceUnregisterRequest",
       "response": null
     }
   },
@@ -140,6 +147,11 @@
       "status": 400,
       "params": [],
       "remediation": "retry"
+    },
+    "error.400.device_target_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
     },
     "error.400.expected_list": {
       "status": 400,
@@ -232,6 +244,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.invalid_device_id": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.invalid_platform": {
       "status": 400,
       "params": [],
@@ -244,7 +261,10 @@
     },
     "error.400.too_many_ids": {
       "status": 400,
-      "params": [],
+      "params": [
+        "requested",
+        "limit"
+      ],
       "remediation": "fix_input"
     },
     "error.400.validation_error": {
@@ -370,6 +390,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -488,6 +510,7 @@
     "error.400.bad_request",
     "error.400.captcha_invalid",
     "error.400.captcha_required",
+    "error.400.device_target_required",
     "error.400.expected_list",
     "error.400.field.blank",
     "error.400.field.does_not_exist",
@@ -501,6 +524,7 @@
     "error.400.field.required",
     "error.400.field.unique",
     "error.400.invalid_ad_id",
+    "error.400.invalid_device_id",
     "error.400.invalid_platform",
     "error.400.read_target_required",
     "error.400.too_many_ids",

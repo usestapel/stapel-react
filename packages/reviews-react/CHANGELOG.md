@@ -1,5 +1,17 @@
 # @stapel/reviews-react
 
+## 0.9.1
+
+### Patch Changes
+
+- Contract-pin catch-up: every backend pin moves to its newest release and the
+  pairs regenerate against it — schema types, error registries and the ru/es
+  bundles now merged over stapel-core 0.99's catalog (`error.429.rate_limit`
+  carries `retry_after_display` / `retry_after`; core's
+  `error.400.too_many_ids`). orders-react labels the `refunded` status
+  stapel-orders 0.2.2 added. tasks-react leaves stapel-attributes' codes to
+  their owner's locale, as forms/categories/listings do.
+
 ## 0.9.0
 
 ### Minor Changes

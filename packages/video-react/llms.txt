@@ -1,6 +1,6 @@
-# @stapel/video-react 0.4.0
+# @stapel/video-react 0.4.1
 
-Headless React flow pair for stapel-video (contract >=0.13 <0.14) — business + state, zero visual opinion.
+Headless React flow pair for stapel-video (contract >=0.14 <0.15) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -50,7 +50,7 @@ Paths are relative to `/video/api/v1/`.
 - useIncomingCall() → { readonly call: CallResponse | undefined; readonly peerId:…
 
 ## Errors (render t(code, params); UX from remediation)
-57 keys (full catalog: manifest.json §errors). By remediation: fix_input 22 · retry 22 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+58 keys (full catalog: manifest.json §errors). By remediation: fix_input 23 · retry 22 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -63,7 +63,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

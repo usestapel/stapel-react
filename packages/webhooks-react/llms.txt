@@ -1,4 +1,4 @@
-# @stapel/webhooks-react 0.2.0
+# @stapel/webhooks-react 0.2.1
 
 Headless React flow pair for stapel-webhooks (contract >=0.1 <0.2) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -46,7 +46,7 @@ Paths are relative to `/webhooks/api/v1/`.
 - useSubscriptionForm(initial?: Subscription) → SubscriptionFormBag
 
 ## Errors (render t(code, params); UX from remediation)
-53 keys (full catalog: manifest.json §errors). By remediation: fix_input 22 · retry 13 · verify 8 · wait_and_retry 5 · contact_support 4 · reauthenticate 1.
+54 keys (full catalog: manifest.json §errors). By remediation: fix_input 23 · retry 13 · verify 8 · wait_and_retry 5 · contact_support 4 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -59,9 +59,10 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.400.webhooks_unknown_delivery [400] → fix_input {delivery}
 - error.400.webhooks_unknown_event [400] → fix_input {event_type}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

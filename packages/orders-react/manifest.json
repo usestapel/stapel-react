@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/orders-react",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "backend": {
     "module": "stapel-orders",
-    "contract": ">=0.1 <0.2"
+    "contract": ">=0.2 <0.3"
   },
   "layers": [
     "api",
@@ -90,10 +90,25 @@
           "order": 2,
           "noteKey": "flow.orders.fulfilment.step.2.note",
           "endpoints": []
+        },
+        {
+          "kind": "http",
+          "order": 2,
+          "noteKey": "flow.orders.fulfilment.step.2.note",
+          "endpoints": [
+            "POST /orders/api/v1/orders/<int:order_id>/refund/"
+          ]
+        },
+        {
+          "kind": "action",
+          "order": 3,
+          "noteKey": "flow.orders.fulfilment.step.3.note",
+          "endpoints": []
         }
       ],
       "endpoints": [
-        "POST /orders/api/v1/orders/<int:order_id>/transition/"
+        "POST /orders/api/v1/orders/<int:order_id>/transition/",
+        "POST /orders/api/v1/orders/<int:order_id>/refund/"
       ]
     },
     "orders.history": {
@@ -160,10 +175,19 @@
           "order": 4,
           "noteKey": "flow.orders.purchase.step.4.note",
           "endpoints": []
+        },
+        {
+          "kind": "http",
+          "order": 5,
+          "noteKey": "flow.orders.purchase.step.5.note",
+          "endpoints": [
+            "POST /orders/api/v1/cart/quote/"
+          ]
         }
       ],
       "endpoints": [
-        "POST /orders/api/v1/checkout/"
+        "POST /orders/api/v1/checkout/",
+        "POST /orders/api/v1/cart/quote/"
       ]
     }
   },
@@ -197,6 +221,13 @@
       "request": "PatchedCartLineUpdateRequest",
       "response": "CartResponse"
     },
+    "orders_cart_quote": {
+      "method": "POST",
+      "path": "/orders/api/v1/cart/quote/",
+      "tag": "Orders",
+      "request": "CartQuoteRequest",
+      "response": "CartQuoteResponse"
+    },
     "orders_cart_retrieve": {
       "method": "GET",
       "path": "/orders/api/v1/cart/",
@@ -224,6 +255,13 @@
       "tag": "Orders",
       "request": null,
       "response": "OrderPage"
+    },
+    "orders_orders_refund": {
+      "method": "POST",
+      "path": "/orders/api/v1/orders/{order_id}/refund/",
+      "tag": "Orders",
+      "request": "OrderRefundRequest",
+      "response": "OrderResponse"
     },
     "orders_orders_retrieve": {
       "method": "GET",
@@ -330,6 +368,13 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.checkout_context_too_large": {
+      "status": 400,
+      "params": [
+        "max_bytes"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.expected_list": {
       "status": 400,
       "params": [],
@@ -429,6 +474,19 @@
     "error.400.purchasable_unknown": {
       "status": 400,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.shipping_address_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
       "remediation": "fix_input"
     },
     "error.400.validation_error": {
@@ -538,9 +596,26 @@
       ],
       "remediation": "fix_input"
     },
+    "error.409.checkout_attempt_conflict": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.checkout_hook_refused": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.409.conflict": {
       "status": 409,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.order_not_refundable": {
+      "status": 409,
+      "params": [
+        "payment_status"
+      ],
       "remediation": "fix_input"
     },
     "error.409.order_transition_invalid": {
@@ -555,6 +630,20 @@
       "status": 409,
       "params": [],
       "remediation": "fix_input"
+    },
+    "error.409.refund_unsupported": {
+      "status": 409,
+      "params": [
+        "provider"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.409.total_changed": {
+      "status": 409,
+      "params": [
+        "total"
+      ],
+      "remediation": "retry"
     },
     "error.410.gone": {
       "status": 410,
@@ -589,6 +678,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -602,6 +693,16 @@
       "status": 500,
       "params": [],
       "remediation": "contact_support"
+    },
+    "error.503.adjuster_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.503.checkout_hook_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
     },
     "error.503.mandate_unavailable": {
       "status": 503,
@@ -625,7 +726,7 @@
       {
         "flow": "orders.fulfilment",
         "event": "flow.orders.fulfilment.<step>",
-        "steps": 2
+        "steps": 4
       },
       {
         "flow": "orders.history",
@@ -635,7 +736,7 @@
       {
         "flow": "orders.purchase",
         "event": "flow.orders.purchase.<step>",
-        "steps": 4
+        "steps": 5
       }
     ]
   },
@@ -740,6 +841,7 @@
     "error.400.captcha_invalid",
     "error.400.captcha_required",
     "error.400.cart_empty",
+    "error.400.checkout_context_too_large",
     "error.400.expected_list",
     "error.400.field.blank",
     "error.400.field.does_not_exist",
@@ -755,6 +857,8 @@
     "error.400.invalid_ad_id",
     "error.400.purchasable_type_unknown",
     "error.400.purchasable_unknown",
+    "error.400.shipping_address_required",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",
@@ -776,9 +880,14 @@
     "error.409.cart_currency_mismatch",
     "error.409.cart_price_changed",
     "error.409.cart_too_many_lines",
+    "error.409.checkout_attempt_conflict",
+    "error.409.checkout_hook_refused",
     "error.409.conflict",
+    "error.409.order_not_refundable",
     "error.409.order_transition_invalid",
     "error.409.purchasable_unavailable",
+    "error.409.refund_unsupported",
+    "error.409.total_changed",
     "error.410.gone",
     "error.413.payload_too_large",
     "error.415.unsupported_media_type",
@@ -788,6 +897,8 @@
     "error.429.rate_limit",
     "error.429.too_many_requests",
     "error.500.internal",
+    "error.503.adjuster_unavailable",
+    "error.503.checkout_hook_unavailable",
     "error.503.mandate_unavailable",
     "error.503.purchasable_unavailable",
     "flow.orders.cart.description",
@@ -801,6 +912,7 @@
     "flow.orders.fulfilment.description",
     "flow.orders.fulfilment.step.1.note",
     "flow.orders.fulfilment.step.2.note",
+    "flow.orders.fulfilment.step.3.note",
     "flow.orders.fulfilment.title",
     "flow.orders.history.description",
     "flow.orders.history.step.1.note",
@@ -812,6 +924,7 @@
     "flow.orders.purchase.step.2.note",
     "flow.orders.purchase.step.3.note",
     "flow.orders.purchase.step.4.note",
+    "flow.orders.purchase.step.5.note",
     "flow.orders.purchase.title",
     "orders.add.adding",
     "orders.add.go_to_cart",
@@ -856,6 +969,7 @@
     "orders.status.confirmed",
     "orders.status.needs_review",
     "orders.status.new",
+    "orders.status.refunded",
     "orders.status.shipped",
     "orders.status.unknown"
   ],

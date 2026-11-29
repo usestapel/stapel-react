@@ -746,7 +746,7 @@ export const authI18nBundleEn: I18nDictionary = {
   "error.400.invalid_code": "That code is incorrect.",
   "error.400.invalid_code_attempts":
     "That code is incorrect. {attempts_remaining} attempts left.",
-  "error.422.blocked": "Too many attempts. Try again in {retry_after_minutes} min.",
+  "error.422.blocked": "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min).",
   "error.429.rate_limit": "Please wait before requesting another code.",
   "error.400.no_verified_contact": "No verified contact for this method.",
   "error.400.wrong_password": "Your current password is incorrect.",
@@ -756,7 +756,7 @@ export const authI18nBundleEn: I18nDictionary = {
   "error.400.code_required": "A code is required.",
   "error.400.totp_not_pending": "Start two-factor setup first.",
   "error.423.account_locked":
-    "Account locked. Try again in {retry_after_minutes} min.",
+    "Account locked. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min).",
   "error.429.magic_link_rate": "Too many login-link requests. Try again later.",
   "error.400.passkey_invalid": "Passkey verification failed.",
   "error.400.passkey_challenge_expired": "Passkey request expired. Try again.",

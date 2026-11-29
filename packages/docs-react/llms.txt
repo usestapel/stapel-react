@@ -1,4 +1,4 @@
-# @stapel/docs-react 0.9.2
+# @stapel/docs-react 0.9.3
 
 Headless React flow pair for stapel-docs (contract >=0.10 <0.11) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -109,7 +109,7 @@ Paths are relative to `/docs/api/v1/`.
 - useDocStream(documentId: string, options?: DocStreamOptions — 6 optional) → DocStreamBag
 
 ## Errors (render t(code, params); UX from remediation)
-95 keys (full catalog: manifest.json §errors). By remediation: fix_input 44 · retry 37 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 2.
+96 keys (full catalog: manifest.json §errors). By remediation: fix_input 45 · retry 37 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 2.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -122,7 +122,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

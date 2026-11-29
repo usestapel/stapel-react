@@ -353,7 +353,10 @@ export interface components {
              * @example workspaces
              */
             owner: string;
-            /** @description Whether it answered within OWNER_ALIVE_MAX_AGE_HOURS */
+            /**
+             * @description Whether it answered within OWNER_ALIVE_MAX_AGE_HOURS
+             * @example false
+             */
             alive: boolean;
             /**
              * @description ISO datetime of its last answer, null if it never answered
@@ -373,7 +376,10 @@ export interface components {
              *     ]
              */
             declared_subject_types?: string[];
-            /** @description Subjects it says it holds */
+            /**
+             * @description Subjects it says it holds
+             * @example []
+             */
             answered_subject_types?: string[];
         };
         /** @description A data-subject request and the statutory clocks on it. */
@@ -470,7 +476,10 @@ export interface components {
             counts?: {
                 [key: string]: unknown;
             };
-            /** @description Whether this owner never answered at all — still waiting, or timed out in silence. A failed part answered; this one did not */
+            /**
+             * @description Whether this owner never answered at all — still waiting, or timed out in silence. A failed part answered; this one did not
+             * @example false
+             */
             unanswered?: boolean;
         };
         /** @description State of an erasure request, with everything it is waiting on. */
@@ -535,9 +544,15 @@ export interface components {
              * @example 2026-09-23T09:00:00Z
              */
             grace_ends_at?: string | null;
-            /** @description Per-owner receipts */
+            /**
+             * @description Per-owner receipts
+             * @example []
+             */
             parts?: components["schemas"]["ErasurePartDTO"][];
-            /** @description Per-processor deletion windows */
+            /**
+             * @description Per-processor deletion windows
+             * @example []
+             */
             obligations?: components["schemas"]["SubprocessorObligationDTO"][];
             /**
              * @description Owners still blocking completion
@@ -604,7 +619,10 @@ export interface components {
              * @example 2026-07-01T12:00:00Z
              */
             expires_at: string | null;
-            /** @description Whether sections are missing from the archive */
+            /**
+             * @description Whether sections are missing from the archive
+             * @example false
+             */
             is_partial?: boolean;
             /**
              * @description Sections that could not be included

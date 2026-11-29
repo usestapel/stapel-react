@@ -138,6 +138,16 @@
     "en": "Invalid advertisement ID"
   },
   {
+    "code": "error.400.too_many_ids",
+    "status": 400,
+    "params": [
+      "requested",
+      "limit"
+    ],
+    "remediation": "fix_input",
+    "en": "Too many ids: {requested} requested, at most {limit} per batch request"
+  },
+  {
     "code": "error.400.validation_error",
     "status": 400,
     "params": [],
@@ -393,10 +403,12 @@
     "code": "error.429.rate_limit",
     "status": 429,
     "params": [
+      "retry_after_display",
+      "retry_after",
       "retry_after_minutes"
     ],
     "remediation": "wait_and_retry",
-    "en": "Too many attempts. Try again in {retry_after_minutes} minutes."
+    "en": "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)."
   },
   {
     "code": "error.429.too_many_requests",

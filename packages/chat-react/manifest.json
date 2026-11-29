@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/chat-react",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "backend": {
     "module": "stapel-chat",
-    "contract": ">=0.11 <0.12"
+    "contract": ">=0.13 <0.14"
   },
   "layers": [
     "api",
@@ -21,7 +21,7 @@
       "path": "/chat/api/v1/conversations/{conversation_id}/activity",
       "tag": "Chat",
       "request": "ActivityRequest",
-      "response": null
+      "response": "ActivityResponse"
     },
     "chat_api_v1_conversations_clear_create": {
       "method": "POST",
@@ -50,6 +50,13 @@
       "tag": "Chat",
       "request": null,
       "response": "PaginatedConversationResponseList"
+    },
+    "chat_api_v1_conversations_messages_attachments_retrieve": {
+      "method": "GET",
+      "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/attachments/{index}",
+      "tag": "Chat",
+      "request": null,
+      "response": null
     },
     "chat_api_v1_conversations_messages_create": {
       "method": "POST",
@@ -84,7 +91,7 @@
       "path": "/chat/api/v1/conversations/{conversation_id}/read",
       "tag": "Chat",
       "request": "MarkReadRequest",
-      "response": null
+      "response": "MarkReadResponse"
     },
     "chat_api_v1_conversations_rejoin_create": {
       "method": "POST",
@@ -270,6 +277,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.chat_invalid_membership": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.chat_invalid_reply": {
       "status": 400,
       "params": [],
@@ -401,6 +413,14 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -426,6 +446,13 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.chat_attachment_not_owned": {
+      "status": 403,
+      "params": [
+        "index"
+      ],
+      "remediation": "fix_input"
+    },
     "error.403.chat_not_author": {
       "status": 403,
       "params": [],
@@ -437,6 +464,11 @@
       "remediation": "retry"
     },
     "error.403.chat_not_participant": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.chat_rooms_forbidden": {
       "status": 403,
       "params": [],
       "remediation": "retry"
@@ -467,6 +499,11 @@
       "remediation": "verify"
     },
     "error.404.ad_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.404.chat_attachment_not_found": {
       "status": 404,
       "params": [],
       "remediation": "retry"
@@ -549,6 +586,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -562,6 +601,11 @@
       "status": 500,
       "params": [],
       "remediation": "contact_support"
+    },
+    "error.503.chat_attachment_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "retry"
     },
     "error.503.chat_blocks_unavailable": {
       "status": 503,
@@ -973,6 +1017,7 @@
     "error.400.chat_invalid_attachment",
     "error.400.chat_invalid_direct",
     "error.400.chat_invalid_kind",
+    "error.400.chat_invalid_membership",
     "error.400.chat_invalid_reply",
     "error.400.chat_kind_disabled",
     "error.400.chat_message_deleted",
@@ -994,20 +1039,24 @@
     "error.400.field.required",
     "error.400.field.unique",
     "error.400.invalid_ad_id",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.chat_attachment_not_owned",
     "error.403.chat_not_author",
     "error.403.chat_not_operator",
     "error.403.chat_not_participant",
+    "error.403.chat_rooms_forbidden",
     "error.403.chat_send_refused",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",
     "error.403.verification_required",
     "error.404.ad_not_found",
+    "error.404.chat_attachment_not_found",
     "error.404.chat_conversation_not_found",
     "error.404.chat_message_not_found",
     "error.404.not_found",
@@ -1026,6 +1075,7 @@
     "error.429.rate_limit",
     "error.429.too_many_requests",
     "error.500.internal",
+    "error.503.chat_attachment_unavailable",
     "error.503.chat_blocks_unavailable",
     "error.503.mandate_unavailable"
   ],

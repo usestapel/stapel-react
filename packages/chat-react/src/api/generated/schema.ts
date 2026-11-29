@@ -227,6 +227,35 @@ export interface paths {
         patch: operations["chat_api_v1_conversations_messages_partial_update"];
         trace?: never;
     };
+    "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/attachments/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Open one attachment: a redirect to a URL resolved for this request.
+         *
+         *     The link that does not expire. A private CDN object is served by a signed
+         *     URL that lives minutes, so anything kept longer than a page view — a
+         *     download button, an e-mail, a push notification, a bus event — carries
+         *     this route instead (``href`` on every attachment). Each request repeats
+         *     the history's own checks (participant, the caller's cleared mark, not a
+         *     tombstone) before anything is resolved, and answers ``302`` to the fresh
+         *     URL with ``Cache-Control: private, no-store``.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["chat_api_v1_conversations_messages_attachments_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/api/v1/conversations/{conversation_id}/read": {
         parameters: {
             query?: never;
@@ -387,6 +416,13 @@ export interface components {
             /** @description A name from the open activity registry — ``typing``, */
             state: string;
         };
+        /** @description The announced activity and how long a client shows it. */
+        ActivityResponse: {
+            /** @description A registered activity state, e.g. typing. */
+            state: string;
+            /** @description Seconds the state stays shown without a refresh. */
+            ttl_s: number;
+        };
         /**
          * @description One attachment, carrying everything a bubble needs to paint on first
          *     frame — no second round trip, and no reflow when the asset lands.
@@ -442,6 +478,8 @@ export interface components {
             variants?: {
                 [key: string]: unknown;
             }[];
+            /** @description This module's stable link to the attachment */
+            href?: string | null;
         };
         /** @description A conversation (thread). */
         ConversationResponse: {
@@ -489,6 +527,10 @@ export interface components {
              * @description Where the REQUESTING user's history of this thread starts
              */
             cleared_at?: string | null;
+            /** @description ``explicit`` (the participants are the membership) or */
+            membership?: string;
+            /** @description The room's topic, blank when the header is the counterpart or */
+            title?: string;
         };
         /** @description Create a conversation. */
         CreateConversationRequest: {
@@ -502,6 +544,10 @@ export interface components {
             subject_key?: string;
             /** @description Ignored — the scope is resolved server-side from the */
             scope_key?: string;
+            /** @description ``explicit`` (default — the participants are the */
+            membership?: string;
+            /** @description The room's topic (optional, ≤200 chars) */
+            title?: string;
         };
         /**
          * @description The one line an inbox row draws under the title.
@@ -541,6 +587,13 @@ export interface components {
             upto_seq: number;
             /** @description seq of the newest message the client holds. Omit */
             delivered_upto_seq?: number;
+        };
+        /** @description Whether each marker moved (a marker never goes backwards). */
+        MarkReadResponse: {
+            /** @description The read marker moved. */
+            updated: boolean;
+            /** @description The delivery marker moved. */
+            delivered: boolean;
         };
         /**
          * @description A single message — or its tombstone.
@@ -593,28 +646,58 @@ export interface components {
         };
         PaginatedConversationResponseList: {
             items: components["schemas"]["ConversationResponse"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         PaginatedMessageResponseList: {
             items: components["schemas"]["MessageResponse"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
         };
         /** @description A conversation participant. */
@@ -819,12 +902,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
             };
         };
     };
@@ -953,6 +1037,28 @@ export interface operations {
             };
         };
     };
+    chat_api_v1_conversations_messages_attachments_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                index: number;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to a freshly resolved URL */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     chat_api_v1_conversations_read_create: {
         parameters: {
             query?: never;
@@ -970,12 +1076,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MarkReadResponse"];
+                };
             };
         };
     };

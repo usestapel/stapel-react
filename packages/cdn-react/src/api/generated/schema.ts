@@ -33,8 +33,15 @@ export interface paths {
          *     and `max` in the params — page the batch. The ceiling exists because every
          *     snapshot may inline a preview, so batch size is response size.
          *
-         *     **Denormalize the result once**, when the ref is resolved. It is an immutable
-         *     snapshot, not something to recompute per render.
+         *     **Private and protected objects.** URLs to their bytes are returned only to
+         *     the caller holding the ref (its uploader) or a service caller
+         *     (`STAPEL_CDN["PRIVATE_URL_AUDIENCE"]`). Anyone else gets the snapshot's
+         *     metadata with `meta_reason: "not_authorized"` and no URL — the batch is not
+         *     refused, so public items in it still describe. A front end draws someone
+         *     else's private media through the service that decides who may see it.
+         *
+         *     **Keep the facts, not the URLs.** Geometry, size, duration and the preview do
+         *     not expire; a URL to a private object is signed and does.
          */
         post: operations["describe_media"];
         delete?: never;
@@ -777,6 +784,7 @@ export interface components {
             readonly variant_2160_url: string;
             /** @description Generated variants with geometry: [{tier, branch, url, width, height}] */
             readonly variants_meta: {
+                /** @description Ladder tier in px. Generated variants only, so always a number here; core's StapelImage render descriptor carries the same value as a string, because its tier can also be "original". */
                 tier: number;
                 /**
                  * @description None for thumbnail-class (min-side) tiers.
@@ -846,7 +854,7 @@ export interface components {
         /** @description ``POST /upload/image/``: the file plus the asset type to store it as. */
         ImageUploadRequest: {
             /**
-             * Format: uri
+             * Format: binary
              * @description The file to upload. Images: jpg, jpeg, png, gif, webp, avif, heic, heif. Videos: mp4, webm, mov, avi, mkv.
              */
             file: string;

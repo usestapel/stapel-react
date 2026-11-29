@@ -329,9 +329,9 @@ export const authI18nBundleEs: I18nDictionary = {
   "error.400.invalid_code_attempts":
     "Ese código no es correcto. Te quedan {attempts_remaining} intentos.",
   "error.422.blocked":
-    "Demasiados intentos. Inténtalo de nuevo en {retry_after_minutes} min.",
+    "Demasiados intentos. Inténtalo de nuevo en {retry_after_display} ({retry_after} s, unos {retry_after_minutes} min).",
   "error.429.rate_limit":
-    "Espera {retry_after_minutes} min antes de pedir otro código.",
+    "Espera {retry_after_display} ({retry_after} s, unos {retry_after_minutes} min) antes de pedir otro código.",
   "error.400.no_verified_contact":
     "No hay ningún contacto verificado para este método.",
   "error.400.wrong_password": "Tu contraseña actual no es correcta.",
@@ -344,7 +344,7 @@ export const authI18nBundleEs: I18nDictionary = {
   "error.400.totp_not_pending":
     "Empieza primero la configuración del segundo factor.",
   "error.423.account_locked":
-    "Cuenta bloqueada. Inténtalo de nuevo en {retry_after_minutes} min.",
+    "Cuenta bloqueada. Inténtalo de nuevo en {retry_after_display} ({retry_after} s, unos {retry_after_minutes} min).",
   "error.429.magic_link_rate":
     "Demasiadas solicitudes de enlace de acceso. Inténtalo más tarde.",
   "error.400.passkey_invalid": "No se pudo verificar la passkey.",

@@ -19,7 +19,7 @@ export interface paths {
         put?: never;
         /**
          * Register push token
-         * @description List the caller's push devices, or register one.
+         * @description Register this installation's push token, or refresh it. Call it after every sign-in and on every token refresh. The row is bound to the caller's session, which is deleted with it when the session is revoked or expires: the session the access token names (`sid`), or — only for a token that names none — `session_id`. With `device_id` the row is also bound to the installation: a new token from the same installation replaces the old one in the same row, and the installation's rows under other accounts are removed. A token still live for another account answers 409 unless that row carries the same `device_id` (the same installation switching accounts), in which case it is handed over.
          *
          *     **Permissions:** `IsNotAnonymousUser`
          */
@@ -41,8 +41,9 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Unregister push token
-         * @description Unregister a push notification token.
+         * Unregister push token (deprecated: token in the URL)
+         * @deprecated
+         * @description Deprecated — use `POST devices/unregister/`, which carries the token in the body instead of the URL path.
          *
          *     **Permissions:** `IsNotAnonymousUser`
          */
@@ -76,6 +77,28 @@ export interface paths {
          *     **Permissions:** `IsNotAnonymousUser`
          */
         delete: operations["unregister_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/api/v1/devices/unregister/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unregister this device (token or device_id in the body)
+         * @description Call it on sign-out, before the session ends, and when the person switches push off. Send exactly one of `token` or `device_id`. Only the caller's own rows are removed.
+         *
+         *     **Permissions:** `IsNotAnonymousUser`
+         */
+        post: operations["unregister_push_device"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -187,8 +210,23 @@ export interface components {
              * @example 2026-03-18T08:02:11Z
              */
             last_seen: string;
+            /**
+             * @description The installation id this row was registered with, or null
+             * @example 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
+             */
+            device_id?: string | null;
+            /**
+             * @description True when the row is deleted together with the session that registered it
+             * @example true
+             */
+            session_bound?: boolean;
         };
-        /** @description Register a push token. */
+        /**
+         * @description Register a push token.
+         *
+         *     Send it on every sign-in and every token refresh: a repeat refreshes the
+         *     same row, and the row is bound to the session that sent it.
+         */
         DeviceTokenRequest: {
             /**
              * @description FCM device token
@@ -200,6 +238,16 @@ export interface components {
              * @example ios
              */
             platform: string;
+            /**
+             * @description The installation's stable id, generated once per install (opaque, 16-255 characters of letters, digits and - . _ ~ : + / =). A new token from the same installation refreshes its row instead of adding one, and a token still held by another account is handed over (instead of 409) when that row carries the same device_id
+             * @example 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
+             */
+            device_id?: string | null;
+            /**
+             * @description Only for access tokens without a session claim (issued by stapel-auth before 0.54.0) — the id auth's session list marks is_current. Ignored, not refused, when the token carries the session (sid) or the service can read it itself. When that session is revoked or expires the row is deleted
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
+            session_id?: string | null;
         };
         /** @description Push token registration result. */
         DeviceTokenResponse: {
@@ -213,6 +261,34 @@ export interface components {
              * @example ios
              */
             platform: string;
+            /**
+             * @description The installation id the row carries, or null
+             * @example 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
+             */
+            device_id?: string | null;
+            /**
+             * @description True when the row is bound to a session and is deleted when that session is revoked or expires
+             * @example true
+             */
+            session_bound?: boolean;
+        };
+        /**
+         * @description Unregister this installation's push device. Send exactly one of ``token`` or ``device_id``.
+         *
+         *     The token travels in the body, never in the URL: it is a bearer value
+         *     and URLs end up in access logs and traces.
+         */
+        DeviceUnregisterRequest: {
+            /**
+             * @description The device token to remove
+             * @example eHh4eHg6dG9rZW4...
+             */
+            token?: string | null;
+            /**
+             * @description The installation id to remove every row of (for the caller's account)
+             * @example 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
+             */
+            device_id?: string | null;
         };
         /** @description Notification feed item. */
         FeedItemResponse: {
@@ -237,7 +313,12 @@ export interface components {
              * @example Your listing was blocked for guideline violations.
              */
             body: string;
-            /** @description Extra data (deep links etc) */
+            /**
+             * @description Extra data (deep links etc)
+             * @example {
+             *       "listing_id": "8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e"
+             *     }
+             */
             data: {
                 [key: string]: unknown;
             };
@@ -256,7 +337,10 @@ export interface components {
         FeedReadRequest: {
             /** @description Feed item ids to mark read — the ids from GET feed/. Ignored when `all` is true */
             ids?: string[];
-            /** @description Mark every unread row of the caller's feed read */
+            /**
+             * @description Mark every unread row of the caller's feed read
+             * @example false
+             */
             all?: boolean;
         };
         /** @description What the mark-as-read write actually changed. */
@@ -266,22 +350,43 @@ export interface components {
              * @example 3
              */
             marked: number;
-            /** @description The caller's unread rows remaining after the write */
+            /**
+             * @description The caller's unread rows remaining after the write
+             * @example 0
+             */
             unread_count: number;
         };
         PaginatedFeedItemResponseList: {
             items: components["schemas"]["FeedItemResponse"][];
-            /** @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             next_anchor?: (string | number) | null;
-            /** @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this. */
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
             prev_anchor?: (string | number) | null;
-            /** @description Whether there are more items after this page */
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
             has_next: boolean;
-            /** @description Whether there are items before this page */
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
             has_prev: boolean;
-            /** @description Number of items in current page */
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
             count: number;
-            /** @description Unread rows in the caller's whole feed — not just this page. */
+            /**
+             * @description Unread rows in the caller's whole feed — not just this page.
+             * @example 0
+             */
             unread_count: number;
         };
         /** @description Structured error returned by all Stapel API endpoints. */
@@ -331,6 +436,14 @@ export interface operations {
                     "application/json": components["schemas"]["DeviceListItemResponse"][];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
         };
     };
     register_device_token: {
@@ -357,6 +470,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -392,6 +513,14 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -419,6 +548,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    unregister_push_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeviceUnregisterRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DeviceUnregisterRequest"];
+                "multipart/form-data": components["schemas"]["DeviceUnregisterRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
             };
             404: {
                 headers: {

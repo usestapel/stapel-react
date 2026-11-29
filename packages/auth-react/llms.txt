@@ -1,6 +1,6 @@
-# @stapel/auth-react 0.28.1
+# @stapel/auth-react 0.28.2
 
-Headless React flow pair for stapel-auth (contract >=0.50 <0.51) — business + state, zero visual opinion.
+Headless React flow pair for stapel-auth (contract >=0.54 <0.55) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -223,7 +223,7 @@ Paths are relative to `/auth/api/v1/`.
 - usePasskeyLogin(webauthnGet?: WebauthnBinding) → PasskeyLoginBag
 
 ## Errors (render t(code, params); UX from remediation)
-144 keys (full catalog: manifest.json §errors). By remediation: fix_input 62 · retry 38 · reauthenticate 17 · contact_support 9 · verify 9 · wait_and_retry 9.
+146 keys (full catalog: manifest.json §errors). By remediation: fix_input 64 · retry 38 · reauthenticate 17 · contact_support 9 · verify 9 · wait_and_retry 9.
 Param-bearing keys (interpolation slots matter):
 - error.400.attribution_invalid [400] → fix_input {captured_at}
 - error.400.field.blank [400] → fix_input {field}
@@ -238,9 +238,10 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
 - error.400.invalid_code_attempts [400] → fix_input {attempts_remaining}
-- error.422.blocked [422] → wait_and_retry {retry_after_minutes}
-- error.423.account_locked [423] → wait_and_retry {retry_after_minutes}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.422.blocked [422] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
+- error.423.account_locked [423] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

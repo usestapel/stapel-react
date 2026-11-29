@@ -196,6 +196,7 @@ export const DEMO_DETAIL: ListingDetailData = {
   auto_republish: false,
   countable: true,
   stock_quantity: 1,
+  stock: { in_stock: true, quantity: 1, source: "listing" },
   published_at: "2026-08-01T10:00:00Z",
   expires_at: "2026-08-31T10:00:00Z",
   created_at: "2026-07-30T09:00:00Z",

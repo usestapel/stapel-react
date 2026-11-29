@@ -433,6 +433,8 @@ export interface components {
             token: string;
             /** @description The media server the token is for — where the BROWSER connects, */
             url: string;
+            /** @description STUN/TURN servers to add to the media SDK's ICE */
+            ice_servers?: components["schemas"]["IceServer"][];
         };
         /**
          * @description The outcome of a host deny action.
@@ -445,6 +447,15 @@ export interface components {
         DenyResponse: {
             /** @description The now-denied participant (`status` reads `denied`) */
             participant: components["schemas"]["ParticipantResponse"];
+        };
+        /** @description One ``RTCIceServer`` entry, passed to the media SDK unchanged. */
+        IceServer: {
+            /** @description ``stun:`` / ``turn:`` / ``turns:`` URLs */
+            urls: string[];
+            /** @description The TURN username; "" for STUN */
+            username?: string;
+            /** @description The TURN credential; "" for STUN */
+            credential?: string;
         };
         /** @description Join a room. */
         JoinRequest: {
@@ -461,6 +472,8 @@ export interface components {
             participant: components["schemas"]["ParticipantResponse"];
             /** @description A signed join token (only when status == admitted) */
             token?: string | null;
+            /** @description STUN/TURN servers to add to the media SDK's ICE */
+            ice_servers?: components["schemas"]["IceServer"][];
         };
         /** @description Admit or deny a waiting participant. */
         LobbyActionRequest: {
@@ -473,6 +486,8 @@ export interface components {
             token: string;
             /** @description Where the browser connects */
             url: string;
+            /** @description STUN/TURN servers for the media SDK, as on the grant */
+            ice_servers?: components["schemas"]["IceServer"][];
         };
         /** @description An anchor-paginated page of participants (mirrors core AnchorPagination). */
         ParticipantListResponse: {
@@ -565,6 +580,13 @@ export interface components {
             first_seen: string;
             /** @description Last moment present in the window (ISO-8601, clipped) */
             last_seen: string;
+        };
+        /** @description The ingress's answer to a provider webhook it verified. */
+        WebhookAck: {
+            /** @description The provider's event name, as parsed from the signed body */
+            event: string | null;
+            /** @description Always true on a 200; a body that fails verification is a 400 */
+            ok?: boolean;
         };
     };
     responses: never;
@@ -928,12 +950,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
             };
         };
     };

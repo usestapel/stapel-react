@@ -1181,7 +1181,8 @@ export interface components {
         Feature: {
             readonly id: number;
             name: string;
-            slug?: string;
+            /** @default  */
+            slug: string;
             icon?: string;
             comment?: string;
             readonly config: Omit<components["schemas"]["FeatureConfig"], "type">;
@@ -1298,7 +1299,8 @@ export interface components {
             /** Siblings count */
             readonly tn_siblings_count: number;
             name: string;
-            slug?: string;
+            /** @default  */
+            slug: string;
             icon?: string;
             comment?: string;
             mandatory?: boolean;
@@ -1363,7 +1365,8 @@ export interface components {
             /** Parent */
             tn_parent?: number | null;
             name: string;
-            slug?: string;
+            /** @default  */
+            slug: string;
             icon?: string;
             comment?: string;
             readonly config: Omit<components["schemas"]["FeatureConfig"], "type">;
@@ -1456,7 +1459,8 @@ export interface components {
             /** Siblings count */
             readonly tn_siblings_count: number;
             name: string;
-            slug?: string;
+            /** @default  */
+            slug: string;
             icon?: string;
             comment?: string;
             mandatory?: boolean;
@@ -1521,9 +1525,7 @@ export interface components {
         FeatureEditorDraftResponse: {
             /**
              * @description JSON-encoded draft string, null if no draft saved
-             * @example {
-             *       "features": []
-             *     }
+             * @example {"features": []}
              */
             draft: string | null;
         };
@@ -1648,7 +1650,8 @@ export interface components {
             /** Parent */
             tn_parent?: number | null;
             name: string;
-            slug?: string;
+            /** @default  */
+            slug: string;
             icon?: string;
             comment?: string;
             readonly config: Omit<components["schemas"]["FeatureConfig"], "type">;
@@ -1938,54 +1941,114 @@ export interface components {
         };
         PaginatedCategoryList: {
             pagination: {
-                /** @description Current page number */
+                /**
+                 * @description Current page number
+                 * @example 1
+                 */
                 page: number;
-                /** @description Number of items per page */
+                /**
+                 * @description Number of items per page
+                 * @example 20
+                 */
                 page_size: number;
-                /** @description Total number of pages */
+                /**
+                 * @description Total number of pages
+                 * @example 1
+                 */
                 total_pages: number;
-                /** @description Total number of items */
+                /**
+                 * @description Total number of items
+                 * @example 1
+                 */
                 total_count: number;
-                /** @description Whether there is a next page */
+                /**
+                 * @description Whether there is a next page
+                 * @example false
+                 */
                 has_next: boolean;
-                /** @description Whether there is a previous page */
+                /**
+                 * @description Whether there is a previous page
+                 * @example false
+                 */
                 has_previous: boolean;
             };
             revisions: {
-                /** @description Minimum revision in current response */
+                /**
+                 * @description Minimum revision in current response
+                 * @example 1
+                 */
                 min: number | null;
-                /** @description Maximum revision in current response */
+                /**
+                 * @description Maximum revision in current response
+                 * @example 1
+                 */
                 max: number | null;
-                /** @description Global maximum revision in the table */
+                /**
+                 * @description Global maximum revision in the table
+                 * @example 1
+                 */
                 global_max: number;
-                /** @description IDs of soft-deleted items since min_revision */
+                /**
+                 * @description IDs of soft-deleted items since min_revision
+                 * @example []
+                 */
                 deleted_ids: number[];
             };
             results: components["schemas"]["Category"][];
         };
         PaginatedFeatureCompactList: {
             pagination: {
-                /** @description Current page number */
+                /**
+                 * @description Current page number
+                 * @example 1
+                 */
                 page: number;
-                /** @description Number of items per page */
+                /**
+                 * @description Number of items per page
+                 * @example 20
+                 */
                 page_size: number;
-                /** @description Total number of pages */
+                /**
+                 * @description Total number of pages
+                 * @example 1
+                 */
                 total_pages: number;
-                /** @description Total number of items */
+                /**
+                 * @description Total number of items
+                 * @example 1
+                 */
                 total_count: number;
-                /** @description Whether there is a next page */
+                /**
+                 * @description Whether there is a next page
+                 * @example false
+                 */
                 has_next: boolean;
-                /** @description Whether there is a previous page */
+                /**
+                 * @description Whether there is a previous page
+                 * @example false
+                 */
                 has_previous: boolean;
             };
             revisions: {
-                /** @description Minimum revision in current response */
+                /**
+                 * @description Minimum revision in current response
+                 * @example 1
+                 */
                 min: number | null;
-                /** @description Maximum revision in current response */
+                /**
+                 * @description Maximum revision in current response
+                 * @example 1
+                 */
                 max: number | null;
-                /** @description Global maximum revision in the table */
+                /**
+                 * @description Global maximum revision in the table
+                 * @example 1
+                 */
                 global_max: number;
-                /** @description IDs of soft-deleted items since min_revision */
+                /**
+                 * @description IDs of soft-deleted items since min_revision
+                 * @example []
+                 */
                 deleted_ids: number[];
             };
             results: components["schemas"]["FeatureCompact"][];
@@ -2098,7 +2161,8 @@ export interface components {
             /** Siblings count */
             readonly tn_siblings_count?: number;
             name?: string;
-            slug?: string;
+            /** @default  */
+            slug: string;
             icon?: string;
             comment?: string;
             mandatory?: boolean;

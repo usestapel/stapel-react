@@ -38,14 +38,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Public read-only currency catalog (list + retrieve by ISO code).
-         *
-         *     Writes happen through the Django admin (staff), the management
-         *     commands, or the rate-update task — never through this API.
-         *
-         *     The serializer seam here is DRF's own: subclass, set
-         *     ``serializer_class`` (or override ``get_serializer_class()``) and
-         *     remount the URL in the host project.
+         * @description An unknown or inactive code is core's ``error.404.not_found``
+         *     (DRF's ``Http404`` through the core exception handler).
          *
          *     **Permissions:** `AllowAny`
          */

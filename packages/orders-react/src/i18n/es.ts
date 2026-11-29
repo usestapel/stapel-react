@@ -58,6 +58,7 @@ export const ordersI18nBundleEs: I18nDictionary = {
   "orders.status.completed": "Completado",
   "orders.status.cancelled": "Cancelado",
   "orders.status.needs_review": "En revisión",
+  "orders.status.refunded": "Reembolsado",
   "orders.status.unknown": "Estado desconocido",
 };
 

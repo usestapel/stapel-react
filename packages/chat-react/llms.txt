@@ -1,6 +1,6 @@
-# @stapel/chat-react 0.23.1
+# @stapel/chat-react 0.23.2
 
-Headless React flow pair for stapel-chat (contract >=0.11 <0.12) — business + state, zero visual opinion.
+Headless React flow pair for stapel-chat (contract >=0.13 <0.14) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -26,6 +26,7 @@ Paths are relative to `/chat/api/v1/`.
 - chat_api_v1_conversations_create: POST /conversations
 - chat_api_v1_conversations_destroy: DELETE /conversations/{conversation_id}
 - chat_api_v1_conversations_list: GET /conversations
+- chat_api_v1_conversations_messages_attachments_retrieve: GET /conversations/{conversation_id}/messages/{message_id}/attachments/{index}
 - chat_api_v1_conversations_messages_create: POST /conversations/{conversation_id}/messages
 - chat_api_v1_conversations_messages_destroy: DELETE /conversations/{conversation_id}/messages/{message_id}
 - chat_api_v1_conversations_messages_list: GET /conversations/{conversation_id}/messages
@@ -58,7 +59,7 @@ Paths are relative to `/chat/api/v1/`.
 - useAttachmentDraft(options: UseAttachmentDraftOptions — required { upload: AttachmentUpload }, 1 optional) → AttachmentDraftBag
 
 ## Errors (render t(code, params); UX from remediation)
-65 keys (full catalog: manifest.json §errors). By remediation: fix_input 32 · retry 20 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+71 keys (full catalog: manifest.json §errors). By remediation: fix_input 35 · retry 23 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -71,7 +72,9 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.403.chat_attachment_not_owned [403] → fix_input {index}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/cdn-react",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "backend": {
     "module": "stapel-cdn",
-    "contract": ">=0.30 <0.31"
+    "contract": ">=0.31 <0.32"
   },
   "layers": [
     "api",
@@ -266,6 +266,14 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.too_many_refs": {
       "status": 400,
       "params": [
@@ -407,6 +415,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -660,6 +670,7 @@
     "error.400.invalid_image_type",
     "error.400.missing_fields",
     "error.400.no_file",
+    "error.400.too_many_ids",
     "error.400.too_many_refs",
     "error.400.validation_error",
     "error.400.verification_failed",

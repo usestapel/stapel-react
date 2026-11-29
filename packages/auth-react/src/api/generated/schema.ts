@@ -2693,7 +2693,28 @@ export interface components {
         };
         /** @description Authentication response with user data and tokens. */
         AuthResponse: {
-            /** @description Authenticated user object */
+            /**
+             * @description Authenticated user object
+             * @example {
+             *       "id": "550e8400-e29b-41d4-a716-446655440000",
+             *       "username": "user_550e8400",
+             *       "email": "user@example.com",
+             *       "phone": null,
+             *       "auth_type": "email",
+             *       "is_email_verified": true,
+             *       "is_phone_verified": false,
+             *       "is_anonymous": false,
+             *       "is_staff": false,
+             *       "is_superuser": false,
+             *       "oauth_provider": null,
+             *       "avatar": null,
+             *       "bio": "",
+             *       "created_at": "2026-06-19T12:00:00Z",
+             *       "last_login": "2026-06-19T12:00:00Z",
+             *       "onboarding_completed": false,
+             *       "profile_completed": false
+             *     }
+             */
             readonly user: components["schemas"]["User"];
             /**
              * @description Authentication outcome
@@ -2706,7 +2727,13 @@ export interface components {
              * @enum {string}
              */
             status: "AuthResponse";
-            /** @description JWT token pair */
+            /**
+             * @description JWT token pair
+             * @example {
+             *       "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+             *       "access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+             *     }
+             */
             tokens: components["schemas"]["TokenPairResponse"];
         };
         /**
@@ -2768,7 +2795,10 @@ export interface components {
              * @example workspaces
              */
             owner: string;
-            /** @description Whether it answered within OWNER_ALIVE_MAX_AGE_HOURS */
+            /**
+             * @description Whether it answered within OWNER_ALIVE_MAX_AGE_HOURS
+             * @example false
+             */
             alive: boolean;
             /**
              * @description ISO datetime of its last answer, null if it never answered
@@ -2788,7 +2818,10 @@ export interface components {
              *     ]
              */
             declared_subject_types?: string[];
-            /** @description Subjects it says it holds */
+            /**
+             * @description Subjects it says it holds
+             * @example []
+             */
             answered_subject_types?: string[];
         };
         /** @description Delayed change cancelled. */
@@ -2961,6 +2994,10 @@ export interface components {
             code: string;
             /** @description Optional advertising attribution captured by the client on the landing page: {click_id?, click_id_type?: gclid|gbraid|wbraid|yclid|fbclid|ttclid, captured_at, utm?, landing_ref?}. The click identifier may be omitted when utm.source or landing_ref names the channel (an email or aggregator landing carries no click id); an identifier without its type, and a record carrying none of the three, are malformed. Stored against the account only when this call registers it; ignored on a login. Unknown keys are ignored; a malformed object is dropped (logged server-side) and never refuses the request, and an invalid landing_ref is dropped on its own. */
             attribution?: components["schemas"]["SignupAttribution"] | null;
+            /** @description Optional opaque object copied verbatim into the user.signed_up fact (e.g. a referral code another module reads). Auth never interprets it. At most 16 keys of [A-Za-z0-9_.:-] (max 64 characters), scalar values only (string up to 256 characters, bool, number, null), at most 2048 bytes as JSON. Anything else refuses the request with error.400.signup_context_invalid. */
+            signup_context?: {
+                [key: string]: (string | number | boolean) | null;
+            } | null;
         };
         /** @description One data owner's receipt for an erasure. */
         ErasurePartDTO: {
@@ -2993,7 +3030,10 @@ export interface components {
             counts?: {
                 [key: string]: unknown;
             };
-            /** @description Whether this owner never answered at all — still waiting, or timed out in silence. A failed part answered; this one did not */
+            /**
+             * @description Whether this owner never answered at all — still waiting, or timed out in silence. A failed part answered; this one did not
+             * @example false
+             */
             unanswered?: boolean;
         };
         /** @description State of an erasure request, with everything it is waiting on. */
@@ -3058,9 +3098,15 @@ export interface components {
              * @example 2026-09-23T09:00:00Z
              */
             grace_ends_at?: string | null;
-            /** @description Per-owner receipts */
+            /**
+             * @description Per-owner receipts
+             * @example []
+             */
             parts?: components["schemas"]["ErasurePartDTO"][];
-            /** @description Per-processor deletion windows */
+            /**
+             * @description Per-processor deletion windows
+             * @example []
+             */
             obligations?: components["schemas"]["SubprocessorObligationDTO"][];
             /**
              * @description Owners still blocking completion
@@ -3127,7 +3173,10 @@ export interface components {
              * @example 2026-07-01T12:00:00Z
              */
             expires_at: string | null;
-            /** @description Whether sections are missing from the archive */
+            /**
+             * @description Whether sections are missing from the archive
+             * @example false
+             */
             is_partial?: boolean;
             /**
              * @description Sections that could not be included
@@ -3350,7 +3399,10 @@ export interface components {
         };
         /** @description Available login methods for this deployment. */
         LoginCapabilities: {
-            /** @description Enabled OAuth providers */
+            /**
+             * @description Enabled OAuth providers
+             * @example []
+             */
             oauth: components["schemas"]["OAuthProviderInfo"][];
             /**
              * @description Phone OTP login enabled
@@ -3362,7 +3414,10 @@ export interface components {
              * @example true
              */
             email: boolean;
-            /** @description Password login enabled */
+            /**
+             * @description Password login enabled
+             * @example false
+             */
             password: boolean;
             /**
              * @description SSO login enabled
@@ -3485,6 +3540,10 @@ export interface components {
             access_token: string;
             /** @description Optional advertising attribution captured by the client on the landing page: {click_id?, click_id_type?: gclid|gbraid|wbraid|yclid|fbclid|ttclid, captured_at, utm?, landing_ref?}. The click identifier may be omitted when utm.source or landing_ref names the channel (an email or aggregator landing carries no click id); an identifier without its type, and a record carrying none of the three, are malformed. Stored against the account only when this call registers it; ignored on a login. Unknown keys are ignored; a malformed object is dropped (logged server-side) and never refuses the request, and an invalid landing_ref is dropped on its own. */
             attribution?: components["schemas"]["SignupAttribution"] | null;
+            /** @description Optional opaque object copied verbatim into the user.signed_up fact (e.g. a referral code another module reads). Auth never interprets it. At most 16 keys of [A-Za-z0-9_.:-] (max 64 characters), scalar values only (string up to 256 characters, bool, number, null), at most 2048 bytes as JSON. Anything else refuses the request with error.400.signup_context_invalid. */
+            signup_context?: {
+                [key: string]: (string | number | boolean) | null;
+            } | null;
         };
         /**
          * @description Body for POST /oauth/links/ — same shape as OAuthSerializer (the login
@@ -3597,6 +3656,26 @@ export interface components {
             old_password: string;
             new_password: string;
         };
+        /**
+         * @description A password change that issued no new session.
+         *
+         *     The body is a ``SimpleStatusResponse`` with one possible ``status``; this
+         *     declaration names that value so the union below can be keyed by it.
+         */
+        PasswordChangedResponse: {
+            /**
+             * @description Always password_changed
+             *
+             *     * `password_changed` - password_changed (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            status: "null";
+        };
+        /**
+         * @description * `password_changed` - password_changed
+         * @enum {string}
+         */
+        PasswordChangedResponseStatusEnum: "password_changed";
         PasswordLogin: {
             /** @description Email or username */
             login: string;
@@ -3630,7 +3709,19 @@ export interface components {
         PasswordMethodMethodEnum: "password" | "email" | "phone" | "totp";
         /** @description Available methods for changing or resetting the password. */
         PasswordMethodsResponse: {
-            /** @description List of available change methods */
+            /**
+             * @description List of available change methods
+             * @example [
+             *       {
+             *         "method": "password",
+             *         "target": null
+             *       },
+             *       {
+             *         "method": "email",
+             *         "target": "u***@example.com"
+             *       }
+             *     ]
+             */
             methods: components["schemas"]["PasswordMethod"][];
             /**
              * @description Whether the account already has a password set
@@ -3638,7 +3729,7 @@ export interface components {
              */
             has_password: boolean;
         };
-        PasswordOtpChangeResponse: components["schemas"]["AuthResponse"] | components["schemas"]["SimpleStatusResponse"];
+        PasswordOtpChangeResponse: components["schemas"]["AuthResponse"] | components["schemas"]["PasswordChangedResponse"];
         /**
          * @description * `email` - email
          *     * `phone` - phone
@@ -3652,6 +3743,10 @@ export interface components {
             method: components["schemas"]["PasswordOtpMethodEnum"];
             code: string;
             new_password: string;
+            /** @description Used only when this verification promotes a guest session (a sign-up); see the sign-up endpoints. */
+            signup_context?: {
+                [key: string]: (string | number | boolean) | null;
+            } | null;
         };
         /**
          * @description DRF serializer mixin that validates a ``captcha_token`` field.
@@ -3670,6 +3765,10 @@ export interface components {
             phone?: string | null;
             username?: string | null;
             captcha_token?: string;
+            /** @description Optional opaque object copied verbatim into the user.signed_up fact (e.g. a referral code another module reads). Auth never interprets it. At most 16 keys of [A-Za-z0-9_.:-] (max 64 characters), scalar values only (string up to 256 characters, bool, number, null), at most 2048 bytes as JSON. Anything else refuses the request with error.400.signup_context_invalid. */
+            signup_context?: {
+                [key: string]: (string | number | boolean) | null;
+            } | null;
         };
         /**
          * @description DRF serializer mixin that validates a ``captcha_token`` field.
@@ -3789,6 +3888,10 @@ export interface components {
             code: string;
             /** @description Optional advertising attribution captured by the client on the landing page: {click_id?, click_id_type?: gclid|gbraid|wbraid|yclid|fbclid|ttclid, captured_at, utm?, landing_ref?}. The click identifier may be omitted when utm.source or landing_ref names the channel (an email or aggregator landing carries no click id); an identifier without its type, and a record carrying none of the three, are malformed. Stored against the account only when this call registers it; ignored on a login. Unknown keys are ignored; a malformed object is dropped (logged server-side) and never refuses the request, and an invalid landing_ref is dropped on its own. */
             attribution?: components["schemas"]["SignupAttribution"] | null;
+            /** @description Optional opaque object copied verbatim into the user.signed_up fact (e.g. a referral code another module reads). Auth never interprets it. At most 16 keys of [A-Za-z0-9_.:-] (max 64 characters), scalar values only (string up to 256 characters, bool, number, null), at most 2048 bytes as JSON. Anything else refuses the request with error.400.signup_context_invalid. */
+            signup_context?: {
+                [key: string]: (string | number | boolean) | null;
+            } | null;
         };
         /**
          * @description What kind of installation this is, as the deployment declares it.
@@ -3858,7 +3961,10 @@ export interface components {
              * @example /home
              */
             redirect_url?: string | null;
-            /** @description Echoes the `allow_unauthenticated_scanner` flag as actually applied and stored against this key (false unless explicitly set true on a `session_share` request) */
+            /**
+             * @description Echoes the `allow_unauthenticated_scanner` flag as actually applied and stored against this key (false unless explicitly set true on a `session_share` request)
+             * @example false
+             */
             allow_unauthenticated_scanner?: boolean;
         };
         /**
@@ -3906,7 +4012,10 @@ export interface components {
         QRStatusResponseStatusEnum: "pending" | "fulfilled" | "expired" | "rejected";
         /** @description Available registration methods for this deployment. */
         RegistrationCapabilities: {
-            /** @description Enabled OAuth providers */
+            /**
+             * @description Enabled OAuth providers
+             * @example []
+             */
             oauth: components["schemas"]["OAuthProviderInfo"][];
             /**
              * @description Phone OTP registration enabled
@@ -3918,15 +4027,18 @@ export interface components {
              * @example true
              */
             email: boolean;
-            /** @description Password registration enabled */
+            /**
+             * @description Password registration enabled
+             * @example false
+             */
             password: boolean;
             /**
-             * @description SSO/SAML JIT provisioning enabled
+             * @description SSO/SAML JIT provisioning enabled (AUTH_SSO_REGISTRATION; a channel stays open while its login OR registration axis is on, see stapel_auth.W015)
              * @example true
              */
             sso: boolean;
             /**
-             * @description Anonymous registration enabled
+             * @description Guest sessions may be minted (POST /anonymous/, AUTH_ANONYMOUS); a guest is not an account until promoted
              * @example true
              */
             anonymous: boolean;
@@ -4088,7 +4200,10 @@ export interface components {
              * @example true
              */
             is_current: boolean;
-            /** @description Whether login was flagged as suspicious */
+            /**
+             * @description Whether login was flagged as suspicious
+             * @example false
+             */
             is_suspicious: boolean;
         };
         /**
@@ -4144,10 +4259,48 @@ export interface components {
         /** @description Generic operation status acknowledgment. */
         SimpleStatusResponse: {
             /**
-             * @description Short status key describing the completed action (enum property replaced by openapi-typescript)
-             * @enum {string}
+             * @description Short status key describing the completed action
+             * @example ok
              */
-            status: "None";
+            status: string;
+        };
+        /** @description Declaration of :func:`site_payload` for the contract; never used to render. */
+        SiteBootstrap: {
+            /** @description The matched site's host (or the request host) */
+            host: string;
+            /** @description The request host is a declared site or alias */
+            matched: boolean;
+            /** @description The answering site is the primary one */
+            primary: boolean;
+            /** @description The site's locale; may be empty */
+            locale: string;
+            /** @description null when the deployment declares no sites */
+            brand: components["schemas"]["SiteBrand"] | null;
+            seo: components["schemas"]["SiteSeo"];
+        };
+        /** @description What the storefront paints on this host (``stapel_core.sites.Brand``). */
+        SiteBrand: {
+            /** @description Stable brand key */
+            key: string;
+            /** @description Brand name */
+            name: string;
+            /** @description Document title; may be empty */
+            title: string;
+            /** @description Logo URL or asset path; may be empty */
+            logo: string;
+            /** @description Theme key; may be empty */
+            theme: string;
+            /** @description Legal texts/links by key */
+            legal: {
+                [key: string]: string;
+            };
+        };
+        /** @description Indexing hints; a site may declare further keys, passed through as-is. */
+        SiteSeo: {
+            /** @description Whether crawlers may index this host */
+            index: boolean;
+            /** @description Host canonical URLs point at */
+            canonical_host: string;
         };
         /**
          * @description Assign a staff role: target user UUID + a role name from the
@@ -4365,7 +4518,28 @@ export interface components {
         };
         /** @description Token verification response. */
         TokenVerifyResponse: {
-            /** @description User associated with the token */
+            /**
+             * @description User associated with the token
+             * @example {
+             *       "id": "550e8400-e29b-41d4-a716-446655440000",
+             *       "username": "user_550e8400",
+             *       "email": "user@example.com",
+             *       "phone": null,
+             *       "auth_type": "email",
+             *       "is_email_verified": true,
+             *       "is_phone_verified": false,
+             *       "is_anonymous": false,
+             *       "is_staff": false,
+             *       "is_superuser": false,
+             *       "oauth_provider": null,
+             *       "avatar": null,
+             *       "bio": "",
+             *       "created_at": "2026-06-19T12:00:00Z",
+             *       "last_login": "2026-06-19T12:00:00Z",
+             *       "onboarding_completed": false,
+             *       "profile_completed": false
+             *     }
+             */
             user: components["schemas"]["User"];
             /**
              * @description Whether the token is valid
@@ -4454,7 +4628,7 @@ export interface components {
         VerificationCompleteResponse: {
             /**
              * @description Always true on success
-             * @example True
+             * @example true
              */
             verified: boolean;
             /**
@@ -4499,7 +4673,10 @@ export interface components {
              * @example wallet.withdraw
              */
             scope: string;
-            /** @description Whether step-up is enabled for this scope — False turns a default_on scope off, True turns an opt_in scope on */
+            /**
+             * @description Whether step-up is enabled for this scope — False turns a default_on scope off, True turns an opt_in scope on
+             * @example false
+             */
             enabled: boolean;
         };
         /** @description The current user's step-up verification preferences. */
@@ -5959,12 +6136,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
             };
         };
     };
@@ -6035,12 +6213,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PasswordChangedResponse"];
+                };
             };
             400: {
                 headers: {
@@ -7186,12 +7365,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SimpleStatusResponse"];
+                };
             };
         };
     };
@@ -7206,12 +7386,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SimpleStatusResponse"];
+                };
             };
             404: {
                 headers: {
@@ -7261,12 +7442,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SiteBootstrap"];
+                };
             };
         };
     };
@@ -7353,12 +7535,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/xml": string;
+                };
             };
         };
     };
@@ -7780,12 +7963,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
             };
             400: {
                 headers: {
@@ -7897,12 +8081,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SimpleStatusResponse"];
+                };
             };
             400: {
                 headers: {
@@ -7923,12 +8108,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OtpSentResponse"];
+                };
             };
             400: {
                 headers: {

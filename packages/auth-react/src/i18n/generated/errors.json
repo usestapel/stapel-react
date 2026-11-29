@@ -394,6 +394,13 @@
     "en": "QR type is required (session_share or login_request)."
   },
   {
+    "code": "error.400.signup_context_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "The signup_context object is malformed. Expected at most 16 keys of letters, digits and _ . : -, each with a short text, number, true/false or null value, at most 2048 bytes in all."
+  },
+  {
     "code": "error.400.sso_invalid_response",
     "status": 400,
     "params": [],
@@ -420,6 +427,16 @@
     "params": [],
     "remediation": "fix_input",
     "en": "Token is required"
+  },
+  {
+    "code": "error.400.too_many_ids",
+    "status": 400,
+    "params": [
+      "requested",
+      "limit"
+    ],
+    "remediation": "fix_input",
+    "en": "Too many ids: {requested} requested, at most {limit} per batch request"
   },
   {
     "code": "error.400.totp_not_enabled",
@@ -741,7 +758,7 @@
     "status": 404,
     "params": [],
     "remediation": "retry",
-    "en": "Not found."
+    "en": "Requested resource not found"
   },
   {
     "code": "error.404.oauth_link_not_found",
@@ -943,10 +960,12 @@
     "code": "error.422.blocked",
     "status": 422,
     "params": [
+      "retry_after_display",
+      "retry_after",
       "retry_after_minutes"
     ],
     "remediation": "wait_and_retry",
-    "en": "Account temporarily blocked. Try again in {retry_after_minutes} minutes."
+    "en": "Account temporarily blocked. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)."
   },
   {
     "code": "error.422.unprocessable_entity",
@@ -959,10 +978,12 @@
     "code": "error.423.account_locked",
     "status": 423,
     "params": [
+      "retry_after_display",
+      "retry_after",
       "retry_after_minutes"
     ],
     "remediation": "wait_and_retry",
-    "en": "Account temporarily locked due to too many failed attempts. Try again in {retry_after_minutes} minutes."
+    "en": "Account temporarily locked due to too many failed attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)."
   },
   {
     "code": "error.423.locked",
@@ -996,10 +1017,12 @@
     "code": "error.429.rate_limit",
     "status": 429,
     "params": [
+      "retry_after_display",
+      "retry_after",
       "retry_after_minutes"
     ],
     "remediation": "wait_and_retry",
-    "en": "Too many attempts. Try again in {retry_after_minutes} minutes."
+    "en": "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)."
   },
   {
     "code": "error.429.too_many_requests",

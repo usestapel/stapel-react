@@ -93,12 +93,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Overridable serializer seam for every billing APIView.
-         *
-         *     Host projects can swap the request/response serializer of any view by
-         *     subclassing and setting ``request_serializer_class`` /
-         *     ``response_serializer_class`` (or overriding the getters for
-         *     per-request decisions) — no need to rewrite the HTTP method bodies.
+         * @description A one-time customer-portal link. 409 `error.409.no_billing_account` when the account never paid (offer it only when `is_paid`); 502 when the provider cannot open one.
          *
          *     **Permissions:** `IsAuthenticated`
          */

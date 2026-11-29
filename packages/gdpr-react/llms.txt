@@ -1,4 +1,4 @@
-# @stapel/gdpr-react 0.4.1
+# @stapel/gdpr-react 0.4.2
 
 Headless React flow pair for stapel-gdpr (contract >=0.9 <0.10) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -49,7 +49,7 @@ Paths are relative to `/gdpr/api/v1/`.
 - useUpdateDsar (mutation) → updateDsar : UseMutationResult< DsarStatus, StapelApiError, UpdateDsarVariables >
 
 ## Errors (render t(code, params); UX from remediation)
-60 keys (full catalog: manifest.json §errors). By remediation: fix_input 22 · retry 21 · verify 5 · wait_and_retry 5 · contact_support 4 · reauthenticate 3.
+61 keys (full catalog: manifest.json §errors). By remediation: fix_input 23 · retry 21 · verify 5 · wait_and_retry 5 · contact_support 4 · reauthenticate 3.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -62,7 +62,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

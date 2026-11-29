@@ -1,4 +1,4 @@
-# @stapel/forms-react 0.4.2
+# @stapel/forms-react 0.4.3
 
 Headless React flow pair for stapel-forms (contract >=0.6 <0.7) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -66,7 +66,7 @@ Paths are relative to `/forms/api/v1/`.
 - useCsvExport() → CsvExportBag
 
 ## Errors (render t(code, params); UX from remediation)
-76 keys (full catalog: manifest.json §errors). By remediation: fix_input 42 · retry 14 · verify 7 · contact_support 6 · wait_and_retry 6 · reauthenticate 1.
+77 keys (full catalog: manifest.json §errors). By remediation: fix_input 43 · retry 14 · verify 7 · contact_support 6 · wait_and_retry 6 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.description_too_long [400] → fix_input {max_length}
 - error.400.description_too_short [400] → fix_input {min_length}
@@ -94,7 +94,8 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.unique [400] → fix_input {field}
 - error.400.forms_duplicate_slug [400] → fix_input {slug}
 - error.400.forms_kind_not_allowed [400] → fix_input {kind}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

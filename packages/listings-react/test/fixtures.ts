@@ -150,6 +150,7 @@ export function detail(
     auto_republish: false,
     countable: false,
     stock_quantity: null,
+    stock: { in_stock: true, quantity: null, source: "listing" },
     published_at: "2026-08-01T10:00:00Z",
     expires_at: "2026-08-31T10:00:00Z",
     created_at: "2026-07-30T09:00:00Z",

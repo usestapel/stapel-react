@@ -320,9 +320,9 @@ export const authI18nBundleRu: I18nDictionary = {
   "error.400.invalid_code_attempts":
     "Неверный код. Осталось попыток: {attempts_remaining}.",
   "error.422.blocked":
-    "Слишком много попыток. Повторите через {retry_after_minutes} мин.",
+    "Слишком много попыток. Повторите через {retry_after_display} ({retry_after} с, около {retry_after_minutes} мин).",
   "error.429.rate_limit":
-    "Подождите {retry_after_minutes} мин, прежде чем запрашивать код ещё раз.",
+    "Подождите {retry_after_display} ({retry_after} с, около {retry_after_minutes} мин), прежде чем запрашивать код ещё раз.",
   "error.400.no_verified_contact": "Для этого способа нет подтверждённого контакта.",
   "error.400.wrong_password": "Текущий пароль указан неверно.",
   "error.400.no_password": "У этого аккаунта не задан пароль.",
@@ -332,7 +332,7 @@ export const authI18nBundleRu: I18nDictionary = {
   "error.400.code_required": "Нужен код.",
   "error.400.totp_not_pending": "Сначала начните настройку второго фактора.",
   "error.423.account_locked":
-    "Аккаунт заблокирован. Повторите через {retry_after_minutes} мин.",
+    "Аккаунт заблокирован. Повторите через {retry_after_display} ({retry_after} с, около {retry_after_minutes} мин).",
   "error.429.magic_link_rate":
     "Слишком много запросов ссылки для входа. Повторите позже.",
   "error.400.passkey_invalid": "Не удалось проверить passkey.",

@@ -420,14 +420,16 @@ export interface components {
             claimed_by?: string | null;
             claimed_until?: string | null;
             resolved_at?: string | null;
-            /** @description When screening gave up on this case. Null unless state is dlq. */
+            /** @description When screening gave up on this case. Kept while a moderator claims and decides it; cleared by a re-screen. */
             dlq_at?: string | null;
-            /** @description Class of the last screening failure - ContentUnavailable, ScreeningUnavailable, TargetNotFound, other. Closed vocabulary; the same value the queue row carries. */
+            /** @description Class of the last screening failure - ContentUnavailable, ScreeningUnavailable, MediaUnavailable, MediaMisconfigured, TargetNotFound, other. Closed vocabulary; the same value the queue row carries. */
             last_error_class?: string;
             /** @description The last failure's message, truncated. For a human to read. */
             last_error?: string;
             /** @description Set when the automatic re-screen sweep spent its cap and stopped. */
             escalated_at?: string | null;
+            /** @description Console actions the API accepts for this case in its current state: claim, release, resolve, rescan. Render buttons from this list; anything absent is refused. */
+            actions?: string[];
         };
         /** @description Presents one audit row. Read-only everywhere, by declaration. */
         CaseEventPresenterDTO: {
@@ -471,14 +473,16 @@ export interface components {
             last_decision?: string;
             first_reported_at?: string | null;
             resolved_at?: string | null;
-            /** @description When screening gave up on this case. Null unless state is dlq. */
+            /** @description When screening gave up on this case. Kept while a moderator claims and decides it; cleared by a re-screen. */
             dlq_at?: string | null;
-            /** @description Class of the last screening failure - ContentUnavailable, ScreeningUnavailable, TargetNotFound, other. Closed vocabulary; group the DLQ tab by it. */
+            /** @description Class of the last screening failure - ContentUnavailable, ScreeningUnavailable, MediaUnavailable, MediaMisconfigured, TargetNotFound, other. Closed vocabulary; group the DLQ tab by it. */
             last_error_class?: string;
             /** @description The last failure's message, truncated. For a human to read. */
             last_error?: string;
             /** @description Set when the automatic re-screen sweep spent its cap and stopped. */
             escalated_at?: string | null;
+            /** @description Console actions the API accepts for this case in its current state: claim, release, resolve, rescan. Render buttons from this list; anything absent is refused. */
+            actions?: string[];
         };
         /**
          * @description The target's live content, as read at the moment the card was opened.

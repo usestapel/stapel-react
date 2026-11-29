@@ -21,6 +21,13 @@
     "en": "Captcha token is required."
   },
   {
+    "code": "error.400.device_target_required",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Send exactly one of: \"token\" or \"device_id\"."
+  },
+  {
     "code": "error.400.expected_list",
     "status": 400,
     "params": [],
@@ -138,6 +145,13 @@
     "en": "Invalid advertisement ID"
   },
   {
+    "code": "error.400.invalid_device_id",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "device_id must be an opaque random value of 16 to 255 characters (letters, digits and - . _ ~ : + / =), generated once per installation."
+  },
+  {
     "code": "error.400.invalid_platform",
     "status": 400,
     "params": [],
@@ -154,9 +168,12 @@
   {
     "code": "error.400.too_many_ids",
     "status": 400,
-    "params": [],
+    "params": [
+      "requested",
+      "limit"
+    ],
     "remediation": "fix_input",
-    "en": "Too many ids in one request. Send fewer, or \"all\": true."
+    "en": "Too many ids: {requested} requested, at most {limit} per batch request"
   },
   {
     "code": "error.400.validation_error",
@@ -330,10 +347,12 @@
     "code": "error.429.rate_limit",
     "status": 429,
     "params": [
+      "retry_after_display",
+      "retry_after",
       "retry_after_minutes"
     ],
     "remediation": "wait_and_retry",
-    "en": "Too many attempts. Try again in {retry_after_minutes} minutes."
+    "en": "Too many attempts. Try again in {retry_after_display} ({retry_after} s, about {retry_after_minutes} min)."
   },
   {
     "code": "error.429.too_many_requests",
