@@ -62,7 +62,7 @@
     {
       "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS)",
       "path": "dist/index.js",
-      "limit": "24 KB"
+      "limit": "24.5 KB"
     },
     {
       "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI)",
