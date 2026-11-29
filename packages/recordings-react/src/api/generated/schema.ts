@@ -544,7 +544,7 @@ export interface components {
         /** @description Incoming payload to create a recording + open an upload session. */
         CreateRecordingRequest: {
             /** Format: uuid */
-            workspace_id: string;
+            workspace_id?: string | null;
             title: string;
             source_type?: string;
             language?: string | null;
@@ -574,7 +574,7 @@ export interface components {
         JobDTO: {
             id: string;
             recording_id: string | null;
-            workspace_id: string;
+            workspace_id: string | null;
             type: string;
             status: string;
             queued_at: string;
@@ -651,6 +651,26 @@ export interface components {
             part_number: number;
             sha256: string;
         };
+        /** @description Only part of the uploaded file could be read. */
+        PartialSourceDTO: {
+            /**
+             * @description Why
+             * @example truncated_index
+             */
+            reason: string;
+            /**
+             * Format: double
+             * @description Audio that was processed
+             * @example 244.6
+             */
+            recovered_seconds: number;
+            /**
+             * Format: double
+             * @description Audio the file says it held
+             * @example 615.4
+             */
+            expected_seconds: number;
+        };
         /**
          * @description A recording as seen by the API.
          *
@@ -671,11 +691,16 @@ export interface components {
          *     of a generic stall. Only the reason crosses the wire — the park's
          *     ``detail`` can carry balance internals and stays in ``workflow_state``,
          *     which is the same line the error seam draws.
+         *
+         *     ``asr_model`` is the STT wire model (``provider_used`` is the
+         *     registration name); ``summary_model`` / ``summary_generated_at`` come
+         *     from the stamp written with the current summary text. All three are
+         *     null when nothing recorded them — never a guess.
          */
         RecordingDTO: {
             id: string;
             resource_key: string;
-            workspace_id: string;
+            workspace_id: string | null;
             title: string;
             status: string;
             source_type: string;
@@ -692,6 +717,10 @@ export interface components {
             is_processing: boolean;
             poll_after_seconds: number | null;
             needs_payment_reason: string | null;
+            asr_model?: string | null;
+            summary_model?: string | null;
+            summary_generated_at?: string | null;
+            partial_source?: components["schemas"]["PartialSourceDTO"] | null;
         };
         /** @description The token a client presents after passing a share's passcode. */
         ShareUnlockDTO: {
@@ -786,6 +815,10 @@ export interface components {
          *     be much larger than ``max_stored_bytes`` — and
          *     ``stored_bytes_per_hour`` is what a UI multiplies to tell someone what
          *     an hour of recording will cost them.
+         *
+         *     ``ownership`` is ``STAPEL_RECORDINGS["OWNERSHIP"]``: ``"workspace"`` —
+         *     a create names the workspace it lands in; ``"user"`` — it names none,
+         *     and one it names is refused. Example: workspace
          */
         UploadLimitsDTO: {
             max_upload_bytes: number;
@@ -798,6 +831,7 @@ export interface components {
             multipart_part_size: number;
             max_multipart_parts: number;
             allowed_extensions: string[];
+            ownership: string;
         };
         /**
          * @description Is this file (by fingerprint) already here?
@@ -1177,7 +1211,8 @@ export interface operations {
         parameters: {
             query: {
                 fingerprint: string;
-                workspace_id: string;
+                /** @description Required under OWNERSHIP="workspace"; ignored under "user". */
+                workspace_id?: string;
             };
             header?: never;
             path?: never;

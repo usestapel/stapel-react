@@ -1,6 +1,6 @@
-# @stapel/recordings-react 0.11.2
+# @stapel/recordings-react 0.12.0
 
-Headless React flow pair for stapel-recordings (contract >=0.43 <0.44) — business + state, zero visual opinion.
+Headless React flow pair for stapel-recordings (contract >=0.46 <0.47) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -58,7 +58,7 @@ Paths are relative to `/recordings/api/v1/`.
 - useRecordingsFormat() → RecordingsFormat
 
 ## Errors (render t(code, params); UX from remediation)
-65 keys (full catalog: manifest.json §errors). By remediation: fix_input 26 · retry 24 · wait_and_retry 6 · verify 5 · contact_support 2 · reauthenticate 2.
+67 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 24 · wait_and_retry 7 · verify 5 · contact_support 2 · reauthenticate 2.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -73,10 +73,11 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.unique [400] → fix_input {field}
 - error.400.recording_multipart_parts_invalid [400] → fix_input {max_parts}
 - error.400.recording_upload_size_invalid [400] → fix_input {limit}
+- error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.409.recording_upload_part_mismatch [409] → fix_input {part_number}
 - error.409.recording_upload_parts_missing [409] → fix_input {count,missing}
 - error.413.recording_too_large [413] → retry {size,limit}
-- error.429.rate_limit [429] → wait_and_retry {retry_after_minutes}
+- error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the

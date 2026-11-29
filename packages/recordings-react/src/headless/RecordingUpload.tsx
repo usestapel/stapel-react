@@ -106,7 +106,12 @@ const EMPTY_DRAFT: RecordingDraft = {
  * ```
  */
 export function RecordingUpload(props: {
-  /** The workspace the recording is created in. Absent = the gate says so. */
+  /**
+   * The workspace the recording is created in. Required where the deployment
+   * files recordings under workspaces (`upload-limits.ownership` is
+   * `"workspace"`; absent = the gate says so); not sent where they belong to
+   * their owner (`"user"`).
+   */
   workspaceId?: string;
   /** Called once the pipeline has been enqueued (e.g. to route to the detail). */
   onFinalized?: (recording: Recording) => void;
@@ -154,7 +159,9 @@ export function RecordingUpload(props: {
   const gate = uploadGate({ file, title: draft.title, workspaceId, limits });
 
   const start = useCallback((): void => {
-    if (!gate.available || file === null || workspaceId === undefined) return;
+    if (!gate.available || file === null) return;
+    const userOwned = limits?.ownership === "user";
+    if (!userOwned && workspaceId === undefined) return;
     setError(null);
     setProgress(null);
     setStep("creating");
@@ -162,7 +169,7 @@ export function RecordingUpload(props: {
     abortRef.current = controller;
     const run = async (): Promise<void> => {
       const created = await create.mutateAsync({
-        workspace_id: workspaceId,
+        ...(userOwned ? {} : { workspace_id: workspaceId }),
         title: draft.title,
         source_type: draft.sourceType,
         language: draft.language,
@@ -205,7 +212,7 @@ export function RecordingUpload(props: {
       setError(cause);
       setStep("idle");
     });
-  }, [create, draft, file, finalize, gate.available, onFinalized, workspaceId]);
+  }, [create, draft, file, finalize, gate.available, limits, onFinalized, workspaceId]);
 
   return props.children({
     step,
@@ -281,8 +288,10 @@ export function uploadGate(input: {
 }): ActionAvailability {
   const limits = input.limits ?? null;
   const file = input.file;
+  // Under per-user ownership a recording names no workspace at all.
+  const needsWorkspace = limits === null || limits.ownership !== "user";
   return firstBlock(
-    input.workspaceId === undefined || input.workspaceId === ""
+    needsWorkspace && (input.workspaceId === undefined || input.workspaceId === "")
       ? actionBlocked(RECORDINGS_I18N_KEYS.uploaderBlockedNoWorkspace)
       : actionAvailable(),
     file === null

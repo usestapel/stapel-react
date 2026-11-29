@@ -1,5 +1,15 @@
 # @stapel/recordings-react
 
+## 0.12.0
+
+### Minor Changes
+
+- The uploader honours stapel-recordings 0.46's `OWNERSHIP`: it reads
+  `upload-limits.ownership` and asks for a workspace only where recordings are
+  filed under one; under `"user"` the create names no workspace. Regenerated
+  against stapel-recordings 0.46.0 (`workspace_id` nullable on `Recording` and
+  `Job`, `UploadLimits.ownership`).
+
 ## 0.11.2
 
 ### Patch Changes

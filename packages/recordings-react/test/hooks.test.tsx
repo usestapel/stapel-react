@@ -514,6 +514,14 @@ describe("uploadGate — the deployment's own allowlist, and its own ceiling", (
     expect(gate.available).toBe(true);
   });
 
+  it("asks for no workspace where recordings belong to their owner", () => {
+    const base = { file: sized("standup.m4a", 1024), title: "Standup", workspaceId: undefined };
+    expect(uploadGate({ ...base, limits: { ...UPLOAD_LIMITS, ownership: "user" } }).available).toBe(true);
+    const filed = uploadGate({ ...base, limits: { ...UPLOAD_LIMITS, ownership: "workspace" } });
+    expect(filed.available).toBe(false);
+    expect(filed.block?.code).toBe(RECORDINGS_I18N_KEYS.uploaderBlockedNoWorkspace);
+  });
+
   it("invents no refusal while the limits have not landed", () => {
     const gate = uploadGate({
       file: sized("standup.aiff", 999999999999),

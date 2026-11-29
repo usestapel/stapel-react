@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/recordings-react",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "backend": {
     "module": "stapel-recordings",
-    "contract": ">=0.43 <0.44"
+    "contract": ">=0.46 <0.47"
   },
   "layers": [
     "api",
@@ -371,6 +371,14 @@
       ],
       "remediation": "fix_input"
     },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.validation_error": {
       "status": 400,
       "params": [],
@@ -564,6 +572,11 @@
       "params": [],
       "remediation": "wait_and_retry"
     },
+    "error.423.share_unlock_disabled": {
+      "status": 423,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
     "error.423.verification_locked": {
       "status": 423,
       "params": [],
@@ -572,6 +585,8 @@
     "error.429.rate_limit": {
       "status": 429,
       "params": [
+        "retry_after_display",
+        "retry_after",
         "retry_after_minutes"
       ],
       "remediation": "wait_and_retry"
@@ -814,6 +829,7 @@
     "error.400.recording_invalid_state",
     "error.400.recording_multipart_parts_invalid",
     "error.400.recording_upload_size_invalid",
+    "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",
@@ -851,6 +867,7 @@
     "error.415.unsupported_media_type",
     "error.422.unprocessable_entity",
     "error.423.locked",
+    "error.423.share_unlock_disabled",
     "error.423.verification_locked",
     "error.429.rate_limit",
     "error.429.share_unlock_throttled",
