@@ -1,5 +1,11 @@
 # @stapel/orders-react
 
+## 0.3.0
+
+### Minor Changes
+
+- First release through OIDC trusted publishing (0.2.1 was a manual bootstrap).
+
 ## 0.2.1
 
 ### Patch Changes
