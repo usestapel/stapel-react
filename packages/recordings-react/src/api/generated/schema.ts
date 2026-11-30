@@ -399,6 +399,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recordings/api/v1/recordings/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What this deployment does with a recording (``summaries``), so a
+         *     client draws only the surfaces that can work.
+         *
+         *     **Permissions:** `IsNotAnonymousUser`
+         */
+        get: operations["recordings_api_v1_recordings_capabilities_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recordings/api/v1/recordings/upload-limits": {
         parameters: {
             query?: never;
@@ -670,6 +692,17 @@ export interface components {
              * @example 615.4
              */
             expected_seconds: number;
+        };
+        /**
+         * @description What this deployment does with a recording, readable by a client.
+         *
+         *     ``summaries`` is ``SUMMARIZE_ENABLED``: off means no recording will carry
+         *     a summary and the re-summarize endpoint answers 503, so a client hides the
+         *     summary surface instead of showing an empty card beside a button that
+         *     cannot work.
+         */
+        RecordingCapabilitiesDTO: {
+            summaries: boolean;
         };
         /**
          * @description A recording as seen by the API.
@@ -1184,6 +1217,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscriptPage"];
+                };
+            };
+        };
+    };
+    recordings_api_v1_recordings_capabilities_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingCapabilitiesDTO"];
                 };
             };
         };

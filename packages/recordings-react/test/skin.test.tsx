@@ -23,6 +23,7 @@ import { recordingsI18nBundleEs } from "../src/i18n/es.js";
 import { RecordingsList } from "../src/default/RecordingsList.js";
 import { RecordingPlayer } from "../src/default/RecordingPlayer.js";
 import { RecordingStatusChip } from "../src/default/RecordingStatusChip.js";
+import { RecordingDetailPane } from "../src/default/RecordingDetailPane.js";
 
 const BASE = "https://recordings.stapel.test/recordings/api/v1";
 
@@ -317,5 +318,61 @@ describe("<RecordingPlayer> — a 409 mid-pipeline reads as 'still preparing'", 
       expect(screen.getByTestId("recording-player-failed")).toBeTruthy();
     });
     expect(screen.queryByTestId("recording-player-converting")).toBeNull();
+  });
+});
+
+describe("<RecordingDetailPane> — the summary surface follows the deployment", () => {
+  function serveDetail(summaries: boolean | "error"): void {
+    server.use(
+      http.get(`${BASE}/recordings/capabilities`, () =>
+        summaries === "error"
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ summaries })
+      ),
+      http.get(`${BASE}/recordings/:id`, () => HttpResponse.json(DONE)),
+      http.get(`${BASE}/recordings/:id/media`, () =>
+        HttpResponse.json({ url: "https://media.test/a.opus", expires_at: "2099-01-01T00:00:00Z", content_type: "audio/ogg" })
+      ),
+      http.get(`${BASE}/recordings/:id/transcript`, () =>
+        HttpResponse.json({ items: [], next_anchor: null, prev_anchor: null, has_next: false, has_prev: false, count: 0 })
+      )
+    );
+  }
+
+  it("hides the summary pane when the deployment has summaries off", async () => {
+    serveDetail(false);
+    render(wrap(<RecordingDetailPane recordingId="rec-2" />));
+    await waitFor(() => {
+      expect(screen.getByTestId("recording-detail")).toBeTruthy();
+      expect(screen.queryByText(DONE.title)).toBeTruthy();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.queryByTestId("summary-pane")).toBeNull();
+  });
+
+  it("shows it when summaries are on", async () => {
+    serveDetail(true);
+    render(wrap(<RecordingDetailPane recordingId="rec-2" />));
+    await waitFor(() => {
+      expect(screen.getByTestId("summary-pane")).toBeTruthy();
+    });
+  });
+
+  it("keeps it when the read fails, as before the read existed", async () => {
+    serveDetail("error");
+    render(wrap(<RecordingDetailPane recordingId="rec-2" />));
+    await waitFor(() => {
+      expect(screen.getByTestId("summary-pane")).toBeTruthy();
+    });
+  });
+
+  it("lets the host decide without asking", async () => {
+    serveDetail(false);
+    render(wrap(<RecordingDetailPane recordingId="rec-2" summariesUnavailable={false} />));
+    await waitFor(() => {
+      expect(screen.getByTestId("summary-pane")).toBeTruthy();
+    });
   });
 });

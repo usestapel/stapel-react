@@ -58,6 +58,12 @@ export type FinalizeUploadRequest = Schemas["FinalizeUploadRequest"];
  */
 export type UploadLimits = Schemas["UploadLimitsDTO"];
 /**
+ * What this deployment does with a recording (`GET /recordings/capabilities`,
+ * backend 0.47.0). `summaries` false: no recording carries a summary and
+ * re-summarize answers 503, so the summary surface is not drawn.
+ */
+export type RecordingCapabilities = Schemas["RecordingCapabilitiesDTO"];
+/**
  * A short-lived authorized URL to a recording's media object. The expiry
  * travels WITH the url because a player has to plan around it: the link dies
  * and the player must come back here rather than retry a dead one.

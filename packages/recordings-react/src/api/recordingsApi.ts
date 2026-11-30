@@ -13,6 +13,7 @@ import type {
   SharedRecording,
   TranscriptPage,
   TranscriptParams,
+  RecordingCapabilities,
   UploadLimits,
 } from "./types.js";
 
@@ -89,6 +90,7 @@ export interface RecordingsApi {
    * recording: an account, not a guest session.
    */
   getUploadLimits(): Promise<UploadLimits>;
+  getCapabilities(): Promise<RecordingCapabilities>;
   /**
    * Create a recording and open its single-PUT upload session; resolves to the
    * 201 body — the {@link Recording} plus the {@link UploadSession} to PUT the
@@ -190,6 +192,8 @@ export function createRecordingsApi(client: StapelClient): RecordingsApi {
     },
 
     getUploadLimits: () => client.get("/recordings/upload-limits"),
+
+    getCapabilities: () => client.get("/recordings/capabilities"),
 
     createRecording: (body) => client.post("/recordings", body, mutating()),
 

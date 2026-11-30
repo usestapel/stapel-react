@@ -1,6 +1,6 @@
 # @stapel/recordings-react 0.12.0
 
-Headless React flow pair for stapel-recordings (contract >=0.46 <0.47) — business + state, zero visual opinion.
+Headless React flow pair for stapel-recordings (contract >=0.47 <0.48) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -21,6 +21,7 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 ## Operations (typed; use the named op, never a path string)
 Request/response schema names are in manifest.json + the generated types.
 Paths are relative to `/recordings/api/v1/`.
+- recordings_api_v1_recordings_capabilities_retrieve: GET /recordings/capabilities
 - recordings_api_v1_recordings_create: POST /recordings
 - recordings_api_v1_recordings_finalize_create: POST /recordings/{recording_id}/finalize
 - recordings_api_v1_recordings_list: GET /recordings
@@ -44,6 +45,7 @@ Paths are relative to `/recordings/api/v1/`.
 - useCreateRecording (mutation) → createRecording : UseMutationResult< CreateRecordingResponse, StapelApiError, CreateRecordingRequest >
 - useFinalizeUpload (mutation) → finalizeUpload : UseMutationResult< Recording, StapelApiError, FinalizeUploadVariables >
 - useRecording (query) → getRecording : UseQueryResult<Recording, StapelApiError>
+- useRecordingCapabilities (query) → getCapabilities : UseQueryResult<RecordingCapabilities, StapelApiError>
 - useRecordingMedia (query) → getMediaUrl : UseQueryResult<MediaUrl, StapelApiError>
 - useRecordings (query) → listRecordings : UseQueryResult<Recording[], StapelApiError>
 - useReprocess (mutation) → reprocess : UseMutationResult< Recording, StapelApiError, string >

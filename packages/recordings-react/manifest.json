@@ -4,7 +4,7 @@
   "version": "0.12.0",
   "backend": {
     "module": "stapel-recordings",
-    "contract": ">=0.46 <0.47"
+    "contract": ">=0.47 <0.48"
   },
   "layers": [
     "api",
@@ -16,6 +16,13 @@
   "flows": {},
   "machines": [],
   "operations": {
+    "recordings_api_v1_recordings_capabilities_retrieve": {
+      "method": "GET",
+      "path": "/recordings/api/v1/recordings/capabilities",
+      "tag": "Recordings",
+      "request": null,
+      "response": "RecordingCapabilitiesDTO"
+    },
     "recordings_api_v1_recordings_create": {
       "method": "POST",
       "path": "/recordings/api/v1/recordings",
@@ -169,6 +176,14 @@
         "recordings",
         "detail",
         "{recordingId}"
+      ]
+    },
+    "useRecordingCapabilities": {
+      "kind": "query",
+      "operation": "getCapabilities",
+      "queryKey": [
+        "recordings",
+        "capabilities"
       ]
     },
     "useRecordingMedia": {
@@ -1069,6 +1084,7 @@
       "useFinalizeUpload",
       "useFlow",
       "useRecording",
+      "useRecordingCapabilities",
       "useRecordingMedia",
       "useRecordings",
       "useRecordingsAnalytics",
@@ -1099,6 +1115,7 @@
       "MediaUrlOptions",
       "PollHint",
       "Recording",
+      "RecordingCapabilities",
       "RecordingComposerBag",
       "RecordingDetailBag",
       "RecordingDraft",

@@ -14,6 +14,7 @@ import type {
   SharedRecording,
   TranscriptPage,
   TranscriptParams,
+  RecordingCapabilities,
   UploadLimits,
 } from "../api/types.js";
 import { useRecordingsApi } from "./context.js";
@@ -95,6 +96,24 @@ export function useUploadLimits(options?: {
     queryKey: recordingsQueryKeys.uploadLimits(),
     queryFn: () => api.getUploadLimits(),
     enabled: sessionReady && enabled,
+  });
+}
+
+/**
+ * What this deployment does with a recording (`summaries` on or off). Same
+ * caching as {@link useUploadLimits}: one module-wide entry, never polled.
+ */
+export function useRecordingCapabilities(options?: {
+  readonly enabled?: boolean;
+}): UseQueryResult<RecordingCapabilities, StapelApiError> {
+  const api = useRecordingsApi();
+  const sessionReady = useActiveSessionReady();
+  const enabled = options?.enabled ?? true;
+  return useQuery({
+    queryKey: recordingsQueryKeys.capabilities(),
+    queryFn: () => api.getCapabilities(),
+    enabled: sessionReady && enabled,
+    staleTime: Infinity,
   });
 }
 

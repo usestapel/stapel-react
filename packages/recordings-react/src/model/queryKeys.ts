@@ -29,6 +29,7 @@ export const recordingsQueryKeys: {
   detail(recordingId: string): readonly ["recordings", "detail", string];
   media(recordingId: string): readonly ["recordings", "media", string];
   uploadLimits(): readonly ["recordings", "upload-limits"];
+  capabilities(): readonly ["recordings", "capabilities"];
   transcript(
     recordingId: string,
     params: TranscriptParams
@@ -56,6 +57,8 @@ export const recordingsQueryKeys: {
   // A property of the DEPLOYMENT, not of any recording: one entry for the
   // whole module, read once and reused by every picker on the page.
   uploadLimits: () => [ROOT, "upload-limits"],
+  // Also the deployment's, not a recording's.
+  capabilities: () => [ROOT, "capabilities"],
   transcript: (recordingId, params) => [ROOT, "transcript", recordingId, params],
   // The unlock token is part of the key, not a header the cache cannot see: a
   // locked read and an unlocked read of the same link are DIFFERENT payloads

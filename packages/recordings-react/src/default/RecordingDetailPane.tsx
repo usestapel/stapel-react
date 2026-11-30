@@ -6,6 +6,7 @@ import { cssVar, fontSize, spacing } from "@stapel/tokens";
 import type { Recording } from "../api/types.js";
 import { RecordingDetail } from "../headless/RecordingDetail.js";
 import { useRecordingsFormat } from "../model/format.js";
+import { useRecordingCapabilities } from "../model/queries.js";
 import { RECORDINGS_I18N_KEYS } from "../i18n/keys.js";
 import { RecordingNeedsPaymentNotice } from "./RecordingNeedsPaymentNotice.js";
 import { RecordingPlayer } from "./RecordingPlayer.js";
@@ -206,12 +207,26 @@ export function RecordingDetailPane(props: {
   onBack?: () => void;
   /** Fills the 402 top-up prompt's slot in both metered actions. */
   renderTopUpAction?: ReactNode;
-  /** This deployment does not do summaries — see {@link SummaryPane}. */
+  /**
+   * This deployment does not do summaries — see {@link SummaryPane}. Omit it
+   * and the pane asks `GET /recordings/capabilities`.
+   */
   summariesUnavailable?: boolean;
   surface?: "raised" | "base" | "bare";
   "data-testid"?: string;
 }): ReactElement {
   const testId = props["data-testid"] ?? "recording-detail";
+  // The host's word wins; otherwise the deployment says. While it has not
+  // said yet the pane stays hidden rather than flashing a card that may not
+  // belong; a failed read keeps the pane, as before the read existed.
+  const capabilities = useRecordingCapabilities({
+    enabled: props.summariesUnavailable === undefined,
+  });
+  const summariesUnavailable =
+    props.summariesUnavailable ??
+    (capabilities.data !== undefined
+      ? !capabilities.data.summaries
+      : !capabilities.isError);
   return (
     <SkinTheme surface={props.surface ?? "base"} data-testid={testId}>
       <RecordingDetail recordingId={props.recordingId}>
@@ -227,7 +242,7 @@ export function RecordingDetailPane(props: {
                 isProcessing={bag.isProcessing}
                 onBack={props.onBack}
                 renderTopUpAction={props.renderTopUpAction}
-                summariesUnavailable={props.summariesUnavailable}
+                summariesUnavailable={summariesUnavailable}
               />
             )}
           </LoadBoundary>
