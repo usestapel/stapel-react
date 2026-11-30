@@ -1,5 +1,11 @@
 # @stapel/auth-react
 
+## 0.28.3
+
+### Patch Changes
+
+- The sign-in screen always shows a form when it has one: with no channel placed in main (a password-only deployment), the first overflow channel that can be a tab is promoted there instead of hiding behind "More ways to sign in".
+
 ## 0.28.2
 
 ### Patch Changes
