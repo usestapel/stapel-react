@@ -149,6 +149,11 @@ export function resolveInteraction(
  * `main` is capped at 3 (RULE 4) as a skin-level guarantee — never a
  * backend promise.
  *
+ * A sign-in screen always shows a form when it has one to show: if nothing
+ * landed in `main`, the first overflow channel that can be a tab is promoted
+ * there. Otherwise a deployment whose only method is password would open on
+ * an empty screen with the form behind "More ways to sign in".
+ *
  * Alpha-canon (owner directive): there is no supported "old backend" — every
  * real deployment on the fleet is kept upgraded to the latest
  * stapel-auth. A missing/empty `methods[]` on a NON-EMPTY channel list is
@@ -188,6 +193,10 @@ export function computeZones(
   if (main.length > 3) {
     overflow.unshift(...main.splice(3));
     overflow.sort(byOrder);
+  }
+  if (main.length === 0) {
+    const promoted = overflow.findIndex((id) => !NEVER_MAIN.has(id));
+    if (promoted >= 0) main.push(...overflow.splice(promoted, 1));
   }
   return { main, bottom, overflow };
 }

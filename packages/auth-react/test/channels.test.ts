@@ -159,6 +159,43 @@ describe("computeZones — methods-driven (stapel-auth ≥0.6.0)", () => {
   });
 });
 
+describe("computeZones — a form is always on screen", () => {
+  it("promotes password to main when it is the only method", () => {
+    const zones = computeZones(["password"], [method("password", "overflow", 7)]);
+    expect(zones).toEqual({ main: ["password"], bottom: [], overflow: [] });
+  });
+
+  it("promotes the first formable overflow channel when main is empty, leaving the rest", () => {
+    const zones = computeZones(
+      ["passkey", "sso", "magic_link", "password"],
+      [
+        method("passkey", "bottom", 2),
+        method("sso", "overflow", 3),
+        method("magic_link", "overflow", 6),
+        method("password", "overflow", 7),
+      ]
+    );
+    expect(zones.main).toEqual(["magic_link"]);
+    expect(zones.bottom).toEqual(["passkey"]);
+    expect(zones.overflow).toEqual(["sso", "password"]);
+  });
+
+  it("never promotes sso or oauth", () => {
+    const zones = computeZones(["sso"], [method("sso", "overflow", 3)]);
+    expect(zones.main).toEqual([]);
+    expect(zones.overflow).toEqual(["sso"]);
+  });
+
+  it("leaves overflow alone when main already has a form", () => {
+    const zones = computeZones(
+      ["email", "password"],
+      [method("email", "main", 0), method("password", "overflow", 7)]
+    );
+    expect(zones.main).toEqual(["email"]);
+    expect(zones.overflow).toEqual(["password"]);
+  });
+});
+
 describe("methodIconSvg / methodInteraction", () => {
   it("look up a channel's descriptor from methods[] by id", () => {
     const methods = [method("email", "main", 0), method("qr", "bottom", 0, "modal")];
