@@ -1,5 +1,11 @@
 # @stapel/recordings-react
 
+## 0.13.0
+
+### Minor Changes
+
+- `RecordingDetailPane` reads `GET /recordings/capabilities` (stapel-recordings 0.47.0) and hides the summary pane and re-summarize action on a deployment with summaries switched off, unless the host passes `summariesUnavailable`. New hook `useRecordingCapabilities`.
+
 ## 0.12.0
 
 ### Minor Changes
