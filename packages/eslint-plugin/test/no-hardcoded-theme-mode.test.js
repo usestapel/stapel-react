@@ -1,4 +1,5 @@
 import rule from "../rules/no-hardcoded-theme-mode.js";
+import { describe, expect, it } from "vitest";
 import { tsxTester } from "./helpers.js";
 
 const tester = tsxTester();
@@ -168,4 +169,18 @@ tester.run("no-hardcoded-theme-mode — resolveThemeMode", rule, {
       errors: [{ messageId: "staleModeRead" }],
     },
   ],
+});
+
+// ── The fix the messages name ────────────────────────────────────────────────
+// The reactive reader lives in `@stapel/core/dom` (no component library), so a
+// Tailwind or hand-written chrome can follow the advice. A message that names
+// only the antd skin entry sends that host to a package it does not install.
+describe("no-hardcoded-theme-mode — messages", () => {
+  for (const [id, text] of Object.entries(rule.meta.messages)) {
+    if (!text.includes("useThemeMode")) continue;
+    it(`${id} names @stapel/core/dom as the home of useThemeMode`, () => {
+      expect(text).toContain("@stapel/core/dom");
+      expect(text).not.toMatch(/useThemeMode\(\)`?\s*(\(|from )"?@stapel\/tokens-antd\/skin/);
+    });
+  }
 });

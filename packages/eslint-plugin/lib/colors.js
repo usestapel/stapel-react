@@ -7,8 +7,11 @@
 
 // #rgb, #rgba, #rrggbb, #rrggbbaa
 export const HEX_RE = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-fA-F])/;
-// rgb()/rgba()/hsl()/hsla() function syntax
-export const COLOR_FUNC_RE = /\b(?:rgba?|hsla?)\s*\(/i;
+// Colour-function syntax: rgb()/rgba()/hsl()/hsla() and the CSS Color 4
+// spaces — oklch()/oklab()/lab()/lch()/hwb()/color(). Tailwind v4's stock
+// palette and design-tool exports write oklch. `color-mix(` does not match
+// (it mixes tokens; its arguments are checked on their own).
+export const COLOR_FUNC_RE = /(?<![\w-])(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color)\s*\(/i;
 
 // A curated set of CSS named colours. Only checked when the value is the WHOLE
 // value of a colour property (style objects / CSS decls), so "red" as an
@@ -53,10 +56,13 @@ export function isNamedColorValue(value) {
  * (`gray.500`) that slipped into an arbitrary value.
  */
 export function findArbitraryColor(className, rampNames) {
-  const re = /(?:^|[\s])[\w-]*\[([^\]]*)\]/g;
+  // Every `[...]` group of every class — so a variant chain (`hover:`,
+  // `md:`, `dark:`, `[&>svg]:`) or an important flag (`!bg-…`, `bg-…!`) in
+  // front of the arbitrary value does not hide it.
+  const re = /\[([^\]]*)\]/g;
   let m;
   while ((m = re.exec(className)) !== null) {
-    const inner = m[1];
+    const inner = m[1].replace(/_/g, " ");
     if (hasColorSyntax(inner)) return inner;
     // raw ramp reference inside the arbitrary value, e.g. bg-[gray.500]
     const ramp = /^([a-z]+)\.[\w-]+$/i.exec(inner.trim());

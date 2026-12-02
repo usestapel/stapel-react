@@ -61,6 +61,25 @@ function loadTokensManifest(settings) {
 }
 
 function buildTokenCatalog(manifest) {
+  // A HOST token manifest (`tokens.manifest.json`, what the `tailwind` preset
+  // points at) lists every variable its generated stylesheets declare: every
+  // `--stapel-<name>` there is a real name, host roles included.
+  if (Array.isArray(manifest?.cssVars)) {
+    const declared = new Set(
+      manifest.cssVars.filter((v) => v.startsWith("--stapel-")).map((v) => v.slice("--stapel-".length))
+    );
+    const ramps = new Set(Array.isArray(manifest.ramps) ? manifest.ramps : []);
+    return {
+      core: declared,
+      component: new Set(),
+      ramps,
+      responsive: new Set(),
+      all: declared,
+      hasToken: (name) => declared.has(name),
+      hasRamp: (name) => ramps.has(name),
+      loaded: declared.size > 0,
+    };
+  }
   const t = manifest?.tokens ?? {};
   const core = new Set(t.core ?? []);
   const component = new Set(t.component ?? []);

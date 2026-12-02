@@ -67,3 +67,49 @@ describe("no-raw-colors", () => {
     ],
   });
 });
+
+// G7 — the blind spots: variant / important prefixes, CSS Color 4 functions,
+// colour-valued JSX attributes in every file, and the hand-off that keeps one
+// defect at one report.
+describe("no-raw-colors — variants, Color 4, JSX colour attributes", () => {
+  const S = TOKEN_SETTINGS;
+  const bad = (code, messageId, extra = {}) => ({ code, settings: S, errors: [{ messageId }], ...extra });
+  tsxTester().run("stapel/no-raw-colors (G7)", rule, {
+    valid: [
+      { code: `const x = <svg><path fill="currentColor" stroke="none" /></svg>;`, settings: S },
+      { code: `const x = <svg><path fill="url(#g)" /><stop stopColor="var(--stapel-brand)" /></svg>;`, settings: S },
+      // antd's preset palette on a COMPONENT is theme-derived, not raw CSS
+      { code: `const x = <Tag color="green">ok</Tag>;`, settings: S },
+      // in a default skin, colour props belong to no-skin-color-literal
+      { code: `const x = <path fill="#000000" />;`, settings: S, filename: "/repo/packages/x/src/default/Qr.tsx" },
+      // color-mix over tokens is not a raw colour
+      { code: `const s = { background: "color-mix(in srgb, var(--stapel-brand) 50%, transparent)" };`, settings: S },
+      // classNames: false hands class strings to tailwind-token-classes
+      { code: `const x = <div className="hover:bg-[#1a2b3c]" />;`, settings: S, options: [{ classNames: false }] },
+      { code: `const x = <path fill="#fff" />;`, settings: S, options: [{ jsxColorAttributes: false }] },
+    ],
+    invalid: [
+      bad(`const x = <div className="hover:bg-[#1a2b3c]" />;`, "arbitraryColor"),
+      bad(`const x = <div className="md:text-[#fff]" />;`, "arbitraryColor"),
+      bad(`const x = <div className="dark:bg-[rgb(1,2,3)]" />;`, "arbitraryColor"),
+      bad(`const x = <div className="!bg-[#fff]" />;`, "arbitraryColor"),
+      bad(`const x = <div className="bg-[oklch(0.5_0.1_200)]" />;`, "arbitraryColor"),
+      bad(`const x = <div style={{ color: "oklch(0.6 0.1 200)" }} />;`, "rawColor"),
+      bad(`const s = { backgroundColor: "oklab(0.5 0.1 0.1)" };`, "rawColor"),
+      bad(`const s = { color: "lab(50% 40 59)" };`, "rawColor"),
+      bad(`const s = { color: "lch(52% 72 56)" };`, "rawColor"),
+      bad(`const s = { color: "hwb(12 50% 0%)" };`, "rawColor"),
+      bad(`const s = { color: "color(display-p3 1 0 0)" };`, "rawColor"),
+      // Figma SVG exports, in ANY file
+      bad(`const x = <svg><path fill="#1A2B3C" /></svg>;`, "rawColorAttribute"),
+      bad(`const x = <svg><path stroke="rgb(0,0,0)" /></svg>;`, "rawColorAttribute"),
+      bad(`const x = <svg><stop stopColor="#fff" /></svg>;`, "rawColorAttribute"),
+      bad(`const x = <svg><stop stop-color="#fff" /></svg>;`, "rawColorAttribute"),
+      bad(`const x = <svg><feFlood floodColor="black" /></svg>;`, "rawColorAttribute"),
+      bad(`const x = <svg><path fill={"white"} /></svg>;`, "rawColorAttribute"),
+      bad(`const x = <QrCode bgColor="#ffffff" />;`, "rawColorAttribute"),
+      // a raw CSS green on an intrinsic element is not an antd preset
+      bad(`const x = <path fill="green" />;`, "rawColorAttribute"),
+    ],
+  });
+});

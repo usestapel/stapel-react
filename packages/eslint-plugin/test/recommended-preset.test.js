@@ -441,3 +441,44 @@ describe("recommended preset — core's session manager", () => {
     ).toBeGreaterThan(0);
   });
 });
+
+// ── The `tailwind` preset ───────────────────────────────────────────────────
+//
+// For a Tailwind project with no antd: `strict` plus the class-string rule,
+// with no-raw-colors handing class strings over (one defect, one report) and
+// the antd-only rules off. The end-to-end run is test/tailwind-e2e.test.js.
+describe("tailwind preset", () => {
+  const { tailwind, strict } = plugin.configs;
+  const finalLevel = (ruleId) => {
+    let level;
+    for (const block of tailwind) {
+      if (block.files && block.files.some((g) => g.includes("test") || g.includes("fixture") || g.includes("spec"))) continue;
+      if (block.rules && ruleId in block.rules) level = block.rules[ruleId];
+    }
+    return level;
+  };
+
+  it("extends strict unchanged", () => {
+    expect(tailwind.slice(0, strict.length)).toEqual(strict);
+  });
+
+  it("arms tailwind-token-classes at error and hands class strings over from no-raw-colors", () => {
+    expect(finalLevel("stapel/tailwind-token-classes")).toEqual(["error", {}]);
+    expect(finalLevel("stapel/no-raw-colors")).toEqual(["error", { classNames: false }]);
+  });
+
+  it("switches the antd-only rules off", () => {
+    expect(finalLevel("stapel/antd-alert-title")).toBe("off");
+    expect(finalLevel("stapel/no-inert-typography-override")).toBe("off");
+  });
+
+  it("tailwindConfig() carries a custom manifest path", () => {
+    const blocks = plugin.tailwindConfig({ manifest: "web/tokens/tokens.manifest.json" });
+    const armed = blocks.filter((b) => b.rules?.["stapel/tailwind-token-classes"]?.[0] === "error");
+    expect(armed[0].rules["stapel/tailwind-token-classes"][1]).toEqual({ manifest: "web/tokens/tokens.manifest.json" });
+  });
+
+  it("the new rule is registered and documented", () => {
+    expect(plugin.rules["tailwind-token-classes"].meta.docs.description).toBeTruthy();
+  });
+});

@@ -75,7 +75,7 @@ missing, the rule is a no-op — it never fails the lint run.
 
 
 
-### Two presets
+### Presets
 
 ```js
 ...stapel.configs.recommended  // the guardrails at error, the doctrine tier at WARN
@@ -94,6 +94,26 @@ regression fails its own lint.
 `strict` is built by APPENDING to `recommended`, so the two can never disagree
 about a carve-out (the failure mode that kept the 0.7.0 test-glob hole
 invisible) — asserted structurally in `test/recommended-preset.test.js`.
+
+### The `tailwind` preset — a Tailwind project with no antd
+
+```js
+import stapel from "@stapel/eslint-plugin";
+export default [ ...tseslint.configs.strict, ...stapel.configs.tailwind ];
+// manifest elsewhere than src/stapel-tokens/tokens.manifest.json:
+export default [ ...tseslint.configs.strict, ...stapel.tailwindConfig({ manifest: "web/tokens/tokens.manifest.json" }) ];
+```
+
+`strict` (everything at `error`) plus `stapel/tailwind-token-classes` at
+`error`; `stapel/no-raw-colors` with `{ classNames: false }` so a class string
+has ONE owner and one defect gets one report (style objects, SVG colour
+attributes and CSS templates stay with `no-raw-colors`); and the antd-only
+rules off (`antd-alert-title` is a no-op without antd,
+`no-inert-typography-override` grades selectors against antd's runtime
+classes and reports plain sheets on a project that has none). No rule in it
+imports or requires antd. The token side is `@stapel/tokens`' `tailwind@4`
+target: generate with `stapel-tokens --targets core,tailwind@4 --out
+./src/stapel-tokens`, which writes `tokens.manifest.json` beside the CSS.
 
 **The switch** (the coordinator owns it): in `index.js`, flip `DOCTRINE_LEVEL`
 from `"warn"` to `"error"` and delete `confirmComponents: []` from the
@@ -124,7 +144,8 @@ and it is the only site that exists when the locale file does not.
 
 | Rule | Catches |
 |---|---|
-| `stapel/no-raw-colors` | hex/rgb/hsl/named colours in style objects & CSS templates; Tailwind arbitrary colour values `bg-[#…]`; arbitrary values built by interpolation `bg-[${x}]` (JIT-invisible); bare raw-ramp refs `gray.500` |
+| `stapel/no-raw-colors` | hex / `rgb()` / `hsl()` / `oklch()` / `oklab()` / `lab()` / `lch()` / `hwb()` / `color()` / named colours in style objects & CSS templates; Tailwind arbitrary colour values `bg-[#…]` behind any variant or `!` (`hover:bg-[#…]`, `!bg-[#…]`, `[&>svg]:fill-[#…]`); arbitrary values built by interpolation `bg-[${x}]` (JIT-invisible); bare raw-ramp refs `gray.500`; colour-valued JSX attributes in EVERY file — SVG `fill` / `stroke` / `stopColor` / `stop-color` / `floodColor`, `color`, `bgColor`, `*Color` (`currentColor`, `none`, `url(#…)`, `var(…)` allowed; antd preset names exempt on a component's prop; in `src/default/**` that surface belongs to `no-skin-color-literal`). Options: `classNames` (default true; the `tailwind` preset sets false), `jsxColorAttributes` (default true) |
+| `stapel/tailwind-token-classes` | Tailwind class strings against the host token manifest. Contexts: `className` / `class` / `*ClassName` / `classNames`, arguments of `cn` `clsx` `cx` `classnames` `classNames` `twMerge` `twJoin` `cva` `tv` (option `callees`), through arrays, object keys/values, ternaries, `&&`, template literals and same-file `const`s (`obj.key` too). Per class, after stripping variants, `!` and `/alpha`: a stock palette colour (`bg-blue-500`, `text-white`), an unknown role, an arbitrary colour (`bg-[#…]`, `[color:red]`, `bg-[oklch(…)]`), a var the token stylesheets do not declare (`bg-[var(--x)]`, `bg-(--x)`), and — option `scales`, default on (or per scale `{ radius, fontSize, shadow, blur, type, surface }`), graded only for scales the manifest defines — arbitrary or off-theme radius / font-size / shadow / blur (`rounded-[10px]`, `text-[15px]`, `rounded-2xl`, `backdrop-blur-[9px]`), unknown composite roles (`type-x`, `surface-x`), and with type roles defined arbitrary or stock letter-spacing / line-height / font (`tracking-[0.2em]`, `leading-tight`). In the `tailwind` preset `valid-token-name` reads the same host manifest, so host roles in `var(--stapel-…)` are known names. Arbitrary spacing/sizing is left alone. A missing or empty manifest is an error on every file. [Docs](docs/rules/tailwind-token-classes.md) |
 | `stapel/valid-token-name` | `cssVar("…")` / `var(--stapel-…)` naming a colour-token role absent from the live `@stapel/tokens` catalog (§68) — a renamed/removed legacy role (`accent`, `background-*-subtle`, the old L3 component tier, …) or a plain typo. Suggests the nearest catalog role when one is close. Non-colour scale suffixes (`radius-*`, `space-*`, `font-*`, `breakpoint-*`, `elevation-*`) are a different vocabulary and never flagged. Extend the recognised call names via `options.functions` or `settings.stapel.cssVarFunctions` (default `["cssVar"]`) |
 | `stapel/no-raw-token-import` | importing `@stapel/tokens/raw` outside theme-config / showcase |
 | `stapel/no-raw-fetch` | `fetch` / `globalThis.fetch` / `new XMLHttpRequest()` / `axios` / `ky` outside the codegen client |
@@ -164,7 +185,7 @@ flips them.
 | `stapel/no-bare-dialog` | `Modal`/`Drawer`/`Popconfirm` imported from antd, in **every** file (`scope: "default-skin"` narrows it to `src/default/**`, the pre-0.12.0 behaviour). A phone gets a bottom sheet, not a centred modal, and not an anchored popover that renders half off-screen or on top of the row it is confirming. One implementation: `SkinDialog` / `SkinConfirm` from `@stapel/tokens-antd/skin`. A `Drawer` that is NAVIGATION is exempted by filename via `allowNavigationDrawer`; the confirm half is switched off with `confirmComponents: []` during a migration wave. `recommended` arms it fleet-wide at **warn** and keeps `src/default/**` at **error** — the skins are a wall, everything else is a worklist; `strict` makes the whole surface an error, which is what a product repo arms. Test/fixture paths are exempt in the rule itself, and `@stapel/tokens-antd/skin` — the substrate that BUILDS `SkinDialog` — is carved out by path in both presets |
 | `stapel/no-tooltip-in-skin` | antd `Tooltip`/`Popover`, and a hover-only `title="…"` on a Button/Tag/anchor/…, inside `src/default/**`. Touch has no hover, and a **disabled** antd Button never fires the pointer events a tooltip listens for — so the one case where the text mattered most is the one case it is guaranteed never to render. Put the sentence beside the control (`GatedControl`); name an icon with `aria-label`. `title` where it is CONTENT (Card, SkinDialog, Collapse.Panel, Table columns, …) is never flagged; `titleComponents` tunes the list |
 | `stapel/icon-button-needs-label` | a `Button`/`button`/`a` whose only content is an icon — `icon={…}` with no children, or children that are all icon-named elements (`*Outlined`, `*Icon`, `<svg>`) — and which carries no `aria-label`/`aria-labelledby`. The other half of the tooltip ruling: removing the hover text without adding a name leaves the control with no name at all. A spread (`{...props}`) or `aria-hidden` skips the element — "might carry the label" is not a finding. Not scoped to `src/default` |
-| `stapel/no-hardcoded-theme-mode` | `const { mode = "light" } = props`, `props.mode ?? "dark"`, `toAntdThemeConfig("light")`, **and `resolveThemeMode()`** inside `src/default/**` — plus, in **every** source file (0.13.0), a literal `mode`/`themeMode`/`colorMode` JSX attribute: `<StorefrontShell mode="light"/>` is the same rendered defect at the call site, and it is where it actually shipped (a storefront with dark tokens in both brand files and no way to reach them, because the host pinned the shell). antd's own `theme="dark"` prop is deliberately NOT covered — same word, vendor meaning. Demos (`**/demo/**`, `*.demo.*`), stories and test paths are exempt in the RULE, not only in the preset: pinning both sides is what those files are for. Tune with `jsxModeAttributes`. Three such lines meant the auth skin rendered light inputs and an invisible heading under `<html data-theme="dark">` (CF-1, reproduced with the attribute set before first render). The document owns the mode: `useThemeMode()` / `<SkinTheme>` from `@stapel/tokens-antd/skin`. The last of the four is the second half of the same defect and reported separately (`staleModeRead`): `resolveThemeMode()` SAMPLES the document once per render, so a host that flips `data-theme` at runtime (shell-react ships that control) leaves already-mounted skins on the old side — which is why the showcase's dark toggle is a paper feature. `useThemeMode()` is the same answer through `useSyncExternalStore` over a `MutationObserver`, i.e. a subscription. Tune with `staleModeFunctions` |
+| `stapel/no-hardcoded-theme-mode` | `const { mode = "light" } = props`, `props.mode ?? "dark"`, `toAntdThemeConfig("light")`, **and `resolveThemeMode()`** inside `src/default/**` — plus, in **every** source file (0.13.0), a literal `mode`/`themeMode`/`colorMode` JSX attribute: `<StorefrontShell mode="light"/>` is the same rendered defect at the call site, and it is where it actually shipped (a storefront with dark tokens in both brand files and no way to reach them, because the host pinned the shell). antd's own `theme="dark"` prop is deliberately NOT covered — same word, vendor meaning. Demos (`**/demo/**`, `*.demo.*`), stories and test paths are exempt in the RULE, not only in the preset: pinning both sides is what those files are for. Tune with `jsxModeAttributes`. Three such lines meant the auth skin rendered light inputs and an invisible heading under `<html data-theme="dark">` (CF-1, reproduced with the attribute set before first render). The document owns the mode: `useThemeMode()` from `@stapel/core/dom` (re-exported by `@stapel/tokens-antd/skin`) / `<SkinTheme>` from `@stapel/tokens-antd/skin`. The last of the four is the second half of the same defect and reported separately (`staleModeRead`): `resolveThemeMode()` SAMPLES the document once per render, so a host that flips `data-theme` at runtime (shell-react ships that control) leaves already-mounted skins on the old side — which is why the showcase's dark toggle is a paper feature. `useThemeMode()` is the same answer through `useSyncExternalStore` over a `MutationObserver`, i.e. a subscription. Tune with `staleModeFunctions` |
 | `stapel/no-local-skin-theme` | a `src/default/theme.tsx` that builds its own antd `ConfigProvider`. Nine pairs ship a copy identical modulo names, so the CF-1 fix has to land nine times and will land in eight. One report per file. A **scoped** ConfigProvider inside a panel is not flagged — that would fire on the very thing `SkinTheme` is |
 | `stapel/no-raw-dimensions` | a numeric literal for `padding`/`margin`/`gap`/`width`/`height`/`fontSize`/`borderRadius`… in a style object, or a px-valued JSX prop (`size`, `width`, `height`, `gap`), inside `src/default/**`. **Autofixable** when the number is an EXACT scale step — `padding: 16` → `spacing[4]`, `borderRadius: 8` → `radii.md`, `fontSize: 12` → `fontSize.xs.fontSize` — and the fix writes the import too (an autofix that leaves an undefined identifier turns a warning into a build error) — `from "@stapel/tokens-antd"` inside `src/default/**`, which re-exports the whole scale so a pair's only design-system dependency stays the antd bridge it already declares, and `from "@stapel/tokens"` everywhere else. A binding the file already imports from either module is never imported twice. A number on no step is reported WITHOUT a fix: 15 is not "nearly 16", it was picked by eye. `0` is a reset and never flagged; `lineHeight` is excluded (a bare number there is a unitless multiplier, not px); a non-style object (`{ width: 96 }` on a media descriptor, `<Col span={12}>`) is out of scope. Scale numbers come from `@stapel/tokens/theme.default.json`, so the rule cannot drift from the values it rewrites to |
 | `stapel/i18n-locale-parity` | a key in a pair's English bundle with no translation in `ru.ts`/`es.ts`; a **missing locale file**; a key a locale defines that `en` does not (a rename left behind); and a locale value byte-identical to a long English one (an untranslated copy that every key-set-only parity check calls green). Anchored on `src/i18n/keys.ts` and reads the siblings as text — see [why this is a lint rule](#why-i18n-parity-is-a-lint-rule-and-not-a-test-helper). Spreads (the generated backend error bundles) are ignored on both sides. Tune `locales`, `untranslatedFloor`, `reportExtra` |
@@ -200,12 +221,30 @@ settings: {
 
 ## Stylelint preset
 
-A self-contained stylelint plugin (no third-party strict-value dependency): colour
-properties may only be `var(--stapel-*)`, and no hex/rgb/hsl literal is allowed in
-any declaration.
+One line in a host's `stylelint.config.js`:
 
 ```js
-// stylelint.config.js
-import stapelPreset from "@stapel/eslint-plugin/stylelint/preset";
-export default { ...stapelPreset };
+export default { extends: ["@stapel/eslint-plugin/stylelint/preset"] };
+// manifest elsewhere than src/stapel-tokens/tokens.manifest.json:
+// rules: { "stapel/color-tokens-only": [true, { manifest: "<path>" }] }
 ```
+
+`stapel/color-tokens-only` (self-contained, no third-party dependency):
+
+- no hex / `rgb()` / `hsl()` / `oklch()` / `oklab()` / `lab()` / `lch()` /
+  `hwb()` / `color()` literal in any declaration — custom properties and
+  declarations inside `@theme` / `@utility` / `@layer` included;
+- a colour property's `var()`s must be variables the generated token
+  stylesheets declare (the manifest's `cssVars`: `--stapel-<role>`,
+  Tailwind's `--color-<role>`, …) or custom properties declared in the same
+  file; named colours (also inside shorthands, `border: 1px solid red`) are
+  not tokens;
+- `@apply` class lists go through the same checker as
+  `stapel/tailwind-token-classes`;
+- a file whose FIRST comment carries `@stapel/tokens:generated` (every
+  stylesheet `stapel-tokens` writes) is exempt — by the marker, not by path;
+- an unusable manifest is an error on every file (0 tokens checked is not a
+  pass).
+
+Cannot see: CSS-in-JS (the ESLint rules), a hand-written file that copies the
+marker, `theme()` / `--theme()` calls.

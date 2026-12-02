@@ -150,6 +150,32 @@ export const CONTRAST_PAIRS = [
   ["info-on", "info", "text"],
 ];
 
+/** The status families the dictionary ships; a theme adds its own via `typeBlocks`. */
+export const BUILTIN_TYPE_BLOCKS = ["success", "warning", "error", "info"];
+
+/**
+ * The contract for a theme with `typeBlocks`: the neutral cross products of
+ * CONTRAST_PAIRS, plus per type block T (built-in and host-declared):
+ *
+ *   - `T-on` on `T` — the label on the solid fill;
+ *   - `T-fg` on `T-bg` when the block has a `-fg` sub-role (the text colour
+ *     on the tint), otherwise `T` on `T-bg` (the dictionary's original pair).
+ *
+ * For the default dictionary (no `-fg`, no host blocks) this is exactly
+ * CONTRAST_PAIRS.
+ */
+export function contrastPairsFor(roleNames, hostTypeBlocks = []) {
+  const has = (n) => roleNames.has(n);
+  const neutral = CONTRAST_PAIRS.filter(([fg, bg]) => !BUILTIN_TYPE_BLOCKS.some((t) => bg === `${t}-bg` && fg === t) && !BUILTIN_TYPE_BLOCKS.some((t) => bg === t && fg === `${t}-on`));
+  const blocks = [...BUILTIN_TYPE_BLOCKS, ...hostTypeBlocks.filter((t) => !BUILTIN_TYPE_BLOCKS.includes(t))];
+  const typed = [];
+  for (const t of blocks) {
+    typed.push(has(`${t}-fg`) ? [`${t}-fg`, `${t}-bg`, "text"] : [t, `${t}-bg`, "text"]);
+  }
+  for (const t of blocks) typed.push([`${t}-on`, t, "text"]);
+  return [...neutral, ...typed];
+}
+
 const THRESHOLD = { text: 4.5, ui: 3.0, decorative: 3.0 };
 
 /** Build the exception lookup key for a (fg, bg, mode) triple. */
@@ -176,15 +202,18 @@ export function contrastExceptionKey(fgName, bgName, mode) {
  * `contrastExceptionKey` for this exact (fg, bg, mode) — match it against a
  * theme's `contrastExceptions` list to grant a documented escape hatch.
  */
-export function checkContrastPairs(resolvedCore) {
+export function checkContrastPairs(resolvedCore, pairs = CONTRAST_PAIRS, translucentFg = {}) {
   const failures = [];
-  for (const [fgName, bgName, kind] of CONTRAST_PAIRS) {
-    const fg = resolvedCore[fgName];
+  for (const [fgName, bgName, kind] of pairs) {
+    const fg = resolvedCore[fgName] ?? translucentFg[fgName];
     const bg = resolvedCore[bgName];
     if (!fg || !bg) continue;
     const threshold = THRESHOLD[kind];
     for (const mode of ["light", "dark"]) {
-      const ratio = contrastRatio(fg[mode], bg[mode]);
+      // A translucent foreground (`translucentFg[role][mode] = {hex, alpha}`)
+      // is composited over the opaque fill it is drawn on first.
+      const fgHex = typeof fg[mode] === "string" ? fg[mode] : blend(fg[mode], bg[mode]);
+      const ratio = contrastRatio(fgHex, bg[mode]);
       if (ratio === null) continue;
       if (ratio < threshold) {
         failures.push({
@@ -203,4 +232,12 @@ export function checkContrastPairs(resolvedCore) {
     }
   }
   return failures;
+}
+
+function blend(paint, backdropHex) {
+  const f = hexToRgb(paint?.hex);
+  const b = hexToRgb(backdropHex);
+  if (!f || !b) return null;
+  const a = paint.alpha ?? 1;
+  return `#${f.map((c, i) => Math.round(a * c + (1 - a) * b[i]).toString(16).padStart(2, "0")).join("")}`;
 }

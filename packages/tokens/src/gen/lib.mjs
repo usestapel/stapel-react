@@ -29,9 +29,43 @@
 // Everything is deterministic + byte-stable: keys are sorted, numbers
 // canonicalised, no timestamps — same input, same bytes.
 
-import { checkContrastPairs, contrastExceptionKey, hexToRgb } from "./contrast.mjs";
+import { checkContrastPairs, contrastExceptionKey, contrastPairsFor, hexToRgb } from "./contrast.mjs";
+import { validateSurfaces, resolveSurfaces, checkSurfaceContrast } from "./surfaces.mjs";
+import {
+  applyReplace,
+  classifyRoles,
+  familyStack,
+  isModed,
+  modeValues,
+  MODED_SCALES,
+  resolveBundles,
+  resolveType,
+  shadowCss,
+  surfaceUtilities,
+  typeUtilities,
+  typeVarLines,
+  validateComposites,
+} from "./composites.mjs";
 
 export const PREFIX = "--stapel";
+
+/**
+ * The attribute the dark half of every emitted stylesheet is keyed on, and
+ * its dark value. The runtime (`@stapel/shell-react/theme`'s
+ * `applyThemePreference`, `@stapel/tokens-antd`'s `THEME_ATTRIBUTE`) stamps
+ * exactly this on the document; the Tailwind `dark:` variant follows it.
+ */
+export const THEME_ATTRIBUTE = "data-theme";
+export const THEME_DARK_VALUE = "dark";
+/** The attribute a `--scope` brand overlay is keyed on (`<SiteProvider>`). */
+export const BRAND_ATTRIBUTE = "data-brand";
+
+/**
+ * First-comment marker of every stylesheet this generator writes. The
+ * stylelint preset exempts a file from the raw-colour rule by this marker —
+ * generated token files are where hex is born — never by its path.
+ */
+export const GENERATED_MARKER = "@stapel/tokens:generated";
 
 const RAMP_STEP_RE = /^[a-z][a-z0-9]*\.[a-z0-9]+$/i;
 const COLORish_RE = /#|rgba?\(|hsla?\(/i;
@@ -79,7 +113,9 @@ export function mergeTheme(defaultTheme, hostTheme) {
     const base = defaultTheme[key];
     out[key] = deepMergeLeaves(base, value);
   }
-  return out;
+  // `$replace`: sections the host owns outright (its role set is complete and
+  // the default's extra roles/steps must not leak into it).
+  return applyReplace(out, hostTheme);
 }
 
 function isPlainObject(v) {
@@ -207,10 +243,46 @@ export function validateTheme(theme, ramps) {
       );
       continue;
     }
-    exceptionByKey.set(contrastExceptionKey(fg, bg, mode), exc.reason);
+    const modes = Array.isArray(mode) ? mode : [mode];
+    if (modes.some((m) => m !== "light" && m !== "dark")) {
+      errors.push(`tokens: contrastExceptions "${fg}:${bg}" — "mode" is "light", "dark" or both as an array`);
+      continue;
+    }
+    for (const m of modes) exceptionByKey.set(contrastExceptionKey(fg, bg, m), exc.reason);
   }
 
-  const contrastFailures = checkContrastPairs(resolvedForContrast);
+  // Composite surfaces (translucent roles, gradients): structure first; the
+  // contrast of a surface is only computed when its structure is sound.
+  const surfaceErrors = validateSurfaces(theme, ramps);
+  errors.push(...surfaceErrors);
+  const composite = validateComposites(theme, ramps, theme);
+  errors.push(...composite.errors);
+  warnings.push(...composite.warnings);
+  const surfaceContrast =
+    surfaceErrors.length === 0
+      ? checkSurfaceContrast(theme, ramps)
+      : { failures: [], unmeasured: [] };
+  for (const u of surfaceContrast.unmeasured) {
+    warnings.push(
+      `contrast: NOT MEASURED — ${u.kind} "${u.token}" declares no backdrop ` +
+        `(reason: ${u.reason}). Text on it is unchecked by this gate.`
+    );
+  }
+
+  // The dictionary's cross products and type-block pairs; a translucent
+  // foreground (an outline at 10% in one mode) is composited over the fill.
+  const translucentFg = {};
+  if (surfaceErrors.length === 0) {
+    for (const [name, t] of Object.entries(resolveSurfaces(theme, ramps).translucent)) {
+      translucentFg[name] = { light: { hex: t.light.hex, alpha: t.light.alpha }, dark: { hex: t.dark.hex, alpha: t.dark.alpha } };
+    }
+  }
+  const roleNames = new Set([...Object.keys(resolvedForContrast), ...Object.keys(translucentFg)]);
+  const pairs = contrastPairsFor(roleNames, Array.isArray(theme.typeBlocks) ? theme.typeBlocks : []);
+  const contrastFailures = [
+    ...checkContrastPairs(resolvedForContrast, pairs, translucentFg),
+    ...surfaceContrast.failures,
+  ];
   const usedExceptionKeys = new Set();
   for (const failure of contrastFailures) {
     const reason = exceptionByKey.get(failure.key);
@@ -271,13 +343,33 @@ export function resolveTheme(theme, ramps) {
       darkRef: def.dark,
     };
   }
+  const scales = theme.scales ?? {};
+  const { translucent, gradients } = resolveSurfaces(theme, ramps);
+  const rolePaint = (role, mode) =>
+    translucent[role]
+      ? { hex: translucent[role][mode].hex, alpha: translucent[role][mode].alpha }
+      : { hex: core[role]?.[mode], alpha: 1 };
   const elevation = {};
   for (const [name, def] of sortedEntries(theme.elevation ?? {})) {
     if (name.startsWith("_")) continue;
-    elevation[name] = { light: def.light, dark: def.dark };
+    elevation[name] = {
+      light: shadowCss(def.light, ramps, rolePaint, "light"),
+      dark: shadowCss(def.dark, ramps, rolePaint, "dark"),
+    };
   }
-  const scales = theme.scales ?? {};
-  return { core, elevation, scales, responsive: resolveResponsive(scales) };
+  return {
+    core,
+    elevation,
+    scales,
+    responsive: resolveResponsive(scales),
+    translucent,
+    gradients,
+    type: resolveType(scales),
+    surfaces: resolveBundles(theme, translucent),
+    roles: classifyRoles(theme),
+    typeBlocks: Array.isArray(theme.typeBlocks) ? [...theme.typeBlocks].sort() : [],
+    rampNames: Object.keys(ramps).filter((k) => !k.startsWith("_")).sort(),
+  };
 }
 
 /**
@@ -310,7 +402,7 @@ function resolveResponsive(scales) {
 function scaleLines(scales) {
   const lines = [];
   for (const [name, value] of sortedEntries(scales.fontFamily ?? {})) {
-    lines.push(`${PREFIX}-font-family-${kebab(name)}: ${value};`);
+    lines.push(`${PREFIX}-font-family-${kebab(name)}: ${familyStack(value)};`);
   }
   for (const [name, step] of sortedEntries(scales.fontSize ?? {})) {
     lines.push(`${PREFIX}-font-size-${kebab(name)}: ${px(step.fontSize)};`);
@@ -323,13 +415,36 @@ function scaleLines(scales) {
     lines.push(`${PREFIX}-space-${kebab(name)}: ${px(value)};`);
   }
   for (const [name, value] of sortedEntries(scales.radii ?? {})) {
-    lines.push(`${PREFIX}-radius-${kebab(name)}: ${px(value)};`);
+    if (isModed(value)) continue;
+    lines.push(`${PREFIX}-radius-${kebab(name)}: ${px(modeValues(value).light)};`);
   }
   for (const [name, value] of sortedEntries(scales.controls ?? {})) {
     lines.push(`${PREFIX}-control-${kebab(name)}: ${px(value)};`);
   }
   for (const [name, value] of sortedEntries(scales.breakpoints ?? {})) {
     lines.push(`${PREFIX}-breakpoint-${kebab(name)}: ${px(value)};`);
+  }
+  for (const [name, value] of sortedEntries(scales.blur ?? {})) {
+    if (name.startsWith("_") || isModed(value)) continue;
+    lines.push(`${PREFIX}-blur-${kebab(name)}: ${px(modeValues(value).light)};`);
+  }
+  for (const [name, value] of sortedEntries(scales.dimensions ?? {})) {
+    if (name.startsWith("_") || isModed(value)) continue;
+    lines.push(`${PREFIX}-dimension-${kebab(name)}: ${px(modeValues(value).light)};`);
+  }
+  return lines;
+}
+
+const MODED_VAR = { radii: "radius", blur: "blur", dimensions: "dimension" };
+
+/** Scale values that differ per mode, for the themed block of `mode`. */
+function modedScaleLines(scales, mode) {
+  const lines = [];
+  for (const key of MODED_SCALES) {
+    for (const [name, value] of sortedEntries(scales[key] ?? {})) {
+      if (name.startsWith("_") || !isModed(value)) continue;
+      lines.push(`${PREFIX}-${MODED_VAR[key]}-${kebab(name)}: ${px(value[mode])};`);
+    }
   }
   return lines;
 }
@@ -415,7 +530,7 @@ export const SCOPE_KEY_RE = /^[a-z0-9-]+$/;
  */
 export function scopeSelectors(scope) {
   if (scope == null || scope === "") {
-    return { light: ":root", dark: '[data-theme="dark"]' };
+    return { light: ":root", dark: `[${THEME_ATTRIBUTE}="${THEME_DARK_VALUE}"]` };
   }
   if (!SCOPE_KEY_RE.test(scope)) {
     throw new Error(
@@ -423,8 +538,8 @@ export function scopeSelectors(scope) {
     );
   }
   return {
-    light: `:root[data-brand="${scope}"]`,
-    dark: `:root[data-brand="${scope}"][data-theme="dark"]`,
+    light: `:root[${BRAND_ATTRIBUTE}="${scope}"]`,
+    dark: `:root[${BRAND_ATTRIBUTE}="${scope}"][${THEME_ATTRIBUTE}="${THEME_DARK_VALUE}"]`,
   };
 }
 
@@ -442,7 +557,7 @@ export function scopeSelectors(scope) {
  */
 export function renderCss(resolved, options = {}) {
   const sel = scopeSelectors(options.scope);
-  const { core, elevation, scales, responsive = {} } = resolved;
+  const { core, elevation, scales, responsive = {}, translucent = {}, gradients = {}, type = {}, surfaces = {} } = resolved;
   const rootColor = [];
   const darkColor = [];
   const rootElev = [];
@@ -452,12 +567,28 @@ export function renderCss(resolved, options = {}) {
     rootColor.push(`${PREFIX}-${name}: ${t.light}; /* ${t.lightRef} */`);
     darkColor.push(`${PREFIX}-${name}: ${t.dark}; /* ${t.darkRef} */`);
   }
+  for (const [name, t] of sortedEntries(translucent)) {
+    rootColor.push(`${PREFIX}-${name}: ${t.light.css}; /* ${t.light.ref} @ ${t.light.alpha} */`);
+    darkColor.push(`${PREFIX}-${name}: ${t.dark.css}; /* ${t.dark.ref} @ ${t.dark.alpha} */`);
+  }
+  for (const [name, g] of sortedEntries(gradients)) {
+    rootColor.push(`${PREFIX}-gradient-${name}: ${g.light.css};`);
+    darkColor.push(`${PREFIX}-gradient-${name}: ${g.dark.css};`);
+  }
+  for (const [name, s] of sortedEntries(surfaces)) {
+    if (!s.fallback) continue;
+    rootColor.push(`${PREFIX}-surface-${name}-fallback: ${s.fallback.light};`);
+    darkColor.push(`${PREFIX}-surface-${name}-fallback: ${s.fallback.dark};`);
+  }
   for (const [name, t] of sortedEntries(elevation)) {
     rootElev.push(`${PREFIX}-elevation-${name}: ${t.light};`);
     darkElev.push(`${PREFIX}-elevation-${name}: ${t.dark};`);
   }
+  rootElev.push(...modedScaleLines(scales, "light"));
+  darkElev.push(...modedScaleLines(scales, "dark"));
   const rootScale = [
     ...scaleLines(scales),
+    ...typeVarLines(PREFIX, type),
     ...responsiveBaseLines(scales, responsive),
   ];
   const arms = responsiveArms(scales, responsive, sel);
@@ -465,7 +596,7 @@ export function renderCss(resolved, options = {}) {
   const indent = (lines) => lines.map((l) => `  ${l}`).join("\n");
 
   return [
-    "/* Generated by @stapel/tokens (`stapel-tokens` bin / pnpm gen:tokens) —",
+    `/* ${GENERATED_MARKER} — by @stapel/tokens (\`stapel-tokens\` bin / pnpm gen:tokens) —`,
     "   do not edit. Source: theme.default.json (or a host's stapel.theme.json)",
     "   + ramps.standard.json. Drift gate: pnpm gen:tokens:check.",
     "   STABLE CORE (§68): version-independent substrate — every design-system",
@@ -475,7 +606,7 @@ export function renderCss(resolved, options = {}) {
     "  /* roles — light */",
     indent(rootColor),
     "",
-    "  /* elevation — light */",
+    "  /* elevation and per-mode scales — light */",
     indent(rootElev),
     "",
     "  /* scales (non-themed) */",
@@ -486,7 +617,7 @@ export function renderCss(resolved, options = {}) {
     "  /* roles — dark */",
     indent(darkColor),
     "",
-    "  /* elevation — dark */",
+    "  /* elevation and per-mode scales — dark */",
     indent(darkElev),
     "}",
     "",
@@ -499,34 +630,299 @@ export function renderCss(resolved, options = {}) {
 }
 
 /**
- * Render the `tailwind@4` adapter (default; frontend-guardrails, user
- * decision 2026-07-06 + §68): an `@theme` block that maps a Tailwind colour
- * per ROLE to our CSS var, so vanilla utilities like `bg-brand` /
- * `text-text-muted` / `bg-success-bg` resolve to the themed var. Static class
- * names → JIT sees them; no interpolation needed. No RGB triplets — v4's
- * alpha utilities (`bg-brand/50`) go through native `color-mix`, so there is
- * nothing to duplicate. Host: `@import "tailwindcss"; @import
- * "@stapel/tokens/tailwind.css";`.
+ * Tailwind v4's stock theme values for the namespaces this adapter resets
+ * and re-emits under the theme's own names, in px. Used only to REPORT where
+ * a theme name means something different from the same word in Tailwind's
+ * docs (and in design-tool dev-mode output that assumes them) — e.g. a theme
+ * `md` radius of 8px against stock `rounded-md` at 6px. The stock values are
+ * reset either way; this table makes the divergence visible instead of
+ * silent: in the emitted CSS and in the token manifest.
  */
-export function renderTailwind4(resolved) {
-  const { core } = resolved;
-  const lines = [];
-  for (const [name] of sortedEntries(core)) {
-    lines.push(`  --color-${name}: var(${PREFIX}-${name});`);
+const TAILWIND4_STOCK = {
+  radius: { xs: 2, sm: 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 24, "4xl": 32 },
+  text: { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, "2xl": 24, "3xl": 30, "4xl": 36, "5xl": 48, "6xl": 60, "7xl": 72, "8xl": 96, "9xl": 128 },
+  blur: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, "2xl": 40, "3xl": 64 },
+  "font-weight": { thin: 100, extralight: 200, light: 300, normal: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 },
+  breakpoint: { sm: 640, md: 768, lg: 1024, xl: 1280, "2xl": 1536 },
+};
+
+/** Theme names that exist in Tailwind's stock theme with a different value. */
+export function stockDivergence(resolved) {
+  const { scales } = resolved;
+  const theme = {
+    radius: Object.fromEntries(Object.entries(scales.radii ?? {}).map(([k, v]) => [k, modeValues(v).light])),
+    text: Object.fromEntries(Object.entries(scales.fontSize ?? {}).map(([k, v]) => [k, v.fontSize])),
+    blur: Object.fromEntries(Object.entries(scales.blur ?? {}).map(([k, v]) => [k, modeValues(v).light])),
+    "font-weight": scales.fontWeight ?? {},
+    breakpoint: scales.breakpoints ?? {},
+  };
+  const out = {};
+  for (const [ns, stock] of Object.entries(TAILWIND4_STOCK)) {
+    for (const [name, value] of sortedEntries(theme[ns])) {
+      if (name.startsWith("_")) continue;
+      if (stock[name] !== undefined && stock[name] !== value) {
+        (out[ns] ??= {})[name] = { stock: stock[name], theme: value };
+      }
+    }
   }
+  return out;
+}
+
+/** Every utility-addressable token name, per Tailwind namespace. */
+export function tailwindNamespaces(resolved) {
+  const { core, elevation, scales, translucent = {}, gradients = {}, type = {}, surfaces = {} } = resolved;
+  const keys = (o) => Object.keys(o ?? {}).filter((k) => !k.startsWith("_")).sort();
+  return {
+    // Composite utilities: `type-<name>` (family + size + leading + weight +
+    // tracking + transform) and `surface-<name>` (fill + stroke + shadow +
+    // backdrop blur).
+    type: keys(type),
+    surface: keys(surfaces),
+    // Dimension tokens have no Tailwind namespace: `--stapel-dimension-<name>`,
+    // used as `outline-(length:--stapel-dimension-<name>)`.
+    dimension: keys(scales.dimensions),
+    color: [...keys(core), ...keys(translucent)].sort(),
+    gradient: keys(gradients),
+    radius: keys(scales.radii),
+    text: keys(scales.fontSize),
+    font: keys(scales.fontFamily),
+    "font-weight": keys(scales.fontWeight),
+    shadow: keys(elevation),
+    blur: keys(scales.blur),
+    // A zero-width breakpoint is the base, not a variant.
+    breakpoint: keys(scales.breakpoints).filter((k) => scales.breakpoints[k] > 0),
+  };
+}
+
+/**
+ * Render the `tailwind@4` adapter (default; §68): a token-clean Tailwind
+ * theme.
+ *
+ *  - `--color-*: initial` first: Tailwind's whole stock palette (`blue-500`,
+ *    `white`, `black`) generates NOTHING; only the static keywords
+ *    `transparent`, `current` and `inherit` survive. Every colour role
+ *    (core + translucent) is `--color-<role>: var(--stapel-<role>)`, so light
+ *    / dark / brand overlays switch at runtime through the stable core.
+ *  - `dark:` is re-bound to the `data-theme="dark"` attribute the runtime
+ *    stamps, not to `prefers-color-scheme`.
+ *  - radius / type (family, size + line-height, weight) / shadow / blur /
+ *    breakpoint namespaces are reset and re-emitted under the theme's names;
+ *    a stock name the theme does not define generates nothing, and a theme
+ *    name that means something else in stock Tailwind is listed in a comment.
+ *    Spacing stays Tailwind's stock linear scale (design-tool dev mode emits
+ *    it). Inset/drop/text shadows are reset too: their stock values are raw
+ *    colours.
+ *  - each gradient role is a static utility `bg-gradient-<name>`.
+ *
+ * `options.scope` (a brand overlay) emits the SAME names with no resets and
+ * no `dark` variant — a second `--color-*: initial` in a later file would
+ * wipe the default set — plus a `brand-<key>:` variant.
+ */
+export function renderTailwind4(resolved, options = {}) {
+  const scope = options.scope ?? null;
+  const { scales } = resolved;
+  const ns = tailwindNamespaces(resolved);
+  const L = [];
+  const reset = (name) => {
+    if (scope === null) L.push(`  --${name}-*: initial;`);
+  };
+  reset("color");
+  for (const name of ns.color) L.push(`  --color-${name}: var(${PREFIX}-${name});`);
+  reset("radius");
+  for (const name of ns.radius) L.push(`  --radius-${kebab(name)}: var(${PREFIX}-radius-${kebab(name)});`);
+  reset("font");
+  reset("font-weight");
+  for (const name of ns.font) L.push(`  --font-${kebab(name)}: var(${PREFIX}-font-family-${kebab(name)});`);
+  for (const name of ns["font-weight"]) L.push(`  --font-weight-${kebab(name)}: var(${PREFIX}-font-weight-${kebab(name)});`);
+  reset("text");
+  for (const name of ns.text) {
+    L.push(`  --text-${kebab(name)}: var(${PREFIX}-font-size-${kebab(name)});`);
+    L.push(`  --text-${kebab(name)}--line-height: var(${PREFIX}-line-height-${kebab(name)});`);
+  }
+  reset("shadow");
+  reset("inset-shadow");
+  reset("drop-shadow");
+  reset("text-shadow");
+  for (const name of ns.shadow) L.push(`  --shadow-${kebab(name)}: var(${PREFIX}-elevation-${kebab(name)});`);
+  reset("blur");
+  for (const name of ns.blur) L.push(`  --blur-${kebab(name)}: var(${PREFIX}-blur-${kebab(name)});`);
+  // Composite type roles own letter-spacing and line-height: with any
+  // defined, the stock named steps (tracking-wide, leading-tight) go too.
+  if (ns.type.length > 0) {
+    reset("tracking");
+    reset("leading");
+  }
+  reset("breakpoint");
+  // Literal px: a media query cannot read a custom property.
+  for (const name of ns.breakpoint) L.push(`  --breakpoint-${kebab(name)}: ${px(scales.breakpoints[name])};`);
+
+  const divergence = stockDivergence(resolved);
+  const divLines = [];
+  for (const [space, names] of sortedEntries(divergence)) {
+    for (const [name, { stock, theme }] of sortedEntries(names)) {
+      divLines.push(`     ${space}-${name}: theme ${theme}px, stock Tailwind ${stock}px`);
+    }
+  }
+
+  const utilities = [...typeUtilities(PREFIX, resolved.type ?? {}), ...surfaceUtilities(PREFIX, resolved.surfaces ?? {})];
+  for (const name of ns.gradient) {
+    utilities.push(`@utility bg-gradient-${name} {\n  background-image: var(${PREFIX}-gradient-${name});\n}`);
+  }
+
+  const dark = `[${THEME_ATTRIBUTE}="${THEME_DARK_VALUE}"]`;
+  const variant =
+    scope === null
+      ? `@custom-variant dark (&:where(${dark}, ${dark} *));`
+      : `@custom-variant brand-${scope} (&:where([${BRAND_ATTRIBUTE}="${scope}"], [${BRAND_ATTRIBUTE}="${scope}"] *));`;
+
   return [
-    "/* Generated by @stapel/tokens (`stapel-tokens` bin) — do not edit.",
+    `/* ${GENERATED_MARKER} — by @stapel/tokens (\`stapel-tokens\` bin) — do not edit.`,
     '   Tailwind v4 adapter ("tailwind@4", default): `@import "tailwindcss";',
-    '   @import "@stapel/tokens/tailwind.css";` Then use vanilla static',
-    "   utilities — bg-brand, text-text-muted, border-border-subtle,",
-    "   bg-success-bg. Alpha via native color-mix (bg-brand/50) — NEVER",
-    "   arbitrary values with interpolation (bg-[${x}]) — JIT cannot see them",
-    "   (frontend-guardrails §1.5). No RGB triplets: v4 doesn't need them. */",
+    '   @import "<out>/tokens.css"; @import "<out>/tailwind.css";` Then use',
+    "   static token utilities — bg-surface, text-text-muted, border-border-subtle,",
+    "   rounded-md, text-md, shadow-low, type-<role>, surface-<name>. Alpha via",
+    "   native color-mix (bg-brand/50).",
+    "   Stock palette (bg-blue-500, text-white) and stock scale names the theme",
+    "   does not define generate NOTHING here. Never interpolate arbitrary values",
+    "   (bg-[${x}]) — JIT cannot see them. Lint catalog: tokens.manifest.json.",
+    ...(scope === null ? [] : [`   Brand overlay "${scope}": additive, no resets; variant brand-${scope}:.`]),
+    ...(divLines.length > 0
+      ? ["   Theme names that differ from the same stock Tailwind name:", ...divLines]
+      : []),
+    "*/",
+    variant,
+    "",
     "@theme {",
-    ...lines,
+    ...L,
     "}",
     "",
+    ...(utilities.length > 0 ? [...utilities, ""] : []),
   ].join("\n");
+}
+
+/**
+ * What each emitter can and cannot carry for this theme — so a target that
+ * cannot express a token type says which roles it skipped instead of
+ * dropping them silently. `dictionary` is the default theme's core role list
+ * (what the design-system bridges map by name at runtime).
+ *
+ *   core        every token as a CSS variable; type roles and surface bundles
+ *               as their parts (one class per bundle exists only in tailwind@4)
+ *   tailwind@4  everything
+ *   tailwind@3  opaque core colour roles only (RGB triplets); scales were
+ *               never its job, the colour-shaped composites are reported
+ *   bridges     `@stapel/tokens-antd` / `-mui` read the dictionary roles by
+ *               name; host roles outside it and composites are invisible to
+ *               them, and a dictionary role the host dropped reads unset
+ */
+export function targetCoverage(resolved, dictionary = null) {
+  const keys = (o) => Object.keys(o ?? {}).filter((k) => !k.startsWith("_")).sort();
+  const core = keys(resolved.core);
+  const dict = dictionary ?? core;
+  const composites = {
+    translucent: keys(resolved.translucent),
+    gradient: keys(resolved.gradients),
+    shadow: keys(resolved.elevation),
+    blur: keys(resolved.scales?.blur),
+    radius: keys(resolved.scales?.radii),
+    dimension: keys(resolved.scales?.dimensions),
+    type: keys(resolved.type),
+    surface: keys(resolved.surfaces),
+  };
+  const colorRoles = [...core, ...composites.translucent].sort();
+  const nonEmpty = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.length > 0));
+  return {
+    core: { skipped: {}, partsOnly: nonEmpty({ type: composites.type, surface: composites.surface }) },
+    "tailwind@4": { skipped: {} },
+    // Scales (radius, shadow, blur) were never this adapter's job — a v3
+    // host keeps Tailwind's own; the colour-shaped and composite roles are.
+    "tailwind@3": {
+      skipped: nonEmpty({
+        translucent: composites.translucent,
+        gradient: composites.gradient,
+        type: composites.type,
+        surface: composites.surface,
+      }),
+    },
+    bridges: {
+      skipped: nonEmpty({
+        color: colorRoles.filter((r) => !dict.includes(r)),
+        gradient: composites.gradient,
+        type: composites.type,
+        surface: composites.surface,
+      }),
+      missing: dict.filter((r) => !colorRoles.includes(r)),
+    },
+  };
+}
+
+/** One line per target that skipped something, for the bin's stderr. */
+export function coverageLines(coverage) {
+  const lines = [];
+  for (const [target, c] of Object.entries(coverage)) {
+    const skipped = Object.entries(c.skipped ?? {});
+    if (skipped.length > 0) {
+      const n = skipped.reduce((a, [, v]) => a + v.length, 0);
+      lines.push(`target ${target}: skipped ${n} token(s) it cannot express — ${skipped.map(([k, v]) => `${k}: ${v.join(", ")}`).join("; ")}`);
+    }
+    if (c.missing?.length) {
+      lines.push(`target ${target}: ${c.missing.length} dictionary role(s) the bridges read are not defined by this theme (they resolve unset) — ${c.missing.join(", ")}`);
+    }
+  }
+  return lines;
+}
+
+/** Every custom property a rendered stylesheet declares (no `-*` resets). */
+function declaredVars(css) {
+  const out = new Set();
+  for (const m of css.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) out.add(m[1]);
+  return out;
+}
+
+/**
+ * The host token manifest (`tokens.manifest.json`) — the machine-readable
+ * catalog the lint reads: every utility-addressable token name per Tailwind
+ * namespace, the static colour keywords that survive the reset, every custom
+ * property the generated stylesheets declare (so `[var(--x)]` and
+ * `var(--color-x)` can be checked), the attributes the runtime switches on,
+ * the stock-name divergences, and every surface the contrast gate did NOT
+ * measure. Deterministic; no versions or timestamps.
+ */
+export function renderTokenManifest(resolved, options = {}) {
+  const scope = options.scope ?? null;
+  const vars = new Set([
+    ...declaredVars(renderCss(resolved, { scope })),
+    ...declaredVars(renderTailwind4(resolved, { scope })),
+  ]);
+  const unmeasured = [];
+  for (const [name, t] of sortedEntries(resolved.translucent ?? {})) {
+    if (t.unmeasured) unmeasured.push({ token: name, kind: "translucent", reason: t.unmeasured });
+  }
+  for (const [name, g] of sortedEntries(resolved.gradients ?? {})) {
+    if (g.unmeasured) unmeasured.push({ token: `gradient-${name}`, kind: "gradient", reason: g.unmeasured });
+  }
+  const manifest = {
+    $generated: `${GENERATED_MARKER} — by @stapel/tokens' \`stapel-tokens\` bin; do not edit (drift-gated with --check)`,
+    $schema: "@stapel/tokens/tokens-manifest@1",
+    scope,
+    attributes: {
+      theme: THEME_ATTRIBUTE,
+      themeDark: THEME_DARK_VALUE,
+      brand: BRAND_ATTRIBUTE,
+    },
+    namespaces: tailwindNamespaces(resolved),
+    // Colour roles by family: the dictionary's, the type blocks (built-in and
+    // host), the host's declared role groups, and anything unclaimed.
+    roles: resolved.roles ?? { dictionary: {}, typeBlocks: {}, groups: {}, ungrouped: [] },
+    colorKeywords: ["current", "inherit", "transparent"],
+    // L1 ramp names — not CSS, listed so a lint can recognise `gray.500` in code.
+    ramps: resolved.rampNames ?? [],
+    cssVars: [...vars].sort(),
+    stockDivergence: stockDivergence(resolved),
+    contrast: { unmeasured },
+    coverage: targetCoverage(resolved, options.dictionary ?? null),
+  };
+  return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
 /**
@@ -553,7 +949,7 @@ export function renderTailwind3Css(resolved, options = {}) {
   }
   const indent = (lines) => lines.map((l) => `  ${l}`).join("\n");
   return [
-    "/* Generated by @stapel/tokens (`stapel-tokens` bin) — do not edit.",
+    `/* ${GENERATED_MARKER} — by @stapel/tokens (\`stapel-tokens\` bin) — do not edit.`,
     '   Tailwind v3 adapter ("tailwind@3", legacy — kept for projects still on',
     "   Tailwind 3; v4 needs none of this). RGB triplets alongside the stable",
     "   core so tailwind.config.js can alpha-blend: rgb(var(--stapel-<role>-rgb)",
@@ -628,6 +1024,14 @@ export function renderTokensTs(resolved) {
   for (const n of Object.keys(scales.radii ?? {})) scaleVarNames.push(`radius-${kebab(n)}`);
   for (const n of Object.keys(scales.controls ?? {})) scaleVarNames.push(`control-${kebab(n)}`);
   for (const n of Object.keys(scales.breakpoints ?? {})) scaleVarNames.push(`breakpoint-${kebab(n)}`);
+  for (const n of Object.keys(scales.blur ?? {})) scaleVarNames.push(`blur-${kebab(n)}`);
+  for (const n of Object.keys(resolved.translucent ?? {})) scaleVarNames.push(n);
+  for (const n of Object.keys(resolved.gradients ?? {})) scaleVarNames.push(`gradient-${n}`);
+  for (const n of Object.keys(scales.dimensions ?? {})) scaleVarNames.push(`dimension-${kebab(n)}`);
+  for (const n of Object.keys(resolved.type ?? {})) {
+    for (const part of ["size", "line-height", "weight", "tracking"]) scaleVarNames.push(`type-${n}-${part}`);
+  }
+  for (const [n, sf] of Object.entries(resolved.surfaces ?? {})) if (sf.fallback) scaleVarNames.push(`surface-${n}-fallback`);
   for (const n of Object.keys(responsive)) scaleVarNames.push(kebab(n));
   for (const n of Object.keys(elevation)) scaleVarNames.push(`elevation-${kebab(n)}`);
   scaleVarNames.sort();
@@ -748,6 +1152,11 @@ export function renderManifest(pkg, resolved, ramps) {
     tokens: {
       core: Object.keys(core).sort(),
       elevation: Object.keys(elevation).sort(),
+      // Composite surfaces: translucent colour roles (`--stapel-<role>`) and
+      // gradient roles (`--stapel-gradient-<name>`).
+      translucent: Object.keys(resolved.translucent ?? {}).sort(),
+      gradients: Object.keys(resolved.gradients ?? {}).sort(),
+      surfaces: Object.keys(resolved.surfaces ?? {}).sort(),
       scales: {
         fontFamily: Object.keys(scales.fontFamily ?? {}).sort(),
         fontSize: Object.keys(scales.fontSize ?? {}).sort(),
@@ -756,6 +1165,9 @@ export function renderManifest(pkg, resolved, ramps) {
         radii: Object.keys(scales.radii ?? {}).sort(),
         controls: Object.keys(scales.controls ?? {}).sort(),
         breakpoints: Object.keys(scales.breakpoints ?? {}).sort(),
+        blur: Object.keys(scales.blur ?? {}).sort(),
+        dimensions: Object.keys(scales.dimensions ?? {}).sort(),
+        type: Object.keys(resolved.type ?? {}).sort(),
         // Scale roles that change with the viewport. Listed here because they
         // are the one scale namespace with NO prefix on the wire
         // (`--stapel-page-gutter`), so a lint rule policing colour roles has
@@ -770,7 +1182,7 @@ export function renderManifest(pkg, resolved, ramps) {
     },
     usage: {
       tailwind4:
-        "bg-brand / text-text-muted / border-border-subtle / bg-success-bg (static utilities; import @stapel/tokens/tailwind.css) — default adapter",
+        "bg-brand / text-text-muted / border-border-subtle / bg-success-bg / rounded-md / text-md / shadow-low (static utilities; import tokens.css + tailwind.css; stock palette and undefined stock scale names are reset) — default adapter; lint catalog: tokens.manifest.json",
       tailwind3:
         "legacy adapter: @stapel/tokens/tailwind-v3.css (RGB triplets) + @stapel/tokens/tailwind-v3.config.cjs (rgb(var(..)/<alpha>) colors)",
       css: "var(--stapel-<role>)",
@@ -817,12 +1229,17 @@ export function renderLlms(pkg, resolved) {
   L.push(
     "  `@stapel/tokens/tailwind-v3.config.cjs` into `theme.extend.colors`."
   );
+  L.push("- Composites (when the theme defines them): `type-<role>` (whole type style),");
+  L.push("  `surface-<name>` (fill + stroke + shadow + backdrop blur), `shadow-<n>`,");
+  L.push("  `backdrop-blur-<n>`, `bg-gradient-<n>`; never re-assemble them from parts.");
   L.push("");
   L.push("## Never (closed by construction and/or lint)");
   L.push("- hex/rgb/hsl literals in components — hex is born ONLY in ramps (theme.json).");
   L.push("- raw ramps (`gray.500`, `@stapel/tokens/raw`) in components — theme-config/showcase only;");
   L.push("  raw ramps are NOT CSS vars, there is no `--stapel-raw-*` to reference.");
   L.push("- Tailwind arbitrary values with interpolation (`bg-[${x}]`) — JIT cannot see them.");
+  L.push("- Tailwind stock palette (`bg-blue-500`, `text-white`) or arbitrary colours (`bg-[#…]`) —");
+  L.push("  the tailwind@4 adapter resets them; `stapel/tailwind-token-classes` reports them.");
   L.push("");
   L.push("## Levels");
   L.push("L1 ramps (raw hex) → role (semantic, {light,dark} pair, `--stapel-<role>`).");

@@ -13,12 +13,17 @@ never reading hex at runtime.
 - TS: `cssVar("brand")` → `var(--stapel-brand)` (typed; typos fail to compile)
 - Tailwind v3 (legacy): import `@stapel/tokens/tailwind-v3.css` + spread
   `@stapel/tokens/tailwind-v3.config.cjs` into `theme.extend.colors`.
+- Composites (when the theme defines them): `type-<role>` (whole type style),
+  `surface-<name>` (fill + stroke + shadow + backdrop blur), `shadow-<n>`,
+  `backdrop-blur-<n>`, `bg-gradient-<n>`; never re-assemble them from parts.
 
 ## Never (closed by construction and/or lint)
 - hex/rgb/hsl literals in components — hex is born ONLY in ramps (theme.json).
 - raw ramps (`gray.500`, `@stapel/tokens/raw`) in components — theme-config/showcase only;
   raw ramps are NOT CSS vars, there is no `--stapel-raw-*` to reference.
 - Tailwind arbitrary values with interpolation (`bg-[${x}]`) — JIT cannot see them.
+- Tailwind stock palette (`bg-blue-500`, `text-white`) or arbitrary colours (`bg-[#…]`) —
+  the tailwind@4 adapter resets them; `stapel/tailwind-token-classes` reports them.
 
 ## Levels
 L1 ramps (raw hex) → role (semantic, {light,dark} pair, `--stapel-<role>`).

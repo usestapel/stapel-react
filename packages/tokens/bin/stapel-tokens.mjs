@@ -16,15 +16,23 @@
 // The host theme deep-merges OVER this package's own theme.default.json
 // (§68 merge-contract: the host wins on every leaf it defines; everything
 // else falls through to the default) — a host theme touching only `ramps.brand`
-// still gets every other role.
+// still gets every other role. A host whose section is complete on its own
+// lists it in `"$replace"` (e.g. `["core", "scales.radii"]`) and the default's
+// roles or steps do not leak into it. What a target cannot express (tailwind@3
+// and translucent roles, the design-system bridges and host roles) is printed
+// per target and recorded in the manifest's `coverage`.
 //
 // Usage:
 //   stapel-tokens [options]
 //     --theme <path>     host theme.json, deep-merged over the bundled default
 //     --ramps <path>     override the bundled standard ramps (rare)
 //     --out <dir>        output directory for the CSS/JS artifacts (default: ./stapel-tokens-out)
-//     --targets <csv>    which artifacts to emit — any of: core,tailwind@4,tailwind@3
-//                         (default: core,tailwind@4,tailwind@3 — all three)
+//     --targets <csv>    which artifacts to emit — any of: core,tailwind@4,tailwind@3,manifest
+//                         (default: core,tailwind@4,tailwind@3). `tailwind@4`
+//                         always writes `tokens.manifest.json` beside
+//                         `tailwind.css` — the lint catalog must describe the
+//                         exact CSS it sits next to; `manifest` alone writes
+//                         only the catalog.
 //     --scope <brand>    emit this theme as a BRAND overlay instead of the
 //                         default set: selectors become
 //                         `:root[data-brand="<brand>"]` /
@@ -69,14 +77,17 @@ import {
   renderTokensTs,
   renderRawTs,
   renderTailwind4,
+  renderTokenManifest,
   renderTailwind3Css,
   renderTailwind3Config,
   renderManifest,
   renderLlms,
   SCOPE_KEY_RE,
+  targetCoverage,
+  coverageLines,
 } from "../src/gen/lib.mjs";
 
-const VALID_TARGETS = new Set(["core", "tailwind@4", "tailwind@3"]);
+const VALID_TARGETS = new Set(["core", "tailwind@4", "tailwind@3", "manifest"]);
 
 /**
  * `tokens.css` → `tokens.northgate.css`. The infix goes before the LAST
@@ -180,7 +191,7 @@ async function main() {
   if (args.help) {
     console.log(
       "stapel-tokens [--theme <path>] [--ramps <path>] [--out <dir>] " +
-        "[--targets core,tailwind@4,tailwind@3] [--scope <brand-key>] " +
+        "[--targets core,tailwind@4,tailwind@3,manifest] [--scope <brand-key>] " +
         "[--pkg <path>] [--check]"
     );
     return;
@@ -215,6 +226,14 @@ async function main() {
   }
 
   const resolved = resolveTheme(theme, ramps);
+  // The dictionary the design-system bridges map by name: the default
+  // theme's core roles. A target that cannot carry a token says so, loudly.
+  const dictionary = Object.keys(defaultTheme.core ?? {}).filter((k) => !k.startsWith("_")).sort();
+  const coverage = targetCoverage(resolved, dictionary);
+  const reported = { ...coverage };
+  if (!args.targets.includes("tailwind@3")) delete reported["tailwind@3"];
+  delete reported.core;
+  for (const line of coverageLines(reported)) console.error(`⚠ ${line}`);
   const diffs = [];
   const opts = { check: args.check, diffs };
 
@@ -232,7 +251,11 @@ async function main() {
   }
   // ── tailwind@4: default versioned adapter ──────────────────────────────────
   if (args.targets.includes("tailwind@4")) {
-    await emit(out("tailwind.css"), renderTailwind4(resolved), opts);
+    await emit(out("tailwind.css"), renderTailwind4(resolved, scoped), opts);
+  }
+  // ── token manifest: the lint catalog, beside the CSS it describes ─────────
+  if (args.targets.includes("tailwind@4") || args.targets.includes("manifest")) {
+    await emit(out("tokens.manifest.json"), renderTokenManifest(resolved, { ...scoped, dictionary }), opts);
   }
   // ── tailwind@3: legacy versioned adapter (owned here, not a host fork) ─────
   if (args.targets.includes("tailwind@3")) {
@@ -269,6 +292,11 @@ async function main() {
 
   console.error(
     `stapel-tokens: ${Object.keys(resolved.core).length} roles, ` +
+      `${Object.keys(resolved.translucent).length} translucent, ` +
+      `${Object.keys(resolved.gradients).length} gradients, ` +
+      `${Object.keys(resolved.elevation).length} shadows, ` +
+      `${Object.keys(resolved.type).length} type, ` +
+      `${Object.keys(resolved.surfaces).length} surfaces, ` +
       `${Object.keys(ramps).length} ramps` +
       (warnings.length ? `, ${warnings.length} warning(s)` : "") +
       (args.scope ? `, scope "${args.scope}"` : "") +

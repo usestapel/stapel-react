@@ -1,0 +1,371 @@
+{
+  "$generated": "@stapel/tokens:generated — by @stapel/tokens' `stapel-tokens` bin; do not edit (drift-gated with --check)",
+  "$schema": "@stapel/tokens/tokens-manifest@1",
+  "scope": null,
+  "attributes": {
+    "theme": "data-theme",
+    "themeDark": "dark",
+    "brand": "data-brand"
+  },
+  "namespaces": {
+    "type": [],
+    "surface": [],
+    "dimension": [],
+    "color": [
+      "border",
+      "border-subtle",
+      "brand",
+      "brand-active",
+      "brand-hover",
+      "brand-subtle",
+      "error",
+      "error-bg",
+      "error-border",
+      "error-on",
+      "focus-ring",
+      "info",
+      "info-bg",
+      "info-border",
+      "info-on",
+      "link",
+      "link-hover",
+      "success",
+      "success-bg",
+      "success-border",
+      "success-on",
+      "surface",
+      "surface-overlay",
+      "surface-raised",
+      "surface-sunken",
+      "text",
+      "text-muted",
+      "text-on-accent",
+      "text-subtle",
+      "warning",
+      "warning-bg",
+      "warning-border",
+      "warning-on"
+    ],
+    "gradient": [],
+    "radius": [
+      "full",
+      "lg",
+      "md",
+      "none",
+      "sm",
+      "xl"
+    ],
+    "text": [
+      "2xl",
+      "3xl",
+      "lg",
+      "md",
+      "sm",
+      "xl",
+      "xs"
+    ],
+    "font": [
+      "mono",
+      "sans"
+    ],
+    "font-weight": [
+      "bold",
+      "medium",
+      "regular",
+      "semibold"
+    ],
+    "shadow": [
+      "high",
+      "low",
+      "medium",
+      "none"
+    ],
+    "blur": [
+      "lg",
+      "md",
+      "sm",
+      "xl"
+    ],
+    "breakpoint": [
+      "desktop",
+      "tablet"
+    ]
+  },
+  "roles": {
+    "dictionary": {
+      "border": [
+        "border",
+        "border-subtle"
+      ],
+      "brand": [
+        "brand",
+        "brand-active",
+        "brand-hover",
+        "brand-subtle"
+      ],
+      "focus-ring": [
+        "focus-ring"
+      ],
+      "link": [
+        "link",
+        "link-hover"
+      ],
+      "surface": [
+        "surface",
+        "surface-overlay",
+        "surface-raised",
+        "surface-sunken"
+      ],
+      "text": [
+        "text",
+        "text-muted",
+        "text-on-accent",
+        "text-subtle"
+      ]
+    },
+    "typeBlocks": {
+      "error": [
+        "error",
+        "error-bg",
+        "error-border",
+        "error-on"
+      ],
+      "info": [
+        "info",
+        "info-bg",
+        "info-border",
+        "info-on"
+      ],
+      "success": [
+        "success",
+        "success-bg",
+        "success-border",
+        "success-on"
+      ],
+      "warning": [
+        "warning",
+        "warning-bg",
+        "warning-border",
+        "warning-on"
+      ]
+    },
+    "groups": {},
+    "ungrouped": []
+  },
+  "colorKeywords": [
+    "current",
+    "inherit",
+    "transparent"
+  ],
+  "ramps": [
+    "amber",
+    "blue",
+    "brand",
+    "gray",
+    "green",
+    "red",
+    "scrim"
+  ],
+  "cssVars": [
+    "--blur-lg",
+    "--blur-md",
+    "--blur-sm",
+    "--blur-xl",
+    "--breakpoint-desktop",
+    "--breakpoint-tablet",
+    "--color-border",
+    "--color-border-subtle",
+    "--color-brand",
+    "--color-brand-active",
+    "--color-brand-hover",
+    "--color-brand-subtle",
+    "--color-error",
+    "--color-error-bg",
+    "--color-error-border",
+    "--color-error-on",
+    "--color-focus-ring",
+    "--color-info",
+    "--color-info-bg",
+    "--color-info-border",
+    "--color-info-on",
+    "--color-link",
+    "--color-link-hover",
+    "--color-success",
+    "--color-success-bg",
+    "--color-success-border",
+    "--color-success-on",
+    "--color-surface",
+    "--color-surface-overlay",
+    "--color-surface-raised",
+    "--color-surface-sunken",
+    "--color-text",
+    "--color-text-muted",
+    "--color-text-on-accent",
+    "--color-text-subtle",
+    "--color-warning",
+    "--color-warning-bg",
+    "--color-warning-border",
+    "--color-warning-on",
+    "--font-mono",
+    "--font-sans",
+    "--font-weight-bold",
+    "--font-weight-medium",
+    "--font-weight-regular",
+    "--font-weight-semibold",
+    "--radius-full",
+    "--radius-lg",
+    "--radius-md",
+    "--radius-none",
+    "--radius-sm",
+    "--radius-xl",
+    "--shadow-high",
+    "--shadow-low",
+    "--shadow-medium",
+    "--shadow-none",
+    "--stapel-blur-lg",
+    "--stapel-blur-md",
+    "--stapel-blur-sm",
+    "--stapel-blur-xl",
+    "--stapel-border",
+    "--stapel-border-subtle",
+    "--stapel-brand",
+    "--stapel-brand-active",
+    "--stapel-brand-hover",
+    "--stapel-brand-subtle",
+    "--stapel-breakpoint-desktop",
+    "--stapel-breakpoint-phone",
+    "--stapel-breakpoint-tablet",
+    "--stapel-control-height",
+    "--stapel-control-height-phone",
+    "--stapel-elevation-high",
+    "--stapel-elevation-low",
+    "--stapel-elevation-medium",
+    "--stapel-elevation-none",
+    "--stapel-error",
+    "--stapel-error-bg",
+    "--stapel-error-border",
+    "--stapel-error-on",
+    "--stapel-focus-ring",
+    "--stapel-font-family-mono",
+    "--stapel-font-family-sans",
+    "--stapel-font-size-2xl",
+    "--stapel-font-size-3xl",
+    "--stapel-font-size-lg",
+    "--stapel-font-size-md",
+    "--stapel-font-size-sm",
+    "--stapel-font-size-xl",
+    "--stapel-font-size-xs",
+    "--stapel-font-weight-bold",
+    "--stapel-font-weight-medium",
+    "--stapel-font-weight-regular",
+    "--stapel-font-weight-semibold",
+    "--stapel-info",
+    "--stapel-info-bg",
+    "--stapel-info-border",
+    "--stapel-info-on",
+    "--stapel-line-height-2xl",
+    "--stapel-line-height-3xl",
+    "--stapel-line-height-lg",
+    "--stapel-line-height-md",
+    "--stapel-line-height-sm",
+    "--stapel-line-height-xl",
+    "--stapel-line-height-xs",
+    "--stapel-link",
+    "--stapel-link-hover",
+    "--stapel-page-gutter",
+    "--stapel-radius-full",
+    "--stapel-radius-lg",
+    "--stapel-radius-md",
+    "--stapel-radius-none",
+    "--stapel-radius-sm",
+    "--stapel-radius-xl",
+    "--stapel-space-0",
+    "--stapel-space-1",
+    "--stapel-space-2",
+    "--stapel-space-3",
+    "--stapel-space-4",
+    "--stapel-space-5",
+    "--stapel-space-6",
+    "--stapel-space-7",
+    "--stapel-space-8",
+    "--stapel-success",
+    "--stapel-success-bg",
+    "--stapel-success-border",
+    "--stapel-success-on",
+    "--stapel-surface",
+    "--stapel-surface-overlay",
+    "--stapel-surface-raised",
+    "--stapel-surface-sunken",
+    "--stapel-text",
+    "--stapel-text-muted",
+    "--stapel-text-on-accent",
+    "--stapel-text-subtle",
+    "--stapel-warning",
+    "--stapel-warning-bg",
+    "--stapel-warning-border",
+    "--stapel-warning-on",
+    "--text-2xl",
+    "--text-2xl--line-height",
+    "--text-3xl",
+    "--text-3xl--line-height",
+    "--text-lg",
+    "--text-lg--line-height",
+    "--text-md",
+    "--text-md--line-height",
+    "--text-sm",
+    "--text-sm--line-height",
+    "--text-xl",
+    "--text-xl--line-height",
+    "--text-xs",
+    "--text-xs--line-height"
+  ],
+  "stockDivergence": {
+    "radius": {
+      "lg": {
+        "stock": 8,
+        "theme": 12
+      },
+      "md": {
+        "stock": 6,
+        "theme": 8
+      },
+      "xl": {
+        "stock": 12,
+        "theme": 20
+      }
+    },
+    "text": {
+      "2xl": {
+        "stock": 24,
+        "theme": 28
+      },
+      "3xl": {
+        "stock": 30,
+        "theme": 36
+      },
+      "xl": {
+        "stock": 20,
+        "theme": 22
+      }
+    }
+  },
+  "contrast": {
+    "unmeasured": []
+  },
+  "coverage": {
+    "core": {
+      "skipped": {},
+      "partsOnly": {}
+    },
+    "tailwind@4": {
+      "skipped": {}
+    },
+    "tailwind@3": {
+      "skipped": {}
+    },
+    "bridges": {
+      "skipped": {},
+      "missing": []
+    }
+  }
+}

@@ -42,6 +42,7 @@ import noSelfMeasuringRef from "./rules/no-self-measuring-ref.js";
 import noSkinColorLiteral from "./rules/no-skin-color-literal.js";
 import noPinnedCorpusFact from "./rules/no-pinned-corpus-fact.js";
 import noInertTypographyOverride from "./rules/no-inert-typography-override.js";
+import tailwindTokenClasses from "./rules/tailwind-token-classes.js";
 
 const rules = {
   "no-raw-colors": noRawColors,
@@ -142,6 +143,11 @@ const rules = {
   // test that asserted the literal template and broke on a refactor which
   // changed no emitted byte.
   "no-inert-typography-override": noInertTypographyOverride,
+  // Tailwind class strings against the host token manifest (stock palette,
+  // arbitrary colours, unknown roles, off-theme radius/type/shadow). Armed by
+  // the `tailwind` preset; a manifest that is missing or empty is an error on
+  // every file, never a silent pass.
+  "tailwind-token-classes": tailwindTokenClasses,
 };
 
 // Read from package.json rather than typed: this is the version ESLint prints
@@ -187,8 +193,11 @@ const TEST_FILES = [
 // build scripts) — no-raw-token-import is off here (§2.2 overrides).
 const RAW_ALLOWED = [
   "**/theme/**",
-  "**/*.theme.{ts,tsx,js,mjs,json}",
-  "**/stapel.theme.*",
+  // Source extensions only: in a flat config a `files` glob also makes a file
+  // LINTABLE, and a `.json` match had ESLint parse a host's
+  // `stapel.theme.json` as JavaScript.
+  "**/*.theme.{ts,tsx,js,mjs,cjs}",
+  "**/stapel.theme.{ts,tsx,js,mjs,cjs}",
   "**/tokens/**",
   "**/demo/**",
   "**/demos/**",
@@ -724,7 +733,64 @@ const strict = [
   },
 ];
 
-plugin.configs = { recommended, strict };
+/**
+ * Rules that only mean something on an antd skin. Off in the `tailwind`
+ * preset: `antd-alert-title` is a no-op there (it fires only on antd's
+ * Alert), and `no-inert-typography-override` grades selectors against antd's
+ * runtime Typography classes — on a project with no antd it reports plain
+ * `<span>` sheets that nothing outranks (its own header says it cannot tell).
+ */
+const ANTD_ONLY = ["antd-alert-title", "no-inert-typography-override"];
+
+/** Where the scaffold's `stapel-tokens --out ./src/stapel-tokens` writes the host manifest. */
+const TAILWIND_MANIFEST_PATH = "src/stapel-tokens/tokens.manifest.json";
+
+/**
+ * Flat-config `tailwind` preset — for a project whose UI is Tailwind over the
+ * `tailwind@4` token theme, with no antd. `strict` (every rule at ERROR) plus:
+ *
+ *   - `stapel/tailwind-token-classes` at ERROR, reading the host manifest
+ *     (default `src/stapel-tokens/tokens.manifest.json`; a missing manifest is
+ *     an error on every file);
+ *   - `stapel/no-raw-colors` at ERROR with `classNames: false` — class strings
+ *     belong to the Tailwind rule, so one defect is one report; style
+ *     objects, SVG colour attributes and CSS templates stay here;
+ *   - the antd-only rules off.
+ *
+ *   import stapel from "@stapel/eslint-plugin";
+ *   export default [ ...tseslint.configs.strict, ...stapel.configs.tailwind ];
+ *
+ * For a manifest elsewhere: `...stapel.tailwindConfig({ manifest: "<path>" })`.
+ */
+function tailwindConfig(ruleOptions = {}) {
+  return [
+    ...strict,
+    {
+      files: TS_JS,
+      // `valid-token-name` reads the same host manifest, so a host role
+      // (`var(--stapel-<host role>)`) is a known name, not a typo.
+      settings: { stapel: { tokensManifestPath: ruleOptions.manifest ?? TAILWIND_MANIFEST_PATH } },
+      rules: {
+        "stapel/tailwind-token-classes": ["error", ruleOptions],
+        "stapel/no-raw-colors": ["error", { classNames: false }],
+        ...Object.fromEntries(ANTD_ONLY.map((name) => [`stapel/${name}`, "off"])),
+      },
+    },
+    {
+      // Fixtures are allowed to BE the off-token shape, as for no-raw-colors.
+      files: TEST_FILES,
+      rules: {
+        "stapel/tailwind-token-classes": "off",
+        "stapel/no-raw-colors": "off",
+      },
+    },
+  ];
+}
+
+const tailwind = tailwindConfig();
+
+plugin.configs = { recommended, strict, tailwind };
+plugin.tailwindConfig = tailwindConfig;
 
 export default plugin;
-export { rules, recommended, strict };
+export { rules, recommended, strict, tailwind, tailwindConfig };

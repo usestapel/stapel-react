@@ -24,7 +24,8 @@
 //   const mode = useThemeMode();                     // reactive, from the document
 //   <SkinTheme mode={props.mode}>{children}</SkinTheme>   // mode OPTIONAL
 //
-// `useThemeMode()` (`@stapel/tokens-antd/skin`) subscribes to `data-theme`
+// `useThemeMode()` (`@stapel/core/dom`, re-exported by `@stapel/tokens-antd/skin`)
+// subscribes to `data-theme`
 // through `useSyncExternalStore` + a `MutationObserver`, so a runtime theme
 // toggle repaints already-mounted skins — the second half of CF-1, where
 // `resolveThemeMode()` is read once per render and never again. `props.mode`
@@ -122,15 +123,15 @@ export default {
     ],
     messages: {
       hardcodedDefault:
-        'Hardcoded theme mode: `{{name}} = "{{value}}"`. A skin that defaults to a side renders that side inside the other one — this exact line rendered light inputs and an invisible heading under <html data-theme="dark"> (CF-1). The document owns the mode: `const {{name}} = props.{{name}} ?? useThemeMode();` from "@stapel/tokens-antd/skin", or drop the prop entirely and wrap in <SkinTheme>. useThemeMode() is reactive (useSyncExternalStore over a MutationObserver on data-theme), so a runtime toggle repaints an already-mounted skin — which resolveThemeMode(), read once per render, does not.',
+        'Hardcoded theme mode: `{{name}} = "{{value}}"`. A skin that defaults to a side renders that side inside the other one — this exact line rendered light inputs and an invisible heading under <html data-theme="dark"> (CF-1). The document owns the mode: `const {{name}} = props.{{name}} ?? useThemeMode();` from "@stapel/core/dom" (an antd skin may import the same function from "@stapel/tokens-antd/skin"), or drop the prop entirely and wrap in <SkinTheme>. useThemeMode() is reactive (useSyncExternalStore over a MutationObserver on data-theme), so a runtime toggle repaints an already-mounted skin — which resolveThemeMode(), read once per render, does not.',
       hardcodedFallback:
-        'Hardcoded theme-mode fallback `?? "{{value}}"`. Same defect as a destructuring default: the fallback is a decision, and the document has already made it. Use `?? useThemeMode()` (@stapel/tokens-antd/skin).',
+        'Hardcoded theme-mode fallback `?? "{{value}}"`. Same defect as a destructuring default: the fallback is a decision, and the document has already made it. Use `?? useThemeMode()` (@stapel/core/dom).',
       staleModeRead:
-        '`{{name}}()` reads the document mode ONCE, at render time. A host that flips `data-theme` at runtime — shell-react ships a control that does — leaves this skin on the old side until something unrelated re-renders it, which is why the showcase\'s dark toggle looks like a paper feature. Use `useThemeMode()` from "@stapel/tokens-antd/skin": same answer, delivered through useSyncExternalStore over a MutationObserver, so the component is SUBSCRIBED to the mode instead of having sampled it. (`resolveThemeMode()` stays correct outside React — in a non-hook helper or a test.)',
+        '`{{name}}()` reads the document mode ONCE, at render time. A host that flips `data-theme` at runtime — shell-react ships a control that does — leaves this skin on the old side until something unrelated re-renders it, which is why the showcase\'s dark toggle looks like a paper feature. Use `useThemeMode()` from "@stapel/core/dom": same answer, delivered through useSyncExternalStore over a MutationObserver, so the component is SUBSCRIBED to the mode instead of having sampled it. (`resolveThemeMode()` stays correct outside React — in a non-hook helper or a test.)',
       literalJsxMode:
-        '`<{{element}} {{name}}="{{value}}"/>` pins this subtree to one side of the theme. A skin that reads the document correctly and a call site that overrides it with a literal render the same wrong page — a storefront shipped with `mode="light"` on its shell had a dark theme in every token file and no way to reach it. Drop the attribute and let <SkinTheme> follow `data-theme`, or pass the mode down (`{{name}}={props.{{name}}}` / `{{name}}={useThemeMode()}` from "@stapel/tokens-antd/skin"). Demos, stories and tests legitimately pin a side and are exempt.',
+        '`<{{element}} {{name}}="{{value}}"/>` pins this subtree to one side of the theme. A skin that reads the document correctly and a call site that overrides it with a literal render the same wrong page — a storefront shipped with `mode="light"` on its shell had a dark theme in every token file and no way to reach it. Drop the attribute and let <SkinTheme> follow `data-theme`, or pass the mode down (`{{name}}={props.{{name}}}` / `{{name}}={useThemeMode()}` from "@stapel/core/dom"). Demos, stories and tests legitimately pin a side and are exempt.',
       literalArgument:
-        '`{{name}}("{{value}}")` in a default skin pins the antd token bridge to one side, emitting a full {{value}} token set into a page that may be the other one (a heading at 1.00:1 against its own background is how this was found). Pass the mode you read from the document: `{{name}}(useThemeMode())`, or let <SkinTheme> build the ConfigProvider for you — that is the one place the literal legitimately lives.',
+        '`{{name}}("{{value}}")` in a default skin pins the antd token bridge to one side, emitting a full {{value}} token set into a page that may be the other one (a heading at 1.00:1 against its own background is how this was found). Pass the mode you read from the document: `{{name}}(useThemeMode())` (useThemeMode from "@stapel/core/dom"), or let <SkinTheme> build the ConfigProvider for you — that is the one place the literal legitimately lives.',
     },
   },
   create(context) {

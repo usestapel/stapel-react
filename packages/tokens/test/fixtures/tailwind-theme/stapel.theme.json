@@ -1,0 +1,59 @@
+{
+  "core": {
+    "notice": { "light": "blue.500", "dark": "blue.300" },
+    "notice-bg": { "light": "blue.100", "dark": "blue.900" },
+    "notice-fg": { "light": "blue.700", "dark": "blue.100" },
+    "notice-on": { "light": "gray.25", "dark": "gray.900" },
+    "chrome-bg": { "light": "gray.900", "dark": "gray.850" },
+    "chrome-text": { "light": "gray.25", "dark": "gray.25" }
+  },
+  "typeBlocks": ["notice"],
+  "roleGroups": { "chrome": "the dark navigation rail and its labels", "glass": "frosted fills and their hairlines" },
+  "translucent": {
+    "glass": { "light": {"ref":"gray.25","alpha":0.72}, "dark": {"ref":"gray.900","alpha":0.6}, "over": "surface" },
+    "glass-edge": { "light": {"ref":"gray.25","alpha":0.5}, "dark": {"ref":"gray.25","alpha":0.12}, "use": "line", "unmeasured": "a hairline highlight over whatever is behind the sheet" },
+    "outline-soft": { "light": {"ref":"gray.550"}, "dark": {"ref":"gray.25","alpha":0.4}, "use": "line", "over": ["surface", "stage"] },
+    "ink-faint": { "light": {"ref":"gray.900","alpha":0.75}, "dark": {"ref":"gray.25","alpha":0.75}, "use": "fg" }
+  },
+  "gradients": {
+    "sheen": { "angle": 180, "light": [{"ref":"gray.25","alpha":0.6,"at":0},{"ref":"gray.25","alpha":0,"at":100}], "dark": [{"ref":"gray.900","alpha":0.6,"at":0},{"ref":"gray.900","alpha":0,"at":100}], "over": "surface" },
+    "halo": {
+      "type": "radial", "shape": "circle", "size": "20vw", "center": [80, 10],
+      "light": [{"role":"glass","at":0},{"ref":"gray.25","alpha":0,"at":100}],
+      "dark": { "center": [20, 90], "stops": [{"role":"glass","at":0},{"ref":"gray.900","alpha":0,"at":100}] },
+      "unmeasured": "a decorative halo behind the page; its colour is measured through the stage backdrop"
+    }
+  },
+  "backdrops": {
+    "stage": [["surface"], ["surface-sunken", "glass"]]
+  },
+  "contrastPairs": [
+    { "fg": "text", "bg": ["stage", "glass"], "min": 4.5, "label": "body copy on a glass panel over the stage" },
+    { "fg": "ink-faint", "bg": ["stage"], "min": 4.5, "label": "secondary ink on the stage" }
+  ],
+  "elevation": {
+    "raised": {
+      "light": [
+        { "x": 0, "y": 2, "blur": 12, "color": { "ref": "gray.900", "alpha": 0.08 } },
+        { "x": 0, "y": 1, "blur": 0, "inset": true, "color": { "ref": "gray.25", "alpha": 0.8 } }
+      ],
+      "dark": [
+        { "x": 0, "y": 4, "blur": 16, "spread": -2, "color": { "ref": "gray.950", "alpha": 0.5 } },
+        { "x": 0, "y": 1, "blur": 0, "inset": true, "color": { "role": "glass-edge" } }
+      ]
+    }
+  },
+  "scales": {
+    "radii": { "pill": 999, "tile": 20 },
+    "blur": { "frost": { "light": 8, "dark": 12 } },
+    "dimensions": { "ring-width": 2, "ring-offset": { "light": 2, "dark": 3 } },
+    "fontFamily": { "display": { "stack": "'Display Sans', system-ui, sans-serif", "weights": [600, 700] } },
+    "type": {
+      "heading": { "family": "display", "size": 28, "lineHeight": 36, "weight": 700 },
+      "eyebrow": { "family": "sans", "size": 11, "lineHeight": 14, "weight": 600, "letterSpacing": 1, "textTransform": "uppercase", "numeric": "tabular-nums" }
+    }
+  },
+  "surfaces": {
+    "panel": { "fill": "glass", "stroke": "glass-edge", "shadow": "raised", "backdropBlur": "frost", "radius": "tile", "fallbackAlpha": 0.1 }
+  }
+}

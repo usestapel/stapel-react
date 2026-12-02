@@ -46,6 +46,10 @@ export type TokenName = CoreTokenName;
  */
 export type StapelVar =
   | CoreTokenName
+  | "blur-lg"
+  | "blur-md"
+  | "blur-sm"
+  | "blur-xl"
   | "breakpoint-desktop"
   | "breakpoint-phone"
   | "breakpoint-tablet"

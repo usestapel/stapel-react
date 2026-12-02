@@ -1,11 +1,17 @@
-// Stylelint preset (frontend-guardrails §2.2). Drop into a host's
-// stylelint.config.js:
+// Stylelint preset — the CSS half of the colour guardrails. One line in a
+// host's stylelint.config.js:
 //
-//   import stapelPreset from "@stapel/eslint-plugin/stylelint/preset";
-//   export default { ...stapelPreset };
+//   export default { extends: ["@stapel/eslint-plugin/stylelint/preset"] };
 //
-// Enables the self-contained colour-tokens-only rule (no hex/rgb/hsl in CSS;
-// colour properties only via var(--stapel-*)).
+// It reads the host token manifest at the scaffold's default path,
+// `src/stapel-tokens/tokens.manifest.json` (written by
+// `stapel-tokens --targets core,tailwind@4 --out ./src/stapel-tokens`).
+// Elsewhere, override the one option:
+//
+//   rules: { "stapel/color-tokens-only": [true, { manifest: "<path>" }] }
+//
+// Generated token stylesheets are exempt by their generated-file marker, so
+// there is nothing to add to `ignoreFiles` for them.
 export default {
   plugins: ["@stapel/eslint-plugin/stylelint"],
   rules: {

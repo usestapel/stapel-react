@@ -44,6 +44,9 @@
       "medium",
       "none"
     ],
+    "translucent": [],
+    "gradients": [],
+    "surfaces": [],
     "scales": {
       "fontFamily": [
         "mono",
@@ -92,6 +95,14 @@
         "phone",
         "tablet"
       ],
+      "blur": [
+        "lg",
+        "md",
+        "sm",
+        "xl"
+      ],
+      "dimensions": [],
+      "type": [],
       "responsive": [
         "page-gutter"
       ]
@@ -110,7 +121,7 @@
     ]
   },
   "usage": {
-    "tailwind4": "bg-brand / text-text-muted / border-border-subtle / bg-success-bg (static utilities; import @stapel/tokens/tailwind.css) — default adapter",
+    "tailwind4": "bg-brand / text-text-muted / border-border-subtle / bg-success-bg / rounded-md / text-md / shadow-low (static utilities; import tokens.css + tailwind.css; stock palette and undefined stock scale names are reset) — default adapter; lint catalog: tokens.manifest.json",
     "tailwind3": "legacy adapter: @stapel/tokens/tailwind-v3.css (RGB triplets) + @stapel/tokens/tailwind-v3.config.cjs (rgb(var(..)/<alpha>) colors)",
     "css": "var(--stapel-<role>)",
     "ts": "cssVar(\"brand\")",

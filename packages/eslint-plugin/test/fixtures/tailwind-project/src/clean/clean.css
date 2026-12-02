@@ -1,0 +1,13 @@
+.panel {
+  background: var(--stapel-surface);
+  color: var(--color-text);
+  border: 1px solid var(--stapel-border);
+}
+
+.panel-title {
+  @apply text-lg font-semibold text-text dark:text-text-muted;
+}
+
+.panel-card {
+  @apply surface-panel type-eyebrow backdrop-blur-frost;
+}

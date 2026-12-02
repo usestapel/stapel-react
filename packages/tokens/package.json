@@ -26,6 +26,7 @@
     },
     "./tokens.css": "./src/generated/tokens.css",
     "./tailwind.css": "./src/generated/tailwind.css",
+    "./tokens.manifest.json": "./src/generated/tokens.manifest.json",
     "./tailwind-v3.css": "./src/generated/tailwind-v3.css",
     "./tailwind-v3.config.cjs": "./src/generated/tailwind-v3.config.cjs",
     "./theme.default.json": "./theme.default.json",
