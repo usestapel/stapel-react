@@ -48,7 +48,7 @@
     }
   ],
   "peerDependencies": {
-    "@stapel/core": ">=0.20.0 <1.0.0",
+    "@stapel/core": ">=0.32.0 <1.0.0",
     "antd": ">=6.0.0 <7",
     "react": ">=19"
   },

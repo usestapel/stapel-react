@@ -33,6 +33,6 @@ export {
   enabledRegistrationChannels,
   methodCapabilityLabel,
   resolveInteraction,
-} from "./channels.js";
-export type { AuthZones, ChannelId } from "./channels.js";
+} from "../model/channels.js";
+export type { AuthZones, ChannelId } from "../model/channels.js";
 export * from "./security/index.js";

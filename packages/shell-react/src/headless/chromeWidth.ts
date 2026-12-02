@@ -42,7 +42,7 @@
  * not blocked on a core release.
  */
 import { useCallback, useSyncExternalStore } from "react";
-import { breakpoints } from "@stapel/tokens-antd";
+import { breakpoints } from "@stapel/tokens";
 
 /**
  * WHERE THE PHONE SHELL ENDS — the tokens' own `tablet` rung, and the default

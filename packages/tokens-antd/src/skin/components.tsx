@@ -58,7 +58,7 @@ import type { ComponentType, ReactElement, ReactNode, Ref } from "react";
 import { Button, Input } from "antd";
 import type { ButtonProps, InputProps, InputRef } from "antd";
 import { isDevBuild } from "@stapel/core";
-import type { DialogSurface } from "./dialogSurface.js";
+import type { DialogSurface } from "@stapel/core/dom";
 
 /**
  * The Button slot's contract. The prop dialect is antd's `ButtonProps` —

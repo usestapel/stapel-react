@@ -23,7 +23,7 @@ import {
   useT,
 } from "@stapel/core";
 import type { OtpChannel, PasswordMethodEntry } from "../../api/types.js";
-import { methodCapabilityLabel } from "../channels.js";
+import { methodCapabilityLabel } from "../../model/channels.js";
 import { PasswordChange } from "../../headless/PasswordChange.js";
 import type { PasswordChangeBag } from "../../headless/PasswordChange.js";
 import { useAuthSessionState } from "../../model/context.js";

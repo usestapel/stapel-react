@@ -45,14 +45,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { useT } from "@stapel/core";
-import {
-  ThemeModeControl,
-  applyThemePreference,
-  readStoredThemePreference,
-  useDocumentThemeMode,
-  useThemePreference,
-} from "../theme/index.js";
-import type { ThemeModeControlVariant, ThemePreference } from "../theme/index.js";
+import { ThemeModeControl } from "./ThemeModeControl.js";
+import type { ThemeModeControlVariant } from "./ThemeModeControl.js";
+import { applyThemePreference, readStoredThemePreference } from "./preference.js";
+import type { ThemePreference } from "./preference.js";
+import { useDocumentThemeMode, useThemePreference } from "./useTheme.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
 
 export interface ShellThemeControlProps {

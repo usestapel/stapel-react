@@ -31,12 +31,14 @@
  * passes `darkClasses: []`.
  */
 import { createRepository, type Repository } from "@stapel/core";
+import { THEME_ATTRIBUTE, resolveThemeMode, type ThemeMode } from "@stapel/core/dom";
 
 /** What a person CHOSE. `system` is a rule, not a colour. */
 export type ThemePreference = "light" | "dark" | "system";
 
-/** What the page actually RENDERS as — a preference already resolved. */
-export type ThemeMode = "light" | "dark";
+/** What the page actually RENDERS as — a preference already resolved.
+ * `@stapel/core/dom`'s type, re-exported under this subpath's name. */
+export type { ThemeMode };
 
 /** The three states, in the order a control should offer them. */
 export const THEME_PREFERENCES: readonly ThemePreference[] = [
@@ -46,12 +48,11 @@ export const THEME_PREFERENCES: readonly ThemePreference[] = [
 ];
 
 /**
- * The attribute `@stapel/tokens`' `tokens.css` keys its dark block on, and
- * the one `@stapel/tokens-antd`'s `resolveThemeMode()` reads. Kept as a
- * literal rather than imported so `/theme` needs no token peer; the two are
- * pinned to each other by a test, not by a comment.
+ * The attribute `@stapel/tokens`' `tokens.css` keys its dark block on —
+ * `@stapel/core/dom`'s constant, re-exported, so the writer here and every
+ * reader share one literal.
  */
-export const THEME_ATTRIBUTE = "data-theme";
+export { THEME_ATTRIBUTE };
 
 /** The class a Tailwind host's `dark:` variant keys on, by convention. */
 export const DEFAULT_DARK_CLASSES: readonly string[] = ["dark"];
@@ -96,15 +97,9 @@ export function resolveThemePreference(preference: ThemePreference): ThemeMode {
   return preference === "system" ? systemThemeMode() : preference;
 }
 
-/** Which mode the document is CURRENTLY stamped with. Reads the canon
- * attribute, so it agrees with `@stapel/tokens-antd`'s `resolveThemeMode()`
- * by construction. */
-export function documentThemeMode(): ThemeMode {
-  if (typeof document === "undefined") return "light";
-  return document.documentElement.getAttribute(THEME_ATTRIBUTE) === "dark"
-    ? "dark"
-    : "light";
-}
+/** Which mode the document is CURRENTLY stamped with — `@stapel/core/dom`'s
+ * `resolveThemeMode`, under the name this subpath has always published. */
+export const documentThemeMode: () => ThemeMode = resolveThemeMode;
 
 /**
  * Everything that wants to know the document was re-stamped. A

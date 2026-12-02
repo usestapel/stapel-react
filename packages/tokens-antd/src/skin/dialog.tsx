@@ -88,14 +88,13 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from "react";
 import { ConfigProvider, Drawer, Modal, theme as antdTheme } from "antd";
 import { isDevBuild } from "@stapel/core";
-import { useDialogSurface } from "./dialogSurface.js";
-import { lockPageScroll } from "./pageScroll.js";
-import type { DialogSurface } from "./dialogSurface.js";
+import { lockPageScroll, useDialogSurface } from "@stapel/core/dom";
+import type { DialogSurface } from "@stapel/core/dom";
 import { reportContractViolation, useSkinComponents } from "./components.js";
 import { SkinTheme } from "./theme.js";
 
-export { MODAL_MEDIA_QUERY, useDialogSurface } from "./dialogSurface.js";
-export type { DialogSurface } from "./dialogSurface.js";
+export { MODAL_MEDIA_QUERY, useDialogSurface } from "@stapel/core/dom";
+export type { DialogSurface } from "@stapel/core/dom";
 
 /**
  * The wrapper that carries the theme to the portal without adding a box to

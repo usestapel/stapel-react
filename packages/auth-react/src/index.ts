@@ -319,6 +319,39 @@ export type {
   AuthenticatorChangeBag,
 } from "./headless/misc.js";
 
+// ── sign-in page model (any skin) ────────────────────────────────────────────
+// Which channels a sign-in page offers and where (tabs / icon row / overflow),
+// and the one-time-code screen's state: stage, channel metadata, resend wait,
+// auto-submitting code entry. The antd skin is built on these; a page in any
+// other CSS paradigm drives the same ones.
+export {
+  DEFAULT_CHANNEL_PRIORITY,
+  REGISTRATION_ANCHORS,
+  computeZones,
+  enabledChannels,
+  enabledRegistrationChannels,
+  methodCapabilityLabel,
+  methodIconSvg,
+  methodInteraction,
+  resolveInteraction,
+} from "./model/channels.js";
+export type { AuthZones, ChannelId } from "./model/channels.js";
+export {
+  DEFAULT_OTP_LENGTH,
+  RESEND_COOLDOWN_FALLBACK_S,
+  otpStage,
+  useOtpChannel,
+  useOtpCodeEntry,
+  useResendCooldown,
+} from "./model/otpSignIn.js";
+export type {
+  OtpChannelInfo,
+  OtpCodeEntry,
+  OtpCodeEntryOptions,
+  OtpStage,
+  ResendCooldown,
+} from "./model/otpSignIn.js";
+
 // ── i18n ─────────────────────────────────────────────────────────────────────
 export {
   AUTH_I18N_KEYS,

@@ -22,7 +22,7 @@ import { Typography, theme as antdTheme } from "antd";
 import type { GlobalToken } from "antd";
 import { breakpoints } from "@stapel/tokens";
 import { useDialogSurface } from "./dialog.js";
-import { useElementWidth } from "./elementWidth.js";
+import { useElementWidth } from "@stapel/core/dom";
 import { SkinTheme } from "./theme.js";
 import type { SkinThemeProps } from "./theme.js";
 import { CardHeader } from "./listRow.js";

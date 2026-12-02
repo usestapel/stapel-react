@@ -218,6 +218,31 @@ Smooth unless `prefers-reduced-motion`; re-checked once the scroll settles.
 A searchable select on a touch screen is focused with its keyboard held back
 until touched; a switched-off control gives the caret to its row.
 
+## `/dom`: the document runtime every UI paradigm shares
+
+```tsx
+import {
+  useThemeMode, resolveThemeMode, useHostBrand, THEME_ATTRIBUTE,
+  useDialogSurface, lockPageScroll, useElementWidth, visuallyHidden,
+} from "@stapel/core/dom";
+```
+
+| Export | What |
+|---|---|
+| `resolveThemeMode()`, `useThemeMode()`, `subscribeThemeMode()` | the `data-theme` the page is in — once, or followed (one MutationObserver for the whole document) |
+| `hostBrandScope()`, `useHostBrand()`, `subscribeHostBrand()` | the `data-brand` token scope, same terms |
+| `hostBrandFingerprint(mode)`, `liveTokenScope(mode)` | the live `--stapel-*` values, `""`/`null` when the document is in the other mode (never blend modes) |
+| `THEME_ATTRIBUTE`, `BRAND_ATTRIBUTE`, `ThemeMode` | the two `<html>` switches `tokens.css` keys on |
+| `useDialogSurface()`, `MODAL_MEDIA_QUERY`, `DialogSurface` | `"sheet"` below the tablet rung, `"modal"` above — right on the first client render |
+| `lockPageScroll()`, `pageScrollLockCount()` | reference-counted root scroll lock; returns the unlock |
+| `useElementWidth(ref, { thresholds })` | the one element-width measurement (`undefined` until measured, zero ignored) |
+| `visuallyHidden` | off screen, still in the accessibility tree |
+
+None of it knows about a component library, and none of it reads
+`prefers-color-scheme` — the attribute is the only signal that cannot disagree
+with the stylesheet. `@stapel/tokens-antd` re-exports these exact functions, so
+an antd skin and a hand-written chrome flip on the same notification.
+
 ## Quick start
 
 One `<StapelProvider>` composes the three core providers

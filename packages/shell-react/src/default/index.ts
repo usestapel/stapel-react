@@ -45,11 +45,11 @@ export type { HeaderScrollThresholds } from "./PublicShell.js";
 // that arranges its own chrome around an `<Outlet/>` states the same rule
 // rather than a fifth version of it. `<AppShell scrollRestoration={false}>` /
 // `<PublicShell scrollRestoration={false}>` opt out.
-export { useRouteScrollReset } from "./routeScroll.js";
+export { useRouteScrollReset } from "../headless/routeScroll.js";
 // "Is the window at least this wide" — the one width read both chromes make,
 // exported so a host arranging its own chrome around an `<Outlet/>` changes
 // arms at the SAME edge rather than writing a second reading of the window.
-export { useWiderThan } from "./chromeWidth.js";
+export { useWiderThan } from "../headless/chromeWidth.js";
 // The two host-resolved brand slots `<PublicShell/>` falls back to when the
 // host passes neither `brand` nor `footer` and a `<SiteProvider>` is mounted
 // (multibrand spec, frontend decision). Exported on their own so a host that arranges its own
@@ -58,8 +58,8 @@ export { useWiderThan } from "./chromeWidth.js";
 // on its own so a host arranging its own chrome — or putting the switch in a
 // settings screen as well — mounts the same self-managing control rather than
 // re-wiring `readStoredThemePreference`/`useThemePreference` by hand.
-export { ShellThemeControl } from "./ShellThemeControl.js";
-export type { ShellThemeControlProps } from "./ShellThemeControl.js";
+export { ShellThemeControl } from "../theme/ShellThemeControl.js";
+export type { ShellThemeControlProps } from "../theme/ShellThemeControl.js";
 export { SiteBrand } from "./SiteBrand.js";
 export type { SiteBrandProps } from "./SiteBrand.js";
 export { SiteLegalFooter } from "./SiteLegalFooter.js";

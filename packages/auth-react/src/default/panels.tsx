@@ -22,8 +22,6 @@ import {
 } from "antd";
 import { ErrorAlert, GatedButton } from "@stapel/tokens-antd/skin";
 import {
-  actionAvailable,
-  actionBlocked,
   useDescribeFlowError,
   useFormatFlowError,
   useT,
@@ -39,7 +37,12 @@ import { attributionQuery, authUrls } from "../api/urls.js";
 import type { TotpProof } from "../flows/passwordLoginFlow.js";
 import type { QrLoginState } from "../flows/qrLoginFlow.js";
 import type { SsoState } from "../flows/ssoFlow.js";
-import { useCapabilities } from "../model/queries.js";
+import {
+  otpStage,
+  useOtpChannel,
+  useOtpCodeEntry,
+  useResendCooldown,
+} from "../model/otpSignIn.js";
 import { useFormName } from "./formName.js";
 import { PasswordlessLogin } from "../headless/PasswordlessLogin.js";
 import { PasswordLogin } from "../headless/PasswordLogin.js";
@@ -53,18 +56,6 @@ import { isWebauthnSupported } from "../webauthn.js";
 import { ForcedPasswordChangeCard, MfaEnrollPanel } from "./FirstLoginPanels.js";
 import { OtpField } from "./OtpField.js";
 import { QrCanvas } from "./security/QrCanvas.js";
-
-/**
- * Fallback digit count when the backend doesn't send `otp` metadata
- * (stapel-auth <0.6.0) — every backend has used 6 to date, so this is the
- * ONE safe fallback, not a guess between arbitrary lengths.
- */
-const DEFAULT_OTP_LENGTH = 6;
-/** Only a floor for a backend too old to send `resend_cooldown_seconds`.
- *  The server's value wins whenever it is there — the countdown a user
- *  obeys must be the same number the API enforces, not a second copy of
- *  it that drifts the moment someone tunes OTP_RESEND_COOLDOWN. */
-const RESEND_COOLDOWN_FALLBACK_S = 30;
 
 /**
  * Inline error copy for a flow error (RULE 8) — routed through core's
@@ -100,29 +91,16 @@ function ResendLink(props: {
   cooldownSeconds?: number;
 }): ReactElement {
   const t = useT();
-  const cooldown = props.cooldownSeconds ?? RESEND_COOLDOWN_FALLBACK_S;
-  const [left, setLeft] = useState(cooldown);
-  useEffect(() => {
-    if (left <= 0) return;
-    const id = setInterval(() => setLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
-    return () => clearInterval(id);
-  }, [left]);
+  const cooldown = useResendCooldown(props.cooldownSeconds);
   const resend = (): void => {
     props.onResend();
-    setLeft(cooldown);
+    cooldown.restart();
   };
-  // A cooldown is a REASON, not a mood. The button used to grey itself out and
-  // move the countdown into its own label, so the control said "Resend in 24"
-  // — a disabled thing whose text was the explanation, which no screen reader
-  // announces as a reason and no `aria-describedby` pointed at. The gate keeps
-  // the label stable ("Resend code") and states the wait beside it.
+  // A cooldown is a REASON, not a mood: the label stays "Resend code" and the
+  // gate states the wait beside it (see `useResendCooldown`).
   return (
     <GatedButton
-      gate={
-        left > 0
-          ? actionBlocked(AUTH_I18N_KEYS.uiResendIn, { s: left })
-          : actionAvailable()
-      }
+      gate={cooldown.gate}
       type="link"
       onClick={resend}
       testId="otp-resend"
@@ -165,24 +143,14 @@ function OtpCodeStep(props: {
 }): ReactElement {
   const t = useT();
   const errorShown = useErrorShown();
-  const [code, setCode] = useState("");
-  const submittedRef = useRef(false);
   const otpRef = useRef<ElementRef<typeof OtpField>>(null);
-
-  useEffect(() => {
-    if (!props.error) return;
-    setCode("");
-    submittedRef.current = false;
-    otpRef.current?.focus();
-  }, [props.error]);
-
-  function handleChange(value: string): void {
-    setCode(value);
-    if (value.length === props.length && !submittedRef.current && !props.submitting) {
-      submittedRef.current = true;
-      props.onSubmit(value);
-    }
-  }
+  const { code, onChange: handleChange } = useOtpCodeEntry({
+    length: props.length,
+    error: props.error,
+    submitting: props.submitting,
+    onSubmit: props.onSubmit,
+    onCleared: () => otpRef.current?.focus(),
+  });
 
   return (
     <Flex vertical gap="middle">
@@ -290,24 +258,13 @@ export function OtpPanel(props: {
   const t = useT();
   const formName = useFormName("auth-otp");
   const fieldError = useFieldError();
-  const caps = useCapabilities();
   const { channel } = props;
-  const otpLength =
-    (channel === "email" ? caps.data?.otp?.email_code_length : caps.data?.otp?.phone_code_length) ??
-    DEFAULT_OTP_LENGTH;
-  // Mocked delivery is per channel and additive transparency, never a gate —
-  // the tab stays exactly as available as its AUTH_*_LOGIN axis says. Absent
-  // on a backend too old to send the flags, which reads as "not mocked".
-  const mockDelivery =
-    (channel === "email" ? caps.data?.login?.email_mock : caps.data?.login?.phone_mock) ?? false;
-  const labelKey =
-    channel === "email"
-      ? AUTH_I18N_KEYS.uiEmailLabel
-      : AUTH_I18N_KEYS.uiPhoneLabel;
-  const placeholderKey =
-    channel === "email"
-      ? AUTH_I18N_KEYS.uiEmailPlaceholder
-      : AUTH_I18N_KEYS.uiPhonePlaceholder;
+  const info = useOtpChannel(channel);
+  const otpLength = info.codeLength;
+  // Mocked delivery is per channel and additive transparency, never a gate.
+  const mockDelivery = info.mockDelivery;
+  const labelKey = info.labelKey;
+  const placeholderKey = info.placeholderKey;
 
   return (
     <PasswordlessLogin
@@ -316,58 +273,41 @@ export function OtpPanel(props: {
         : {})}
     >
       {(bag) => {
-        const s = bag.state;
-        const sent =
-          s.step === "codeSent" ||
-          s.step === "verifying" ||
-          s.step === "codeError";
-        if (s.step === "authenticated") {
+        const stage = otpStage(bag.state);
+        if (stage.kind === "authenticated") {
           return <Result status="success" title={t(AUTH_I18N_KEYS.verificationSuccess)} />;
         }
-        if (s.step === "passwordChangeRequired") {
-          return <ForcedPasswordChangeCard challengeToken={s.challengeToken} />;
+        if (stage.kind === "passwordChange") {
+          return <ForcedPasswordChangeCard challengeToken={stage.challengeToken} />;
         }
-        if (s.step === "mfaEnrollRequired") {
-          return <MfaEnrollPanel challengeToken={s.challengeToken} />;
+        if (stage.kind === "mfaEnroll") {
+          return <MfaEnrollPanel challengeToken={stage.challengeToken} />;
         }
-        if (
-          s.step === "totpRequired" ||
-          s.step === "verifyingTotp" ||
-          s.step === "totpError"
-        ) {
+        if (stage.kind === "totp") {
           return (
             <TotpStepForm
-              error={s.step === "totpError" ? s.error : undefined}
-              submitting={s.step === "verifyingTotp"}
+              error={stage.error}
+              submitting={stage.submitting}
               onSubmit={bag.submitTotp}
               data-analytics="flow"
             />
           );
         }
-        if (sent) {
-          const err = s.step === "codeError" ? s.error : undefined;
+        if (stage.kind === "code") {
           return (
             <OtpCodeStep
-              target={s.target}
+              target={stage.target}
               length={otpLength}
-              error={err}
-              submitting={s.step === "verifying"}
+              error={stage.error}
+              submitting={stage.submitting}
               mockDelivery={mockDelivery}
               onSubmit={(code) => bag.submitCode(code)}
               onResend={() => bag.resend()}
-              {...(s.step === "codeSent" && s.resendAfter !== undefined
-                ? { resendAfter: s.resendAfter }
-                : {})}
+              {...(stage.resendAfter !== undefined ? { resendAfter: stage.resendAfter } : {})}
               data-analytics="flow"
             />
           );
         }
-        const reqErr =
-          s.step === "requestError" ||
-          s.step === "locked" ||
-          s.step === "totpLocked"
-            ? s.error
-            : undefined;
         return (
           <Form
             name={formName}
@@ -379,11 +319,11 @@ export function OtpPanel(props: {
             <Form.Item
               name="value"
               {...(props.hideChannelLabel ? {} : { label: t(labelKey) })}
-              {...fieldError(reqErr)}
+              {...fieldError(stage.error)}
             >
               <Input
                 autoFocus
-                inputMode={channel === "email" ? "email" : "tel"}
+                inputMode={info.inputMode}
                 placeholder={t(placeholderKey)}
               />
             </Form.Item>
@@ -391,7 +331,7 @@ export function OtpPanel(props: {
               type="primary"
               htmlType="submit"
               block
-              loading={s.step === "requesting"}
+              loading={stage.submitting}
             >
               {t(AUTH_I18N_KEYS.uiSendCode)}
             </Button>

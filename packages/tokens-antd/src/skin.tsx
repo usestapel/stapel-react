@@ -117,15 +117,21 @@ export {
   sheetSizingCss,
 } from "./skin/dialog.js";
 export type { SkinDialogProps } from "./skin/dialog.js";
-export { useDialogSurface, MODAL_MEDIA_QUERY } from "./skin/dialogSurface.js";
-export { lockPageScroll, pageScrollLockCount } from "./skin/pageScroll.js";
-export type { DialogSurface } from "./skin/dialogSurface.js";
+// The document runtime below is `@stapel/core/dom`'s — one implementation for
+// every UI paradigm, re-exported here under the names the skins always used.
 export {
+  useDialogSurface,
+  MODAL_MEDIA_QUERY,
+  lockPageScroll,
+  pageScrollLockCount,
   useThemeMode,
   subscribeThemeMode,
   useHostBrand,
   subscribeHostBrand,
-} from "./skin/themeMode.js";
+  visuallyHidden,
+  useElementWidth,
+} from "@stapel/core/dom";
+export type { DialogSurface, ElementWidthOptions, ElementWidthReading } from "@stapel/core/dom";
 export {
   SkinTheme,
   PHONE_CONTROL_HEIGHT,
@@ -148,7 +154,6 @@ export {
   skinCarouselCss,
 } from "./skin/carousel.js";
 export type { SkinCarouselProps } from "./skin/carousel.js";
-export { visuallyHidden } from "./skin/visuallyHidden.js";
 export {
   IDENTITY_TINT_DISC_SHADE,
   IDENTITY_TINT_EDGE_SHADE,
@@ -159,8 +164,6 @@ export {
   useIdentityTint,
 } from "./skin/identityTint.js";
 export type { IdentityTint, IdentityTintFamily } from "./skin/identityTint.js";
-export { useElementWidth } from "./skin/elementWidth.js";
-export type { ElementWidthOptions, ElementWidthReading } from "./skin/elementWidth.js";
 export { ErrorAlert, EmptyState, LoadBoundary, LoadList, ACTION_STACK_BELOW } from "./skin/states.js";
 export type {
   ErrorAlertProps,

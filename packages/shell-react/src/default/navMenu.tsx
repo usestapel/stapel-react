@@ -10,7 +10,8 @@
  * a route shape the other did not.
  *
  * Nothing here owns nav LOGIC either: `nav` is already the output of
- * `resolveNav` (`../headless/resolveNav.js`). This module is a renderer.
+ * `resolveNav`, and selection, gating and badges are the headless nav model's
+ * (`../headless/navModel.js`). This module is a renderer.
  */
 import { useMemo } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
@@ -18,59 +19,13 @@ import { Badge, ConfigProvider, Menu, Typography, theme } from "antd";
 import type { MenuProps } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useT } from "@stapel/core";
-import type { ActionAvailability, TranslateFn } from "@stapel/core";
+import type { TranslateFn } from "@stapel/core";
 import { radii, spacing } from "@stapel/tokens-antd";
-import { LockGlyph, resolveNavIcon } from "./icons.js";
+import { LockGlyph, resolveNavIcon } from "../headless/icons.js";
+import { findActive, flatten, openNavGate } from "../headless/navModel.js";
+import type { NavBadges, NavGate } from "../headless/navModel.js";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
-
-/** Why an entry is offered, or is not. See {@link NavMenuProps.gate}. */
-export type NavGate = (entry: ResolvedNavEntry) => ActionAvailability;
-
-const OPEN: ActionAvailability = { available: true };
-const alwaysOpen: NavGate = () => OPEN;
-
-/** Does `pathname` refer to `entry`'s route? An entry's address is its
- * resolved `linkPath` (`route.path`, or its SECTION's path for an
- * `route.index` entry — an index route mounts at its parent's address), and
- * that address is either absolute (`"/login"`) or a bare relative segment
- * (`"settings"`, `"security"`) per the nav-manifest contract (`@stapel/core`'s
- * `NavRoute`): an absolute path matches exactly, a relative one matches the
- * pathname's trailing segments (the shell doesn't know the full mount prefix a
- * host nested its routes under; a multi-segment relative path such as
- * `workspaces/settings` matches as a whole, never on `settings` alone). */
-export function matchesLocation(entry: ResolvedNavEntry, pathname: string): boolean {
-  const path = entry.linkPath;
-  if (path.startsWith("/")) return pathname === path;
-  const segments = pathname.split("/").filter(Boolean);
-  const own = path.split("/").filter(Boolean);
-  if (own.length === 0 || own.length > segments.length) return false;
-  return own.every((segment, i) => segments[segments.length - own.length + i] === segment);
-}
-
-export function flatten(
-  nav: readonly ResolvedNavEntry[]
-): readonly ResolvedNavEntry[] {
-  return nav.flatMap((entry) => (entry.children ? [entry, ...entry.children] : [entry]));
-}
-
-/**
- * The entry the current location is ON. Children are considered BEFORE their
- * parent, because an `route.index` child shares its parent's address: at
- * `/app/settings` both `profiles.settings` and an index child of it match,
- * and the one the person is actually looking at is the child.
- */
-export function findActive(
-  nav: readonly ResolvedNavEntry[],
-  pathname: string
-): ResolvedNavEntry | undefined {
-  for (const top of nav) {
-    for (const child of top.children ?? []) {
-      if (matchesLocation(child, pathname)) return child;
-    }
-  }
-  return nav.find((entry) => matchesLocation(entry, pathname));
-}
 
 /**
  * A nav glyph, spaced from its label.
@@ -152,19 +107,6 @@ const BLOCKED_ROW_STYLE: CSSProperties = {
 };
 
 /**
- * Counts to mark nav destinations with, keyed by `ResolvedNavEntry.id`.
- *
- * The RUNTIME channel over a static manifest: a manifest states which
- * destinations exist, and how many of anything is waiting behind one is a fact
- * only the module that owns the thing can answer. The shell depends on no
- * module, so the number arrives as data addressed by the id the manifest
- * already gave the entry — the same shape `<NavDock/>` takes, because the dock
- * and the menu are two renderings of one tree and a second shape would be a
- * second place to keep in step.
- */
-export type NavBadges = Readonly<Record<string, number>>;
-
-/**
  * A row's label with its count beside it — and the count folded into the
  * accessible name rather than left as a digit glued to the word.
  *
@@ -200,7 +142,7 @@ function badgedLabel(text: string, count: number, t: TranslateFn): ReactNode {
 export function toMenuItems(
   nav: readonly ResolvedNavEntry[],
   t: TranslateFn,
-  gate: NavGate = alwaysOpen,
+  gate: NavGate = openNavGate,
   badges?: NavBadges
 ): NonNullable<MenuProps["items"]> {
   const countOf = (entry: ResolvedNavEntry): number => badges?.[entry.id] ?? 0;

@@ -61,20 +61,20 @@ import { Badge, theme } from "antd";
 import { Link, useLocation } from "react-router";
 import { useT } from "@stapel/core";
 import { fontSize, radii, spacing } from "@stapel/tokens-antd";
-import { resolveNavIcon } from "./icons.js";
-import { findActive } from "./navMenu.js";
+import { resolveNavIcon } from "../headless/icons.js";
+import {
+  DOCK_MAX_DESTINATIONS,
+  DOCK_MIN_DESTINATIONS,
+  dockEntries,
+  dockRenders,
+  findActive,
+} from "../headless/navModel.js";
+
+// The dock's cut is the headless nav model's; re-exported under the names
+// `/default` has always published.
+export { DOCK_MAX_DESTINATIONS, DOCK_MIN_DESTINATIONS, dockEntries, dockRenders };
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
-
-/**
- * How many destinations a dock holds.
- *
- * Five is not a preference: at a 390px viewport, minus the island's own inset
- * and padding, a sixth destination takes each item below the 44px touch floor
- * `SkinTheme` raises every other phone control to. A dock whose targets are
- * too small to hit is a worse menu than the drawer it was meant to replace.
- */
-export const DOCK_MAX_DESTINATIONS: number = 5;
 
 /** The island's own height — the same 48+8 the phone header is built from. */
 export const DOCK_HEIGHT: number = spacing[7] + spacing[2];
@@ -149,37 +149,6 @@ export interface NavDockProps {
   /** Fewer destinations than {@link DOCK_MAX_DESTINATIONS}, for a chrome that
    * wants a smaller island. Never more: see that constant. */
   readonly max?: number;
-}
-
-/**
- * Below this the dock draws nothing: an island holding one link is not
- * navigation, it is a button that has been given a bar to sit in. Exported so
- * a shell can ask whether the island will exist BEFORE it reserves room for
- * it — see {@link dockRenders}.
- */
-export const DOCK_MIN_DESTINATIONS: number = 2;
-
-/** Which entries the dock actually draws. */
-export function dockEntries(
-  nav: readonly ResolvedNavEntry[],
-  max: number = DOCK_MAX_DESTINATIONS
-): readonly ResolvedNavEntry[] {
-  return nav.slice(0, Math.min(max, DOCK_MAX_DESTINATIONS));
-}
-
-/**
- * Will {@link NavDock} draw an island for this nav?
- *
- * The shell reserves {@link DOCK_CLEARANCE} at the foot of the page, and that
- * reservation has to answer the SAME question the dock answers — otherwise a
- * one-entry nav gets a strip of empty page under a dock that was never
- * rendered. One predicate, two callers.
- */
-export function dockRenders(
-  nav: readonly ResolvedNavEntry[],
-  max: number = DOCK_MAX_DESTINATIONS
-): boolean {
-  return dockEntries(nav, max).length >= DOCK_MIN_DESTINATIONS;
 }
 
 /**

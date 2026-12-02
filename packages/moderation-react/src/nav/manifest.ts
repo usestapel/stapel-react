@@ -26,7 +26,7 @@
  * precedent) rather than pretending the router can filter it.
  *
  * `icon` must be a name the shell's registry knows
- * (`shell-react/src/default/icons.tsx`). The spec asks for `FlagOutlined` /
+ * (`shell-react/src/headless/icons.tsx`). The spec asks for `FlagOutlined` /
  * `SafetyOutlined` / `StopOutlined`; the registry has none of the three, so
  * these use the two it does have and the ask is filed for the shell's owner.
  *

@@ -55,7 +55,7 @@ import { useModerationDlq } from "../../headless/useModerationDlq.js";
 import type { DlqGroup } from "../../headless/useModerationDlq.js";
 import { useModerationRuntime } from "../../model/context.js";
 import { formatInstant } from "../../model/format.js";
-import { caseRefusalKey } from "../copy.js";
+import { caseRefusalKey } from "../../model/copy.js";
 import type { ThemeModeProp } from "../types.js";
 import { CaseDetail } from "./CaseDetail.js";
 import { STATE_TONE } from "./tone.js";

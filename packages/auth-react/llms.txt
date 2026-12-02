@@ -221,6 +221,9 @@ Paths are relative to `/auth/api/v1/`.
 - useAuthSessionState() → AuthSessionState
 - usePhoneCountryDefault(options?: UsePhoneCountryDefaultOptions — 5 optional) → PhoneCountryDefault
 - usePasskeyLogin(webauthnGet?: WebauthnBinding) → PasskeyLoginBag
+- useOtpChannel(channel: OtpChannel) → OtpChannelInfo
+- useOtpCodeEntry(options: OtpCodeEntryOptions — required { length: number; error: FlowError | undefined; submitting: boolean; onSubmit: (code: string) => void }, 1 optional) → OtpCodeEntry
+- useResendCooldown(seconds?: number) → ResendCooldown
 
 ## Errors (render t(code, params); UX from remediation)
 146 keys (full catalog: manifest.json §errors). By remediation: fix_input 64 · retry 38 · reauthenticate 17 · contact_support 9 · verify 9 · wait_and_retry 9.

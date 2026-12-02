@@ -15,23 +15,20 @@
  *
  * ── Why the reader is an ALIAS and not an implementation ──────────────────
  *
- * "What mode is this document in" had two answers in one layer: this module's
- * `useDocumentThemeMode` and `@stapel/tokens-antd/skin`'s `useThemeMode`,
- * which every default skin in the fleet reads. Two subscriptions to one
- * attribute is the class of defect the shared-layer audit names — they cannot
- * disagree today and will the first time one of them is fixed. So there is
- * one implementation, it lives beside the skins that depend on it hardest,
- * and this name is kept as its alias: a host that imported
+ * "What mode is this document in" has ONE implementation fleet-wide:
+ * `@stapel/core/dom`'s `useThemeMode`, which every skin reads (antd skins
+ * through `@stapel/tokens-antd/skin`'s re-export of the same function). Two
+ * subscriptions to one attribute is the class of defect the shared-layer
+ * audit names — they cannot disagree today and will the first time one of
+ * them is fixed. This name is kept as its alias: a host that imported
  * `useDocumentThemeMode` keeps working, and the shell's control and a pair's
- * skin now flip on the same store notification rather than on two.
+ * skin flip on the same store notification.
  *
- * `@stapel/tokens-antd` is a peer this package already declares. Its `/skin`
- * entry is `sideEffects: false`, so a bundler that only sees this import
- * drops the antd surfaces re-exported beside the hook: `/theme` stays the
- * plain-DOM control it advertises.
+ * `@stapel/core` carries no component library, so `/theme` is the plain-DOM
+ * control it advertises: it builds and runs with antd absent.
  */
 import { useLayoutEffect } from "react";
-import { useThemeMode } from "@stapel/tokens-antd/skin";
+import { useThemeMode } from "@stapel/core/dom";
 
 import {
   applyThemePreference,
@@ -43,7 +40,7 @@ import {
 
 /**
  * The mode the document is stamped with, live — the fleet's single reader
- * (`@stapel/tokens-antd/skin`'s `useThemeMode`), re-exported under the name
+ * (`@stapel/core/dom`'s `useThemeMode`), re-exported under the name
  * this subpath has always published. It observes `data-theme` on `<html>`,
  * which is what {@link applyThemePreference} writes, what a host's pre-paint
  * boot script writes, and what `@stapel/tokens`' generated CSS keys its dark

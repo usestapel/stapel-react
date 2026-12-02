@@ -212,3 +212,6 @@ export type {
   CdnErrorSpec,
   Remediation,
 } from "./i18n/errorsMap.js";
+
+// Upload phase → i18n key, shared by every skin.
+export { PHASE_KEYS } from "./model/phase.js";

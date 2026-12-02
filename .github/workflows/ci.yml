@@ -172,6 +172,22 @@ jobs:
       - name: Lint, test, build, size
         run: corepack pnpm turbo run lint test build size
 
+      - name: Headless purity gate (built graph)
+        # Every non-skin entry of every package (classification printed): its
+        # built module graph, runtime and .d.ts, followed across workspace
+        # packages, never reaches antd / @ant-design / @mui / tokens-antd or a
+        # skin entry; antd peers are optional wherever a headless entry exists.
+        # Fails when it checked zero entries.
+        run: corepack pnpm check:headless
+
+      - name: Headless install proof (packed tarballs, no antd)
+        # The consumer's view: pack every runtime package, install into a fresh
+        # project WITHOUT antd (strict peers, peers auto-installed), assert antd
+        # is absent from the resolved tree, import every headless entry under
+        # Node and vite-build them all.
+        # `corepack enable` above puts `pnpm` on PATH for the script.
+        run: corepack pnpm check:headless:install
+
       - name: Pack purity gate (§5.1, serialized)
         # Each pair's prodBundlePurity suite shells out to `npm pack --dry-run`
         # — real I/O that flaked inside the parallel turbo `test` graph. It is

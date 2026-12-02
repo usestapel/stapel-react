@@ -26,22 +26,22 @@
  * with its real child `<Route>`s nested inside, same as any other
  * react-router layout route.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Button, Drawer, Layout, theme } from "antd";
 import { Outlet } from "react-router";
 import { SkinTheme, useThemeMode } from "@stapel/tokens-antd/skin";
 import type { ThemeMode } from "@stapel/tokens-antd";
-import { actionAvailable, actionBlocked, useT } from "@stapel/core";
-import type { ActionAvailability, ShellSlotId } from "@stapel/core";
+import { useT } from "@stapel/core";
+import type { ShellSlotId } from "@stapel/core";
 import { breakpoints, spacing } from "@stapel/tokens-antd";
-import { adminNavIds } from "../headless/resolveNav.js";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { NavMenu } from "./navMenu.js";
-import { CloseGlyph, MenuGlyph } from "./icons.js";
-import { useRouteScrollReset } from "./routeScroll.js";
-import { DEFAULT_CHROME_FROM, useWiderThan } from "./chromeWidth.js";
-import { ShellThemeControl } from "./ShellThemeControl.js";
+import { CloseGlyph, MenuGlyph } from "../headless/icons.js";
+import { useRouteScrollReset } from "../headless/routeScroll.js";
+import { DEFAULT_CHROME_FROM, useWiderThan } from "../headless/chromeWidth.js";
+import { staffNavGate } from "../headless/navModel.js";
+import { ShellThemeControl } from "../theme/ShellThemeControl.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
 
 /**
@@ -253,14 +253,7 @@ function AppChrome(props: AppShellProps): ReactElement {
 
   const staff = props.staff ?? false;
   const themeControl = props.themeControl !== false;
-  const adminIds = useMemo(() => adminNavIds(props.nav), [props.nav]);
-  const gate = useCallback(
-    (entry: ResolvedNavEntry): ActionAvailability =>
-      staff || !adminIds.has(entry.id)
-        ? actionAvailable()
-        : actionBlocked(SHELL_I18N_KEYS.navAdminStaffOnly),
-    [staff, adminIds]
-  );
+  const gate = useMemo(() => staffNavGate(props.nav, staff), [props.nav, staff]);
 
   return (
     <Layout style={{ minHeight: "100vh" }} data-testid="app-shell">

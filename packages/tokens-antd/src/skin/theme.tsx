@@ -43,8 +43,7 @@ import {
   toAntdThemeConfig,
 } from "../index.js";
 import type { ThemeMode } from "../index.js";
-import { useDialogSurface } from "./dialogSurface.js";
-import { useHostBrand, useThemeMode } from "./themeMode.js";
+import { useDialogSurface, useHostBrand, useThemeMode } from "@stapel/core/dom";
 
 /**
  * The minimum touch target on a phone (WCAG 2.5.8 / platform HIGs: 44 CSS

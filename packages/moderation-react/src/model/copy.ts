@@ -37,7 +37,7 @@ import {
   isTargetNotFound,
   isThrottled,
   isUnknownTargetType,
-} from "../model/refusals.js";
+} from "./refusals.js";
 
 /** The report intake's named refusals. */
 export function reportRefusalKey(error: unknown): string | undefined {

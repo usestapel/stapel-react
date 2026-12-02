@@ -41,7 +41,7 @@ import {
 import { useAppealsQueue } from "../../headless/useAppealsQueue.js";
 import { useModerationRuntime } from "../../model/context.js";
 import { formatInstant, shortId } from "../../model/format.js";
-import { appealResolveRefusalKey } from "../copy.js";
+import { appealResolveRefusalKey } from "../../model/copy.js";
 import type { ThemeModeProp } from "../types.js";
 
 /** antd semantic presets only. */

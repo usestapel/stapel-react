@@ -1,7 +1,7 @@
 {
   "name": "@stapel/auth-react",
   "version": "0.28.3",
-  "description": "Headless React flow pair for stapel-auth: typed API client, TanStack Query hooks, flow machines (OTP, password, OAuth, TOTP, sessions, passkeys, QR, magic links, SSO), and the step-up verification factor flow. Zero visual opinion.",
+  "description": "Headless React flow pair for stapel-auth: typed API client, TanStack Query hooks, flow machines (OTP, password, OAuth, TOTP, sessions, passkeys, QR, magic links, SSO), and the step-up verification factor flow. Zero visual opinion. The root also carries the sign-in page model a skin in any CSS paradigm drives: channel zones and the one-time-code stage, resend wait and code entry.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -62,7 +62,7 @@
     {
       "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS)",
       "path": "dist/index.js",
-      "limit": "24.5 KB"
+      "limit": "25.75 KB"
     },
     {
       "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI)",

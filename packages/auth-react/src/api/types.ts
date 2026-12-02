@@ -229,7 +229,7 @@ export interface OtpVerifyOptions {
 // to be `@extend_schema`-annotated with no body, which is why these were
 // hand-transcribed before. `login`/`registration` keep the same shape pairs
 // have always read; `methods`/`otp` are new (see `AuthMethodInfo`/`OtpMeta`
-// below and `../default/channels.ts`'s `computeZones`, which is what actually
+// below and `../model/channels.ts`'s `computeZones`, which is what actually
 // consumes `methods`).
 
 export type OAuthProviderInfo = Schemas["OAuthProviderInfo"];
@@ -257,7 +257,7 @@ export type ChannelInteraction = "inline" | "modal" | "redirect";
  * One method's display descriptor (stapel-auth ≥0.6.0 — every field is
  * server-derived: `placement` from `AUTH_<METHOD>_PLACEMENT`, `order` and
  * `interaction` computed so the frontend never has to guess). `id` matches a
- * `ChannelId` (`../default/channels.ts`) for every method the default skin
+ * `ChannelId` (`../model/channels.ts`) for every method the default skin
  * knows how to render. Correction (4): `placement`/`interaction` re-typed from
  * the generated surface's plain `string`.
  *
@@ -306,7 +306,7 @@ export type PostureInfo = Schemas["PostureInfo"];
  * `methods`/`otp` are REQUIRED on this (0.6.0+) generated shape — this
  * backend version always sends them. Alpha-canon (owner directive): there is
  * no supported older backend — every real deployment is kept upgraded to the
- * latest stapel-auth — so `computeZones` (`../default/channels.ts`) treats a
+ * latest stapel-auth — so `computeZones` (`../model/channels.ts`) treats a
  * missing/empty `methods[]` as a configuration error rather than a signal to
  * fall back to a fixed placement table. `methods` is re-typed to correction
  * (4)'s `AuthMethodInfo`, not the generated one.

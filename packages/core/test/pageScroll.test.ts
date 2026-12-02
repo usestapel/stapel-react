@@ -9,7 +9,7 @@
  * and the host's own inline values come back exactly.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { lockPageScroll, pageScrollLockCount } from "../src/skin.js";
+import { lockPageScroll, pageScrollLockCount } from "../src/dom.js";
 
 const root = (): HTMLElement => document.documentElement;
 

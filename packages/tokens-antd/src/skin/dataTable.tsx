@@ -22,7 +22,7 @@ import { Table, Typography, theme as antdTheme } from "antd";
 import type { TableColumnsType } from "antd";
 import { breakpoints } from "@stapel/tokens";
 import { useDialogSurface } from "./dialog.js";
-import { useElementWidth } from "./elementWidth.js";
+import { useElementWidth } from "@stapel/core/dom";
 import { CardHeader } from "./listRow.js";
 import { RowActions } from "./rowActions.js";
 import type { RowAction } from "./rowActions.js";

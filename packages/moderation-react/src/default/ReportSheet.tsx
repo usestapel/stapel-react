@@ -46,7 +46,7 @@ import { useDescribeFlowError, useT } from "@stapel/core";
 import type { SignInCtaProp } from "@stapel/core";
 import { MODERATION_I18N_KEYS } from "../i18n/keys.js";
 import { useReport } from "../headless/useReport.js";
-import { reportRefusalKey, usePolicyText } from "./copy.js";
+import { reportRefusalKey, usePolicyText } from "../model/copy.js";
 import type { ThemeModeProp } from "./types.js";
 
 /** The Art. 16(2) form's own hard limit — the backend's `MAX_DESCRIPTION`. */

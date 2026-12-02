@@ -22,7 +22,7 @@ import { useT } from "@stapel/core";
 import type { PolicyReason, PolicyRule } from "../api/types.js";
 import { MODERATION_I18N_KEYS } from "../i18n/keys.js";
 import { useReportPolicy } from "../headless/useReport.js";
-import { usePolicyText } from "./copy.js";
+import { usePolicyText } from "../model/copy.js";
 import type { ThemeModeProp } from "./types.js";
 
 export interface PolicyDisclosurePaneProps extends ThemeModeProp {

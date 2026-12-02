@@ -81,8 +81,8 @@ import {
   methodIconSvg,
   methodInteraction,
   resolveInteraction,
-} from "./channels.js";
-import type { ChannelId } from "./channels.js";
+} from "../model/channels.js";
+import type { ChannelId } from "../model/channels.js";
 import type { AuthMethodInfo, SignupAttribution } from "../api/types.js";
 import {
   MagicLinkPanel,

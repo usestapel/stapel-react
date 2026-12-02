@@ -66,14 +66,14 @@ import { cssVar, spacing } from "@stapel/tokens-antd";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { NavMenu } from "./navMenu.js";
 import { NavDock, DOCK_CLEARANCE, dockRenders } from "./NavDock.js";
-import { useRouteScrollReset } from "./routeScroll.js";
-import { DEFAULT_CHROME_FROM, useWiderThan } from "./chromeWidth.js";
+import { useRouteScrollReset } from "../headless/routeScroll.js";
+import { DEFAULT_CHROME_FROM, useWiderThan } from "../headless/chromeWidth.js";
 
 /** Re-exported from `./chromeWidth.js`, which both chromes read it from —
  * see there for what it is and why it moved off the `desktop` rung. */
 export { DEFAULT_CHROME_FROM };
-import { CloseGlyph, HomeGlyph, MenuGlyph } from "./icons.js";
-import { ShellThemeControl } from "./ShellThemeControl.js";
+import { CloseGlyph, HomeGlyph, MenuGlyph } from "../headless/icons.js";
+import { ShellThemeControl } from "../theme/ShellThemeControl.js";
 import { SiteBrand } from "./SiteBrand.js";
 import { SiteLegalFooter } from "./SiteLegalFooter.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";

@@ -103,7 +103,7 @@ import { useCase } from "../../headless/useCase.js";
 import { useModerationRuntime } from "../../model/context.js";
 import { useLiftSanction } from "../../model/queries.js";
 import { formatDuration, formatInstant, shortId } from "../../model/format.js";
-import { caseRefusalKey, usePolicyText } from "../copy.js";
+import { caseRefusalKey, usePolicyText } from "../../model/copy.js";
 import type { ThemeModeProp } from "../types.js";
 
 /** One day, the shortest sanction length worth offering as a starting point. */

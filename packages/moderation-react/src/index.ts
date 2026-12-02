@@ -174,6 +174,17 @@ export type {
 
 // ── model (refusals — read by CODE, never by status) ─────────────────────────
 export * from "./model/refusals.js";
+// Refusal → i18n key, and the policy's reason/rule copy: one table for every
+// skin, so the same 409 cannot mean one thing in one skin and another in the
+// next. `undefined` = not recognised → render the server's own sentence.
+export {
+  appealRefusalKey,
+  appealResolveRefusalKey,
+  caseRefusalKey,
+  reportRefusalKey,
+  usePolicyText,
+} from "./model/copy.js";
+export type { PolicyText } from "./model/copy.js";
 export {
   formatInstant,
   formatDate,

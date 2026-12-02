@@ -281,6 +281,39 @@ function SignIn() {
 }
 ```
 
+## A sign-in page in any skin
+
+The antd `AuthPanel` is one rendering of rules the root exports, so a page
+written in Tailwind (or anything else) behaves the same:
+
+```tsx
+import {
+  PasswordlessLogin, computeZones, enabledChannels, useCapabilities,
+  otpStage, useOtpChannel, useResendCooldown, useOtpCodeEntry,
+} from "@stapel/auth-react";
+
+const caps = useCapabilities().data;
+const zones = caps ? computeZones(enabledChannels(caps.login), caps.methods) : undefined;
+// zones.main → tabs, zones.bottom → icon row, zones.overflow → "more ways"
+
+<PasswordlessLogin>
+  {(bag) => {
+    const stage = otpStage(bag.state); // identifier | code | totp | passwordChange | mfaEnroll | authenticated
+    // stage.kind === "code": { target, error, submitting, resendAfter }
+  }}
+</PasswordlessLogin>;
+
+const info = useOtpChannel("phone");          // codeLength, mockDelivery, labelKey, placeholderKey, inputMode
+const wait = useResendCooldown(resendAfter);  // { secondsLeft, canResend, gate, restart }
+const entry = useOtpCodeEntry({ length: info.codeLength, error, submitting, onSubmit });
+```
+
+`useResendCooldown` starts from the SERVER's `resend_cooldown_seconds` (30 only
+for a backend that sends none) and hands back a gate whose reason is
+`auth.ui.resend_in` — keep the control's label stable and state the wait.
+`useOtpCodeEntry` submits once when every cell is filled and re-arms on a fresh
+error, which also clears the field (`onCleared` to refocus).
+
 ## Where a sign-up came from
 
 An advertising click identifier is read off the LANDING URL — minutes and

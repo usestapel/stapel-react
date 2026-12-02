@@ -25,7 +25,7 @@ import { SkinButton as Button } from "./components.js";
 import { STAPEL_UI_KEYS, matchList, matchLoad } from "@stapel/core";
 import type { FlowErrorDisplay, LoadState, NonEmptyArray } from "@stapel/core";
 import { useDialogSurface } from "./dialog.js";
-import { useElementWidth } from "./elementWidth.js";
+import { useElementWidth } from "@stapel/core/dom";
 import { PANE_MEASURES } from "./pane.js";
 import { useSubstrateI18n } from "./floor.js";
 

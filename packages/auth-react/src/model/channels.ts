@@ -1,7 +1,8 @@
 /**
- * Channel discovery + zone-splitting for the default auth skin
+ * Channel discovery + zone-splitting for a sign-in page in any skin
  * (domain-guidelines-auth RULES 1-4, tuned per owner directive — see
- * AuthPanel.tsx's module doc). PURE — no React, no antd — so the mechanics
+ * AuthPanel's module doc in `default/`). PURE — no React, no component
+ * library — so the mechanics
  * (which channels render, and how the priority-sorted list is cut into
  * main/bottom/overflow) are unit-testable in isolation from the markup.
  */
@@ -9,7 +10,7 @@ import type { AuthMethodInfo, ChannelInteraction, ChannelPlacement, LoginCapabil
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthI18nKey } from "../i18n/keys.js";
 
-/** Every sign-in channel the skin knows how to render. */
+/** Every sign-in channel a sign-in page can render. */
 export type ChannelId =
   | "email"
   | "phone"

@@ -42,81 +42,22 @@ import {
 } from "@stapel/tokens";
 import type { CoreTokenName, StapelVar } from "@stapel/tokens";
 
-/** Light or dark — the half of every role's `{light,dark}` pair. */
-export type ThemeMode = "light" | "dark";
-
 /**
- * The attribute `@stapel/tokens`' generated `tokens.css` keys its dark block
- * on (`:root` = light, `[data-theme="dark"]` = dark — see that package's
- * `gen/lib.mjs#renderCss`). It is the ONE switch a host flips to change
- * theme, so it is also the ONE signal this bridge reads.
+ * The document runtime this bridge reads — theme mode, brand scope and the
+ * live token scope — lives in `@stapel/core/dom`, the one implementation
+ * every UI paradigm shares. Re-exported here under the names this package
+ * has always published, so no import breaks.
  */
-export const THEME_ATTRIBUTE: string = "data-theme";
-
-/**
- * The attribute `@stapel/tokens`' generated `tokens.css` keys a SCOPED token
- * set on (`:root[data-brand="<brand>"]` / `:root[data-brand="<brand>"][data-theme="dark"]`
- * — see that package's `gen/lib.mjs#scopeSelectors`). It is the second of the
- * two switches a host flips, and the two are peers: one picks the side, the
- * other picks the ramp, and both change exactly the same live
- * `--stapel-<role>` values this bridge reads.
- *
- * A multibrand host writes it at runtime once it knows which site it is
- * serving (`@stapel/core`'s `SiteProvider`), which is AFTER first paint — so
- * anything that caches a built theme has to treat it as live, not as a
- * boot-time constant.
- */
-export const BRAND_ATTRIBUTE: string = "data-brand";
-
-/**
- * The host's current `<html data-brand>` — the scoped token set in force, or
- * `""` where the host declares none (the unscoped `:root` ramp) or there is
- * no DOM.
- *
- * A cheap, allocation-free companion to {@link hostBrandFingerprint} for a
- * caller that caches a built theme: the fingerprint reports the brand's
- * VALUE (and so also catches a late stylesheet or an edited theme file),
- * this reports the brand's IDENTITY. Both belong in a cache key, because
- * neither implies the other — two scoped ramps may share a `--stapel-brand`
- * and differ in every other role, and a `getComputedStyle` that cannot yet
- * see the scoped sheet reports the same string for both.
- */
-export function hostBrandScope(): string {
-  if (typeof document === "undefined") return "";
-  return document.documentElement.getAttribute(BRAND_ATTRIBUTE) ?? "";
-}
-
-/**
- * Which mode the host's document is ACTUALLY in, read from the same
- * `data-theme` attribute `tokens.css` keys its dark block on.
- *
- * This exists because "default `mode` to `light`" is not a neutral default —
- * it is a wrong answer on every dark deployment, and it produced an
- * unreadable error Alert on a live sandbox (owner report 2026-08-09):
- * `toAntdThemeConfig("light")` under `<html data-theme="dark">` emitted
- * `--ant-color-error-bg: #fff2f0` (near-white, derived by antd's LIGHT
- * algorithm) together with `--ant-color-text: #f4f5f7` (near-white, read
- * LIVE off the host's dark `tokens.css`) — a 1.03:1 contrast ratio. A
- * default skin calls this instead of hardcoding a side, so it self-themes
- * with zero host wiring.
- *
- * Deliberately does NOT consult `prefers-color-scheme`: `tokens.css` ships
- * no `@media (prefers-color-scheme)` block, so an OS-dark/host-light
- * document would serve LIGHT custom properties while this returned `"dark"`
- * — re-creating the exact mismatch above from the other side. The attribute
- * is the only signal that cannot disagree with the stylesheet.
- *
- * Reads `document.documentElement` — the same element {@link readLiveCssVar}
- * reads its custom properties from, so the mode and the values can never
- * come from different scopes. `"light"` where there is no DOM (SSR, node
- * tests), matching `tokens.css`' `:root` default.
- */
-export function resolveThemeMode(): ThemeMode {
-  if (typeof document === "undefined") return "light";
-  return document.documentElement.getAttribute(THEME_ATTRIBUTE) === "dark"
-    ? "dark"
-    : "light";
-}
+import { liveTokenScope, resolveThemeMode } from "@stapel/core/dom";
+import type { ThemeMode } from "@stapel/core/dom";
+export {
+  BRAND_ATTRIBUTE,
+  THEME_ATTRIBUTE,
+  hostBrandFingerprint,
+  hostBrandScope,
+  resolveThemeMode,
+} from "@stapel/core/dom";
+export type { ThemeMode } from "@stapel/core/dom";
 
 /**
  * Resolve a neutral colour role to a real hex for `mode` (owner audit
@@ -172,44 +113,6 @@ function readLiveCssVar(
   return value.length > 0 ? value : fallback;
 }
 
-/**
- * The host's live custom-property scope for `mode`, or `null` where the
- * compiled-in defaults are the only honest answer (no DOM; or the document
- * is in the OTHER mode, where reading live values would blend two themes —
- * see {@link readLiveCssVar}).
- *
- * ONE `getComputedStyle` call per theme build. It used to be one per role —
- * fifteen style resolutions to build a single token map, paid again by every
- * `SkinTheme` that mounted. `getComputedStyle` returns a LIVE declaration, so
- * one handle answers all fifteen roles and stays correct if the host restyles
- * between reads.
- */
-function liveScope(mode: ThemeMode): CSSStyleDeclaration | null {
-  if (typeof document === "undefined") return null;
-  if (resolveThemeMode() !== mode) return null;
-  return getComputedStyle(document.documentElement);
-}
-
-/**
- * The host's LIVE `--stapel-brand`, or `""` where {@link toAntdTheme} would
- * not read live values at all (no DOM, or the document is in the other mode)
- * or where the host's generated `tokens.css` has not reached the document.
- *
- * A one-property probe of the same scope the full build reads, for a caller
- * that CACHES a built theme and needs a cheap key that changes whenever the
- * build would. `brand` is the role a host actually customizes (the whole
- * point of `readLiveCssVar`), and it moves with the rest of the ramp: a
- * stylesheet arriving late, a host swapping its theme file, or a
- * customization landing after first paint all change this string, so a cache
- * keyed on it cannot serve a stale brand.
- */
-export function hostBrandFingerprint(mode: ThemeMode = resolveThemeMode()): string {
-  const live = liveScope(mode);
-  if (live === null) return "";
-  const propertyName = cssVar("brand").slice("var(".length, -1);
-  return live.getPropertyValue(propertyName).trim();
-}
-
 /** Resolve a §68 colour role to its hex for `mode`, preferring the host's
  * live CSS custom property over the compiled-in default. */
 function role(
@@ -248,7 +151,7 @@ function readLivePx(
  * code on its side.
  */
 export function livePhoneControlHeight(mode: ThemeMode = resolveThemeMode()): number {
-  return readLivePx(liveScope(mode), "control-height-phone", controls["height-phone"]);
+  return readLivePx(liveTokenScope(mode), "control-height-phone", controls["height-phone"]);
 }
 
 /** The flat antd token map (`ThemeConfig["token"]`), never undefined. */
@@ -264,7 +167,7 @@ export type AntdThemeToken = NonNullable<ThemeConfig["token"]>;
  * pinning a side.
  */
 export function toAntdTheme(mode: ThemeMode = resolveThemeMode()): AntdThemeToken {
-  const live = liveScope(mode);
+  const live = liveTokenScope(mode);
   return {
     colorPrimary: role(live, "brand", mode),
     colorLink: role(live, "link", mode),

@@ -83,7 +83,7 @@ const { SHELL_SLOT_IDS } = await import(resolve(ROOT, "packages/core/src/nav.ts"
 // sibling pair), so they cannot live in `validateEntry`.
 const ICON_REGISTRY_FILE = resolve(
   ROOT,
-  process.env.NAV_ICON_REGISTRY ?? "packages/shell-react/src/default/icons.tsx"
+  process.env.NAV_ICON_REGISTRY ?? "packages/shell-react/src/headless/icons.tsx"
 );
 // Parent ids the CONTAINER synthesises rather than a pair declaring them
 // (stapel-tools `_frontend_templates.py` builds `account.root` around the
@@ -299,7 +299,7 @@ async function main() {
       `${verb} gen:nav: ${problems.length} entr${problems.length === 1 ? "y" : "ies"} the shell ` +
         `cannot render as declared:\n` +
         problems.join("\n") +
-        `\n  Register the icon in packages/shell-react/src/default/icons.tsx, or declare the ` +
+        `\n  Register the icon in packages/shell-react/src/headless/icons.tsx, or declare the ` +
         `parent\n  (a top-level entry with that id) in the pair that owns the section; an ` +
         `embed's\n  opens and scope.navEntry name an entry the same way.` +
         (NAV_GATE_STRICT

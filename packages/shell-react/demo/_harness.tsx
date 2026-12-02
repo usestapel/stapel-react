@@ -40,7 +40,7 @@ import { cssVar, fontSize, radii, spacing } from "@stapel/tokens";
 import { ADMIN_ROOT_ID, resolveNav } from "../src/index.js";
 import type { ResolvedNavEntry } from "../src/index.js";
 import { registerShellI18n } from "../src/i18n/keys.js";
-import { DEFAULT_CHROME_FROM, useWiderThan } from "../src/default/chromeWidth.js";
+import { DEFAULT_CHROME_FROM, useWiderThan } from "../src/headless/chromeWidth.js";
 import type { NavEntry, PackageNavManifest } from "@stapel/core";
 
 /** Demo-local copy — a `demo.*` (unmanaged) namespace, so `i18n-key-exists`

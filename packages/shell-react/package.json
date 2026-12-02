@@ -1,7 +1,7 @@
 {
   "name": "@stapel/shell-react",
   "version": "0.20.1",
-  "description": "Scripted-fullstack navigation shell (Phase 1 lib-side core): resolveNav merges installed pairs' nav-manifests + a project's override file into a nav tree (pure, no React), and the /default AppShell renders it as a responsive antd Layout (labelled Sider on a desktop, a glyph rail on a tablet, a Drawer below chromeFrom) around a react-router <Outlet/>.",
+  "description": "Scripted-fullstack navigation shell (Phase 1 lib-side core): resolveNav merges installed pairs' nav-manifests + a project's override file into a nav tree (pure, no React), and the /default AppShell renders it as a responsive antd Layout (labelled Sider on a desktop, a glyph rail on a tablet, a Drawer below chromeFrom) around a react-router <Outlet/>. The /headless subpath is the same shell with no antd -- nav model (active item, staff gate, badges, dock cut), width edge, route scroll reset, glyphs -- for a chrome hand-written in any CSS paradigm; /theme is the plain-DOM theme control.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -16,6 +16,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./headless": {
+      "types": "./dist/headless/index.d.ts",
+      "default": "./dist/headless/index.js"
     },
     "./default": {
       "types": "./dist/default/index.d.ts",
@@ -60,18 +64,23 @@
       "limit": "2 KB"
     },
     {
+      "name": "headless — nav model, width edge, route scroll reset, glyphs: no antd, no tokens-antd. Measured 3.95 KB at 0.21.0 (the nav glyph table is most of it).",
+      "path": "dist/headless/index.js",
+      "limit": "4.5 KB"
+    },
+    {
       "name": "default — the antd + react-router chrome must stay out of the main bundle",
       "path": "dist/default/index.js",
       "limit": "12 KB"
     },
     {
-      "name": "theme — plain DOM + inline SVG chrome: the mode READER is @stapel/tokens-antd/skin's (one implementation, tree-shaken away from antd), no react-router, no CSS file",
+      "name": "theme — plain DOM + inline SVG chrome: the mode READER is @stapel/core/dom's (one implementation), no antd, no react-router, no CSS file",
       "path": "dist/theme/index.js",
       "limit": "4 KB"
     }
   ],
   "peerDependencies": {
-    "@stapel/core": ">=0.30.0 <1.0.0",
+    "@stapel/core": ">=0.32.0 <1.0.0",
     "@stapel/tokens-antd": ">=0.7.0",
     "antd": ">=5.20.0 <7",
     "react": ">=19",
@@ -88,11 +97,13 @@
       "optional": true
     }
   },
+  "dependencies": {
+    "@stapel/tokens": "workspace:^"
+  },
   "devDependencies": {
     "@size-limit/preset-small-lib": "^11.2.0",
     "@stapel/core": "workspace:^",
     "@stapel/showcase": "workspace:^",
-    "@stapel/tokens": "workspace:^",
     "@stapel/tokens-antd": "workspace:^",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.0",

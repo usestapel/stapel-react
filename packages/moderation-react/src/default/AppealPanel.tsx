@@ -34,7 +34,7 @@ import type { Appeal } from "../api/types.js";
 import { MODERATION_I18N_KEYS, appealStateKey } from "../i18n/keys.js";
 import { useAppeal } from "../headless/useAppeal.js";
 import { formatDate, shortId } from "../model/format.js";
-import { appealRefusalKey } from "./copy.js";
+import { appealRefusalKey } from "../model/copy.js";
 import type { ThemeModeProp } from "./types.js";
 
 /** The backend's own `MAX_APPEAL_BODY`. */

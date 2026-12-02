@@ -1,5 +1,5 @@
 /**
- * `resolveNavIcon` — the registry in `src/default/icons.tsx` that resolves
+ * `resolveNavIcon` — the registry in `src/headless/icons.tsx` that resolves
  * a `NavEntry.icon` NAME to an actual glyph. The property under test is not
  * "the function was called" but the real user-visible contract: every icon
  * name a pair in THIS monorepo actually declares must resolve to a real
@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { NAV_ICON_NAMES, isNavIcon, resolveNavIcon } from "../src/default/icons.js";
+import { NAV_ICON_NAMES, isNavIcon, resolveNavIcon } from "../src/headless/icons.js";
 
 // vitest runs from the package root, so a cwd-relative path is stable
 // across node/jsdom (jsdom's import.meta.url is not a file:// URL — see

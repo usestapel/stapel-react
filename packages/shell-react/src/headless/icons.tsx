@@ -1,5 +1,6 @@
 /**
- * `<AppShell/>`'s icon registry: `NavEntry.icon` is a plain string (the
+ * The shell's nav icon registry (both `/default` chromes and any
+ * hand-written chrome draw from it): `NavEntry.icon` is a plain string (the
  * contract stays free of any UI-library dependency — see
  * `@stapel/core`'s `nav.ts`), and THIS module is what resolves that string
  * to an actual glyph. No `@ant-design/icons` dependency (house convention —

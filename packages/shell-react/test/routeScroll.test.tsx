@@ -33,7 +33,7 @@ import { Link, MemoryRouter, Outlet, Route, Routes, useNavigate } from "react-ro
 import type { ReactElement } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
 import { PublicShell } from "../src/default/PublicShell.js";
-import { useRouteScrollReset } from "../src/default/routeScroll.js";
+import { useRouteScrollReset } from "../src/headless/routeScroll.js";
 import { registerShellI18n } from "../src/i18n/keys.js";
 
 /** The faked viewport: the offset, and every move written to it. */

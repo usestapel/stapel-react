@@ -13,8 +13,26 @@ import {
   subscribeThemeMode,
   useHostBrand,
   useThemeMode,
-} from "../src/skin.js";
-import { setDocumentBrand, setDocumentTheme } from "./env.js";
+} from "../src/dom.js";
+import { act } from "@testing-library/react";
+
+/** Stamp the document's theme and let the observer's microtask deliver. */
+async function setDocumentTheme(mode: "light" | "dark" | null): Promise<void> {
+  await act(async () => {
+    if (mode === null) document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", mode);
+    await Promise.resolve();
+  });
+}
+
+/** Stamp the document's brand scope, same delivery as the theme. */
+async function setDocumentBrand(brand: string | null): Promise<void> {
+  await act(async () => {
+    if (brand === null) document.documentElement.removeAttribute("data-brand");
+    else document.documentElement.setAttribute("data-brand", brand);
+    await Promise.resolve();
+  });
+}
 
 afterEach(async () => {
   cleanup();

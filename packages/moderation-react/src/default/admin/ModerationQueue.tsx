@@ -82,7 +82,7 @@ import {
 } from "../../headless/useModerationQueue.js";
 import { useModerationRuntime } from "../../model/context.js";
 import { formatInstant, shortId } from "../../model/format.js";
-import { usePolicyText } from "../copy.js";
+import { usePolicyText } from "../../model/copy.js";
 import { isNarrowWidth, useElementWidth } from "../elementWidth.js";
 import type { ThemeModeProp } from "../types.js";
 import { CaseDetail } from "./CaseDetail.js";

@@ -43,7 +43,7 @@
 import { useId } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Typography, theme as antdTheme } from "antd";
-import { useDialogSurface } from "./dialogSurface.js";
+import { useDialogSurface } from "@stapel/core/dom";
 import { PHONE_CONTROL_HEIGHT } from "./theme.js";
 
 export interface ChoiceChipOption {

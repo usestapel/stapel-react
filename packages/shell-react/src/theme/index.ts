@@ -50,3 +50,9 @@ export type {
   ThemeModeControlVariant,
   ThemeModeLabels,
 } from "./ThemeModeControl.js";
+
+// The self-managing switch both `/default` chromes render: reads the stored
+// preference, applies it, saves the person's choice. Plain DOM, so a chrome
+// in any CSS paradigm mounts the same control.
+export { ShellThemeControl } from "./ShellThemeControl.js";
+export type { ShellThemeControlProps } from "./ShellThemeControl.js";

@@ -64,6 +64,50 @@ answers 403. The default has to stay permissive (scaffold codegen bakes every
 route a project could mount), so the fix is not a changed default but a call
 you cannot make wrong — these two wrappers put the audience in the name.
 
+## `/headless` subpath — a chrome in any CSS paradigm, no antd
+
+Everything `/default` is built on, without a component library, for a chrome
+written by hand (Tailwind, a design system of its own). The markup — header,
+rail, sheet, dock — is the project's; the rules are these:
+
+```tsx
+import {
+  resolveNav,
+  useShellNav,
+  useShellChrome,
+  useRouteScrollReset,
+  resolveNavIcon,
+} from "@stapel/shell-react/headless";
+
+const model = useShellNav(nav, { staff, badges }); // the router's location
+const chrome = useShellChrome();                   // wide arm + phone sheet
+useRouteScrollReset(true);
+
+model.items;    // [{ id, path, labelKey, shortLabelKey, icon, active, open,
+                //    availability, badge, inheritsBlock, children, entry }]
+model.activeId; // the entry the location is on (children win over a parent)
+model.dock;     // the first ≤5 top-level items, [] when a dock would not render
+```
+
+| Export | What |
+|---|---|
+| `buildNavModel(nav, pathname, { staff, gate, badges, dockMax })` | the pure model (no router) |
+| `useShellNav(nav, options)` | the model for react-router's location |
+| `findActive`, `matchesLocation`, `flatten` | selection rules `/default` uses |
+| `staffNavGate(nav, staff)`, `openNavGate`, `NavGate`, `NavBadges` | the admin section listed and switched off, with its reason, for non-staff |
+| `dockEntries`, `dockRenders`, `DOCK_MAX_DESTINATIONS`, `DOCK_MIN_DESTINATIONS` | the phone dock's cut |
+| `useShellChrome(chromeFrom?)` | `{ wide, sheetOpen, openSheet, closeSheet, toggleSheet }`; the sheet closes on navigation and when the chrome widens |
+| `useWiderThan(edge)`, `DEFAULT_CHROME_FROM` | the one width read both chromes make |
+| `useRouteScrollReset(enabled)` | where a route lands (top on PUSH, restored on POP) |
+| `resolveNavIcon`, `NAV_ICON_NAMES`, `isNavIcon`, `MenuGlyph`, `CloseGlyph`, `HomeGlyph`, `LockGlyph` | the nav glyphs (inline SVG, `currentColor`) |
+| `resolveNav` & co, `SHELL_I18N_KEYS`, `SHELL_TEMPLATES`, `ShellSlotId` | the same as the root |
+
+Session state is `@stapel/core`'s (`useSessionReady`, `useActiveSessionStatus`),
+the workspace switcher's is the workspaces pair's root
+(`WorkspaceSelectionProvider`): the shell depends on no module. react-router is
+needed by the hooks only; the pure functions run anywhere. The theme switch is
+`/theme`, which is plain DOM too.
+
 ## `<AppShell/>` (`/default` subpath — antd + react-router)
 
 ```tsx
@@ -452,10 +496,10 @@ choice is the host's, through whatever profile client it already owns.
 `THEME_PREFERENCE_STORAGE_KEY` is published for the host's pre-paint boot
 script, which runs before any bundle and so cannot import this module.
 
-## `<ShellThemeControl/>` (`/default` subpath — the switch as chrome)
+## `<ShellThemeControl/>` (`/theme` and `/default` subpaths — the switch as chrome)
 
 ```tsx
-import { ShellThemeControl } from "@stapel/shell-react/default";
+import { ShellThemeControl } from "@stapel/shell-react/theme"; // or /default — same component
 
 // Nothing to wire: it reads the cached preference, applies it, follows the
 // OS while the choice is "match system", and writes the choice back.

@@ -156,3 +156,14 @@ export type {
   BillingErrorSpec,
   Remediation,
 } from "./i18n/errorsMap.js";
+
+// Wire value → i18n key tables (transaction type, debt reason, subscription
+// status and its tone), shared by every skin.
+export {
+  debtReasonKey,
+  subscriptionStatusKey,
+  subscriptionStatusTone,
+  titleCaseSlug,
+  transactionTypeKey,
+} from "./model/labels.js";
+export type { StatusTone } from "./model/labels.js";

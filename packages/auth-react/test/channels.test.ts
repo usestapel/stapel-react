@@ -1,10 +1,10 @@
 /**
- * Pure unit coverage for the default skin's zone math (owner directive
+ * Pure unit coverage for the sign-in zone math (owner directive
  * tuning §54's pilot, points 1/3/4; stapel-auth 0.6.0's `AuthCapabilities.
  * methods`): `computeZones`'s methods-driven placement, its hard error when
  * `methods[]` is missing/empty on a non-empty channel list (alpha-canon: no
  * supported older backend), and `resolveInteraction`'s modal/redirect split.
- * No React, no antd — see `../src/default/channels.ts`.
+ * No React, no antd — see `../src/model/channels.ts`.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -16,8 +16,8 @@ import {
   methodIconSvg,
   methodInteraction,
   resolveInteraction,
-} from "../src/default/channels.js";
-import type { ChannelId } from "../src/default/channels.js";
+} from "../src/model/channels.js";
+import type { ChannelId } from "../src/model/channels.js";
 import { AUTH_I18N_KEYS } from "../src/i18n/keys.js";
 import type { AuthMethodInfo, ChannelInteraction, ChannelPlacement, LoginCapabilities } from "../src/api/types.js";
 
