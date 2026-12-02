@@ -1,5 +1,11 @@
 # @stapel/forms-react
 
+## 0.4.4
+
+### Patch Changes
+
+- c98dc6e: `antd` and `@stapel/tokens-antd` are optional peers (`peerDependenciesMeta`), as for every other pair: a project that uses only the headless root installs no antd. Found by the new fleet headless purity gate.
+
 ## 0.4.3
 
 ### Patch Changes

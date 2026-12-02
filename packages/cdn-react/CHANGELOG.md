@@ -1,5 +1,11 @@
 # @stapel/cdn-react
 
+## 0.9.0
+
+### Minor Changes
+
+- c98dc6e: `PHASE_KEYS` (upload phase → i18n key) is exported from the root for any skin; the default skin re-exports and reads it.
+
 ## 0.8.3
 
 ### Patch Changes

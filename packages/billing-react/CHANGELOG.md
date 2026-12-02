@@ -1,5 +1,11 @@
 # @stapel/billing-react
 
+## 0.13.0
+
+### Minor Changes
+
+- c98dc6e: The wire value → i18n key tables are exported from the root for any skin: `transactionTypeKey`, `debtReasonKey`, `subscriptionStatusKey`, `subscriptionStatusTone`, `titleCaseSlug`, type `StatusTone`. The default skin reads the same functions.
+
 ## 0.12.1
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @stapel/chat-react
 
+## 0.23.3
+
+### Patch Changes
+
+- 0d13830: Schema types regenerated against stapel-chat 0.14.1: `next_anchor` / `prev_anchor` on the conversation list are an opaque `string` (was `string | number`). The message history anchor is unchanged; `anchorValue` still accepts both.
+
 ## 0.23.2
 
 ### Patch Changes
