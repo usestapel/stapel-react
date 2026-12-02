@@ -138,6 +138,13 @@
     "en": "{field} must be unique"
   },
   {
+    "code": "error.400.idempotency_key_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "bug",
+    "en": "An idempotency key of up to 255 characters is required"
+  },
+  {
     "code": "error.400.invalid_ad_id",
     "status": 400,
     "params": [],
@@ -173,6 +180,41 @@
     "en": "Invalid Stripe webhook payload"
   },
   {
+    "code": "error.400.mock_outcome_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Unknown mock payment outcome"
+  },
+  {
+    "code": "error.400.payment_items_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "The payment must name between 1 and 50 distinct items"
+  },
+  {
+    "code": "error.400.payment_items_mixed",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "These items belong to different recipients or currencies and cannot be paid together"
+  },
+  {
+    "code": "error.400.payment_items_single_only",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "One of these items can only be paid for on its own"
+  },
+  {
+    "code": "error.400.payment_method_unavailable",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This payment method is not available for this recipient"
+  },
+  {
     "code": "error.400.redirect_url_not_allowed",
     "status": 400,
     "params": [],
@@ -185,6 +227,20 @@
     "params": [],
     "remediation": "contact_support",
     "en": "Redirect URL not provided and no fallback configured"
+  },
+  {
+    "code": "error.400.reference_type_unknown",
+    "status": 400,
+    "params": [],
+    "remediation": "bug",
+    "en": "This kind of item cannot be paid for here"
+  },
+  {
+    "code": "error.400.settlement_status_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "bug",
+    "en": "Unknown settlement status"
   },
   {
     "code": "error.400.too_many_ids",
@@ -239,6 +295,13 @@
     "en": "Payment required"
   },
   {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
+  },
+  {
     "code": "error.403.forbidden",
     "status": 403,
     "params": [],
@@ -258,6 +321,13 @@
     "params": [],
     "remediation": "contact_support",
     "en": "Requests from this network are not allowed"
+  },
+  {
+    "code": "error.403.payments_forbidden",
+    "status": 403,
+    "params": [],
+    "remediation": "contact_support",
+    "en": "You cannot view or manage these payments"
   },
   {
     "code": "error.403.verification_enrollment_required",
@@ -286,6 +356,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Requested resource not found"
+  },
+  {
+    "code": "error.404.payment_not_found",
+    "status": 404,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Payment not found"
   },
   {
     "code": "error.404.subscription_not_found",
@@ -351,11 +428,60 @@
     "en": "Stripe event already processed"
   },
   {
+    "code": "error.409.idempotency_key_reused",
+    "status": 409,
+    "params": [],
+    "remediation": "bug",
+    "en": "This idempotency key was already used for a different request"
+  },
+  {
     "code": "error.409.no_billing_account",
     "status": 409,
     "params": [],
     "remediation": "verify",
     "en": "There is no billing account at the payment provider to manage yet"
+  },
+  {
+    "code": "error.409.payment_amount_changed",
+    "status": 409,
+    "params": [],
+    "remediation": "verify",
+    "en": "The amount due has changed; confirm the new amount"
+  },
+  {
+    "code": "error.409.payment_not_refundable",
+    "status": 409,
+    "params": [],
+    "remediation": "verify",
+    "en": "Only a succeeded payment can be refunded"
+  },
+  {
+    "code": "error.409.payment_not_submitted",
+    "status": 409,
+    "params": [],
+    "remediation": "wait_and_retry",
+    "en": "The payment has not reached the provider yet"
+  },
+  {
+    "code": "error.409.payments_unavailable",
+    "status": 409,
+    "params": [],
+    "remediation": "contact_support",
+    "en": "Online payment is not available for this recipient"
+  },
+  {
+    "code": "error.409.reference_not_payable",
+    "status": 409,
+    "params": [],
+    "remediation": "verify",
+    "en": "One or more items cannot be paid right now"
+  },
+  {
+    "code": "error.409.refund_amount_invalid",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "The refund amount exceeds what can still be refunded"
   },
   {
     "code": "error.409.subscription_not_paid",
@@ -432,10 +558,31 @@
     "en": "Something went wrong"
   },
   {
+    "code": "error.501.credit_purchases_disabled",
+    "status": 501,
+    "params": [],
+    "remediation": "contact_support",
+    "en": "Credits cannot be bought on this service"
+  },
+  {
+    "code": "error.502.payment_provider_unavailable",
+    "status": 502,
+    "params": [],
+    "remediation": "retry",
+    "en": "The payment provider did not answer; retry with the same idempotency key"
+  },
+  {
     "code": "error.503.mandate_unavailable",
     "status": 503,
     "params": [],
     "remediation": "retry",
     "en": "Cannot verify workspace mandate right now"
+  },
+  {
+    "code": "error.503.quote_unavailable",
+    "status": 503,
+    "params": [],
+    "remediation": "wait_and_retry",
+    "en": "The amount due could not be determined right now"
   }
 ]

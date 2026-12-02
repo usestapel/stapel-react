@@ -140,6 +140,9 @@ export const billingI18nBundleRu: I18nDictionary = {
     "Купленные кредиты останутся в кошельке. Кредиты по тарифу перестанут поступать, а уже полученные сгорят в свои даты.",
   "billing.subscription.cancel_blocked": "Эта подписка уже отменена.",
   "billing.subscription.opening_portal": "Открываем…",
+  "billing.purchases_disabled": "Кредиты здесь не продаются",
+  "billing.purchases_disabled_hint":
+    "Этот сервис не принимает оплату кредитов картой. Баланс и история остаются здесь.",
   "billing.transactions.heading": "История кредитов",
   "billing.transactions.empty": "Движений по кредитам пока не было.",
   "billing.transactions.empty_hint": "Здесь появятся все покупки, списания и сгорания.",

@@ -9,7 +9,7 @@
  * openapi-typescript under-describe the runtime, apply a small documented
  * correction (see auth-react `api/types.ts` for the three canonical patterns).
  */
-import type { components } from "./generated/schema.js";
+import type { components, operations } from "./generated/schema.js";
 
 /** The generated schema table — the one source of truth for wire shapes. */
 export type Schemas = components["schemas"];
@@ -67,7 +67,59 @@ export type CustomerPortal = Schemas["CustomerPortalResponse"];
 /** GET /subscription (and POST /subscription/cancel) 200 body. */
 export type Subscription = Schemas["SubscriptionResponse"];
 
+/** One host reference to pay for (`reference_type` + `reference_key`). */
+export type PaymentItemRef = Schemas["PaymentItemRequest"];
+/** GET /payments/options 200 body — whether a scope takes online payment. */
+export type PaymentOptions = Schemas["PaymentOptionsResponse"];
+/** POST /payments/quote 200 body — the server's total; no payment is made. */
+export type PaymentQuote = Schemas["PaymentQuoteResponse"];
+/** POST /payments request body. The amount is never the client's: send the
+ * total the person SAW as `expected_amount_minor`. */
+export type PaymentCreate = Schemas["PaymentCreateRequest"];
+/** A payment and its measured state. */
+export type Payment = Schemas["PaymentResponse"];
+/** GET /payments and GET /payments/scope 200 body (offset pages). */
+export type PaymentList = Schemas["PaymentListResponse"];
+/** POST /payments/{id}/refund request body. */
+export type PaymentRefundRequest = Schemas["PaymentRefundRequest"];
+/** POST /payments/{id}/refund 200 body. */
+export type PaymentRefund = Schemas["PaymentRefundResponse"];
+/** POST /payments/{id}/mock 200 body (prototype posture only). */
+export type PaymentMockResult = Schemas["PaymentMockResponse"];
+/** Filters for GET /payments (status, method, amounts, dates, facets, paging). */
+export type PaymentListParams = NonNullable<
+  operations["billing_api_v1_payments_list"]["parameters"]["query"]
+>;
+/** Filters for GET /payments/scope, without the scope itself. */
+export type ScopePaymentListParams = Omit<
+  operations["billing_api_v1_payments_scope_retrieve"]["parameters"]["query"],
+  "scope_key"
+>;
+
 // ── documented corrections (drf-spectacular under-describes) ──────────────────
+
+/** `Payment.status` — the provider's verdict; a bare string on the wire. */
+export type PaymentStatus =
+  | "created"
+  | "pending"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "expired";
+
+/** `Payment.settlement_status` — what the reference owner did with the money. */
+export type PaymentSettlementStatus = "pending" | "settled" | "needs_review";
+
+/** The outcomes the mock provider can be driven to. */
+export type PaymentMockOutcome =
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "expired"
+  | "pending"
+  | "late_success"
+  | "amount_mismatch"
+  | "succeeded_silently";
 
 /**
  * The subscription lifecycle status. The generated schema types `status` as a

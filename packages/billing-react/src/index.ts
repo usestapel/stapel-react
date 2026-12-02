@@ -121,7 +121,39 @@ export type {
   CustomerPortal,
   Subscription as SubscriptionData,
   SubscriptionStatus,
+  Payment,
+  PaymentCreate,
+  PaymentItemRef,
+  PaymentList,
+  PaymentListParams,
+  ScopePaymentListParams,
+  PaymentMockOutcome,
+  PaymentMockResult,
+  PaymentOptions,
+  PaymentQuote,
+  PaymentRefund,
+  PaymentRefundRequest,
+  PaymentStatus,
+  PaymentSettlementStatus,
 } from "./api/types.js";
+
+// ── model (reference payments, stapel-billing 0.26) ──────────────────────────
+export {
+  PAYMENT_TERMINAL_STATUSES,
+  PAYMENT_POLL_MS,
+  isPaymentTerminal,
+  isCreditPurchasesDisabled,
+  isPaymentAmountChanged,
+  usePaymentOptions,
+  usePaymentQuote,
+  usePayment,
+  useMyPayments,
+  useScopePayments,
+  useCreatePayment,
+  useRefundPayment,
+  useMockPayment,
+} from "./model/payments.js";
+export type { RefundPaymentVariables } from "./model/payments.js";
 
 // ── headless (renderless components) ─────────────────────────────────────────
 export { BillingProvider } from "./headless/BillingProvider.js";

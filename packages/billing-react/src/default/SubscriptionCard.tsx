@@ -70,6 +70,7 @@ import {
   titleCaseSlug,
 } from "./labels.js";
 import type { ThemeModeProp } from "./types.js";
+import { PurchasesNotice } from "./PurchasesNotice.js";
 
 /** The plan the backend hands every caller who has bought nothing. */
 const FREE_PLAN = "free";
@@ -190,10 +191,10 @@ function SubscriptionBody(props: {
       ) : null}
 
       {portal.isError ? (
-        <ErrorAlert thrown={portal.error} testId="billing-portal-failed" />
+        <PurchasesNotice thrown={portal.error} testId="billing-portal-failed" />
       ) : null}
       {cancel.isError ? (
-        <ErrorAlert thrown={cancel.error} testId="billing-cancel-failed" />
+        <PurchasesNotice thrown={cancel.error} testId="billing-cancel-failed" />
       ) : null}
 
       {/* Primary first: the thing most people came here to do. */}

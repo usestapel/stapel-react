@@ -85,6 +85,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/api/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Create a payment (POST) or list the caller's own payments (GET).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["billing_api_v1_payments_list"];
+        put?: never;
+        /**
+         * @description Create a payment (POST) or list the caller's own payments (GET).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["billing_api_v1_payments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description One payment, for its payer or a holder of the view capability.
+         *
+         *     ``?refresh=true`` asks the provider for the current status first (at
+         *     most every ``PAYMENT_REFRESH_MIN_SECONDS``) — what the app calls after
+         *     the payer comes back from the provider page.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["billing_api_v1_payments_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/{payment_id}/mock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Drive the mock provider for one payment (payer or staff; prototype only).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["billing_api_v1_payments_mock_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/{payment_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Refund (part of) a succeeded payment — holders of the refund capability.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["billing_api_v1_payments_refund_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/callbacks/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A provider's payment callback, dispatched by registry name.
+         *
+         *     Not a user surface: the provider authenticates nobody. The provider's
+         *     transport check runs first (a signature or a source address — the
+         *     adapter's ``verify_callback``), then the
+         *     payment is re-fetched with the recipient's credentials; the body is
+         *     never believed for money. 200 = processed, 403 = not from the provider,
+         *     503 = could not measure now (the provider redelivers).
+         *
+         *     **Permissions:** `AllowAny`
+         */
+        post: operations["billing_api_v1_payments_callbacks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Does this scope take online payments, which methods, to whom.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["billing_api_v1_payments_options_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Price a set of items on the server, without creating a payment.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["billing_api_v1_payments_quote_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/api/v1/payments/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A scope's payments, for holders of ``PAYMENTS_VIEW_CAPABILITY`` there.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["billing_api_v1_payments_scope_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/api/v1/portal": {
         parameters: {
             query?: never;
@@ -93,7 +277,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description A one-time customer-portal link. 409 `error.409.no_billing_account` when the account never paid (offer it only when `is_paid`); 502 when the provider cannot open one.
+         * @description A one-time customer-portal link. 409 `error.409.no_billing_account` when the account never paid (offer it only when `is_paid`); 502 when the provider cannot open one; 501 `error.501.credit_purchases_disabled` when this deployment sells no credits.
          *
          *     **Permissions:** `IsAuthenticated`
          */
@@ -408,6 +592,249 @@ export interface components {
             auto_recharge_package?: string | null;
             low_balance_alert?: number | null;
         };
+        /** @description Acknowledgement to the provider (its body is ignored by the provider). */
+        PaymentCallbackResponse: {
+            /** @description applied | duplicate | stale | review | conflict | unmatched | rejected | error */
+            status: string;
+        };
+        /** @description What the payer opens to pay. */
+        PaymentConfirmationResponse: {
+            /** @description redirect | qr | mobile_application */
+            type: string;
+            /** @description The provider page to open (redirect) */
+            url?: string | null;
+            /** @description The payload to render as a QR code (qr) */
+            qr_payload?: string | null;
+        };
+        /**
+         * @description Create (or resume) a payment for one or more references.
+         *
+         *     The amount is never taken from the client: every item is quoted on the
+         *     server. ``expected_amount_minor`` is the total the client SHOWED; when
+         *     the fresh quote differs the payment is refused with 409
+         *     ``payment_amount_changed`` and the new numbers, so the payer confirms
+         *     the new total.
+         */
+        PaymentCreateRequest: {
+            /** @description 1..50 distinct references of one recipient */
+            items: components["schemas"]["PaymentItemRequest"][];
+            /**
+             * @description Payment method offered by the recipient
+             * @example sbp
+             */
+            method: string;
+            /**
+             * @description One key per payment attempt; a retry with the same key returns the same payment
+             * @example 6b1c0f4e-8a1e-4c67-9b51-0d3c2a4f6e11
+             */
+            idempotency_key: string;
+            /** @description Where the provider sends the payer back (allowlisted origin or app deep-link prefix) */
+            return_url?: string | null;
+            /** @description The total the client displayed, in minor units */
+            expected_amount_minor?: number | null;
+            /** @description redirect (a URL to open) or qr (a QR payload to show) */
+            confirmation?: string;
+        };
+        /** @description One host reference to pay for. */
+        PaymentItemRequest: {
+            /**
+             * @description A type declared in REFERENCE_TYPES
+             * @example acme.invoice
+             */
+            reference_type: string;
+            /**
+             * @description The host's id of the reference
+             * @example 1042
+             */
+            reference_key: string;
+        };
+        /** @description One reference a payment pays for, at the quoted amount. */
+        PaymentItemResponse: {
+            /** @description Host reference type */
+            reference_type: string;
+            /** @description Host reference id */
+            reference_key: string;
+            /** @description Quoted amount in minor units */
+            amount_minor: number;
+            /** @description Host-provided description (payment purpose) */
+            description: string;
+            /** @description Host labels for filtering (e.g. which unit the item belongs to) */
+            facets?: {
+                [key: string]: string;
+            };
+        };
+        /** @description A page of payments, newest first unless ``ordering`` says otherwise. */
+        PaymentListResponse: {
+            /** @description The page */
+            results: components["schemas"]["PaymentResponse"][];
+            /** @description Payments matching the filters */
+            count: number;
+            /** @description Page size */
+            limit: number;
+            /** @description Page start */
+            offset: number;
+        };
+        /** @description Drive the mock provider (prototype posture only). */
+        PaymentMockRequest: {
+            /** @description succeeded | failed | cancelled | expired | pending | late_success | amount_mismatch | succeeded_silently */
+            outcome: string;
+        };
+        /** @description What the mock callback did. */
+        PaymentMockResponse: {
+            /** @description applied | duplicate | stale | review | conflict | silent */
+            outcome: string;
+            /** @description The payment after the callback */
+            payment: components["schemas"]["PaymentResponse"];
+        };
+        /** @description Whether a scope takes online payments, and how. */
+        PaymentOptionsResponse: {
+            /** @description Recipient scope */
+            scope_key: string;
+            /** @description Online payment is possible now */
+            available: boolean;
+            /** @description Why not, when not available */
+            reason: string;
+            /** @description Methods offered */
+            methods: string[];
+            /** @description Who receives the money */
+            recipient_name: string;
+            /** @description Settlement currency */
+            currency: string;
+            /** @description Test account (no real money) */
+            test: boolean;
+        };
+        /** @description One item's quote. */
+        PaymentQuoteItemResponse: {
+            /** @description Host reference type */
+            reference_type: string;
+            /** @description Host reference id */
+            reference_key: string;
+            /** @description Whether it can be paid now */
+            payable: boolean;
+            /** @description Amount due in minor units (0 when not payable) */
+            amount_minor: number;
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description Payment purpose */
+            description: string;
+            /** @description Why not payable (host's word), empty when payable */
+            reason: string;
+        };
+        /** @description Items to price before paying (no payment is created). */
+        PaymentQuoteRequest: {
+            /** @description 1..50 distinct references */
+            items: components["schemas"]["PaymentItemRequest"][];
+        };
+        /** @description The server's total for a set of items and whether it can be paid online. */
+        PaymentQuoteResponse: {
+            /** @description Recipient scope */
+            scope_key: string;
+            /** @description Total due in minor units */
+            amount_minor: number;
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description Per-item quotes */
+            items: components["schemas"]["PaymentQuoteItemResponse"][];
+            /** @description Online payment is possible for this recipient now */
+            available: boolean;
+            /** @description Why not (not_configured, disabled, credentials_missing, ...) */
+            unavailable_reason: string;
+            /** @description Methods the recipient offers */
+            methods: string[];
+            /** @description Who receives the money */
+            recipient_name: string;
+        };
+        /** @description Refund (part of) a succeeded payment. */
+        PaymentRefundRequest: {
+            /** @description One key per refund; a retry returns the same refund */
+            idempotency_key: string;
+            /** @description Amount to refund; omitted = everything still refundable */
+            amount_minor?: number | null;
+            /** @description Free-text reason kept with the refund */
+            reason?: string | null;
+        };
+        /** @description A refund and its provider status. */
+        PaymentRefundResponse: {
+            /**
+             * Format: uuid
+             * @description Refund UUID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The refunded payment
+             */
+            payment_id: string;
+            /** @description Refunded amount */
+            amount_minor: number;
+            /** @description pending | succeeded | failed */
+            status: string;
+            /** @description The provider's refund id */
+            provider_ref: string;
+            /** @description ISO 8601 */
+            created_at: string;
+        };
+        /**
+         * @description A payment and its measured state.
+         *
+         *     ``status`` is the provider's verdict (created, pending, succeeded,
+         *     failed, cancelled, expired); ``settlement_status`` is what the
+         *     reference owner did with the money (pending, settled, needs_review).
+         *     A succeeded payment is not "paid off" until it is settled.
+         *     ``needs_review`` marks a provider answer that contradicted the record
+         *     (``review_reason``: late_success, amount_mismatch, currency_mismatch,
+         *     recipient_mismatch, status_after_success, repeat_reference_payment,
+         *     held_amount_mismatch).
+         */
+        PaymentResponse: {
+            /**
+             * Format: uuid
+             * @description Payment UUID
+             */
+            id: string;
+            /** @description Bank status */
+            status: string;
+            /** @description Provider's reason for a failure/cancellation, when given */
+            status_reason: string;
+            /** @description Reference owner's settlement result */
+            settlement_status: string;
+            /** @description A contradiction is waiting for a person */
+            needs_review: boolean;
+            /** @description Why */
+            review_reason: string;
+            /** @description Total in minor units */
+            amount_minor: number;
+            /** @description ISO 4217 */
+            currency: string;
+            /** @description Payment method */
+            method: string;
+            /** @description Provider name */
+            provider: string;
+            /** @description The provider's payment id (for reconciliation) */
+            provider_ref: string;
+            /** @description The recipient's scope */
+            scope_key: string;
+            /** @description Who paid */
+            payer_id: string;
+            /** @description What was paid for */
+            items: components["schemas"]["PaymentItemResponse"][];
+            /** @description What to open to pay (absent once finished or before the provider answered) */
+            confirmation: components["schemas"]["PaymentConfirmationResponse"] | null;
+            /** @description Refunded so far */
+            refunded_minor: number;
+            /** @description The recipient's account is a test account */
+            test: boolean;
+            /** @description Mock provider; no money moved */
+            simulated: boolean;
+            /** @description ISO 8601 */
+            created_at: string;
+            /** @description ISO 8601 */
+            updated_at: string;
+            /** @description ISO 8601 when the provider confirmed the money */
+            succeeded_at?: string | null;
+            /** @description ISO 8601 when the payment reached a final status */
+            finished_at?: string | null;
+        };
         /** @description PlanResponse(slug: str, name: str, price_cents: int, currency: str, monthly_credits_included: int, storage_limit_bytes: int, description: str) */
         PlanResponse: {
             slug: string;
@@ -575,6 +1002,14 @@ export interface operations {
                     "application/json": components["schemas"]["CheckoutResponse"];
                 };
             };
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
         };
     };
     billing_api_v1_checkout_simulate_create: {
@@ -598,6 +1033,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimulatedCheckoutResponse"];
+                };
+            };
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
                 };
             };
         };
@@ -627,6 +1070,269 @@ export interface operations {
             };
         };
     };
+    billing_api_v1_payments_list: {
+        parameters: {
+            query?: {
+                /** @description ISO date or datetime, inclusive. */
+                created_from?: string;
+                /** @description ISO date (inclusive day) or datetime (exclusive). */
+                created_to?: string;
+                /** @description key:value, repeatable (all must match). */
+                facet?: string[];
+                /** @description 1..100, default 20. */
+                limit?: number;
+                max_amount_minor?: number;
+                /** @description Comma-separated methods. */
+                method?: string;
+                min_amount_minor?: number;
+                needs_review?: boolean;
+                offset?: number;
+                /** @description created_at, amount_minor, status, succeeded_at; prefix - for descending. Default -created_at. */
+                ordering?: string;
+                reference_key?: string;
+                reference_type?: string;
+                /** @description Comma-separated settlement statuses. */
+                settlement_status?: string;
+                /** @description Comma-separated statuses. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentListResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentCreateRequest"];
+                "multipart/form-data": components["schemas"]["PaymentCreateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_retrieve: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_mock_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentMockRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentMockRequest"];
+                "multipart/form-data": components["schemas"]["PaymentMockRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentMockResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_refund_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentRefundRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentRefundRequest"];
+                "multipart/form-data": components["schemas"]["PaymentRefundRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRefundResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_callbacks_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentCallbackResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_options_retrieve: {
+        parameters: {
+            query: {
+                scope_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOptionsResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_quote_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentQuoteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentQuoteRequest"];
+                "multipart/form-data": components["schemas"]["PaymentQuoteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentQuoteResponse"];
+                };
+            };
+        };
+    };
+    billing_api_v1_payments_scope_retrieve: {
+        parameters: {
+            query: {
+                /** @description ISO date or datetime, inclusive. */
+                created_from?: string;
+                /** @description ISO date (inclusive day) or datetime (exclusive). */
+                created_to?: string;
+                /** @description key:value, repeatable (all must match). */
+                facet?: string[];
+                /** @description 1..100, default 20. */
+                limit?: number;
+                max_amount_minor?: number;
+                /** @description Comma-separated methods. */
+                method?: string;
+                min_amount_minor?: number;
+                needs_review?: boolean;
+                offset?: number;
+                /** @description created_at, amount_minor, status, succeeded_at; prefix - for descending. Default -created_at. */
+                ordering?: string;
+                payer_id?: string;
+                reference_key?: string;
+                reference_type?: string;
+                scope_key: string;
+                /** @description Comma-separated settlement statuses. */
+                settlement_status?: string;
+                /** @description Comma-separated statuses. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentListResponse"];
+                };
+            };
+        };
+    };
     billing_api_v1_portal_retrieve: {
         parameters: {
             query?: never;
@@ -642,6 +1348,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerPortalResponse"];
+                };
+            };
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
                 };
             };
         };
@@ -710,6 +1424,14 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -842,6 +1564,14 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
                 };
             };
         };

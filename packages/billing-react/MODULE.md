@@ -41,6 +41,28 @@ generated `llms.txt` (agent context) and `manifest.json` (machine catalog).
   The completeness gate requires ≥1 demo per exported headless component; the
   starter `Billing.demo.tsx` covers `BillingProvider`. Demos never ship.
 
+## Reference payments (stapel-billing 0.26)
+
+One payment for 1..50 host references, priced on the server and paid through
+the scope's merchant. Headless only; the default skin does not draw a payment
+screen.
+
+| Surface | What it does |
+|---|---|
+| `usePaymentOptions(scopeKey)` | `GET payments/options`: `available`, `reason`, `methods`, recipient. |
+| `usePaymentQuote(items)` | `POST payments/quote`, a read in effect (keyed by the items, never retried). |
+| `useCreatePayment()` | `POST payments`. Send the total the person saw as `expected_amount_minor`, and one `idempotency_key` per checkout attempt. A moved price refuses with `error.409.payment_amount_changed` (`isPaymentAmountChanged`). Seeds `payment(id)`. |
+| `usePayment(id, {watch})` | `GET payments/{id}`; with `watch` it sends `refresh=true` every `PAYMENT_POLL_MS` until `isPaymentTerminal`. |
+| `useMyPayments(params)` / `useScopePayments(scopeKey, params)` | Offset-paged lists; filters are the generated query type. |
+| `useRefundPayment()` / `useMockPayment()` | Refund (may answer `pending`) and the prototype mock provider; both refresh `paymentsAll()`. |
+
+**Credit purchases disabled.** `error.501.credit_purchases_disabled` means
+the deployment sells no credits; checkout, the portal and cancel answer it
+while wallets and history keep working. `isCreditPurchasesDisabled(error)`
+names it, and the default skin's `WalletPanel` / `SubscriptionCard` draw it as
+an info notice (`billing-purchases-disabled`) instead of a failure with a
+retry.
+
 ## Extension seams (frontend-standard §7)
 
 - Client is injected via `<BillingProvider>` / core's `StapelConfigProvider`

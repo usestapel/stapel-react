@@ -1,6 +1,6 @@
 # @stapel/billing-react 0.13.0
 
-Headless React flow pair for stapel-billing (contract >=0.25 <0.26) — business + state, zero visual opinion.
+Headless React flow pair for stapel-billing (contract >=0.26 <0.27) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -24,6 +24,15 @@ Paths are relative to `/billing/api/v1/`.
 - billing_api_v1_checkout_create: POST /checkout
 - billing_api_v1_checkout_simulate_create: POST /checkout/simulate
 - billing_api_v1_internal_debit_create: POST /internal/debit
+- billing_api_v1_payments_callbacks_create: POST /payments/callbacks/{provider}
+- billing_api_v1_payments_create: POST /payments
+- billing_api_v1_payments_list: GET /payments
+- billing_api_v1_payments_mock_create: POST /payments/{payment_id}/mock
+- billing_api_v1_payments_options_retrieve: GET /payments/options
+- billing_api_v1_payments_quote_create: POST /payments/quote
+- billing_api_v1_payments_refund_create: POST /payments/{payment_id}/refund
+- billing_api_v1_payments_retrieve: GET /payments/{payment_id}
+- billing_api_v1_payments_scope_retrieve: GET /payments/scope
 - billing_api_v1_portal_retrieve: GET /portal
 - billing_api_v1_products_retrieve: GET /products
 - billing_api_v1_subscription_cancel_create: POST /subscription/cancel
@@ -37,14 +46,22 @@ Paths are relative to `/billing/api/v1/`.
 - useCancelSubscription (mutation) → cancelSubscription : UseMutationResult< Subscription, StapelApiError, void >
 - useCatalog (query) → getCatalog : UseQueryResult<Catalog, StapelApiError>
 - useCreateCheckout (mutation) → createCheckout : UseMutationResult< CheckoutSession, StapelApiError, CheckoutRequest >
+- useCreatePayment (mutation) → createPayment : UseMutationResult<Payment, StapelApiError, PaymentCreate>
+- useMockPayment (mutation) → mockPayment : UseMutationResult< PaymentMockResult, StapelApiError, { readonly paymentId: string; readonly outcome: PaymentMockOutcome } >
+- useMyPayments (query) → listPayments : UseQueryResult<PaymentList, StapelApiError>
 - useOpenCustomerPortal (mutation) → getCustomerPortal : UseMutationResult< CustomerPortal, StapelApiError, void >
+- usePayment (query) → getPayment : UseQueryResult<Payment, StapelApiError>
+- usePaymentOptions (query) → getPaymentOptions : UseQueryResult<PaymentOptions, StapelApiError>
+- usePaymentQuote (query) → quotePayment : UseQueryResult<PaymentQuote, StapelApiError>
+- useRefundPayment (mutation) → refundPayment : UseMutationResult<PaymentRefund, StapelApiError, RefundPaymentVariables>
+- useScopePayments (query) → listScopePayments : UseQueryResult<PaymentList, StapelApiError>
 - useSubscription (query) → getSubscription : UseQueryResult< Subscription, StapelApiError >
 - useTransactions (query) → listTransactions : UseQueryResult<TransactionList, StapelApiError>
 - useUpdateWallet (mutation) → updateWallet : UseMutationResult< Wallet, StapelApiError, WalletUpdate >
 - useWallet (query) → getWallet : UseQueryResult<Wallet, StapelApiError> & WalletCredits
 
 ## Errors (render t(code, params); UX from remediation)
-58 keys (full catalog: manifest.json §errors). By remediation: fix_input 24 · retry 14 · contact_support 7 · verify 7 · wait_and_retry 5 · reauthenticate 1.
+79 keys (full catalog: manifest.json §errors). By remediation: fix_input 31 · retry 15 · contact_support 10 · verify 10 · wait_and_retry 7 · bug 5 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

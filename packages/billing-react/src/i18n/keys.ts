@@ -103,6 +103,9 @@ export const BILLING_I18N_KEYS = {
   subCancelConfirmBody: "billing.subscription.cancel_confirm_body",
   subCancelBlocked: "billing.subscription.cancel_blocked",
   subOpeningPortal: "billing.subscription.opening_portal",
+  // error.501.credit_purchases_disabled (stapel-billing 0.26)
+  purchasesDisabled: "billing.purchases_disabled",
+  purchasesDisabledHint: "billing.purchases_disabled_hint",
   // Credit ledger (/default TransactionHistory)
   txHeading: "billing.transactions.heading",
   txEmpty: "billing.transactions.empty",
@@ -247,6 +250,9 @@ export const billingI18nBundleEn: I18nDictionary = {
     "Credits you bought stay in your wallet. Credits from the plan stop arriving and the ones you already have still expire on their own dates.",
   "billing.subscription.cancel_blocked": "This subscription is already cancelled.",
   "billing.subscription.opening_portal": "Opening…",
+  "billing.purchases_disabled": "Credits are not sold here",
+  "billing.purchases_disabled_hint":
+    "This service does not take card payments for credits. Your balance and history are still here.",
   "billing.transactions.heading": "Credit history",
   "billing.transactions.empty": "No credits have moved yet.",
   "billing.transactions.empty_hint": "Every purchase, charge and expiry shows up here.",

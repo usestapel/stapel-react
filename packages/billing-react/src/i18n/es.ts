@@ -142,6 +142,9 @@ export const billingI18nBundleEs: I18nDictionary = {
     "Los créditos que has comprado se quedan en tu monedero. Los créditos del plan dejan de llegar y los que ya tienes seguirán caducando en sus fechas.",
   "billing.subscription.cancel_blocked": "Esta suscripción ya está cancelada.",
   "billing.subscription.opening_portal": "Abriendo…",
+  "billing.purchases_disabled": "Aquí no se venden créditos",
+  "billing.purchases_disabled_hint":
+    "Este servicio no acepta pagos con tarjeta para créditos. Tu saldo y tu historial siguen aquí.",
   "billing.transactions.heading": "Historial de créditos",
   "billing.transactions.empty": "Todavía no se ha movido ningún crédito.",
   "billing.transactions.empty_hint":

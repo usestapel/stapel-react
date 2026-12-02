@@ -43,7 +43,6 @@ import type { ReactElement, ReactNode } from "react";
 import { Flex, Typography, theme as antdTheme } from "antd";
 import {
   EmptyState,
-  ErrorAlert,
   LoadBoundary,
   SkinTheme,
 } from "@stapel/tokens-antd/skin";
@@ -54,6 +53,7 @@ import { PricingTable } from "../headless/PricingTable.js";
 import { useWallet } from "../model/queries.js";
 import { isEmptyWallet } from "../model/credits.js";
 import { BuyOptions } from "./BuyOptions.js";
+import { PurchasesNotice } from "./PurchasesNotice.js";
 import { SubscriptionCard } from "./SubscriptionCard.js";
 import { TransactionHistory } from "./TransactionHistory.js";
 import { WalletBalance } from "./WalletBalance.js";
@@ -246,7 +246,7 @@ export function WalletPanel(props: WalletPanelProps = {}): ReactElement {
                   onChoose={bag.checkout}
                   onRetry={bag.refetch}
                 />
-                <ErrorAlert
+                <PurchasesNotice
                   testId="billing-checkout-failed"
                   thrown={bag.error}
                 />

@@ -4,6 +4,18 @@ import type {
   CheckoutRequest,
   CheckoutSession,
   CustomerPortal,
+  Payment,
+  PaymentCreate,
+  PaymentItemRef,
+  PaymentList,
+  PaymentListParams,
+  PaymentMockOutcome,
+  PaymentMockResult,
+  PaymentOptions,
+  PaymentQuote,
+  PaymentRefund,
+  PaymentRefundRequest,
+  ScopePaymentListParams,
   Subscription,
   TransactionList,
   Wallet,
@@ -63,6 +75,22 @@ export interface BillingApi {
   cancelSubscription(): Promise<Subscription>;
   /** The Stripe customer-portal URL to redirect to (manage payment methods). */
   getCustomerPortal(): Promise<CustomerPortal>;
+  /** Whether a scope takes online payment now, and with which methods. */
+  getPaymentOptions(scopeKey: string): Promise<PaymentOptions>;
+  /** The server's price for references; creates nothing. */
+  quotePayment(body: { items: PaymentItemRef[] }): Promise<PaymentQuote>;
+  /** Create (or resume, by `idempotency_key`) a reference payment. */
+  createPayment(body: PaymentCreate): Promise<Payment>;
+  /** One payment; `refresh` asks the provider for the current status first. */
+  getPayment(paymentId: string, options?: { readonly refresh?: boolean }): Promise<Payment>;
+  /** The caller's own payments. */
+  listPayments(params?: PaymentListParams): Promise<PaymentList>;
+  /** A scope's payments, for its capability holders. */
+  listScopePayments(scopeKey: string, params?: ScopePaymentListParams): Promise<PaymentList>;
+  /** Refund all or part of a succeeded payment. */
+  refundPayment(paymentId: string, body: PaymentRefundRequest): Promise<PaymentRefund>;
+  /** Drive the mock provider (prototype posture only). */
+  mockPayment(paymentId: string, outcome: PaymentMockOutcome): Promise<PaymentMockResult>;
 }
 
 export function createBillingApi(client: StapelClient): BillingApi {
@@ -92,5 +120,29 @@ export function createBillingApi(client: StapelClient): BillingApi {
       client.post("/subscription/cancel", undefined, mutating()),
 
     getCustomerPortal: () => client.get("/portal"),
+
+    getPaymentOptions: (scopeKey) =>
+      client.get("/payments/options", { query: { scope_key: scopeKey } }),
+
+    quotePayment: (body) => client.post("/payments/quote", body, mutating()),
+
+    createPayment: (body) =>
+      client.post("/payments", body satisfies PaymentCreate, mutating()),
+
+    getPayment: (paymentId, options) =>
+      client.get(`/payments/${encodeURIComponent(paymentId)}`, {
+        query: options?.refresh === true ? { refresh: true } : {},
+      }),
+
+    listPayments: (params) => client.get("/payments", { query: { ...params } }),
+
+    listScopePayments: (scopeKey, params) =>
+      client.get("/payments/scope", { query: { ...params, scope_key: scopeKey } }),
+
+    refundPayment: (paymentId, body) =>
+      client.post(`/payments/${encodeURIComponent(paymentId)}/refund`, body, mutating()),
+
+    mockPayment: (paymentId, outcome) =>
+      client.post(`/payments/${encodeURIComponent(paymentId)}/mock`, { outcome }, mutating()),
   };
 }

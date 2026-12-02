@@ -55,9 +55,9 @@
   },
   "size-limit": [
     {
-      "name": "index — the ru/es locales must NOT be in the main bundle",
+      "name": "index — the ru/es locales must NOT be in the main bundle. Raised 7 -> 7.6 KB for reference payments (stapel-billing 0.26: options, quote, create, watch, lists, refund, mock) and the twenty new error codes in the en floor. Measured 7.35 KB.",
       "path": "dist/index.js",
-      "limit": "7 KB"
+      "limit": "7.6 KB"
     },
     {
       "name": "default — the antd skin (the two credit pools, the debt, the subscription card, the shop, auto-recharge and the ledger) must stay out of the main bundle",
@@ -65,14 +65,14 @@
       "limit": "11 KB"
     },
     {
-      "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI)",
+      "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI). Raised 6.5 -> 7.2 KB for the twenty payment error codes in ru plus the purchases-disabled notice. Measured 6.92 KB.",
       "path": "dist/i18n/ru.js",
-      "limit": "6.5 KB"
+      "limit": "7.2 KB"
     },
     {
-      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI)",
+      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI). Raised 5.5 -> 5.9 KB for the twenty payment error codes in es plus the purchases-disabled notice. Measured 5.59 KB.",
       "path": "dist/i18n/es.js",
-      "limit": "5.5 KB"
+      "limit": "5.9 KB"
     }
   ],
   "peerDependencies": {

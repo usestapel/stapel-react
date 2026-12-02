@@ -4,7 +4,7 @@
   "version": "0.13.0",
   "backend": {
     "module": "stapel-billing",
-    "contract": ">=0.25 <0.26"
+    "contract": ">=0.26 <0.27"
   },
   "layers": [
     "api",
@@ -36,6 +36,69 @@
       "tag": "Checkout",
       "request": "CreditDebitRequest",
       "response": "CreditOperationResponse"
+    },
+    "billing_api_v1_payments_callbacks_create": {
+      "method": "POST",
+      "path": "/billing/api/v1/payments/callbacks/{provider}",
+      "tag": "Payments",
+      "request": null,
+      "response": "PaymentCallbackResponse"
+    },
+    "billing_api_v1_payments_create": {
+      "method": "POST",
+      "path": "/billing/api/v1/payments",
+      "tag": "Payments",
+      "request": "PaymentCreateRequest",
+      "response": "PaymentResponse"
+    },
+    "billing_api_v1_payments_list": {
+      "method": "GET",
+      "path": "/billing/api/v1/payments",
+      "tag": "Payments",
+      "request": null,
+      "response": "PaymentListResponse"
+    },
+    "billing_api_v1_payments_mock_create": {
+      "method": "POST",
+      "path": "/billing/api/v1/payments/{payment_id}/mock",
+      "tag": "Payments",
+      "request": "PaymentMockRequest",
+      "response": "PaymentMockResponse"
+    },
+    "billing_api_v1_payments_options_retrieve": {
+      "method": "GET",
+      "path": "/billing/api/v1/payments/options",
+      "tag": "Payments",
+      "request": null,
+      "response": "PaymentOptionsResponse"
+    },
+    "billing_api_v1_payments_quote_create": {
+      "method": "POST",
+      "path": "/billing/api/v1/payments/quote",
+      "tag": "Payments",
+      "request": "PaymentQuoteRequest",
+      "response": "PaymentQuoteResponse"
+    },
+    "billing_api_v1_payments_refund_create": {
+      "method": "POST",
+      "path": "/billing/api/v1/payments/{payment_id}/refund",
+      "tag": "Payments",
+      "request": "PaymentRefundRequest",
+      "response": "PaymentRefundResponse"
+    },
+    "billing_api_v1_payments_retrieve": {
+      "method": "GET",
+      "path": "/billing/api/v1/payments/{payment_id}",
+      "tag": "Payments",
+      "request": null,
+      "response": "PaymentResponse"
+    },
+    "billing_api_v1_payments_scope_retrieve": {
+      "method": "GET",
+      "path": "/billing/api/v1/payments/scope",
+      "tag": "Payments",
+      "request": null,
+      "response": "PaymentListResponse"
     },
     "billing_api_v1_portal_retrieve": {
       "method": "GET",
@@ -117,9 +180,106 @@
       "kind": "mutation",
       "operation": "createCheckout"
     },
+    "useCreatePayment": {
+      "kind": "mutation",
+      "operation": "createPayment",
+      "invalidates": [
+        [
+          "billing",
+          "payments",
+          "one",
+          "{paymentId}"
+        ],
+        [
+          "billing",
+          "payments"
+        ]
+      ]
+    },
+    "useMockPayment": {
+      "kind": "mutation",
+      "operation": "mockPayment",
+      "invalidates": [
+        [
+          "billing",
+          "payments",
+          "one",
+          "{paymentId}"
+        ],
+        [
+          "billing",
+          "payments"
+        ]
+      ]
+    },
+    "useMyPayments": {
+      "kind": "query",
+      "operation": "listPayments",
+      "queryKey": [
+        "billing",
+        "payments",
+        "mine",
+        "{params}"
+      ]
+    },
     "useOpenCustomerPortal": {
       "kind": "mutation",
       "operation": "getCustomerPortal"
+    },
+    "usePayment": {
+      "kind": "query",
+      "operation": "getPayment",
+      "queryKey": [
+        "billing",
+        "payments",
+        "one",
+        "{paymentId}"
+      ]
+    },
+    "usePaymentOptions": {
+      "kind": "query",
+      "operation": "getPaymentOptions",
+      "queryKey": [
+        "billing",
+        "payment-options",
+        "{scopeKey}"
+      ]
+    },
+    "usePaymentQuote": {
+      "kind": "query",
+      "operation": "quotePayment",
+      "queryKey": [
+        "billing",
+        "payment-quote",
+        "{items}"
+      ]
+    },
+    "useRefundPayment": {
+      "kind": "mutation",
+      "operation": "refundPayment",
+      "invalidates": [
+        [
+          "billing",
+          "payments",
+          "one",
+          "{paymentId}"
+        ],
+        [
+          "billing",
+          "payments"
+        ]
+      ]
+    },
+    "useScopePayments": {
+      "kind": "query",
+      "operation": "listScopePayments",
+      "queryKey": [
+        "billing",
+        "payments",
+        "scope",
+        "{scopeKey}",
+        "{params}"
+      ]
     },
     "useSubscription": {
       "kind": "query",
@@ -264,6 +424,11 @@
       ],
       "remediation": "fix_input"
     },
+    "error.400.idempotency_key_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.400.invalid_ad_id": {
       "status": 400,
       "params": [],
@@ -289,6 +454,31 @@
       "params": [],
       "remediation": "contact_support"
     },
+    "error.400.mock_outcome_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.payment_items_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.payment_items_mixed": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.payment_items_single_only": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.payment_method_unavailable": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.redirect_url_not_allowed": {
       "status": 400,
       "params": [],
@@ -298,6 +488,16 @@
       "status": 400,
       "params": [],
       "remediation": "contact_support"
+    },
+    "error.400.reference_type_unknown": {
+      "status": 400,
+      "params": [],
+      "remediation": "bug"
+    },
+    "error.400.settlement_status_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "bug"
     },
     "error.400.too_many_ids": {
       "status": 400,
@@ -337,6 +537,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -348,6 +553,11 @@
       "remediation": "contact_support"
     },
     "error.403.network_blocked": {
+      "status": 403,
+      "params": [],
+      "remediation": "contact_support"
+    },
+    "error.403.payments_forbidden": {
       "status": 403,
       "params": [],
       "remediation": "contact_support"
@@ -371,6 +581,11 @@
       "status": 404,
       "params": [],
       "remediation": "retry"
+    },
+    "error.404.payment_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "fix_input"
     },
     "error.404.subscription_not_found": {
       "status": 404,
@@ -417,10 +632,45 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.409.idempotency_key_reused": {
+      "status": 409,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.409.no_billing_account": {
       "status": 409,
       "params": [],
       "remediation": "verify"
+    },
+    "error.409.payment_amount_changed": {
+      "status": 409,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.409.payment_not_refundable": {
+      "status": 409,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.409.payment_not_submitted": {
+      "status": 409,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.409.payments_unavailable": {
+      "status": 409,
+      "params": [],
+      "remediation": "contact_support"
+    },
+    "error.409.reference_not_payable": {
+      "status": 409,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.409.refund_amount_invalid": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
     },
     "error.409.subscription_not_paid": {
       "status": 409,
@@ -476,10 +726,25 @@
       "params": [],
       "remediation": "contact_support"
     },
+    "error.501.credit_purchases_disabled": {
+      "status": 501,
+      "params": [],
+      "remediation": "contact_support"
+    },
+    "error.502.payment_provider_unavailable": {
+      "status": 502,
+      "params": [],
+      "remediation": "retry"
+    },
     "error.503.mandate_unavailable": {
       "status": 503,
       "params": [],
       "remediation": "retry"
+    },
+    "error.503.quote_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
     }
   },
   "events": {
@@ -582,6 +847,8 @@
     "billing.pricing.spendable_after_debt.one",
     "billing.pricing.spendable_after_debt.other",
     "billing.pricing.subscribe",
+    "billing.purchases_disabled",
+    "billing.purchases_disabled_hint",
     "billing.subscription.active",
     "billing.subscription.cancel",
     "billing.subscription.cancel_blocked",
@@ -678,13 +945,21 @@
     "error.400.field.null",
     "error.400.field.required",
     "error.400.field.unique",
+    "error.400.idempotency_key_invalid",
     "error.400.invalid_ad_id",
     "error.400.invalid_package",
     "error.400.invalid_plan",
     "error.400.invalid_stripe_signature",
     "error.400.invalid_webhook_payload",
+    "error.400.mock_outcome_invalid",
+    "error.400.payment_items_invalid",
+    "error.400.payment_items_mixed",
+    "error.400.payment_items_single_only",
+    "error.400.payment_method_unavailable",
     "error.400.redirect_url_not_allowed",
     "error.400.redirect_url_not_configured",
+    "error.400.reference_type_unknown",
+    "error.400.settlement_status_invalid",
     "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
@@ -692,13 +967,16 @@
     "error.401.unauthorized",
     "error.402.insufficient_credits",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.forbidden_billing",
     "error.403.network_blocked",
+    "error.403.payments_forbidden",
     "error.403.verification_enrollment_required",
     "error.403.verification_required",
     "error.404.ad_not_found",
     "error.404.not_found",
+    "error.404.payment_not_found",
     "error.404.subscription_not_found",
     "error.404.transaction_not_found",
     "error.404.verification_challenge_not_found",
@@ -708,7 +986,14 @@
     "error.408.request_timeout",
     "error.409.conflict",
     "error.409.duplicate_webhook_event",
+    "error.409.idempotency_key_reused",
     "error.409.no_billing_account",
+    "error.409.payment_amount_changed",
+    "error.409.payment_not_refundable",
+    "error.409.payment_not_submitted",
+    "error.409.payments_unavailable",
+    "error.409.reference_not_payable",
+    "error.409.refund_amount_invalid",
     "error.409.subscription_not_paid",
     "error.410.gone",
     "error.413.payload_too_large",
@@ -719,7 +1004,10 @@
     "error.429.rate_limit",
     "error.429.too_many_requests",
     "error.500.internal",
-    "error.503.mandate_unavailable"
+    "error.501.credit_purchases_disabled",
+    "error.502.payment_provider_unavailable",
+    "error.503.mandate_unavailable",
+    "error.503.quote_unavailable"
   ],
   "exports": {
     "runtime": [
@@ -729,6 +1017,8 @@
       "BILLING_I18N_KEYS",
       "BillingProvider",
       "BillingRuntimeContext",
+      "PAYMENT_POLL_MS",
+      "PAYMENT_TERMINAL_STATUSES",
       "PricingTable",
       "Subscription",
       "Wallet",
@@ -754,8 +1044,11 @@
       "formatPerCredit",
       "formatTimestamp",
       "heldCredits",
+      "isCreditPurchasesDisabled",
       "isEmptyWallet",
       "isErrorCode",
+      "isPaymentAmountChanged",
+      "isPaymentTerminal",
       "openDebts",
       "packageOffer",
       "perCreditSavingsPercent",
@@ -772,8 +1065,16 @@
       "useCancelSubscription",
       "useCatalog",
       "useCreateCheckout",
+      "useCreatePayment",
       "useFlow",
+      "useMockPayment",
+      "useMyPayments",
       "useOpenCustomerPortal",
+      "usePayment",
+      "usePaymentOptions",
+      "usePaymentQuote",
+      "useRefundPayment",
+      "useScopePayments",
       "useSubscription",
       "useTransactions",
       "useUpdateWallet",
@@ -811,11 +1112,26 @@
       "FlowMachineOptions",
       "FlowStateBase",
       "OfferKind",
+      "Payment",
+      "PaymentCreate",
+      "PaymentItemRef",
+      "PaymentList",
+      "PaymentListParams",
+      "PaymentMockOutcome",
+      "PaymentMockResult",
+      "PaymentOptions",
+      "PaymentQuote",
+      "PaymentRefund",
+      "PaymentRefundRequest",
+      "PaymentSettlementStatus",
+      "PaymentStatus",
       "Plan",
       "PricingCatalog",
       "PricingTableBag",
+      "RefundPaymentVariables",
       "Remediation",
       "Schemas",
+      "ScopePaymentListParams",
       "StatusTone",
       "SubscriptionBag",
       "SubscriptionData",
