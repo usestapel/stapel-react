@@ -67,7 +67,7 @@ Paths are relative to `/chat/api/v1/`.
 - useAttachmentDraft(options: UseAttachmentDraftOptions — required { upload: AttachmentUpload }, 1 optional) → AttachmentDraftBag
 
 ## Errors (render t(code, params); UX from remediation)
-79 keys (full catalog: manifest.json §errors). By remediation: fix_input 38 · retry 28 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+80 keys (full catalog: manifest.json §errors). By remediation: fix_input 38 · retry 28 · verify 5 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

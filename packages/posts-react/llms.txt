@@ -57,7 +57,7 @@ Paths are relative to `/posts/api/v1/`.
 - usePosts(options?: UsePostsOptions — 1 optional) → PostsQueryResult
 
 ## Errors (render t(code, params); UX from remediation)
-75 keys (full catalog: manifest.json §errors). By remediation: fix_input 41 · retry 16 · wait_and_retry 8 · verify 5 · contact_support 3 · reauthenticate 2.
+76 keys (full catalog: manifest.json §errors). By remediation: fix_input 41 · retry 16 · wait_and_retry 8 · verify 5 · contact_support 3 · reauthenticate 2 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

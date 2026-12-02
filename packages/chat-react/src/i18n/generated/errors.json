@@ -388,6 +388,13 @@
     "en": "You may read this conversation but not post in it"
   },
   {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
+  },
+  {
     "code": "error.403.forbidden",
     "status": 403,
     "params": [],

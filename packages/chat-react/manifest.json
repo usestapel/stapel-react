@@ -579,6 +579,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -1173,6 +1178,7 @@
     "error.403.chat_rooms_forbidden",
     "error.403.chat_send_refused",
     "error.403.chat_write_forbidden",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",
