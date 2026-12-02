@@ -1,5 +1,11 @@
 # @stapel/workspaces-react
 
+## 0.25.0
+
+### Minor Changes
+
+- 43e4de2: Regenerated against stapel-workspaces 0.42.0: `Workspace.connectors_allowed` on list and detail, `connectors_allowed` in `WorkspaceSecuritySettings` (changed through `useUpdateSecuritySettings`), the `workspaceConnectorsAllowed` reader, and `error.403.delegation_scope` in the error bundles.
+
 ## 0.24.0
 
 ### Minor Changes
