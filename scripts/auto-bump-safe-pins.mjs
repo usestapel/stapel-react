@@ -30,6 +30,10 @@
 //     concurrent agent left in the working tree is left exactly alone — this
 //     is a shared tree, and "unexpected" is not this script's to touch,
 //     let alone revert (git-add-all-env-trap: never `git add -A`).
+//   - a bump is made only when the newest tag's version is on PyPI (the
+//     index's own 200 for `<[project] name>/<version>`). A tag pushed before
+//     its publish finished, or a publish that failed, is skipped with the
+//     reason and picked up by the next run.
 //   - if gen:pinned fails, or if a package OUTSIDE the bumped set comes back
 //     dirty (the classification would have to be wrong for that to happen),
 //     contract-pins.json is restored to what it was before this script ran
@@ -97,6 +101,66 @@ function findSafePins(pins) {
   return safe;
 }
 
+/** `[project] name` of a pyproject.toml — the PyPI distribution name. */
+export function distributionName(pyprojectText) {
+  const section = /^\[project\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(pyprojectText);
+  const m = section ? /^name\s*=\s*"([^"]+)"/m.exec(section[1]) : null;
+  return m ? m[1] : null;
+}
+
+/**
+ * Is `version` of `distribution` on PyPI? `true` / `false` from the index's
+ * own answer (200 / 404); `null` when it could not be asked (network, 5xx).
+ * A tag is an intention, the index is the fact — a pin must name a release a
+ * consumer can install, so anything but `true` keeps the bump out.
+ */
+export async function pypiHasVersion(distribution, version, fetchImpl = globalThis.fetch) {
+  try {
+    const res = await fetchImpl(
+      `https://pypi.org/pypi/${encodeURIComponent(distribution)}/${encodeURIComponent(version)}/json`,
+      { headers: { accept: "application/json" } }
+    );
+    if (res.status === 200) return true;
+    if (res.status === 404) return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keep only the bumps whose newest version is on PyPI. `readPyproject(bump)`
+ * returns the pyproject.toml text at the bump's new ref. Every dropped bump
+ * is reported with the reason, so an unpublished tag reads as "waiting for
+ * PyPI", not as nothing.
+ */
+export async function onlyPublished(safe, readPyproject, hasVersion = pypiHasVersion, log = console.log) {
+  const kept = [];
+  for (const bump of safe) {
+    let name = null;
+    try {
+      name = distributionName(readPyproject(bump));
+    } catch {
+      name = null;
+    }
+    if (name === null) {
+      log(`  - ${bump.module}: skipped — no [project] name in pyproject.toml at ${bump.newRef.slice(0, 12)}`);
+      continue;
+    }
+    const version = show(bump.newest);
+    const answer = await hasVersion(name, version);
+    if (answer === true) {
+      kept.push(bump);
+    } else {
+      log(
+        `  - ${bump.module}: skipped — ${name} ${version} is ${answer === false ? "not on PyPI yet" : "unverifiable on PyPI right now"}; ` +
+          "a pin waits for the index, not the tag"
+      );
+    }
+  }
+  return kept;
+}
+
 /**
  * String-surgery bump: replace exactly one `"ref": "<oldRef>"` (globally
  * unique — every pin in this file is a distinct 40-hex sha) and prepend an
@@ -153,13 +217,23 @@ function gitStatusPaths() {
     .map((line) => line.slice(3)); // "XY path" — path starts at column 4
 }
 
-function main() {
+async function main() {
   const originalText = readFileSync(PINS_PATH, "utf8");
   const pins = JSON.parse(originalText);
-  const safe = findSafePins(pins);
+  const candidates = findSafePins(pins);
 
-  if (safe.length === 0) {
+  if (candidates.length === 0) {
     console.log("bump:safe-pins — nothing behind is wire-identical; nothing to do.");
+    return;
+  }
+
+  const safe = await onlyPublished(candidates, (bump) =>
+    execFileSync("git", ["-C", resolve(ROOT, SIBLING_ROOT, bump.module), "show", `${bump.newRef}:pyproject.toml`], {
+      encoding: "utf8",
+    })
+  );
+  if (safe.length === 0) {
+    console.log("bump:safe-pins — every wire-identical candidate is still waiting for PyPI; nothing to do.");
     return;
   }
 
@@ -234,5 +308,5 @@ function main() {
 // and commit as a side effect of `import`. check-contract-pins.mjs carries
 // the identical guard for the identical reason.
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
-  main();
+  await main();
 }
