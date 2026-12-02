@@ -10,8 +10,12 @@
 //     `callees`) — including arrays, object keys and values (clsx maps, cva /
 //     tv variant configs), conditionals, logical expressions and template
 //     literals;
-//   * a same-file `const` (string, object, or `obj.key` of a const object)
-//     referenced from any of the above.
+//   * a same-file `const` (string, object, or a member chain `obj.key`,
+//     `obj[k].size` of a const object, through `as const` / `satisfies`)
+//     referenced from any of the above;
+//   * an object-literal class map declared under a class-map name
+//     (`toneClasses`, `TONE_CLASSES`, `*ClassNames`, `*ClassName`), graded
+//     where it is declared whether or not this file uses it.
 //
 // Per class it strips the variant chain, `!` and the `/alpha` modifier and
 // reports (lib/tailwind.js):
@@ -50,7 +54,11 @@
 //
 // ── WHAT IT CANNOT SEE ──────────────────────────────────────────────────────
 //
-//   * classes built in another module and imported (resolution is same-file);
+//   * classes built in another module and imported (resolution is same-file),
+//     unless the exporting module declares them under a class-map name;
+//   * an object map under any other name (`const tone = { … }`) that never
+//     reaches a class context in its own file;
+//   * a map built by a call (`Object.freeze({ … })`, `makeMap()`);
 //   * a class assembled from pieces (`bg-${tone}-500`) — the pieces touching
 //     a `${…}` hole are skipped, not guessed;
 //   * a string that becomes a class without passing through a recognised
@@ -75,6 +83,9 @@ import {
 
 const DEFAULT_CALLEES = ["cn", "clsx", "cx", "classnames", "classNames", "twMerge", "twJoin", "cva", "tv"];
 const CLASS_ATTR_RE = /^(?:className|class|classNames|[a-z][A-Za-z0-9]*ClassName)$/;
+// `toneClasses`, `TONE_CLASSES`, `buttonClassNames`, `badgeClassName`.
+const CLASS_MAP_NAME_RE = /(?:Classes|ClassNames|ClassName|_CLASSES|_CLASS_NAMES)$/;
+const WRAPPERS = new Set(["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "ParenthesizedExpression"]);
 
 export default {
   meta: {
@@ -223,6 +234,33 @@ export default {
       return null;
     }
 
+    function unwrap(node) {
+      let n = node;
+      while (n && WRAPPERS.has(n.type)) n = n.expression;
+      return n;
+    }
+
+    // The object a member chain lands on: `MAP`, `MAP.tone`, `MAP["tone"].size`,
+    // each through `as const` / `satisfies` / `!` / parentheses.
+    function resolveObject(node) {
+      const n = unwrap(node);
+      if (!n) return null;
+      if (n.type === "Identifier") return unwrap(resolveConst(n));
+      if (n.type === "ObjectExpression") return n;
+      if (n.type === "MemberExpression") {
+        const owner = resolveObject(n.object);
+        if (!owner || owner.type !== "ObjectExpression") return null;
+        const name = memberName(n);
+        return name === null ? null : unwrap(propertyOf(owner, name));
+      }
+      return null;
+    }
+
+    function memberName(node) {
+      if (!node.computed) return node.property.type === "Identifier" ? node.property.name : null;
+      return node.property.type === "Literal" ? String(node.property.value) : null;
+    }
+
     function propertyOf(objectExpression, name) {
       for (const p of objectExpression.properties) {
         if (p.type !== "Property" || p.computed) continue;
@@ -286,14 +324,9 @@ export default {
           return;
         }
         case "MemberExpression": {
-          if (node.object.type !== "Identifier") return;
-          const init = resolveConst(node.object);
+          const init = resolveObject(node.object);
           if (!init || init.type !== "ObjectExpression") return;
-          const name = !node.computed
-            ? node.property.name
-            : node.property.type === "Literal"
-              ? String(node.property.value)
-              : null;
+          const name = memberName(node);
           if (name !== null) {
             const value = propertyOf(init, name);
             if (value) visit(value, seen);
@@ -332,6 +365,12 @@ export default {
         if (!isComposerCall(node)) return;
         const seen = new Set();
         for (const arg of node.arguments) visit(arg, seen);
+      },
+      // A class map is graded where it is declared, by name: its values may
+      // reach a className from another file, where nothing above can follow.
+      VariableDeclarator(node) {
+        if (node.id.type !== "Identifier" || !CLASS_MAP_NAME_RE.test(node.id.name) || !node.init) return;
+        visit(node.init, new Set());
       },
     };
   },

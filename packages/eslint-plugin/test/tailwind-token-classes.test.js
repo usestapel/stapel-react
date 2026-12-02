@@ -57,6 +57,11 @@ tsxTester().run("tailwind-token-classes", rule, {
     v(`const label = "bg-blue-500";`),
     // a non-composer call's arguments are not class strings
     v(`const t = translate("text-white");`),
+    // the inversion of the map cases: token values pass, and a map under a
+    // non-class name that never reaches a class context is not graded
+    v(`const toneClasses = { danger: "bg-error text-text-on-accent", ok: "bg-brand" } as const;\nconst a = <div className={toneClasses[kind]} />;`),
+    v(`const theme = { tone: { danger: { bg: "bg-brand" } } } as const;\nconst a = <div className={theme.tone.danger.bg} />;`),
+    v(`const labels = { danger: "bg-red-500" } as const;`),
   ],
   invalid: [
     // stock palette (F6: no exceptions; white and black are roles)
@@ -117,6 +122,15 @@ tsxTester().run("tailwind-token-classes", rule, {
     bad(`const base = "bg-[#fff]";\nconst a = <div className={base} />;`, "arbitraryColor"),
     bad(`const base = "bg-black";\nconst b = cn(base, "p-2");`, "stockColor"),
     bad(`const styles = { card: "bg-white", body: "p-2" };\nconst a = <div className={styles.card} />;`, "stockColor"),
+    // object-literal maps: through `as const` / `satisfies`, nested members, dynamic keys
+    bad(`const tone = { danger: "bg-red-500" } as const;\nconst a = <div className={tone.danger} />;`, "stockColor"),
+    bad(`const tone = { danger: "bg-[#f00]" } satisfies Record<string, string>;\nconst a = <div className={tone[kind]} />;`, "arbitraryColor"),
+    bad(`const theme = { tone: { danger: { bg: "text-white" } } } as const;\nconst a = <div className={theme.tone.danger.bg} />;`, "stockColor"),
+    bad(`const theme = { tone: { danger: "bg-black", ok: "bg-brand" } } as const;\nconst a = <div className={cn(theme.tone[kind])} />;`, "stockColor"),
+    // a class map is graded where it is declared, even if no className here uses it
+    bad(`export const toneClasses = { danger: "bg-red-500", ok: "bg-brand" } as const;`, "stockColor"),
+    bad(`export const BADGE_CLASSES = { info: "text-[#123456]" };`, "arbitraryColor"),
+    bad(`const buttonClassNames: Record<string, string> = { primary: "bg-white" };`, "stockColor"),
     // a missing / empty manifest is an error, not a pass
     {
       code: `const a = <div className="bg-surface" />;`,

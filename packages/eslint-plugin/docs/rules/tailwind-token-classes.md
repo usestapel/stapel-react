@@ -53,9 +53,20 @@ no type roles none on `tracking-[0.2em]`.
 Left alone: arbitrary spacing and sizing (`p-[13px]`, `w-[340px]`) — Tailwind's
 stock spacing scale is the canon.
 
+## Object-literal class maps
+
+A map read through a member — `tone.danger`, `theme.tone[kind].bg`, with the
+object declared `as const` or `satisfies …` — is followed to its values; a
+dynamic key grades every value. A map declared under a class-map name
+(`toneClasses`, `TONE_CLASSES`, `*ClassNames`, `*ClassName`) is graded where
+it is declared, so a map exported to another file is still checked once.
+
 ## What it cannot see
 
-- classes built in another module and imported (resolution is same-file);
+- classes built in another module and imported (resolution is same-file),
+  unless the exporting file declares them under a class-map name;
+- a map under any other name that never reaches a class context in its own
+  file, and a map built by a call (`Object.freeze({ … })`);
 - a class assembled from pieces (`bg-${tone}-500`) — pieces touching a `${…}`
   hole are skipped, not guessed;
 - a string that becomes a class without passing through a recognised attribute
