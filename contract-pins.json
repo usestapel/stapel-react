@@ -112,6 +112,10 @@
     "stapel-orders": {
       "ref": "a4b004c7d337c692122a2e9fe901f926b4c5d956",
       "note": "release v0.2.2 - 2026-11-29: pin catch-up train (the fleet moves to stapel-core 0.99's error catalog together); pairs regenerated against it. release v0.1.0 - 2026-11-05: stapel-orders joins the pins for @stapel/orders-react (cart, checkout, anchor-paginated order history under /orders/api/v1/). First entry for this module; the pair is generated from this ref."
+    },
+    "stapel-posts": {
+      "ref": "5ece32b9d6d4244b4a3d490581562e0cda5ba9a8",
+      "note": "release v0.2.0 - 2026-12-02: stapel-posts joins the pins for @stapel/posts-react (headless: kinds, filtered lists with anchor/position paging, idempotent create, publication moves, lifecycle transitions with from_state conflicts, assignment, history, audience preview, discussion room) under /posts/api/v1/. First entry for this module; the pair is generated from this ref."
     }
   }
 }

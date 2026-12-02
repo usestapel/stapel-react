@@ -53,6 +53,7 @@ export const ROOT_LLMS_GROUPS = [
       "@stapel/notifications-react": "notification feed, unread count, push device registration",
       "@stapel/calendar-react": "calendars and events; month/week/day view that degrades to an agenda on a phone",
       "@stapel/tasks-react": "task boards with move state machine, kanban skin",
+      "@stapel/posts-react": "headless posts and tracked requests: lifecycle moves, assignment, history, idempotent create",
       "@stapel/brick-react": "small brick games (Tetris, Snake, …) for waiting screens",
     },
   },

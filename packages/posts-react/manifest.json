@@ -1,0 +1,1071 @@
+{
+  "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
+  "package": "@stapel/posts-react",
+  "version": "0.0.0",
+  "backend": {
+    "module": "stapel-posts",
+    "contract": ">=0.2 <0.3"
+  },
+  "layers": [
+    "api",
+    "model",
+    "flows",
+    "i18n"
+  ],
+  "flows": {
+    "posts.publish": {
+      "titleKey": "flow.posts.publish.title",
+      "descriptionKey": "flow.posts.publish.description",
+      "steps": [
+        {
+          "kind": "human",
+          "order": 1,
+          "noteKey": "flow.posts.publish.step.1.note",
+          "endpoints": []
+        },
+        {
+          "kind": "http",
+          "order": 2,
+          "noteKey": "flow.posts.publish.step.2.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 3,
+          "noteKey": "flow.posts.publish.step.3.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/kinds/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 4,
+          "noteKey": "flow.posts.publish.step.4.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/audience/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 5,
+          "noteKey": "flow.posts.publish.step.5.note",
+          "endpoints": [
+            "POST /posts/api/v1/posts/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 6,
+          "noteKey": "flow.posts.publish.step.6.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/<int:post_id>/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 7,
+          "noteKey": "flow.posts.publish.step.7.note",
+          "endpoints": [
+            "POST /posts/api/v1/posts/<int:post_id>/publication/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 8,
+          "noteKey": "flow.posts.publish.step.8.note",
+          "endpoints": [
+            "PATCH /posts/api/v1/posts/<int:post_id>/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 9,
+          "noteKey": "flow.posts.publish.step.9.note",
+          "endpoints": [
+            "DELETE /posts/api/v1/posts/<int:post_id>/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 10,
+          "noteKey": "flow.posts.publish.step.10.note",
+          "endpoints": [
+            "POST /posts/api/v1/posts/<int:post_id>/discussion/"
+          ]
+        },
+        {
+          "kind": "action",
+          "order": 11,
+          "noteKey": "flow.posts.publish.step.11.note",
+          "endpoints": []
+        },
+        {
+          "kind": "action",
+          "order": 12,
+          "noteKey": "flow.posts.publish.step.12.note",
+          "endpoints": []
+        }
+      ],
+      "endpoints": [
+        "GET /posts/api/v1/posts/",
+        "GET /posts/api/v1/posts/kinds/",
+        "GET /posts/api/v1/posts/audience/",
+        "POST /posts/api/v1/posts/",
+        "GET /posts/api/v1/posts/<int:post_id>/",
+        "POST /posts/api/v1/posts/<int:post_id>/publication/",
+        "PATCH /posts/api/v1/posts/<int:post_id>/",
+        "DELETE /posts/api/v1/posts/<int:post_id>/",
+        "POST /posts/api/v1/posts/<int:post_id>/discussion/"
+      ]
+    },
+    "posts.track": {
+      "titleKey": "flow.posts.track.title",
+      "descriptionKey": "flow.posts.track.description",
+      "steps": [
+        {
+          "kind": "human",
+          "order": 1,
+          "noteKey": "flow.posts.track.step.1.note",
+          "endpoints": []
+        },
+        {
+          "kind": "http",
+          "order": 2,
+          "noteKey": "flow.posts.track.step.2.note",
+          "endpoints": [
+            "POST /posts/api/v1/posts/<int:post_id>/transition/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 3,
+          "noteKey": "flow.posts.track.step.3.note",
+          "endpoints": [
+            "POST /posts/api/v1/posts/<int:post_id>/assign/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 4,
+          "noteKey": "flow.posts.track.step.4.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/<int:post_id>/history/"
+          ]
+        },
+        {
+          "kind": "http",
+          "order": 5,
+          "noteKey": "flow.posts.track.step.5.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/<int:post_id>/assignments/"
+          ]
+        },
+        {
+          "kind": "action",
+          "order": 6,
+          "noteKey": "flow.posts.track.step.6.note",
+          "endpoints": []
+        },
+        {
+          "kind": "action",
+          "order": 7,
+          "noteKey": "flow.posts.track.step.7.note",
+          "endpoints": []
+        }
+      ],
+      "endpoints": [
+        "POST /posts/api/v1/posts/<int:post_id>/transition/",
+        "POST /posts/api/v1/posts/<int:post_id>/assign/",
+        "GET /posts/api/v1/posts/<int:post_id>/history/",
+        "GET /posts/api/v1/posts/<int:post_id>/assignments/"
+      ]
+    }
+  },
+  "machines": [],
+  "operations": {
+    "posts_assign_create": {
+      "method": "POST",
+      "path": "/posts/api/v1/posts/{post_id}/assign/",
+      "tag": "Posts",
+      "request": "AssignRequest",
+      "response": "PostResponse"
+    },
+    "posts_assignments_list": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/{post_id}/assignments/",
+      "tag": "Posts",
+      "request": null,
+      "response": null
+    },
+    "posts_audience_retrieve": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/audience/",
+      "tag": "Posts",
+      "request": null,
+      "response": "AudiencePreviewResponse"
+    },
+    "posts_create": {
+      "method": "POST",
+      "path": "/posts/api/v1/posts/",
+      "tag": "Posts",
+      "request": "PostCreateRequest",
+      "response": "PostResponse"
+    },
+    "posts_destroy": {
+      "method": "DELETE",
+      "path": "/posts/api/v1/posts/{post_id}/",
+      "tag": "Posts",
+      "request": null,
+      "response": null
+    },
+    "posts_discussion_create": {
+      "method": "POST",
+      "path": "/posts/api/v1/posts/{post_id}/discussion/",
+      "tag": "Posts",
+      "request": null,
+      "response": "DiscussionResponse"
+    },
+    "posts_history_list": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/{post_id}/history/",
+      "tag": "Posts",
+      "request": null,
+      "response": null
+    },
+    "posts_kinds_list": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/kinds/",
+      "tag": "Posts",
+      "request": null,
+      "response": null
+    },
+    "posts_list": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/",
+      "tag": "Posts",
+      "request": null,
+      "response": "PostPage"
+    },
+    "posts_partial_update": {
+      "method": "PATCH",
+      "path": "/posts/api/v1/posts/{post_id}/",
+      "tag": "Posts",
+      "request": "PatchedPostUpdateRequest",
+      "response": "PostResponse"
+    },
+    "posts_publication_create": {
+      "method": "POST",
+      "path": "/posts/api/v1/posts/{post_id}/publication/",
+      "tag": "Posts",
+      "request": "PublicationRequest",
+      "response": "PostResponse"
+    },
+    "posts_retrieve": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/{post_id}/",
+      "tag": "Posts",
+      "request": null,
+      "response": "PostResponse"
+    },
+    "posts_transition_create": {
+      "method": "POST",
+      "path": "/posts/api/v1/posts/{post_id}/transition/",
+      "tag": "Posts",
+      "request": "TransitionRequest",
+      "response": "PostResponse"
+    }
+  },
+  "hooks": {
+    "useAssignPost": {
+      "kind": "mutation",
+      "operation": "assign",
+      "invalidates": [
+        [
+          "posts",
+          "post",
+          "{postId}",
+          "assignments"
+        ]
+      ]
+    },
+    "useAudiencePreview": {
+      "kind": "query",
+      "operation": "audience",
+      "queryKey": [
+        "posts",
+        "audience",
+        "{kind}",
+        "{…}"
+      ]
+    },
+    "useCreatePost": {
+      "kind": "mutation",
+      "invalidates": [
+        [
+          "posts",
+          "list"
+        ],
+        [
+          "posts",
+          "post",
+          "{postId}"
+        ]
+      ]
+    },
+    "useDeletePost": {
+      "kind": "mutation",
+      "operation": "remove",
+      "invalidates": [
+        [
+          "posts",
+          "list"
+        ],
+        [
+          "posts",
+          "post",
+          "{postId}"
+        ]
+      ]
+    },
+    "useMovePublication": {
+      "kind": "mutation",
+      "operation": "movePublication",
+      "invalidates": [
+        [
+          "posts",
+          "post",
+          "{postId}",
+          "history"
+        ]
+      ]
+    },
+    "useOpenDiscussion": {
+      "kind": "mutation",
+      "operation": "openDiscussion"
+    },
+    "usePost": {
+      "kind": "query",
+      "operation": "post",
+      "queryKey": [
+        "posts",
+        "post",
+        "{postId}"
+      ]
+    },
+    "usePostAssignments": {
+      "kind": "query",
+      "operation": "assignments",
+      "queryKey": [
+        "posts",
+        "post",
+        "{postId}",
+        "assignments"
+      ]
+    },
+    "usePostHistory": {
+      "kind": "query",
+      "operation": "history",
+      "queryKey": [
+        "posts",
+        "post",
+        "{postId}",
+        "history",
+        "{axis}"
+      ]
+    },
+    "usePostKinds": {
+      "kind": "query",
+      "operation": "kinds",
+      "queryKey": [
+        "posts",
+        "kinds"
+      ]
+    },
+    "useTransitionPost": {
+      "kind": "mutation",
+      "operation": "transition",
+      "invalidates": [
+        [
+          "posts",
+          "post",
+          "{postId}",
+          "history"
+        ],
+        [
+          "posts",
+          "list"
+        ],
+        [
+          "posts",
+          "post",
+          "{postId}"
+        ]
+      ]
+    },
+    "useUpdatePost": {
+      "kind": "mutation",
+      "operation": "update",
+      "invalidates": [
+        [
+          "posts",
+          "post",
+          "{postId}"
+        ]
+      ]
+    }
+  },
+  "errors": {
+    "error.400.bad_request": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.captcha_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.400.captcha_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.400.expected_list": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.field.blank": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.does_not_exist": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.invalid": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.invalid_choice": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.max_length": {
+      "status": 400,
+      "params": [
+        "field",
+        "max_length"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.max_value": {
+      "status": 400,
+      "params": [
+        "field",
+        "max_value"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.min_length": {
+      "status": 400,
+      "params": [
+        "field",
+        "min_length"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.min_value": {
+      "status": 400,
+      "params": [
+        "field",
+        "min_value"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.null": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.required": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.field.unique": {
+      "status": 400,
+      "params": [
+        "field"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.invalid_ad_id": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_assignee_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_audience_invalid": {
+      "status": 400,
+      "params": [
+        "keys"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_audience_not_allowed": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_body_too_long": {
+      "status": 400,
+      "params": [
+        "max"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_category_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_category_unknown": {
+      "status": 400,
+      "params": [
+        "category"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_cover_not_an_image": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_empty_post": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_expires_in_past": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_image_ref_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_no_lifecycle": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_note_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_status_not_allowed": {
+      "status": 400,
+      "params": [
+        "status"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_title_not_allowed": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_title_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_too_many_images": {
+      "status": 400,
+      "params": [
+        "max"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_unknown_kind": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.too_many_ids": {
+      "status": 400,
+      "params": [
+        "requested",
+        "limit"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.validation_error": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.verification_failed": {
+      "status": 400,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.400.verification_invalid_factor": {
+      "status": 400,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.401.unauthorized": {
+      "status": 401,
+      "params": [],
+      "remediation": "reauthenticate"
+    },
+    "error.402.payment_required": {
+      "status": 402,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.forbidden": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.network_blocked": {
+      "status": 403,
+      "params": [],
+      "remediation": "contact_support"
+    },
+    "error.403.posts_forbidden": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.posts_write_requires_account": {
+      "status": 403,
+      "params": [],
+      "remediation": "reauthenticate"
+    },
+    "error.403.verification_enrollment_required": {
+      "status": 403,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.403.verification_required": {
+      "status": 403,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.404.ad_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.404.not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.404.posts_post_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.404.verification_challenge_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.405.method_not_allowed": {
+      "status": 405,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.406.not_acceptable": {
+      "status": 406,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.408.request_timeout": {
+      "status": 408,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.409.conflict": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.posts_not_editable": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.posts_state_conflict": {
+      "status": 409,
+      "params": [
+        "state"
+      ],
+      "remediation": "retry"
+    },
+    "error.409.posts_status_move_not_allowed": {
+      "status": 409,
+      "params": [
+        "from_status",
+        "to_status"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.409.posts_transition_not_allowed": {
+      "status": 409,
+      "params": [
+        "from_state",
+        "to_state"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.410.gone": {
+      "status": 410,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.413.payload_too_large": {
+      "status": 413,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.415.unsupported_media_type": {
+      "status": 415,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.422.unprocessable_entity": {
+      "status": 422,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.423.locked": {
+      "status": 423,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.423.verification_locked": {
+      "status": 423,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.429.rate_limit": {
+      "status": 429,
+      "params": [
+        "retry_after_display",
+        "retry_after",
+        "retry_after_minutes"
+      ],
+      "remediation": "wait_and_retry"
+    },
+    "error.429.too_many_requests": {
+      "status": 429,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.500.internal": {
+      "status": 500,
+      "params": [],
+      "remediation": "contact_support"
+    },
+    "error.503.mandate_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.503.posts_assignee_unverifiable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.503.posts_audience_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
+    },
+    "error.503.posts_discussion_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
+    }
+  },
+  "events": {
+    "defined": [],
+    "flows": [
+      {
+        "flow": "posts.publish",
+        "event": "flow.posts.publish.<step>",
+        "steps": 12
+      },
+      {
+        "flow": "posts.track",
+        "event": "flow.posts.track.<step>",
+        "steps": 7
+      }
+    ]
+  },
+  "demos": [],
+  "i18nKeys": [
+    "error.400.bad_request",
+    "error.400.captcha_invalid",
+    "error.400.captcha_required",
+    "error.400.expected_list",
+    "error.400.field.blank",
+    "error.400.field.does_not_exist",
+    "error.400.field.invalid",
+    "error.400.field.invalid_choice",
+    "error.400.field.max_length",
+    "error.400.field.max_value",
+    "error.400.field.min_length",
+    "error.400.field.min_value",
+    "error.400.field.null",
+    "error.400.field.required",
+    "error.400.field.unique",
+    "error.400.invalid_ad_id",
+    "error.400.posts_assignee_invalid",
+    "error.400.posts_audience_invalid",
+    "error.400.posts_audience_not_allowed",
+    "error.400.posts_body_too_long",
+    "error.400.posts_category_required",
+    "error.400.posts_category_unknown",
+    "error.400.posts_cover_not_an_image",
+    "error.400.posts_empty_post",
+    "error.400.posts_expires_in_past",
+    "error.400.posts_image_ref_invalid",
+    "error.400.posts_no_lifecycle",
+    "error.400.posts_note_required",
+    "error.400.posts_status_not_allowed",
+    "error.400.posts_title_not_allowed",
+    "error.400.posts_title_required",
+    "error.400.posts_too_many_images",
+    "error.400.posts_unknown_kind",
+    "error.400.too_many_ids",
+    "error.400.validation_error",
+    "error.400.verification_failed",
+    "error.400.verification_invalid_factor",
+    "error.401.unauthorized",
+    "error.402.payment_required",
+    "error.403.forbidden",
+    "error.403.network_blocked",
+    "error.403.posts_forbidden",
+    "error.403.posts_write_requires_account",
+    "error.403.verification_enrollment_required",
+    "error.403.verification_required",
+    "error.404.ad_not_found",
+    "error.404.not_found",
+    "error.404.posts_post_not_found",
+    "error.404.verification_challenge_not_found",
+    "error.405.method_not_allowed",
+    "error.406.not_acceptable",
+    "error.408.request_timeout",
+    "error.409.conflict",
+    "error.409.posts_not_editable",
+    "error.409.posts_state_conflict",
+    "error.409.posts_status_move_not_allowed",
+    "error.409.posts_transition_not_allowed",
+    "error.410.gone",
+    "error.413.payload_too_large",
+    "error.415.unsupported_media_type",
+    "error.422.unprocessable_entity",
+    "error.423.locked",
+    "error.423.verification_locked",
+    "error.429.rate_limit",
+    "error.429.too_many_requests",
+    "error.500.internal",
+    "error.503.mandate_unavailable",
+    "error.503.posts_assignee_unverifiable",
+    "error.503.posts_audience_unavailable",
+    "error.503.posts_discussion_unavailable",
+    "flow.posts.publish.description",
+    "flow.posts.publish.step.1.note",
+    "flow.posts.publish.step.10.note",
+    "flow.posts.publish.step.11.note",
+    "flow.posts.publish.step.12.note",
+    "flow.posts.publish.step.2.note",
+    "flow.posts.publish.step.3.note",
+    "flow.posts.publish.step.4.note",
+    "flow.posts.publish.step.5.note",
+    "flow.posts.publish.step.6.note",
+    "flow.posts.publish.step.7.note",
+    "flow.posts.publish.step.8.note",
+    "flow.posts.publish.step.9.note",
+    "flow.posts.publish.title",
+    "flow.posts.track.description",
+    "flow.posts.track.step.1.note",
+    "flow.posts.track.step.2.note",
+    "flow.posts.track.step.3.note",
+    "flow.posts.track.step.4.note",
+    "flow.posts.track.step.5.note",
+    "flow.posts.track.step.6.note",
+    "flow.posts.track.step.7.note",
+    "flow.posts.track.title",
+    "posts.attention.closed",
+    "posts.attention.open",
+    "posts.attention.overdue",
+    "posts.attention.waiting",
+    "posts.error.unknown",
+    "posts.state.none",
+    "posts.status.blocked",
+    "posts.status.deleted",
+    "posts.status.draft",
+    "posts.status.pending_moderation",
+    "posts.status.published",
+    "posts.status.unknown",
+    "posts.status.unpublished",
+    "posts.transition.conflict"
+  ],
+  "exports": {
+    "runtime": [
+      "CLIENT_KEY_PREFIX",
+      "POSTS_ERROR",
+      "POSTS_ERRORS",
+      "POSTS_ERROR_CODES",
+      "POSTS_FLOWS",
+      "POSTS_I18N_KEYS",
+      "POSTS_PAGE",
+      "PostStateConflictError",
+      "PostsProvider",
+      "PostsRuntimeContext",
+      "attentionBucket",
+      "attentionKey",
+      "availablePublicationMoves",
+      "availableTransitions",
+      "canTransition",
+      "clearClientKeys",
+      "createFlowMachine",
+      "createPostsApi",
+      "createPostsRuntime",
+      "defaultClientKeyStorage",
+      "ensureClientKey",
+      "explainPostsError",
+      "findKind",
+      "flowEndpoints",
+      "forgetClientKey",
+      "isErrorCode",
+      "isNoteRequired",
+      "isStateConflict",
+      "isTerminal",
+      "lifecycleState",
+      "listPaging",
+      "memoryClientKeyStorage",
+      "newClientKey",
+      "normalizeListFilter",
+      "postActions",
+      "postListQuery",
+      "postStateLabel",
+      "postStatusKey",
+      "postsErrorBundleEn",
+      "postsFromPages",
+      "postsI18nBundleEn",
+      "postsQueryKeys",
+      "registerPostsI18n",
+      "toFlowError",
+      "toPostsError",
+      "useAssignPost",
+      "useAudiencePreview",
+      "useCreatePost",
+      "useDeletePost",
+      "useFlow",
+      "useMovePublication",
+      "useOpenDiscussion",
+      "usePost",
+      "usePostAssignments",
+      "usePostHistory",
+      "usePostKinds",
+      "usePosts",
+      "usePostsAnalytics",
+      "usePostsApi",
+      "usePostsRuntime",
+      "useTransitionPost",
+      "useUpdatePost",
+      "writableKinds"
+    ],
+    "types": [
+      "AssignBody",
+      "AssignPostVariables",
+      "AssignRequest",
+      "AttentionBucket",
+      "AudiencePreview",
+      "ClientKeyStorage",
+      "CreatePostsRuntimeOptions",
+      "FlowEndpoint",
+      "FlowError",
+      "FlowMachine",
+      "FlowMachineOptions",
+      "FlowStateBase",
+      "MovePublicationVariables",
+      "Post",
+      "PostActions",
+      "PostAssignment",
+      "PostAuthorCard",
+      "PostCategory",
+      "PostCreateBody",
+      "PostCreateRequest",
+      "PostDiscussion",
+      "PostExpiredFilter",
+      "PostHistoryAxis",
+      "PostImage",
+      "PostKind",
+      "PostLifecycle",
+      "PostListFilter",
+      "PostListParams",
+      "PostOrdering",
+      "PostPage",
+      "PostPageDirection",
+      "PostState",
+      "PostStateChange",
+      "PostStatus",
+      "PostUpdateBody",
+      "PostUpdateRequest",
+      "PostsApi",
+      "PostsErrorCode",
+      "PostsErrorSpec",
+      "PostsFlowId",
+      "PostsFlowSpec",
+      "PostsI18nKey",
+      "PostsQueryResult",
+      "PostsRuntime",
+      "PublicationBody",
+      "PublicationRequest",
+      "Remediation",
+      "Schemas",
+      "TransitionBody",
+      "TransitionPostVariables",
+      "TransitionRequest",
+      "UpdatePostVariables",
+      "UseCreatePostOptions",
+      "UseCreatePostResult",
+      "UsePostsOptions"
+    ]
+  }
+}

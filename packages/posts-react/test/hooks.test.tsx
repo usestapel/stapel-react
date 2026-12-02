@@ -1,0 +1,354 @@
+/**
+ * The hooks against the canned wire: what each one sends, what it writes
+ * into the cache, and the three behaviours a unit of the api cannot show —
+ * create idempotency, the transition conflict and optimistic rollback.
+ */
+import { describe, expect, it } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { InfiniteData } from "@tanstack/react-query";
+import {
+  PostStateConflictError,
+  isNoteRequired,
+  memoryClientKeyStorage,
+  postsFromPages,
+  postsQueryKeys,
+  useAssignPost,
+  useAudiencePreview,
+  useCreatePost,
+  useDeletePost,
+  useMovePublication,
+  useOpenDiscussion,
+  usePost,
+  usePostAssignments,
+  usePostHistory,
+  usePostKinds,
+  usePosts,
+  useTransitionPost,
+  useUpdatePost,
+} from "../src/index.js";
+import type { Post, PostPage } from "../src/index.js";
+import {
+  REQUEST_KIND,
+  STATES,
+  makeClient,
+  makePost,
+  page,
+  refusal,
+  wrapperFor,
+} from "./helpers.js";
+import type { Call } from "./helpers.js";
+
+const created = (call: Call): unknown => makePost({ id: 42, ...(call.body as object) } as Partial<Post>);
+
+describe("reads", () => {
+  it("usePostKinds reads posts/kinds/", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(() => usePostKinds(), {
+      wrapper: wrapperFor({ "GET posts/kinds/": [REQUEST_KIND] }, calls),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.[0]?.name).toBe("request");
+  });
+
+  it("usePosts sends the filter and follows next_anchor; position pages are deduped", async () => {
+    const calls: Call[] = [];
+    const a = makePost({ id: 1 });
+    const b = makePost({ id: 2 });
+    const c = makePost({ id: 3 });
+    const routes = {
+      "GET posts/": (call: Call) => (call.query.get("anchor") === null ? page([a, b], 2) : page([b, c], null)),
+    };
+    const { result } = renderHook(
+      () => usePosts({ ordering: "attention", terminal: false, stateIn: ["new", "in_work"], assignee: "me", limit: 2 }),
+      { wrapper: wrapperFor(routes, calls) }
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls[0]?.query.get("ordering")).toBe("attention");
+    expect(calls[0]?.query.get("terminal")).toBe("false");
+    expect(calls[0]?.query.get("state__in")).toBe("new,in_work");
+    expect(calls[0]?.query.get("assignee")).toBe("me");
+    expect(calls[0]?.query.get("anchor")).toBeNull();
+    expect(result.current.hasNextPage).toBe(true);
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    expect(calls[1]?.query.get("anchor")).toBe("2");
+    expect(calls[1]?.query.get("direction")).toBe("next");
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    expect(postsFromPages(result.current.data)?.map((p) => p.id)).toEqual([1, 2, 3]);
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it("usePost, usePostHistory(axis), usePostAssignments, useAudiencePreview", async () => {
+    const calls: Call[] = [];
+    const wrapper = wrapperFor(
+      {
+        "GET posts/7/": makePost(),
+        "GET posts/7/history/": [],
+        "GET posts/7/assignments/": [],
+        "GET posts/audience/": { keys: ["b-1", "zz"], unknown_keys: ["zz"], recipients: 14 },
+      },
+      calls
+    );
+    const { result } = renderHook(
+      () => ({
+        post: usePost(7),
+        history: usePostHistory(7, "state"),
+        assignments: usePostAssignments(7),
+        audience: useAudiencePreview("news", ["b-1", "zz"]),
+        idle: usePost(undefined),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.audience.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.history.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.assignments.isSuccess).toBe(true));
+    expect(result.current.post.data?.id).toBe(7);
+    expect(result.current.audience.data?.unknown_keys).toEqual(["zz"]);
+    expect(calls.find((c) => c.path === "posts/7/history/")?.query.get("axis")).toBe("state");
+    const audience = calls.find((c) => c.path === "posts/audience/");
+    expect(audience?.query.get("kind")).toBe("news");
+    expect(audience?.query.get("keys")).toBe("b-1,zz");
+    expect(result.current.idle.fetchStatus).toBe("idle");
+  });
+});
+
+describe("create is idempotent per draft", () => {
+  it("a double submit sends ONE request and both resolve to the same post", async () => {
+    const calls: Call[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor({ "POST posts/": created }, calls, { gate }),
+    });
+    let first: Promise<Post> | undefined;
+    let second: Promise<Post> | undefined;
+    act(() => {
+      first = result.current.mutateAsync({ kind: "request", body: "x" });
+      second = result.current.mutateAsync({ kind: "request", body: "x" });
+    });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    release();
+    const [p1, p2] = await Promise.all([first, second]);
+    expect(p1?.id).toBe(42);
+    expect(p2?.id).toBe(42);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect((calls[0]?.body as { client_key: string }).client_key).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("a retry after a failure sends the same client_key, and so does a resubmit after success", async () => {
+    const calls: Call[] = [];
+    let n = 0;
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor(
+        { "POST posts/": (call: Call) => (++n === 1 ? [503, { error: "x" }] : created(call)) },
+        calls
+      ),
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ kind: "request", body: "x" }).catch(() => undefined);
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ kind: "request", body: "x" });
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ kind: "request", body: "x" });
+    });
+    const keys = calls.map((c) => (c.body as { client_key: string }).client_key);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    act(() => {
+      result.current.startNewDraft();
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ kind: "request", body: "y" });
+    });
+    expect((calls[3]?.body as { client_key: string }).client_key).not.toBe(keys[0]);
+  });
+
+  it("with a draftId the key survives a remount (offline replay after reload) and is dropped on success", async () => {
+    const storage = memoryClientKeyStorage();
+    const calls: Call[] = [];
+    const failing = renderHook(() => useCreatePost({ draftId: "d-1", storage }), {
+      wrapper: wrapperFor({ "POST posts/": [503, { error: "offline" }] }, calls),
+    });
+    await act(async () => {
+      await failing.result.current.mutateAsync({ kind: "request", body: "x" }).catch(() => undefined);
+    });
+    failing.unmount();
+    const persisted = storage.getItem("stapel.posts.client_key:d-1");
+    expect(persisted).toMatch(/^[0-9a-f-]{36}$/);
+
+    const replay = renderHook(() => useCreatePost({ draftId: "d-1", storage }), {
+      wrapper: wrapperFor({ "POST posts/": created }, calls),
+    });
+    await act(async () => {
+      await replay.result.current.mutateAsync({ kind: "request", body: "x" });
+    });
+    expect((calls[1]?.body as { client_key: string }).client_key).toBe(persisted);
+    expect(storage.getItem("stapel.posts.client_key:d-1")).toBeNull();
+  });
+});
+
+describe("transition", () => {
+  it("sends from_state from the cached post and settles the answer", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    queryClient.setQueryData(postsQueryKeys.post(7), makePost());
+    const moved = makePost({ state: STATES.IN_WORK, transitions: [STATES.DONE] });
+    const { result } = renderHook(() => useTransitionPost(), {
+      wrapper: wrapperFor({ "POST posts/7/transition/": moved, "GET posts/7/history/": [] }, calls, { queryClient }),
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ postId: 7, toState: "in_work", note: "on it" });
+    });
+    expect(calls[0]?.body).toEqual({ to_state: "in_work", note: "on it", from_state: "new" });
+    expect(queryClient.getQueryData<Post>(postsQueryKeys.post(7))?.state?.name).toBe("in_work");
+  });
+
+  it("a 409 state conflict becomes PostStateConflictError and the post is refetched", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    const stale = makePost();
+    const now = makePost({ state: STATES.DONE, transitions: [] });
+    const { result } = renderHook(() => ({ post: usePost(7), move: useTransitionPost() }), {
+      wrapper: wrapperFor(
+        {
+          "GET posts/7/": (() => {
+            let reads = 0;
+            return () => (++reads === 1 ? stale : now);
+          })(),
+          "POST posts/7/transition/": refusal(409, "error.409.posts_state_conflict", { state: "done" }),
+        },
+        calls,
+        { queryClient }
+      ),
+    });
+    await waitFor(() => expect(result.current.post.data?.state?.name).toBe("new"));
+    let caught: unknown;
+    await act(async () => {
+      await result.current.move.mutateAsync({ postId: 7, toState: "in_work" }).catch((e: unknown) => {
+        caught = e;
+      });
+    });
+    expect(caught).toBeInstanceOf(PostStateConflictError);
+    expect((caught as PostStateConflictError).currentState).toBe("done");
+    expect((caught as PostStateConflictError).status).toBe(409);
+    expect((calls.find((c) => c.method === "POST")?.body as { from_state: string }).from_state).toBe("new");
+    await waitFor(() => expect(result.current.post.data?.state?.name).toBe("done"));
+  });
+
+  it("fromState: null sends none; a missing note surfaces as isNoteRequired", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(() => useTransitionPost(), {
+      wrapper: wrapperFor(
+        { "POST posts/7/transition/": refusal(400, "error.400.posts_note_required") },
+        calls
+      ),
+    });
+    let caught: unknown;
+    await act(async () => {
+      await result.current.mutateAsync({ postId: 7, toState: "done", fromState: null }).catch((e: unknown) => {
+        caught = e;
+      });
+    });
+    expect(calls[0]?.body).toEqual({ to_state: "done" });
+    expect(isNoteRequired(caught)).toBe(true);
+    expect(caught).not.toBeInstanceOf(PostStateConflictError);
+  });
+});
+
+describe("edits, moves, assignment, discussion", () => {
+  it("useUpdatePost shows the title at once and rolls back on a refusal", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    queryClient.setQueryData(postsQueryKeys.post(7), makePost());
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { result } = renderHook(() => useUpdatePost(), {
+      wrapper: wrapperFor(
+        { "PATCH posts/7/": refusal(409, "error.409.posts_not_editable") },
+        calls,
+        { queryClient, gate }
+      ),
+    });
+    let done: Promise<unknown> | undefined;
+    act(() => {
+      done = result.current.mutateAsync({ postId: 7, patch: { title: "Leak, 3rd floor" } }).catch(() => undefined);
+    });
+    await waitFor(() =>
+      expect(queryClient.getQueryData<Post>(postsQueryKeys.post(7))?.title).toBe("Leak, 3rd floor")
+    );
+    release();
+    await act(async () => {
+      await done;
+    });
+    expect(queryClient.getQueryData<Post>(postsQueryKeys.post(7))?.title).toBe("Leak");
+  });
+
+  it("useDeletePost removes the row from loaded lists and restores it on a refusal", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    const key = postsQueryKeys.list({ limit: 20 });
+    const data: InfiniteData<PostPage, number | undefined> = {
+      pages: [page([makePost({ id: 7 }), makePost({ id: 8 })], null)],
+      pageParams: [undefined],
+    };
+    queryClient.setQueryData(key, data);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { result } = renderHook(() => useDeletePost(), {
+      wrapper: wrapperFor({ "DELETE posts/7/": refusal(403, "error.403.posts_forbidden") }, calls, {
+        queryClient,
+        gate,
+      }),
+    });
+    let done: Promise<unknown> | undefined;
+    act(() => {
+      done = result.current.mutateAsync(7).catch(() => undefined);
+    });
+    const ids = (): number[] | undefined =>
+      postsFromPages(queryClient.getQueryData<InfiniteData<PostPage, number | undefined>>(key))?.map((p) => p.id);
+    await waitFor(() => expect(ids()).toEqual([8]));
+    release();
+    await act(async () => {
+      await done;
+    });
+    expect(ids()).toEqual([7, 8]);
+  });
+
+  it("useMovePublication, useAssignPost and useOpenDiscussion send their bodies", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(
+      () => ({ publish: useMovePublication(), assign: useAssignPost(), discuss: useOpenDiscussion() }),
+      {
+        wrapper: wrapperFor(
+          {
+            "POST posts/7/publication/": makePost({ status: "unpublished" }),
+            "POST posts/7/assign/": makePost({ assignee_id: "u-9" }),
+            "POST posts/7/discussion/": { conversation_id: "c-1", created: true },
+          },
+          calls
+        ),
+      }
+    );
+    let room: unknown;
+    await act(async () => {
+      await result.current.publish.mutateAsync({ postId: 7, toStatus: "unpublished", note: "outdated" });
+      await result.current.assign.mutateAsync({ postId: 7, assigneeId: "u-9" });
+      room = await result.current.discuss.mutateAsync(7);
+    });
+    expect(calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", "posts/7/publication/", { to_status: "unpublished", note: "outdated" }],
+      ["POST", "posts/7/assign/", { assignee_id: "u-9" }],
+      ["POST", "posts/7/discussion/", undefined],
+    ]);
+    expect(room).toEqual({ conversation_id: "c-1", created: true });
+  });
+});

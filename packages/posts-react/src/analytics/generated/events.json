@@ -1,0 +1,143 @@
+{
+  "$generated": "by scripts/gen-events.mjs — do not edit; drift-gated (pnpm gen:events:check)",
+  "package": "@stapel/posts-react",
+  "version": "0.0.0",
+  "defined": [],
+  "flows": [
+    {
+      "flow": "posts.publish",
+      "event": "flow.posts.publish.<step>",
+      "titleKey": "flow.posts.publish.title",
+      "descriptionKey": "flow.posts.publish.description",
+      "props": {
+        "phase": {
+          "type": "string",
+          "description": "Transition phase of the funnel step",
+          "options": [
+            "started",
+            "completed",
+            "failed"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "order": 1,
+          "kind": "human",
+          "noteKey": "flow.posts.publish.step.1.note"
+        },
+        {
+          "order": 2,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.2.note"
+        },
+        {
+          "order": 3,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.3.note"
+        },
+        {
+          "order": 4,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.4.note"
+        },
+        {
+          "order": 5,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.5.note"
+        },
+        {
+          "order": 6,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.6.note"
+        },
+        {
+          "order": 7,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.7.note"
+        },
+        {
+          "order": 8,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.8.note"
+        },
+        {
+          "order": 9,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.9.note"
+        },
+        {
+          "order": 10,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.10.note"
+        },
+        {
+          "order": 11,
+          "kind": "action",
+          "noteKey": "flow.posts.publish.step.11.note"
+        },
+        {
+          "order": 12,
+          "kind": "action",
+          "noteKey": "flow.posts.publish.step.12.note"
+        }
+      ],
+      "source": "flows.json"
+    },
+    {
+      "flow": "posts.track",
+      "event": "flow.posts.track.<step>",
+      "titleKey": "flow.posts.track.title",
+      "descriptionKey": "flow.posts.track.description",
+      "props": {
+        "phase": {
+          "type": "string",
+          "description": "Transition phase of the funnel step",
+          "options": [
+            "started",
+            "completed",
+            "failed"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "order": 1,
+          "kind": "human",
+          "noteKey": "flow.posts.track.step.1.note"
+        },
+        {
+          "order": 2,
+          "kind": "http",
+          "noteKey": "flow.posts.track.step.2.note"
+        },
+        {
+          "order": 3,
+          "kind": "http",
+          "noteKey": "flow.posts.track.step.3.note"
+        },
+        {
+          "order": 4,
+          "kind": "http",
+          "noteKey": "flow.posts.track.step.4.note"
+        },
+        {
+          "order": 5,
+          "kind": "http",
+          "noteKey": "flow.posts.track.step.5.note"
+        },
+        {
+          "order": 6,
+          "kind": "action",
+          "noteKey": "flow.posts.track.step.6.note"
+        },
+        {
+          "order": 7,
+          "kind": "action",
+          "noteKey": "flow.posts.track.step.7.note"
+        }
+      ],
+      "source": "flows.json"
+    }
+  ]
+}
