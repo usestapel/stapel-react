@@ -647,15 +647,15 @@ export interface components {
         PaginatedConversationResponseList: {
             items: components["schemas"]["ConversationResponse"][];
             /**
-             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @description Anchor value for next page. Opaque string; pass it back as `anchor` unchanged.
              * @example null
              */
-            next_anchor?: (string | number) | null;
+            next_anchor?: string | null;
             /**
-             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @description Anchor value for previous page. Opaque string; pass it back as `anchor` unchanged.
              * @example null
              */
-            prev_anchor?: (string | number) | null;
+            prev_anchor?: string | null;
             /**
              * @description Whether there are more items after this page
              * @example false
@@ -790,7 +790,7 @@ export interface operations {
     chat_api_v1_conversations_list: {
         parameters: {
             query?: {
-                /** @description Anchor value to paginate from (exclusive) */
+                /** @description Opaque anchor from a previous page's next_anchor or prev_anchor (exclusive) */
                 anchor?: string;
                 /** @description Pagination direction */
                 direction?: "next" | "prev" | "center";
@@ -1172,7 +1172,7 @@ export interface operations {
     chat_api_v1_support_queue_list: {
         parameters: {
             query?: {
-                /** @description Anchor value to paginate from (exclusive) */
+                /** @description Opaque anchor from a previous page's next_anchor or prev_anchor (exclusive) */
                 anchor?: string;
                 /** @description Pagination direction */
                 direction?: "next" | "prev" | "center";
