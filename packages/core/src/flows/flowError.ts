@@ -88,9 +88,27 @@ export function toFlowError(
   };
 }
 
-/** Convenience predicate: did this error carry a specific backend code? */
+/** `error.<status>.<code>` — the qualified form backend error keys arrive in. */
+const QUALIFIED_CODE = /^error\.\d{3}\.(.+)$/;
+
+function bareCode(code: string): string {
+  return QUALIFIED_CODE.exec(code)?.[1] ?? code;
+}
+
+/**
+ * Convenience predicate: did this error carry a specific backend code?
+ *
+ * Accepts the code in either form: the qualified key the backend sends
+ * (`error.400.code_expired`) matches exactly, and a bare code
+ * (`code_expired`) matches that key under any status. Two qualified keys
+ * with different statuses never match each other.
+ */
 export function isErrorCode(error: FlowError, code: string): boolean {
-  return error.code === code;
+  if (error.code === code) return true;
+  const queryQualified = QUALIFIED_CODE.test(code);
+  const errorQualified = QUALIFIED_CODE.test(error.code);
+  if (queryQualified === errorQualified) return false;
+  return bareCode(error.code) === bareCode(code);
 }
 
 export interface FormatFlowErrorOptions {

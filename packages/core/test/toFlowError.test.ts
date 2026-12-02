@@ -104,3 +104,30 @@ describe("a refusal read off a flow machine", () => {
     expect(isErrorCode(refused, "moderation.error.unknown")).toBe(false);
   });
 });
+
+describe("isErrorCode accepts the qualified and the bare form", () => {
+  const flow = (code: string): FlowError => ({
+    code,
+    params: {},
+    status: undefined,
+    message: undefined,
+    language: undefined,
+  });
+
+  it("a bare code matches the qualified key a flow carries, under any status", () => {
+    expect(isErrorCode(flow("error.400.code_expired"), "code_expired")).toBe(true);
+    expect(isErrorCode(flow("error.410.code_expired"), "code_expired")).toBe(true);
+    expect(isErrorCode(flow("error.400.code_expired"), "code_invalid")).toBe(false);
+  });
+
+  it("qualified keys match exactly; a different status is a different key", () => {
+    expect(isErrorCode(flow("error.400.code_expired"), "error.400.code_expired")).toBe(true);
+    expect(isErrorCode(flow("error.400.code_expired"), "error.410.code_expired")).toBe(false);
+  });
+
+  it("a bare error code matches a qualified query, and dotted non-error codes stay exact", () => {
+    expect(isErrorCode(flow("code_expired"), "error.400.code_expired")).toBe(true);
+    expect(isErrorCode(flow("moderation.report.already_reported"), "already_reported")).toBe(false);
+    expect(isErrorCode(flow("error.4xx.code_expired"), "code_expired")).toBe(false);
+  });
+});
