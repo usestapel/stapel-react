@@ -6,7 +6,7 @@
  */
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { matchList } from "@stapel/core";
+import { createSessionManager, matchList } from "@stapel/core";
 import { useEffect } from "react";
 import {
   CHAT_I18N_KEYS,
@@ -252,6 +252,37 @@ describe("moderation over the socket", () => {
     });
     expect(consumer.lastHelloCursor).toBe(3);
     await waitFor(() => expect(states()).toEqual(["hidden", "visible", "moved"]));
+  });
+
+  it("a 4401 mid-socket renews the token, reconnects, and resumes from the last seq seen", async () => {
+    let refreshes = 0;
+    const manager = createSessionManager({
+      doRefresh: async () => {
+        refreshes += 1;
+        return "authenticated";
+      },
+    });
+    manager.markAuthenticated();
+    mountThread();
+    await waitFor(() => expect(screen.queryAllByTestId("row")).toHaveLength(3));
+    const first = await connected();
+    expect(first.lastHelloCursor).toBe(3);
+    act(() => {
+      first.publish({ ...chatMessagePayload({ seq: 2, revSeq: 4, conversationId: CONVERSATION_ID, body: "" }), hidden: true });
+    });
+    await waitFor(() => expect(states()).toEqual(["visible", "hidden", "visible"]));
+
+    act(() => {
+      env.last().serverClose(4401);
+    });
+    await waitFor(() => expect(env.sockets).toHaveLength(2));
+    expect(refreshes).toBe(1);
+    const second = new ChatServer(env.last(), { stream: STREAM });
+    act(() => {
+      second.accept();
+    });
+    expect(second.lastHelloCursor).toBe(4);
+    expect(screen.getByTestId("degraded-key").textContent).toBe("");
   });
 
   it("chat.room.updated rewrites the cached room without a read", async () => {
