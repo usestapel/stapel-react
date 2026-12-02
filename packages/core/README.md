@@ -237,8 +237,10 @@ import {
 | `lockPageScroll()`, `pageScrollLockCount()` | reference-counted root scroll lock; returns the unlock |
 | `useElementWidth(ref, { thresholds })` | the one element-width measurement (`undefined` until measured, zero ignored) |
 | `visuallyHidden` | off screen, still in the accessibility tree |
+| `themeBootstrapScript(options)`, `THEME_PREFERENCE_STORAGE_KEY` | the pre-paint inline `<head>` script: stamps `data-theme`, dark classes and `color-scheme` from the stored preference before the first frame |
 
-None of it knows about a component library, and none of it reads
+None of it knows about a component library, and none of it except the
+bootstrap (which resolves a stored `system` once) reads
 `prefers-color-scheme` — the attribute is the only signal that cannot disagree
 with the stylesheet. `@stapel/tokens-antd` re-exports these exact functions, so
 an antd skin and a hand-written chrome flip on the same notification.

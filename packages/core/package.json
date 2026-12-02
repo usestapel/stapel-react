@@ -51,9 +51,9 @@
       "limit": "2.75 KB"
     },
     {
-      "name": "dom -- the document runtime every UI paradigm shares: theme mode and brand scope (one MutationObserver), dialog surface, page scroll lock, element width, visually-hidden. Moved here from @stapel/tokens-antd/skin, which re-exports it. Measured 1.26 KB at 0.32.0.",
+      "name": "dom -- the document runtime every UI paradigm shares: theme mode and brand scope (one MutationObserver), dialog surface, page scroll lock, element width, visually-hidden. Moved here from @stapel/tokens-antd/skin, which re-exports it. Measured 1.26 KB at 0.32.0. Raised 1.5 -> 1.8 KB for themeBootstrapScript, the pre-paint theme script as a string (its body is the bytes). Measured 1.59 KB.",
       "path": "dist/dom.js",
-      "limit": "1.5 KB"
+      "limit": "1.8 KB"
     }
   ],
   "peerDependencies": {

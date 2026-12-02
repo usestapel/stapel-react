@@ -35,6 +35,8 @@ export {
   useThemeMode,
 } from "./dom/themeMode.js";
 export type { ThemeMode } from "./dom/themeMode.js";
+export { THEME_PREFERENCE_STORAGE_KEY, themeBootstrapScript } from "./dom/themeBootstrap.js";
+export type { ThemeBootstrapOptions, ThemeBootstrapPreference } from "./dom/themeBootstrap.js";
 export { MODAL_MEDIA_QUERY, useDialogSurface } from "./dom/dialogSurface.js";
 export type { DialogSurface } from "./dom/dialogSurface.js";
 export { lockPageScroll, pageScrollLockCount } from "./dom/pageScroll.js";
