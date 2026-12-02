@@ -10,16 +10,20 @@
  * at role names or capability strings would be a second, drifting copy of
  * the backend's rules.
  *
- * Two things the wire does NOT carry (see MODULE.md "Backend gaps"): whether
- * a given transition requires a note, and whether a state is `stops_due`
- * (paused). Helpers that would need them say so instead of guessing.
+ * Each offered transition carries the note policy it enforces for this
+ * viewer, the post carries its `attention` bucket and, for its author and
+ * publishers, `status_reason` / `status_note`.
  */
 import type {
   Post,
+  PostAttention,
   PostKind,
   PostOrdering,
+  PostPresencePolicy,
   PostState,
   PostStatus,
+  PostStatusReason,
+  PostTransition,
 } from "../api/types.js";
 import { POSTS_I18N_KEYS } from "../i18n/keys.js";
 
@@ -29,8 +33,9 @@ export interface PostActions {
   readonly delete: boolean;
   readonly discuss: boolean;
   readonly assign: boolean;
-  /** Lifecycle states this viewer may move the post to (server order). */
-  readonly transitions: readonly PostState[];
+  /** Lifecycle moves this viewer may take (server order), each with its
+   * `note` policy. */
+  readonly transitions: readonly PostTransition[];
   /** Publication statuses this viewer may move the post to, current excluded. */
   readonly publication: readonly PostStatus[];
 }
@@ -48,9 +53,15 @@ export function postActions(post: Post): PostActions {
 
 /** The lifecycle states this viewer may move the post to; `[]` for a post
  * without a lifecycle or a viewer without a move. */
-export function availableTransitions(post: Post): readonly PostState[] {
+export function availableTransitions(post: Post): readonly PostTransition[] {
   const current = post.state?.name;
   return post.transitions.filter((s) => s.name !== current);
+}
+
+/** Does moving the post to `toState` need a note from this viewer? `false`
+ * for a move the viewer may not take at all (check `canTransition`). */
+export function transitionNeedsNote(post: Post, toState: string): boolean {
+  return availableTransitions(post).some((s) => s.name === toState && s.note === "required");
 }
 
 /** The publication statuses this viewer may move the post to. */
@@ -68,31 +79,32 @@ export function isTerminal(post: Post): boolean {
 }
 
 /**
- * "Needs attention" bucket of a post, mirroring the server's `attention`
- * ordering as far as the wire allows:
- *
- * - `closed`   — a terminal state;
- * - `overdue`  — the server's own `overdue` flag (it already excludes paused
- *                and terminal states);
- * - `waiting`  — in the lifecycle's initial state, or nobody assigned;
- * - `open`     — any other open post.
- *
- * `null` for a post whose kind has no lifecycle. The server's fourth bucket,
- * "paused" (a `stops_due` state), is NOT derivable: `State` does not carry
- * `stops_due`, so a paused post lands in `waiting` or `open` here. Order a
- * list with `ordering: "attention"` to get the server's exact ranking.
+ * "Needs attention" bucket of a post: `overdue | waiting | open | paused |
+ * closed`, the same names and rank as the server's `ordering=attention`.
  */
-export type AttentionBucket = "overdue" | "waiting" | "open" | "closed";
+export type AttentionBucket = PostAttention;
 
+/**
+ * The post's attention bucket as the server rendered it (`post.attention`);
+ * `null` for a post whose kind has no lifecycle.
+ *
+ * A server older than stapel-posts 0.2.1 sends no `attention`; then the
+ * bucket is derived from what that wire carries — terminal → `closed`,
+ * the `overdue` flag, a `stops_due` state → `paused`, initial state or no
+ * assignee → `waiting`, else `open`.
+ */
 export function attentionBucket(
   post: Post,
-  kind: PostKind | undefined
+  kind?: PostKind | undefined
 ): AttentionBucket | null {
-  if (post.state === null || post.state === undefined) return null;
-  if (post.state.terminal) return "closed";
+  if (post.attention !== undefined) return post.attention;
+  const state = post.state;
+  if (state === null || state === undefined) return null;
+  if (state.terminal) return "closed";
   if (post.overdue) return "overdue";
+  if (state.stops_due === true) return "paused";
   const initial = kind?.lifecycle?.initial;
-  if (post.assignee_id === "" || (initial !== undefined && post.state.name === initial)) {
+  if (post.assignee_id === "" || (initial !== undefined && state.name === initial)) {
     return "waiting";
   }
   return "open";
@@ -102,6 +114,7 @@ const ATTENTION_KEYS: Readonly<Record<AttentionBucket, string>> = {
   overdue: POSTS_I18N_KEYS.attentionOverdue,
   waiting: POSTS_I18N_KEYS.attentionWaiting,
   open: POSTS_I18N_KEYS.attentionOpen,
+  paused: POSTS_I18N_KEYS.attentionPaused,
   closed: POSTS_I18N_KEYS.attentionClosed,
 };
 
@@ -122,6 +135,45 @@ const STATUS_KEYS: Readonly<Record<PostStatus, string>> = {
  * rather than the label of a status it resembles. */
 export function postStatusKey(status: string): string {
   return (STATUS_KEYS as Record<string, string>)[status] ?? POSTS_I18N_KEYS.statusUnknown;
+}
+
+const STATUS_REASON_KEYS: Readonly<Record<PostStatusReason, string>> = {
+  declined: POSTS_I18N_KEYS.reasonDeclined,
+  returned: POSTS_I18N_KEYS.reasonReturned,
+  taken_down: POSTS_I18N_KEYS.reasonTakenDown,
+  withdrawn: POSTS_I18N_KEYS.reasonWithdrawn,
+  blocked: POSTS_I18N_KEYS.reasonBlocked,
+};
+
+/**
+ * Why the post is in its publication status, for its author and publishers:
+ * the i18n key of `status_reason` and the mover's `status_note` (may be
+ * blank). `null` when the server gave no reason (other viewers, or a status
+ * nobody moved the post into).
+ */
+export function postStatusReason(
+  post: Post
+): { readonly reason: PostStatusReason; readonly key: string; readonly note: string } | null {
+  const reason = post.status_reason;
+  if (reason === null || reason === undefined) return null;
+  return {
+    reason,
+    key: (STATUS_REASON_KEYS as Record<string, string>)[reason] ?? POSTS_I18N_KEYS.reasonUnknown,
+    note: post.status_note ?? "",
+  };
+}
+
+/**
+ * A kind's policy for an optional create field: `title` (may the post have
+ * one) or `extra` (the opaque object the host's create hook reads). A kind
+ * from a server older than 0.2.1 has no `extra` policy, read as `none`.
+ */
+export function kindFieldPolicy(
+  kind: PostKind | undefined,
+  field: "title" | "extra"
+): PostPresencePolicy {
+  const value = kind?.[field] as string | undefined;
+  return value === "required" || value === "optional" ? value : "none";
 }
 
 /**

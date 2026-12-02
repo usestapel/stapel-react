@@ -71,9 +71,12 @@ export function refusal(status: number, code: string, params: Record<string, unk
   return [status, { localizable_error: code, error: code, params }];
 }
 
-const NEW = { name: "new", label: "New", terminal: false };
-const IN_WORK = { name: "in_work", label: "In work", terminal: false };
-const DONE = { name: "done", label: "Done", terminal: true };
+const NEW = { name: "new", label: "New", terminal: false, stops_due: false };
+const IN_WORK = { name: "in_work", label: "In work", terminal: false, stops_due: false };
+const ON_HOLD = { name: "on_hold", label: "On hold", terminal: false, stops_due: true };
+const DONE = { name: "done", label: "Done", terminal: true, stops_due: false };
+const TO_IN_WORK = { ...IN_WORK, note: "optional" as const };
+const TO_DONE = { ...DONE, note: "required" as const };
 
 export const REQUEST_KIND: PostKind = {
   name: "request",
@@ -84,7 +87,8 @@ export const REQUEST_KIND: PostKind = {
   premoderation: false,
   audience: false,
   discussion: true,
-  lifecycle: { name: "requests", initial: "new", states: [NEW, IN_WORK, DONE] },
+  extra: "none",
+  lifecycle: { name: "requests", initial: "new", states: [NEW, IN_WORK, ON_HOLD, DONE] },
   can_write: true,
   can_publish: false,
   can_assign: true,
@@ -124,7 +128,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     editable: true,
     deletable: true,
     discussable: true,
-    transitions: [IN_WORK, DONE],
+    transitions: [TO_IN_WORK, TO_DONE],
     statuses: ["published", "unpublished"],
     category: { name: "water", label: "Water" },
     audience: [],
@@ -137,6 +141,10 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     assignee: null,
     assignable: true,
     updated_at: "2026-12-01T10:00:00Z",
+    attention: "waiting",
+    status_reason: null,
+    status_note: "",
+    extra: null,
     ...overrides,
   };
 }
@@ -152,4 +160,5 @@ export function page(items: readonly Post[], next: number | null): PostPage {
   };
 }
 
-export const STATES = { NEW, IN_WORK, DONE };
+export const STATES = { NEW, IN_WORK, ON_HOLD, DONE };
+export const MOVES = { TO_IN_WORK, TO_DONE };

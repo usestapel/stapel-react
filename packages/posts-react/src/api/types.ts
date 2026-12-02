@@ -28,6 +28,23 @@ export type PostAssignment = Schemas["AssignmentResponse"];
 export type AudiencePreview = Schemas["AudiencePreviewResponse"];
 /** The chat room reference `discussion/` answers — ids only. */
 export type PostDiscussion = Schemas["DiscussionResponse"];
+/** A lifecycle move this viewer may take now: the target state plus the
+ * `note` policy the move enforces for them (`optional | required`). */
+export type PostTransition = Schemas["Transition"];
+export type PostNotePolicy = Schemas["NotePolicyEnum"];
+/** The server's "needs attention" bucket of a post (`null` without a
+ * lifecycle): `overdue | waiting | open | paused | closed`. */
+export type PostAttention = Schemas["AttentionBucketEnum"];
+/** Why a post is in its publication status (author and publishers only):
+ * `declined | returned | taken_down | withdrawn | blocked`. */
+export type PostStatusReason = Schemas["StatusReasonEnum"];
+/** A kind's policy for an optional create field (`title`, `extra`). */
+export type PostPresencePolicy = Schemas["PresencePolicyEnum"];
+/** `POST posts/` answer: the post plus `replayed` (true when the
+ * `client_key` matched an earlier create and nothing new was made). */
+export type PostCreateResult = Schemas["PostCreateResponse"];
+/** `GET posts/{id}/assignees/` — who this viewer may assign the post to. */
+export type AssigneeCandidates = Schemas["AssigneeCandidatesResponse"];
 
 export type PostCreateRequest = Schemas["PostCreateRequest"];
 export type PostUpdateRequest = Schemas["PatchedPostUpdateRequest"];
@@ -87,6 +104,7 @@ export type PostCreateBody = Optional<
   | "important"
   | "client_key"
   | "status"
+  | "extra"
 >;
 export type PostUpdateBody = PostUpdateRequest;
 export type TransitionBody = Optional<TransitionRequest, "note" | "from_state">;

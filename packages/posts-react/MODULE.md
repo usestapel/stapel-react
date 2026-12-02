@@ -45,23 +45,26 @@ its graph (`pnpm check:headless` lists both entries as headless).
   store (IndexedDB wrapper, native storage).
 - `postsQueryKeys.all` — invalidate on a scope switch.
 
-## Backend gaps (stapel-posts 0.2.0) — reported, not guessed
+## What the wire says up front (stapel-posts 0.2.1)
 
-1. **Note policy is not on the wire.** A lifecycle rule may declare
-   `note: "required"`, but neither `KindResponse.lifecycle` nor
-   `PostResponse.transitions` says which moves need one. A UI learns it from
-   `400 posts_note_required` (`isNoteRequired`). Needed: e.g.
-   `transitions: [{ name, label, terminal, note: "required" | "optional" }]`.
-2. **`stops_due` (paused) is not on `State`.** The `attention` ordering's
-   "paused" bucket cannot be shown client-side; `attentionBucket` folds it
-   into `waiting` / `open`. Order with `ordering: "attention"` for the exact
-   ranking.
-3. **No assignee candidates.** `assign/` validates against the lifecycle's
-   `assignee_capability`, but nothing lists who holds it; the host must ask
-   its membership module.
-4. **Create replay is indistinguishable in the body.** 201 vs 200 is the only
-   signal that a `client_key` replayed; the core client returns the body
-   only, so the hook cannot tell the caller "this was already created".
+- **Note policy per move.** Each `transitions[]` item carries `note`
+  (`optional | required`) for this viewer — `transitionNeedsNote(post, to)`
+  asks before the request; `isNoteRequired(error)` still catches a policy
+  that changed after the read.
+- **Attention.** `post.attention` (`overdue | waiting | open | paused |
+  closed`) is the server's bucket; `attentionBucket` returns it and derives
+  one (including `paused` from `stops_due`) only for a server that sends none.
+- **Status reason.** `postStatusReason(post)` → the i18n key of
+  `status_reason` plus `status_note` (author and publishers only).
+- **Assignee candidates.** `usePostAssignees(postId, { limit })` reads
+  `assignees/`; a deployment that cannot list members answers 503
+  (`isAssigneesUnavailable`). Assigning an unpublished post is 409
+  `posts_not_assignable`.
+- **Create replay.** `useCreatePost` resolves `PostCreateResult` with
+  `replayed`; the detail cache stores the plain post. A kind's `extra`
+  policy (`kindFieldPolicy(kind, "extra")`) says whether create takes the
+  opaque `extra` object for the host's hook; `post.extra` is what the host's
+  reader attached.
 
 ## Anti-patterns
 

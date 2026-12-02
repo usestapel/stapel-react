@@ -228,6 +228,18 @@ export const POSTS_FLOWS = {
         "noteKey": "flow.posts.track.step.7.note",
         "ref": "posts.post.assigned",
         "endpoints": []
+      },
+      {
+        "kind": "http",
+        "order": 8,
+        "noteKey": "flow.posts.track.step.8.note",
+        "ref": "stapel_posts.views.PostAssigneesView.get",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/posts/api/v1/posts/<int:post_id>/assignees/"
+          }
+        ]
       }
     ]
   },

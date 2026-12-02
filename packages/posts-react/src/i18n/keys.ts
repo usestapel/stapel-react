@@ -25,8 +25,15 @@ export const POSTS_I18N_KEYS = {
   attentionOverdue: "posts.attention.overdue",
   attentionWaiting: "posts.attention.waiting",
   attentionOpen: "posts.attention.open",
+  attentionPaused: "posts.attention.paused",
   attentionClosed: "posts.attention.closed",
   stateConflict: "posts.transition.conflict",
+  reasonDeclined: "posts.status_reason.declined",
+  reasonReturned: "posts.status_reason.returned",
+  reasonTakenDown: "posts.status_reason.taken_down",
+  reasonWithdrawn: "posts.status_reason.withdrawn",
+  reasonBlocked: "posts.status_reason.blocked",
+  reasonUnknown: "posts.status_reason.unknown",
 } as const;
 
 export type PostsI18nKey =
@@ -53,8 +60,15 @@ export const postsI18nBundleEn: I18nDictionary = {
   "posts.attention.overdue": "Overdue",
   "posts.attention.waiting": "Waiting for pickup",
   "posts.attention.open": "In progress",
+  "posts.attention.paused": "On hold",
   "posts.attention.closed": "Closed",
   "posts.transition.conflict": "The status has changed meanwhile; it is now {state}.",
+  "posts.status_reason.declined": "Not approved",
+  "posts.status_reason.returned": "Returned for changes",
+  "posts.status_reason.taken_down": "Taken down",
+  "posts.status_reason.withdrawn": "Withdrawn by the author",
+  "posts.status_reason.blocked": "Blocked by a moderator",
+  "posts.status_reason.unknown": "Status changed",
 };
 
 /**

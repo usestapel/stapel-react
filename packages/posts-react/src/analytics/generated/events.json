@@ -135,6 +135,11 @@
           "order": 7,
           "kind": "action",
           "noteKey": "flow.posts.track.step.7.note"
+        },
+        {
+          "order": 8,
+          "kind": "http",
+          "noteKey": "flow.posts.track.step.8.note"
         }
       ],
       "source": "flows.json"

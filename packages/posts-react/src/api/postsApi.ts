@@ -1,10 +1,12 @@
 import type { StapelClient, StapelRequestOptions } from "@stapel/core";
 import type {
   AssignBody,
+  AssigneeCandidates,
   AudiencePreview,
   Post,
   PostAssignment,
   PostCreateBody,
+  PostCreateResult,
   PostDiscussion,
   PostHistoryAxis,
   PostKind,
@@ -89,8 +91,9 @@ export interface PostsApi {
   list(params?: PostListParams, options?: Signal): Promise<PostPage>;
   /** `GET posts/{id}/` — a post the caller may not see 404s like an absent one. */
   post(postId: number, options?: Signal): Promise<Post>;
-  /** `POST posts/` — 201 a new post, 200 the SAME post on a replayed `client_key`. */
-  create(body: PostCreateBody): Promise<Post>;
+  /** `POST posts/` — 201 a new post, 200 the SAME post on a replayed
+   * `client_key`; `replayed` in the body says which. */
+  create(body: PostCreateBody): Promise<PostCreateResult>;
   /** `PATCH posts/{id}/`. */
   update(postId: number, body: PostUpdateBody): Promise<Post>;
   /** `DELETE posts/{id}/` — soft delete, 204. */
@@ -102,6 +105,13 @@ export interface PostsApi {
   transition(postId: number, body: TransitionBody): Promise<Post>;
   /** `POST posts/{id}/assign/` — `assignee_id: ""` unassigns. */
   assign(postId: number, body: AssignBody): Promise<Post>;
+  /** `GET posts/{id}/assignees/` — who this viewer may assign the post to
+   * (needs the post's `assignable`); `limit` default 50, max 200. */
+  assignees(
+    postId: number,
+    params?: { readonly limit?: number },
+    options?: Signal
+  ): Promise<AssigneeCandidates>;
   /** `GET posts/{id}/assignments/` — append-only, oldest first. */
   assignments(postId: number, options?: Signal): Promise<readonly PostAssignment[]>;
   /** `GET posts/{id}/history/` — both axes unless `axis` names one. */
@@ -132,7 +142,7 @@ export function createPostsApi(client: StapelClient): PostsApi {
       }),
     post: (postId, options) =>
       client.get<Post>(`posts/${postId}/`, reading(options)),
-    create: (body) => client.post<Post>("posts/", body, mutating()),
+    create: (body) => client.post<PostCreateResult>("posts/", body, mutating()),
     update: (postId, body) =>
       client.patch<Post>(`posts/${postId}/`, body, mutating()),
     remove: async (postId) => {
@@ -144,6 +154,11 @@ export function createPostsApi(client: StapelClient): PostsApi {
       client.post<Post>(`posts/${postId}/transition/`, body, mutating()),
     assign: (postId, body) =>
       client.post<Post>(`posts/${postId}/assign/`, body, mutating()),
+    assignees: (postId, params, options) =>
+      client.get<AssigneeCandidates>(`posts/${postId}/assignees/`, {
+        ...reading(options),
+        query: params?.limit !== undefined ? { limit: params.limit } : {},
+      }),
     assignments: (postId, options) =>
       client.get<readonly PostAssignment[]>(
         `posts/${postId}/assignments/`,

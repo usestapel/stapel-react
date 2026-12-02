@@ -80,6 +80,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posts/api/v1/posts/{post_id}/assignees/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who THIS caller may assign the post to (for an assignee picker).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["posts_assignees_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posts/api/v1/posts/{post_id}/assignments/": {
         parameters: {
             query?: never;
@@ -236,6 +257,11 @@ export interface components {
             /** @default  */
             note: string;
         };
+        /** @description Users the caller may assign the post to (``assignee_capability`` holders of its scope). */
+        AssigneeCandidatesResponse: {
+            items: components["schemas"]["AuthorCard"][];
+            has_more: boolean;
+        };
         AssignmentResponse: {
             id: number;
             assignee_id: string;
@@ -247,6 +273,15 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /**
+         * @description * `overdue` - overdue
+         *     * `waiting` - waiting
+         *     * `open` - open
+         *     * `paused` - paused
+         *     * `closed` - closed
+         * @enum {string}
+         */
+        AttentionBucketEnum: "overdue" | "waiting" | "open" | "paused" | "closed";
         AudiencePreviewResponse: {
             keys: string[];
             unknown_keys: string[];
@@ -309,13 +344,21 @@ export interface components {
         };
         KindResponse: {
             name: string;
-            title: string;
+            title: components["schemas"]["PresencePolicyEnum"];
             categories: components["schemas"]["Category"][];
             category_required: boolean;
             drafts: boolean;
             premoderation: boolean;
             audience: boolean;
             discussion: boolean;
+            /**
+             * @description Whether create takes the opaque extra object: none (refused) | optional | required.
+             *
+             *     * `none` - none
+             *     * `optional` - optional
+             *     * `required` - required
+             */
+            extra: components["schemas"]["PresencePolicyEnum"];
             lifecycle: components["schemas"]["Lifecycle"] | null;
             can_write: boolean;
             can_publish: boolean;
@@ -326,6 +369,14 @@ export interface components {
             initial: string;
             states: components["schemas"]["State"][];
         };
+        /**
+         * @description * `optional` - optional
+         *     * `required` - required
+         * @enum {string}
+         */
+        NotePolicyEnum: "optional" | "required";
+        /** @enum {unknown} */
+        NullEnum: null;
         PatchedPostUpdateRequest: {
             title?: string;
             body?: string;
@@ -357,6 +408,83 @@ export interface components {
             client_key: string;
             /** @default published */
             status: components["schemas"]["ContentStatusEnum"];
+            /** @description Opaque data for the kind's create hook (kind policy extra: none | optional | required); never stored by posts. Bounded by EXTRA_MAX_BYTES. */
+            extra?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description The created post; a replayed ``client_key`` answers 200 with the first one. */
+        PostCreateResponse: {
+            id: number;
+            kind: string;
+            scope_key: string;
+            author_id: string;
+            author: components["schemas"]["AuthorCard"] | null;
+            title: string;
+            body: string;
+            images: components["schemas"]["ImageObject"][];
+            cover: components["schemas"]["ImageObject"] | null;
+            status: components["schemas"]["ContentStatusEnum"];
+            state: components["schemas"]["State"] | null;
+            /** Format: date-time */
+            state_changed_at: string | null;
+            /** Format: date-time */
+            due_at: string | null;
+            overdue: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            edited_at: string | null;
+            editable: boolean;
+            deletable: boolean;
+            discussable: boolean;
+            /** @description Lifecycle moves THIS caller may take now (only on a published post); exactly what POST transition/ accepts from them. */
+            transitions: components["schemas"]["Transition"][];
+            /** @description Publication statuses THIS caller may move the post to; exactly what POST publication/ accepts from them. A publication note is always optional. */
+            statuses: components["schemas"]["ContentStatusEnum"][];
+            category: components["schemas"]["Category"] | null;
+            audience: string[];
+            /** Format: date-time */
+            published_at: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            expired: boolean;
+            important: boolean;
+            scope_seq: number | null;
+            assignee_id: string;
+            assignee: components["schemas"]["AuthorCard"] | null;
+            /** @description THIS caller may POST assign/ and GET assignees/ (lifecycle, published, assign right). */
+            assignable: boolean;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * @description The bucket of ordering=attention: overdue | waiting (for pickup: initial state or unassigned) | open | paused (a stops_due state) | closed (terminal). Null without a lifecycle.
+             *
+             *     * `overdue` - overdue
+             *     * `waiting` - waiting
+             *     * `open` - open
+             *     * `paused` - paused
+             *     * `closed` - closed
+             */
+            attention: (components["schemas"]["AttentionBucketEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * @description Why the post is in its current status, for its author and publishers only (null for everyone else and for an unexplained status): declined (a submission refused by a publisher), returned (sent back to draft by a publisher), taken_down (a live post unpublished by a publisher), withdrawn (by its author), blocked (moderation).
+             *
+             *     * `declined` - declined
+             *     * `returned` - returned
+             *     * `taken_down` - taken_down
+             *     * `withdrawn` - withdrawn
+             *     * `blocked` - blocked
+             */
+            status_reason: (components["schemas"]["StatusReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description The note of the move status_reason names; blank when status_reason is null. */
+            status_note: string;
+            /** @description Read-only data the host attaches per kind (the kind's extra_reader); null when none. */
+            extra: {
+                [key: string]: unknown;
+            } | null;
+            /** @description True when client_key matched an earlier create: nothing was created (HTTP 200). */
+            replayed: boolean;
         };
         /** @description The AnchorPagination envelope of the post list (schema only). */
         PostPage: {
@@ -391,7 +519,9 @@ export interface components {
             editable: boolean;
             deletable: boolean;
             discussable: boolean;
-            transitions: components["schemas"]["State"][];
+            /** @description Lifecycle moves THIS caller may take now (only on a published post); exactly what POST transition/ accepts from them. */
+            transitions: components["schemas"]["Transition"][];
+            /** @description Publication statuses THIS caller may move the post to; exactly what POST publication/ accepts from them. A publication note is always optional. */
             statuses: components["schemas"]["ContentStatusEnum"][];
             category: components["schemas"]["Category"] | null;
             audience: string[];
@@ -404,10 +534,44 @@ export interface components {
             scope_seq: number | null;
             assignee_id: string;
             assignee: components["schemas"]["AuthorCard"] | null;
+            /** @description THIS caller may POST assign/ and GET assignees/ (lifecycle, published, assign right). */
             assignable: boolean;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description The bucket of ordering=attention: overdue | waiting (for pickup: initial state or unassigned) | open | paused (a stops_due state) | closed (terminal). Null without a lifecycle.
+             *
+             *     * `overdue` - overdue
+             *     * `waiting` - waiting
+             *     * `open` - open
+             *     * `paused` - paused
+             *     * `closed` - closed
+             */
+            attention: (components["schemas"]["AttentionBucketEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * @description Why the post is in its current status, for its author and publishers only (null for everyone else and for an unexplained status): declined (a submission refused by a publisher), returned (sent back to draft by a publisher), taken_down (a live post unpublished by a publisher), withdrawn (by its author), blocked (moderation).
+             *
+             *     * `declined` - declined
+             *     * `returned` - returned
+             *     * `taken_down` - taken_down
+             *     * `withdrawn` - withdrawn
+             *     * `blocked` - blocked
+             */
+            status_reason: (components["schemas"]["StatusReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description The note of the move status_reason names; blank when status_reason is null. */
+            status_note: string;
+            /** @description Read-only data the host attaches per kind (the kind's extra_reader); null when none. */
+            extra: {
+                [key: string]: unknown;
+            } | null;
         };
+        /**
+         * @description * `required` - required
+         *     * `optional` - optional
+         *     * `none` - none
+         * @enum {string}
+         */
+        PresencePolicyEnum: "required" | "optional" | "none";
         PublicationRequest: {
             to_status: components["schemas"]["ContentStatusEnum"];
             /** @default  */
@@ -417,6 +581,8 @@ export interface components {
             name: string;
             label: string;
             terminal: boolean;
+            /** @description Waiting on someone the due time does not measure: never overdue (terminal states too). */
+            stops_due: boolean;
         };
         StateChangeResponse: {
             id: number;
@@ -428,6 +594,30 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             axis: components["schemas"]["HistoryAxisEnum"];
+        };
+        /**
+         * @description * `declined` - declined
+         *     * `returned` - returned
+         *     * `taken_down` - taken_down
+         *     * `withdrawn` - withdrawn
+         *     * `blocked` - blocked
+         * @enum {string}
+         */
+        StatusReasonEnum: "declined" | "returned" | "taken_down" | "withdrawn" | "blocked";
+        /** @description A lifecycle move the caller may take now: the target state and its note policy. */
+        Transition: {
+            name: string;
+            label: string;
+            terminal: boolean;
+            /** @description Waiting on someone the due time does not measure: never overdue (terminal states too). */
+            stops_due: boolean;
+            /**
+             * @description required: POST transition/ without a note answers 400 posts_note_required; optional: a note may be sent.
+             *
+             *     * `optional` - optional
+             *     * `required` - required
+             */
+            note: components["schemas"]["NotePolicyEnum"];
         };
         TransitionRequest: {
             to_state: string;
@@ -523,7 +713,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostResponse"];
+                    "application/json": components["schemas"]["PostCreateResponse"];
                 };
             };
             201: {
@@ -531,7 +721,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PostResponse"];
+                    "application/json": components["schemas"]["PostCreateResponse"];
                 };
             };
         };
@@ -627,6 +817,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PostResponse"];
+                };
+            };
+        };
+    };
+    posts_assignees_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many users, default 50, max 200; has_more says whether more exist. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssigneeCandidatesResponse"];
                 };
             };
         };

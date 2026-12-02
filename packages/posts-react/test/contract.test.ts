@@ -95,6 +95,7 @@ async function driveEveryMethod(): Promise<{ calls: WireCall[]; methods: string[
     movePublication: () => api.movePublication(7, { to_status: "published" }),
     transition: () => api.transition(7, { to_state: "done", from_state: "new" }),
     assign: () => api.assign(7, { assignee_id: "u-1" }),
+    assignees: () => api.assignees(7, { limit: 10 }),
     assignments: () => api.assignments(7),
     history: () => api.history(7, "state"),
     audience: () => api.audience("request", ["block-a"]),
@@ -133,6 +134,7 @@ describe("contract: the client covers the pinned schema", () => {
       [`GET ${PREFIX}/posts/`]: "posts_list",
       [`GET ${PREFIX}/posts/audience/`]: "posts_audience_retrieve",
       [`GET ${PREFIX}/posts/{post_id}/history/`]: "posts_history_list",
+      [`GET ${PREFIX}/posts/{post_id}/assignees/`]: "posts_assignees_retrieve",
     };
     for (const call of calls) {
       const keys = [...call.query.keys()];

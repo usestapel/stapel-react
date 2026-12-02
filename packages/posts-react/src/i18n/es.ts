@@ -25,8 +25,15 @@ export const postsI18nBundleEs: I18nDictionary = {
   "posts.attention.overdue": "Vencido",
   "posts.attention.waiting": "Esperando asignación",
   "posts.attention.open": "En curso",
+  "posts.attention.paused": "En pausa",
   "posts.attention.closed": "Cerrado",
   "posts.transition.conflict": "El estado cambió mientras tanto; ahora es «{state}».",
+  "posts.status_reason.declined": "No aprobado",
+  "posts.status_reason.returned": "Devuelto para cambios",
+  "posts.status_reason.taken_down": "Retirado",
+  "posts.status_reason.withdrawn": "Retirado por el autor",
+  "posts.status_reason.blocked": "Bloqueado por un moderador",
+  "posts.status_reason.unknown": "Estado cambiado",
 };
 
 /**

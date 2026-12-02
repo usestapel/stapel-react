@@ -114,8 +114,8 @@
       "note": "release v0.2.2 - 2026-11-29: pin catch-up train (the fleet moves to stapel-core 0.99's error catalog together); pairs regenerated against it. release v0.1.0 - 2026-11-05: stapel-orders joins the pins for @stapel/orders-react (cart, checkout, anchor-paginated order history under /orders/api/v1/). First entry for this module; the pair is generated from this ref."
     },
     "stapel-posts": {
-      "ref": "5ece32b9d6d4244b4a3d490581562e0cda5ba9a8",
-      "note": "release v0.2.0 - 2026-12-02: stapel-posts joins the pins for @stapel/posts-react (headless: kinds, filtered lists with anchor/position paging, idempotent create, publication moves, lifecycle transitions with from_state conflicts, assignment, history, audience preview, discussion room) under /posts/api/v1/. First entry for this module; the pair is generated from this ref."
+      "ref": "025a97cfe647cf37aeec617f76e72b0332d442e0",
+      "note": "release v0.2.1 - 2026-12-02 (PyPI 0.2.1 verified): contract completeness for UI clients - transitions[] carry note policy and stops_due, PostResponse gains attention, status_reason, status_note, extra; create answers replayed and takes extra; GET posts/<id>/assignees/; new error keys. Additive; the pair regenerates and reads the new fields. release v0.2.0 - 2026-12-02: stapel-posts joins the pins for @stapel/posts-react (headless: kinds, filtered lists with anchor/position paging, idempotent create, publication moves, lifecycle transitions with from_state conflicts, assignment, history, audience preview, discussion room) under /posts/api/v1/. First entry for this module; the pair is generated from this ref."
     }
   }
 }

@@ -7,6 +7,7 @@ import type {
 import { useActiveSessionReady } from "@stapel/core";
 import type { StapelApiError } from "@stapel/core";
 import type {
+  AssigneeCandidates,
   AudiencePreview,
   Post,
   PostAssignment,
@@ -145,6 +146,30 @@ export function usePostAssignments(
     queryKey: postsQueryKeys.assignments(valid ? postId : 0),
     queryFn: ({ signal }) => api.assignments(postId as number, { signal }),
     enabled: ready && valid,
+  });
+}
+
+/**
+ * `GET posts/{id}/assignees/` — the people this viewer may assign the post
+ * to (`items`, `has_more`). Enable it only for a post whose `assignable` is
+ * true: anyone else is refused, and a deployment whose scope provider cannot
+ * list members answers 503 `posts_assignees_unavailable` (see
+ * `isAssigneesUnavailable`) — then fall back to a free-form picker.
+ */
+export function usePostAssignees(
+  postId: number | undefined,
+  options: { readonly limit?: number; readonly enabled?: boolean } = {}
+): UseQueryResult<AssigneeCandidates, StapelApiError> {
+  const api = usePostsApi();
+  const ready = useActiveSessionReady();
+  const valid = validId(postId);
+  const limit = options.limit;
+  return useQuery({
+    queryKey: postsQueryKeys.assignees(valid ? postId : 0, limit ?? "default"),
+    queryFn: ({ signal }) =>
+      api.assignees(postId as number, limit !== undefined ? { limit } : undefined, { signal }),
+    enabled: ready && valid && options.enabled !== false,
+    staleTime: 60_000,
   });
 }
 

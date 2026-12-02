@@ -8,6 +8,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { InfiniteData } from "@tanstack/react-query";
 import {
   PostStateConflictError,
+  isAssigneesUnavailable,
   isNoteRequired,
   memoryClientKeyStorage,
   postsFromPages,
@@ -19,6 +20,7 @@ import {
   useMovePublication,
   useOpenDiscussion,
   usePost,
+  usePostAssignees,
   usePostAssignments,
   usePostHistory,
   usePostKinds,
@@ -28,6 +30,7 @@ import {
 } from "../src/index.js";
 import type { Post, PostPage } from "../src/index.js";
 import {
+  MOVES,
   REQUEST_KIND,
   STATES,
   makeClient,
@@ -197,7 +200,7 @@ describe("transition", () => {
     const calls: Call[] = [];
     const queryClient = makeClient();
     queryClient.setQueryData(postsQueryKeys.post(7), makePost());
-    const moved = makePost({ state: STATES.IN_WORK, transitions: [STATES.DONE] });
+    const moved = makePost({ state: STATES.IN_WORK, transitions: [MOVES.TO_DONE] });
     const { result } = renderHook(() => useTransitionPost(), {
       wrapper: wrapperFor({ "POST posts/7/transition/": moved, "GET posts/7/history/": [] }, calls, { queryClient }),
     });
@@ -350,5 +353,56 @@ describe("edits, moves, assignment, discussion", () => {
       ["POST", "posts/7/discussion/", undefined],
     ]);
     expect(room).toEqual({ conversation_id: "c-1", created: true });
+  });
+});
+
+describe("assignee candidates and create replay (stapel-posts 0.2.1)", () => {
+  it("usePostAssignees reads assignees/ with limit; 503 is isAssigneesUnavailable", async () => {
+    const calls: Call[] = [];
+    const card = { user_id: "u-9", display_name: "Nina", avatar: null };
+    const wrapper = wrapperFor(
+      {
+        "GET posts/7/assignees/": { items: [card], has_more: false },
+        "GET posts/8/assignees/": refusal(503, "error.503.posts_assignees_unavailable"),
+      },
+      calls
+    );
+    const { result } = renderHook(
+      () => ({
+        ok: usePostAssignees(7, { limit: 10 }),
+        down: usePostAssignees(8),
+        off: usePostAssignees(9, { enabled: false }),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.ok.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.down.isError).toBe(true));
+    expect(result.current.ok.data?.items.map((u) => u.user_id)).toEqual(["u-9"]);
+    expect(calls.find((c) => c.path === "posts/7/assignees/")?.query.get("limit")).toBe("10");
+    expect(calls.find((c) => c.path === "posts/8/assignees/")?.query.has("limit")).toBe(false);
+    expect(isAssigneesUnavailable(result.current.down.error)).toBe(true);
+    expect(result.current.off.fetchStatus).toBe("idle");
+    expect(calls.some((c) => c.path === "posts/9/assignees/")).toBe(false);
+  });
+
+  it("a replayed create says so, sends extra, and the detail cache holds a plain post", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor(
+        { "POST posts/": { ...makePost({ id: 42 }), replayed: true } },
+        calls,
+        { queryClient }
+      ),
+    });
+    let answer: { replayed: boolean } | undefined;
+    await act(async () => {
+      answer = await result.current.mutateAsync({ kind: "request", body: "x", extra: { meter: 12 } });
+    });
+    expect(answer?.replayed).toBe(true);
+    expect((calls[0]?.body as { extra: unknown }).extra).toEqual({ meter: 12 });
+    const cached = queryClient.getQueryData<Post>(postsQueryKeys.post(42));
+    expect(cached?.id).toBe(42);
+    expect(cached !== undefined && "replayed" in cached).toBe(false);
   });
 });

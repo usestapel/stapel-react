@@ -25,8 +25,15 @@ export const postsI18nBundleRu: I18nDictionary = {
   "posts.attention.overdue": "Просрочено",
   "posts.attention.waiting": "Ждёт исполнителя",
   "posts.attention.open": "В работе",
+  "posts.attention.paused": "Приостановлено",
   "posts.attention.closed": "Закрыто",
   "posts.transition.conflict": "Статус уже изменился, сейчас он «{state}».",
+  "posts.status_reason.declined": "Не одобрено",
+  "posts.status_reason.returned": "Возвращено на доработку",
+  "posts.status_reason.taken_down": "Снято с публикации",
+  "posts.status_reason.withdrawn": "Отозвано автором",
+  "posts.status_reason.blocked": "Заблокировано модератором",
+  "posts.status_reason.unknown": "Статус изменён",
 };
 
 /**

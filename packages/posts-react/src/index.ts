@@ -6,8 +6,10 @@
  *
  * Short posts and tracked requests: kinds discovery, filtered lists with
  * anchor or position paging, idempotent create, edit and delete, publication
- * moves, lifecycle transitions with `from_state` conflict detection,
- * assignment, history, audience preview and the discussion room reference.
+ * moves, lifecycle transitions with `from_state` conflict detection and
+ * per-move note policy, assignment with assignee candidates, the server's
+ * attention bucket and status reason, history, audience preview and the
+ * discussion room reference.
  * Layers: api → model → flows → i18n. Generated surfaces (schema types, flow
  * registry, error map, manifest, llms.txt) come from the monorepo `gen:*`
  * drivers and stand under drift gates.
@@ -32,6 +34,13 @@ export type {
   PostAssignment,
   AudiencePreview,
   PostDiscussion,
+  PostTransition,
+  PostNotePolicy,
+  PostAttention,
+  PostStatusReason,
+  PostPresencePolicy,
+  PostCreateResult,
+  AssigneeCandidates,
   PostCreateRequest,
   PostUpdateRequest,
   TransitionRequest,
@@ -85,6 +94,7 @@ export {
   usePost,
   usePostHistory,
   usePostAssignments,
+  usePostAssignees,
   useAudiencePreview,
   postsFromPages,
   POSTS_PAGE,
@@ -121,6 +131,7 @@ export {
   PostStateConflictError,
   isStateConflict,
   isNoteRequired,
+  isAssigneesUnavailable,
   toPostsError,
   POSTS_ERROR,
 } from "./model/errors.js";
@@ -129,10 +140,13 @@ export {
   availableTransitions,
   availablePublicationMoves,
   canTransition,
+  transitionNeedsNote,
   isTerminal,
   attentionBucket,
   attentionKey,
   postStatusKey,
+  postStatusReason,
+  kindFieldPolicy,
   postStateLabel,
   findKind,
   writableKinds,

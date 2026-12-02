@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   POSTS_I18N_KEYS,
   attentionBucket,
+  attentionKey,
+  kindFieldPolicy,
+  postStatusReason,
+  transitionNeedsNote,
   availablePublicationMoves,
   availableTransitions,
   canTransition,
@@ -16,7 +20,8 @@ import {
   postStatusKey,
   writableKinds,
 } from "../src/index.js";
-import { NEWS_KIND, REQUEST_KIND, STATES, makePost } from "./helpers.js";
+import type { Post, PostKind } from "../src/index.js";
+import { MOVES, NEWS_KIND, REQUEST_KIND, STATES, makePost } from "./helpers.js";
 
 describe("actions come from the server's flags, never from roles", () => {
   it("postActions mirrors editable/deletable/discussable/assignable and the move lists", () => {
@@ -29,7 +34,8 @@ describe("actions come from the server's flags, never from roles", () => {
 
   it("a viewer with no moves gets none; the current state is never offered", () => {
     expect(availableTransitions(makePost({ transitions: [] }))).toEqual([]);
-    expect(availableTransitions(makePost({ transitions: [STATES.NEW, STATES.DONE] })).map((s) => s.name)).toEqual([
+    const moves = [{ ...STATES.NEW, note: "optional" as const }, MOVES.TO_DONE];
+    expect(availableTransitions(makePost({ transitions: moves })).map((s) => s.name)).toEqual([
       "done",
     ]);
     expect(availablePublicationMoves(makePost({ statuses: [] }))).toEqual([]);
@@ -38,14 +44,50 @@ describe("actions come from the server's flags, never from roles", () => {
   });
 });
 
+/** A post as a stapel-posts 0.2.0 server renders it: no `attention`. */
+function legacyPost(overrides: Partial<Post> = {}): Post {
+  const { attention: _attention, ...rest } = makePost(overrides);
+  return rest as Post;
+}
+
 describe("attention", () => {
-  it("closed > overdue > waiting (initial or unassigned) > open; null without a lifecycle", () => {
-    expect(attentionBucket(makePost({ state: STATES.DONE, overdue: true }), REQUEST_KIND)).toBe("closed");
-    expect(attentionBucket(makePost({ overdue: true }), REQUEST_KIND)).toBe("overdue");
-    expect(attentionBucket(makePost({ assignee_id: "u-2" }), REQUEST_KIND)).toBe("waiting");
-    expect(attentionBucket(makePost({ state: STATES.IN_WORK, assignee_id: "" }), REQUEST_KIND)).toBe("waiting");
-    expect(attentionBucket(makePost({ state: STATES.IN_WORK, assignee_id: "u-2" }), REQUEST_KIND)).toBe("open");
-    expect(attentionBucket(makePost({ state: null }), NEWS_KIND)).toBeNull();
+  it("the server's bucket wins, paused included, and null means no lifecycle", () => {
+    expect(attentionBucket(makePost({ attention: "paused", state: STATES.ON_HOLD }))).toBe("paused");
+    expect(attentionBucket(makePost({ attention: "open", overdue: true }), REQUEST_KIND)).toBe("open");
+    expect(attentionBucket(makePost({ attention: null, state: null }))).toBeNull();
+    expect(attentionKey("paused")).toBe(POSTS_I18N_KEYS.attentionPaused);
+  });
+
+  it("an older wire without attention: closed > overdue > paused > waiting > open", () => {
+    expect(attentionBucket(legacyPost({ state: STATES.DONE, overdue: true }), REQUEST_KIND)).toBe("closed");
+    expect(attentionBucket(legacyPost({ overdue: true }), REQUEST_KIND)).toBe("overdue");
+    expect(attentionBucket(legacyPost({ state: STATES.ON_HOLD, assignee_id: "" }), REQUEST_KIND)).toBe("paused");
+    expect(attentionBucket(legacyPost({ assignee_id: "u-2" }), REQUEST_KIND)).toBe("waiting");
+    expect(attentionBucket(legacyPost({ state: STATES.IN_WORK, assignee_id: "" }), REQUEST_KIND)).toBe("waiting");
+    expect(attentionBucket(legacyPost({ state: STATES.IN_WORK, assignee_id: "u-2" }), REQUEST_KIND)).toBe("open");
+    expect(attentionBucket(legacyPost({ state: null }), NEWS_KIND)).toBeNull();
+  });
+});
+
+describe("what the 0.2.1 wire says up front", () => {
+  it("a move's note policy is read from the offered transition", () => {
+    const post = makePost();
+    expect(transitionNeedsNote(post, "done")).toBe(true);
+    expect(transitionNeedsNote(post, "in_work")).toBe(false);
+    expect(transitionNeedsNote(post, "nope")).toBe(false);
+  });
+
+  it("status_reason maps to a key and carries the note; none for other viewers", () => {
+    expect(postStatusReason(makePost({ status: "unpublished", status_reason: "returned", status_note: "Add a photo" })))
+      .toEqual({ reason: "returned", key: POSTS_I18N_KEYS.reasonReturned, note: "Add a photo" });
+    expect(postStatusReason(makePost())).toBeNull();
+  });
+
+  it("kind field policies: title and extra, an older kind without extra reads as none", () => {
+    expect(kindFieldPolicy(REQUEST_KIND, "title")).toBe("optional");
+    expect(kindFieldPolicy({ ...REQUEST_KIND, extra: "required" }, "extra")).toBe("required");
+    const { extra: _extra, ...legacyKind } = REQUEST_KIND;
+    expect(kindFieldPolicy(legacyKind as PostKind, "extra")).toBe("none");
   });
 });
 
@@ -57,7 +99,7 @@ describe("labels", () => {
 
   it("states are labelled by the kind config, the name is the fallback", () => {
     expect(postStateLabel(STATES.IN_WORK)).toBe("In work");
-    expect(postStateLabel({ name: "x", label: "", terminal: false })).toBe("x");
+    expect(postStateLabel({ name: "x", label: "", terminal: false, stops_due: false })).toBe("x");
     expect(postStateLabel(null)).toBeNull();
   });
 });

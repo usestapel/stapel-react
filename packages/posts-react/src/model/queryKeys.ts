@@ -1,7 +1,7 @@
 /**
  * Namespaced TanStack Query keys — everything under the `"posts"` root so a
  * host can invalidate the whole module (a scope switch) or one resource.
- * A post's history and assignments hang under its own key, so invalidating
+ * A post's history, assignments and assignee candidates hang under its own key, so invalidating
  * `post(id)` refreshes them too. Explicit tuple return types satisfy
  * `--isolatedDeclarations`.
  */
@@ -44,6 +44,10 @@ export const postsQueryKeys: {
   readonly assignments: (
     postId: number
   ) => readonly ["posts", "post", number, "assignments"];
+  readonly assignees: (
+    postId: number,
+    limit: number | "default"
+  ) => readonly ["posts", "post", number, "assignees", number | "default"];
   readonly audience: (
     kind: string,
     keys: readonly string[]
@@ -57,5 +61,6 @@ export const postsQueryKeys: {
   histories: (postId) => [ROOT, "post", postId, "history"],
   history: (postId, axis) => [ROOT, "post", postId, "history", axis],
   assignments: (postId) => [ROOT, "post", postId, "assignments"],
+  assignees: (postId, limit) => [ROOT, "post", postId, "assignees", limit],
   audience: (kind, keys) => [ROOT, "audience", kind, [...keys].sort()],
 };

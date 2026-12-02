@@ -11,6 +11,7 @@ import type { PostsApi } from "../api/postsApi.js";
 import type {
   Post,
   PostCreateBody,
+  PostCreateResult,
   PostDiscussion,
   PostPage,
   PostStatus,
@@ -54,9 +55,12 @@ function settlePost(queryClient: QueryClient, post: Post): void {
 
 /** In-flight creates per api and client key: a second submit while the
  * first is on the wire shares its promise instead of sending again. */
-const inflight = new WeakMap<PostsApi, Map<string, Promise<Post>>>();
+const inflight = new WeakMap<PostsApi, Map<string, Promise<PostCreateResult>>>();
 
-function createOnce(api: PostsApi, body: PostCreateBody & { readonly client_key: string }): Promise<Post> {
+function createOnce(
+  api: PostsApi,
+  body: PostCreateBody & { readonly client_key: string }
+): Promise<PostCreateResult> {
   let byKey = inflight.get(api);
   if (byKey === undefined) {
     byKey = new Map();
@@ -85,7 +89,11 @@ export interface UseCreatePostOptions {
   readonly storage?: ClientKeyStorage;
 }
 
-export type UseCreatePostResult = UseMutationResult<Post, StapelApiError, PostCreateBody> & {
+export type UseCreatePostResult = UseMutationResult<
+  PostCreateResult,
+  StapelApiError,
+  PostCreateBody
+> & {
   /** Start composing a NEW post: forget this draft's key and reset the
    * mutation. Until this is called, every submit replays the same post. */
   readonly startNewDraft: () => void;
@@ -103,9 +111,11 @@ export type UseCreatePostResult = UseMutationResult<Post, StapelApiError, PostCr
  * it, so submitting the same composer again still returns the same post —
  * call `startNewDraft()` (or mount with a new `draftId`) to write another.
  *
- * A replay answers the FIRST post as created: edits made to the draft after
- * a submit that reached the server are not applied by the replay; send them
- * with {@link useUpdatePost}.
+ * A replay answers the FIRST post as created, with `replayed: true` (HTTP
+ * 200): edits made to the draft after a submit that reached the server are
+ * not applied by the replay; send them with {@link useUpdatePost}. A kind
+ * whose `extra` policy is not `none` takes an opaque `extra` object for the
+ * host's create hook; the host's refusal arrives as its own error key.
  */
 export function useCreatePost(options: UseCreatePostOptions = {}): UseCreatePostResult {
   const api = usePostsApi();
@@ -124,14 +134,15 @@ export function useCreatePost(options: UseCreatePostOptions = {}): UseCreatePost
     return key;
   }, [draftId, storage]);
 
-  const mutation = useMutation<Post, StapelApiError, PostCreateBody>({
+  const mutation = useMutation<PostCreateResult, StapelApiError, PostCreateBody>({
     mutationFn: (body) => {
       const key = body.client_key !== undefined && body.client_key !== "" ? body.client_key : keyFor();
       return createOnce(api, { ...body, client_key: key });
     },
-    onSuccess: (post) => {
+    onSuccess: (created) => {
       forgetClientKey(storage, draftId);
-      queryClient.setQueryData(postsQueryKeys.post(post.id), post);
+      const { replayed: _replayed, ...post } = created;
+      queryClient.setQueryData<Post>(postsQueryKeys.post(post.id), post);
       void queryClient.invalidateQueries({ queryKey: postsQueryKeys.lists });
     },
   });
@@ -320,7 +331,9 @@ export interface AssignPostVariables {
   readonly note?: string;
 }
 
-/** `POST posts/{id}/assign/` — needs the post's `assignable`. */
+/** `POST posts/{id}/assign/` — needs the post's `assignable`; a post that is
+ * not published answers 409 `posts_not_assignable`. Candidates come from
+ * `usePostAssignees`. */
 export function useAssignPost(): UseMutationResult<Post, StapelApiError, AssignPostVariables> {
   const api = usePostsApi();
   const queryClient = useQueryClient();

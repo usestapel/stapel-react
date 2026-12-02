@@ -8,6 +8,11 @@ export const POSTS_ERROR = {
   statusMoveNotAllowed: "error.409.posts_status_move_not_allowed",
   notEditable: "error.409.posts_not_editable",
   notFound: "error.404.posts_post_not_found",
+  notAssignable: "error.409.posts_not_assignable",
+  assigneesUnavailable: "error.503.posts_assignees_unavailable",
+  extraNotAllowed: "error.400.posts_extra_not_allowed",
+  extraRequired: "error.400.posts_extra_required",
+  extraTooLarge: "error.400.posts_extra_too_large",
 } as const;
 
 /**
@@ -40,9 +45,9 @@ export function isStateConflict(error: unknown): error is PostStateConflictError
   return error instanceof PostStateConflictError;
 }
 
-/** Did the server refuse because this move needs a note? The wire does not
- * say in advance which moves do (MODULE.md "Backend gaps"), so a UI learns
- * it from this refusal and asks for one. */
+/** Did the server refuse because this move needs a note? Each offered
+ * transition carries its `note` policy (`transitionNeedsNote`), so a UI asks
+ * up front; this catches a policy that changed after the post was read. */
 export function isNoteRequired(error: unknown): boolean {
   return error instanceof StapelApiError && error.code === POSTS_ERROR.noteRequired;
 }
@@ -58,4 +63,10 @@ export function toPostsError(error: unknown): unknown {
     return new PostStateConflictError(error);
   }
   return error;
+}
+
+/** 503 `posts_assignees_unavailable`: this deployment cannot list assignee
+ * candidates; assignment itself still works with a known user id. */
+export function isAssigneesUnavailable(error: unknown): boolean {
+  return error instanceof StapelApiError && error.code === POSTS_ERROR.assigneesUnavailable;
 }

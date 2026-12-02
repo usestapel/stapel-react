@@ -173,13 +173,22 @@
           "order": 7,
           "noteKey": "flow.posts.track.step.7.note",
           "endpoints": []
+        },
+        {
+          "kind": "http",
+          "order": 8,
+          "noteKey": "flow.posts.track.step.8.note",
+          "endpoints": [
+            "GET /posts/api/v1/posts/<int:post_id>/assignees/"
+          ]
         }
       ],
       "endpoints": [
         "POST /posts/api/v1/posts/<int:post_id>/transition/",
         "POST /posts/api/v1/posts/<int:post_id>/assign/",
         "GET /posts/api/v1/posts/<int:post_id>/history/",
-        "GET /posts/api/v1/posts/<int:post_id>/assignments/"
+        "GET /posts/api/v1/posts/<int:post_id>/assignments/",
+        "GET /posts/api/v1/posts/<int:post_id>/assignees/"
       ]
     }
   },
@@ -191,6 +200,13 @@
       "tag": "Posts",
       "request": "AssignRequest",
       "response": "PostResponse"
+    },
+    "posts_assignees_retrieve": {
+      "method": "GET",
+      "path": "/posts/api/v1/posts/{post_id}/assignees/",
+      "tag": "Posts",
+      "request": null,
+      "response": "AssigneeCandidatesResponse"
     },
     "posts_assignments_list": {
       "method": "GET",
@@ -211,7 +227,7 @@
       "path": "/posts/api/v1/posts/",
       "tag": "Posts",
       "request": "PostCreateRequest",
-      "response": "PostResponse"
+      "response": "PostCreateResponse"
     },
     "posts_destroy": {
       "method": "DELETE",
@@ -352,6 +368,17 @@
         "posts",
         "post",
         "{postId}"
+      ]
+    },
+    "usePostAssignees": {
+      "kind": "query",
+      "operation": "assignees",
+      "queryKey": [
+        "posts",
+        "post",
+        "{postId}",
+        "assignees",
+        "{limit}"
       ]
     },
     "usePostAssignments": {
@@ -574,6 +601,23 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.posts_extra_not_allowed": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_extra_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_extra_too_large": {
+      "status": 400,
+      "params": [
+        "max"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.posts_image_ref_invalid": {
       "status": 400,
       "params": [],
@@ -721,6 +765,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.409.posts_not_assignable": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.409.posts_not_editable": {
       "status": 409,
       "params": [],
@@ -808,6 +857,11 @@
       "params": [],
       "remediation": "wait_and_retry"
     },
+    "error.503.posts_assignees_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "contact_support"
+    },
     "error.503.posts_audience_unavailable": {
       "status": 503,
       "params": [],
@@ -830,7 +884,7 @@
       {
         "flow": "posts.track",
         "event": "flow.posts.track.<step>",
-        "steps": 7
+        "steps": 8
       }
     ]
   },
@@ -861,6 +915,9 @@
     "error.400.posts_cover_not_an_image",
     "error.400.posts_empty_post",
     "error.400.posts_expires_in_past",
+    "error.400.posts_extra_not_allowed",
+    "error.400.posts_extra_required",
+    "error.400.posts_extra_too_large",
     "error.400.posts_image_ref_invalid",
     "error.400.posts_no_lifecycle",
     "error.400.posts_note_required",
@@ -889,6 +946,7 @@
     "error.406.not_acceptable",
     "error.408.request_timeout",
     "error.409.conflict",
+    "error.409.posts_not_assignable",
     "error.409.posts_not_editable",
     "error.409.posts_state_conflict",
     "error.409.posts_status_move_not_allowed",
@@ -904,6 +962,7 @@
     "error.500.internal",
     "error.503.mandate_unavailable",
     "error.503.posts_assignee_unverifiable",
+    "error.503.posts_assignees_unavailable",
     "error.503.posts_audience_unavailable",
     "error.503.posts_discussion_unavailable",
     "flow.posts.publish.description",
@@ -928,10 +987,12 @@
     "flow.posts.track.step.5.note",
     "flow.posts.track.step.6.note",
     "flow.posts.track.step.7.note",
+    "flow.posts.track.step.8.note",
     "flow.posts.track.title",
     "posts.attention.closed",
     "posts.attention.open",
     "posts.attention.overdue",
+    "posts.attention.paused",
     "posts.attention.waiting",
     "posts.error.unknown",
     "posts.state.none",
@@ -942,6 +1003,12 @@
     "posts.status.published",
     "posts.status.unknown",
     "posts.status.unpublished",
+    "posts.status_reason.blocked",
+    "posts.status_reason.declined",
+    "posts.status_reason.returned",
+    "posts.status_reason.taken_down",
+    "posts.status_reason.unknown",
+    "posts.status_reason.withdrawn",
     "posts.transition.conflict"
   ],
   "exports": {
@@ -971,10 +1038,12 @@
       "findKind",
       "flowEndpoints",
       "forgetClientKey",
+      "isAssigneesUnavailable",
       "isErrorCode",
       "isNoteRequired",
       "isStateConflict",
       "isTerminal",
+      "kindFieldPolicy",
       "lifecycleState",
       "listPaging",
       "memoryClientKeyStorage",
@@ -984,6 +1053,7 @@
       "postListQuery",
       "postStateLabel",
       "postStatusKey",
+      "postStatusReason",
       "postsErrorBundleEn",
       "postsFromPages",
       "postsI18nBundleEn",
@@ -991,6 +1061,7 @@
       "registerPostsI18n",
       "toFlowError",
       "toPostsError",
+      "transitionNeedsNote",
       "useAssignPost",
       "useAudiencePreview",
       "useCreatePost",
@@ -999,6 +1070,7 @@
       "useMovePublication",
       "useOpenDiscussion",
       "usePost",
+      "usePostAssignees",
       "usePostAssignments",
       "usePostHistory",
       "usePostKinds",
@@ -1014,6 +1086,7 @@
       "AssignBody",
       "AssignPostVariables",
       "AssignRequest",
+      "AssigneeCandidates",
       "AttentionBucket",
       "AudiencePreview",
       "ClientKeyStorage",
@@ -1027,10 +1100,12 @@
       "Post",
       "PostActions",
       "PostAssignment",
+      "PostAttention",
       "PostAuthorCard",
       "PostCategory",
       "PostCreateBody",
       "PostCreateRequest",
+      "PostCreateResult",
       "PostDiscussion",
       "PostExpiredFilter",
       "PostHistoryAxis",
@@ -1039,12 +1114,16 @@
       "PostLifecycle",
       "PostListFilter",
       "PostListParams",
+      "PostNotePolicy",
       "PostOrdering",
       "PostPage",
       "PostPageDirection",
+      "PostPresencePolicy",
       "PostState",
       "PostStateChange",
       "PostStatus",
+      "PostStatusReason",
+      "PostTransition",
       "PostUpdateBody",
       "PostUpdateRequest",
       "PostsApi",

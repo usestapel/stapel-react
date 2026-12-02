@@ -18,12 +18,13 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 
 ## Documented flows (flows.json — canonical id, steps, endpoints)
 - posts.publish: GET /posts/api/v1/posts/, GET /posts/api/v1/posts/kinds/, GET /posts/api/v1/posts/audience/, POST /posts/api/v1/posts/, GET /posts/api/v1/posts/<int:post_id>/, POST /posts/api/v1/posts/<int:post_id>/publication/, PATCH /posts/api/v1/posts/<int:post_id>/, DELETE /posts/api/v1/posts/<int:post_id>/, POST /posts/api/v1/posts/<int:post_id>/discussion/
-- posts.track: POST /posts/api/v1/posts/<int:post_id>/transition/, POST /posts/api/v1/posts/<int:post_id>/assign/, GET /posts/api/v1/posts/<int:post_id>/history/, GET /posts/api/v1/posts/<int:post_id>/assignments/
+- posts.track: POST /posts/api/v1/posts/<int:post_id>/transition/, POST /posts/api/v1/posts/<int:post_id>/assign/, GET /posts/api/v1/posts/<int:post_id>/history/, GET /posts/api/v1/posts/<int:post_id>/assignments/, GET /posts/api/v1/posts/<int:post_id>/assignees/
 
 ## Operations (typed; use the named op, never a path string)
 Request/response schema names are in manifest.json + the generated types.
 Paths are relative to `/posts/api/v1/`.
 - posts_assign_create: POST /posts/{post_id}/assign/
+- posts_assignees_retrieve: GET /posts/{post_id}/assignees/
 - posts_assignments_list: GET /posts/{post_id}/assignments/
 - posts_audience_retrieve: GET /posts/audience/
 - posts_create: POST /posts/
@@ -45,6 +46,7 @@ Paths are relative to `/posts/api/v1/`.
 - useMovePublication (mutation) → movePublication : UseMutationResult< Post, StapelApiError, MovePublicationVariables >
 - useOpenDiscussion (mutation) → openDiscussion : UseMutationResult<PostDiscussion, StapelApiError, number>
 - usePost (query) → post : UseQueryResult<Post, StapelApiError>
+- usePostAssignees (query) → assignees : UseQueryResult<AssigneeCandidates, StapelApiError>
 - usePostAssignments (query) → assignments : UseQueryResult<readonly PostAssignment[], StapelApiError>
 - usePostHistory (query) → history : UseQueryResult<readonly PostStateChange[], StapelApiError>
 - usePostKinds (query) → kinds : UseQueryResult<readonly PostKind[], StapelApiError>
@@ -55,7 +57,7 @@ Paths are relative to `/posts/api/v1/`.
 - usePosts(options?: UsePostsOptions — 1 optional) → PostsQueryResult
 
 ## Errors (render t(code, params); UX from remediation)
-70 keys (full catalog: manifest.json §errors). By remediation: fix_input 37 · retry 16 · wait_and_retry 8 · verify 5 · contact_support 2 · reauthenticate 2.
+75 keys (full catalog: manifest.json §errors). By remediation: fix_input 41 · retry 16 · wait_and_retry 8 · verify 5 · contact_support 3 · reauthenticate 2.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -71,6 +73,7 @@ Param-bearing keys (interpolation slots matter):
 - error.400.posts_audience_invalid [400] → fix_input {keys}
 - error.400.posts_body_too_long [400] → fix_input {max}
 - error.400.posts_category_unknown [400] → fix_input {category}
+- error.400.posts_extra_too_large [400] → fix_input {max}
 - error.400.posts_status_not_allowed [400] → fix_input {status}
 - error.400.posts_too_many_images [400] → fix_input {max}
 - error.400.too_many_ids [400] → fix_input {requested,limit}
@@ -85,7 +88,7 @@ Param-bearing keys (interpolation slots matter):
 
 ## Flow funnels (auto-instrumented: flow.<id>.<step> {phase})
 - flow.posts.publish.<step> — 12 documented step(s)
-- flow.posts.track.<step> — 7 documented step(s)
+- flow.posts.track.<step> — 8 documented step(s)
 
 ```tsx
 // Typed event + tracked() click (the one right way; §3.1).
