@@ -1,5 +1,0 @@
----
-"@stapel/chat-react": minor
----
-
-Follow stapel-chat 0.15.0 (contract pin moved, schema and errors regenerated). Rooms: `useUpdateConversation` (`PATCH /conversations/{id}`), `conversationWriteState` / `conversationWriteNoticeKey` from `state` and `can_post`, list filters `rooms: { hidden, pinned, membership, subject, subjectType }`, and the `chat.room.updated` / `chat.inbox.room_updated` signals applied into the cached conversation and list rows (signal kind `room`). Moderation: `useHideMessage`, `useUnhideMessage`, `useMoveMessage`; socket payloads read `hidden`, `hidden_at`, `moved_to`, `moved_from`; a hide, a move and an unhide re-delivery are applied in place as revisions; `chatMessageState` / `chatMessageNoticeKey` name the row. The inbox line says "Message hidden" for `preview_reason: "hidden"` instead of "Attachment", and the default bubble draws a notice instead of an empty box. `mentionIds` on send (REST and socket). Socket refusals `write_forbidden`, `room_closed`, `hidden`; kick reason `access_revoked` carried as `degraded.kickReason` with its own sentence; system lines for room close/reopen. Eight new error codes with ru/es texts.

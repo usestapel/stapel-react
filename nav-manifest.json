@@ -339,7 +339,7 @@
     },
     {
       "package": "@stapel/chat-react",
-      "version": "0.23.3",
+      "version": "0.24.0",
       "entries": [
         {
           "id": "chat.conversations",
@@ -1294,7 +1294,7 @@
     },
     {
       "package": "@stapel/workspaces-react",
-      "version": "0.23.1",
+      "version": "0.24.0",
       "entries": [
         {
           "id": "workspaces.list",

@@ -1,5 +1,0 @@
----
-"@stapel/workspaces-react": minor
----
-
-Follow stapel-workspaces 0.41.0 (contract pin moved, schema and errors regenerated). Membership entry in the headless entry: `useMyAccess` + `accessStateFor` / `workspaceAccessState` over the six `me/access` states, `useMyInvitations` / `useAcceptMyInvitation` (by id), join codes (`useJoinCode`, `useRotateJoinCode`, `useDisableJoinCode`, `useJoinCodeLookup` — never retried), join requests (`useSubmitJoinRequest`, `useCancelJoinRequest`, `useMyJoinRequests`, `useMyJoinRequest`, `useJoinRequests`, `useApproveJoinRequest`, `useDeclineJoinRequest`) with their query keys and invalidation. Phone invitations: `invitationAnchor`, `isPhoneSignInRequired`; the invite flow routes a phone invitation to the login slot (no email grant) or straight to the accept prompt when signed in, and a 409 `invitation_requires_phone_sign_in` claim to the login slot; the default invite page names the masked phone. Accepting by token now also invalidates the caller's standing.
