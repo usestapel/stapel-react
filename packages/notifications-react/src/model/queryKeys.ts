@@ -1,4 +1,4 @@
-import type { NotificationFeedParams } from "../api/types.js";
+import type { InboxFilters, NotificationFeedParams } from "../api/types.js";
 
 /**
  * Namespaced TanStack Query keys (frontend-standard §2 — namespaced keys).
@@ -16,6 +16,15 @@ export const notificationsQueryKeys: {
     params: NotificationFeedParams
   ): readonly ["notifications", "feed", NotificationFeedParams];
   devices(): readonly ["notifications", "devices"];
+  inbox(): readonly ["notifications", "inbox"];
+  inboxList(filters: InboxFilters): readonly ["notifications", "inbox", InboxFilters];
+  inboxUnreadAll(): readonly ["notifications", "inbox-unread"];
+  inboxUnread(
+    scopeKey: string | undefined
+  ): readonly ["notifications", "inbox-unread", string | null];
+  preferences(
+    scopeKey: string | undefined
+  ): readonly ["notifications", "preferences", string | null];
 } = {
   all: [ROOT],
   // The infinite-scroll feed shares one root key across pages (its pages live
@@ -26,4 +35,12 @@ export const notificationsQueryKeys: {
   // Both device mutations invalidate exactly this key, so the switch and the
   // server can never disagree about what is registered.
   devices: () => [ROOT, "devices"],
+  // The inbox: every filtered list under one prefix, so a signal or a write
+  // can walk them all. The badge lives under its own prefix — it is not a
+  // list, and `inbox()` matching it would feed it to the list transforms.
+  inbox: () => [ROOT, "inbox"],
+  inboxList: (filters) => [ROOT, "inbox", filters],
+  inboxUnreadAll: () => [ROOT, "inbox-unread"],
+  inboxUnread: (scopeKey) => [ROOT, "inbox-unread", scopeKey ?? null],
+  preferences: (scopeKey) => [ROOT, "preferences", scopeKey ?? null],
 };

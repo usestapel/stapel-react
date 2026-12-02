@@ -81,6 +81,25 @@ OFF with a stated reason when nothing is unread — `POST feed/read/` on a read
 feed is a legal, successful, pointless request, and a person who presses a live
 button and sees nothing change learns nothing.
 
+## Inbox and preferences (stapel-notifications 0.32)
+
+The inbox is a second list, separate from the push feed: one row per
+notification of an inbox-enabled type, whatever push did. Headless only; the
+default skin does not draw it yet.
+
+| Surface | What it does |
+|---|---|
+| `useInfiniteInbox(filters)` | `GET inbox/` with `category` / `scopeKey` / `unread`; key `inboxList(filters)`, polled like the feed when no socket is live. |
+| `useInboxUnreadCount(scopeKey?)` | `GET inbox/unread-count/` — total plus per-category counts; key `inboxUnread(scopeKey)`. |
+| `useMarkInboxRead()` | `POST inbox/read/` with `{ids}` or `{all, category?, scopeKey?}` (`InboxReadTarget`); stamps cached rows and writes the server's `unread_count` into unscoped lists and the unscoped badge, re-reads the scoped badges. |
+| `useNotificationPreferences(scopeKey?)` / `useUpdateNotificationPreferences()` | `GET/PATCH preferences/` — category × channel switches and quiet hours; the PATCH answer replaces the cache. Refusals: `error.400.notification_category_mandatory`, `unknown_notification_category`, `unknown_category_channel`, `invalid_quiet_hours`, `invalid_timezone`. |
+| `inbox.new` (`/live`) | `applyInboxArrival`: prepended to every cached list that admits it; every in-scope list's `unread_count` and the unscoped badge go up. |
+| `inbox.read` (`/live`) | `applyInboxReadSignal`: named ids are stamped; `all` re-reads the lists, because the frame does not carry the category or scope the write was narrowed by. |
+| `readPushData(data)` | The push `data` map (`docs/push.json`, `v: "1"`) typed: `inboxId`, `category`, `priority`, `badge`, `digest` for the quiet-hours summary. |
+
+A reconnect of the `/live` socket re-reads the feed, the inbox lists and the
+badges: the stream is ephemeral, so frames missed while it was down are gone.
+
 ## Extension seams (frontend-standard §7)
 
 - Client is injected via `<NotificationsProvider>` / core's `StapelConfigProvider`

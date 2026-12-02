@@ -159,6 +159,31 @@
     "en": "Platform must be one of: ios, android, web."
   },
   {
+    "code": "error.400.invalid_quiet_hours",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Quiet hours need a start and an end time in HH:MM format."
+  },
+  {
+    "code": "error.400.invalid_timezone",
+    "status": 400,
+    "params": [
+      "timezone"
+    ],
+    "remediation": "fix_input",
+    "en": "Unknown time zone: {timezone}."
+  },
+  {
+    "code": "error.400.notification_category_mandatory",
+    "status": 400,
+    "params": [
+      "category"
+    ],
+    "remediation": "fix_input",
+    "en": "Notifications of the category {category} cannot be switched off."
+  },
+  {
     "code": "error.400.read_target_required",
     "status": 400,
     "params": [],
@@ -174,6 +199,25 @@
     ],
     "remediation": "fix_input",
     "en": "Too many ids: {requested} requested, at most {limit} per batch request"
+  },
+  {
+    "code": "error.400.unknown_category_channel",
+    "status": 400,
+    "params": [
+      "category",
+      "channel"
+    ],
+    "remediation": "fix_input",
+    "en": "The category {category} is not delivered on the channel {channel}."
+  },
+  {
+    "code": "error.400.unknown_notification_category",
+    "status": 400,
+    "params": [
+      "category"
+    ],
+    "remediation": "fix_input",
+    "en": "Unknown notification category: {category}."
   },
   {
     "code": "error.400.validation_error",
@@ -209,6 +253,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Payment required"
+  },
+  {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
   },
   {
     "code": "error.403.forbidden",

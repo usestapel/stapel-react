@@ -4,7 +4,7 @@
   "version": "0.13.2",
   "backend": {
     "module": "stapel-notifications",
-    "contract": ">=0.31 <0.32"
+    "contract": ">=0.32 <0.33"
   },
   "layers": [
     "api",
@@ -23,12 +23,33 @@
       "request": null,
       "response": "PaginatedFeedItemResponseList"
     },
+    "get_notification_inbox": {
+      "method": "GET",
+      "path": "/notifications/api/v1/inbox/",
+      "tag": "Inbox",
+      "request": null,
+      "response": "PaginatedInboxItemResponseList"
+    },
+    "get_notification_inbox_unread_count": {
+      "method": "GET",
+      "path": "/notifications/api/v1/inbox/unread-count/",
+      "tag": "Inbox",
+      "request": null,
+      "response": "InboxUnreadCountResponse"
+    },
     "get_notification_keys": {
       "method": "GET",
       "path": "/notifications/api/v1/notification-keys/",
       "tag": "Translation Keys",
       "request": null,
       "response": null
+    },
+    "get_notification_preferences": {
+      "method": "GET",
+      "path": "/notifications/api/v1/preferences/",
+      "tag": "Preferences",
+      "request": null,
+      "response": "PreferencesResponse"
     },
     "list_device_tokens": {
       "method": "GET",
@@ -42,6 +63,13 @@
       "path": "/notifications/api/v1/feed/read/",
       "tag": "Feed",
       "request": "FeedReadRequest",
+      "response": "FeedReadResponse"
+    },
+    "mark_notification_inbox_read": {
+      "method": "POST",
+      "path": "/notifications/api/v1/inbox/read/",
+      "tag": "Inbox",
+      "request": "InboxReadRequest",
       "response": "FeedReadResponse"
     },
     "register_device_token": {
@@ -71,6 +99,13 @@
       "tag": "Devices",
       "request": "DeviceUnregisterRequest",
       "response": null
+    },
+    "update_notification_preferences": {
+      "method": "PATCH",
+      "path": "/notifications/api/v1/preferences/",
+      "tag": "Preferences",
+      "request": "PatchedPreferencesUpdateRequest",
+      "response": "PreferencesResponse"
     }
   },
   "hooks": {
@@ -80,6 +115,15 @@
       "queryKey": [
         "notifications",
         "devices"
+      ]
+    },
+    "useInboxUnreadCount": {
+      "kind": "query",
+      "operation": "inboxUnreadCount",
+      "queryKey": [
+        "notifications",
+        "inbox-unread",
+        "{…}"
       ]
     },
     "useMarkFeedRead": {
@@ -92,6 +136,10 @@
         ]
       ]
     },
+    "useMarkInboxRead": {
+      "kind": "mutation",
+      "operation": "markInboxRead"
+    },
     "useNotificationFeed": {
       "kind": "query",
       "operation": "feed",
@@ -99,6 +147,15 @@
         "notifications",
         "feed",
         "{params}"
+      ]
+    },
+    "useNotificationPreferences": {
+      "kind": "query",
+      "operation": "preferences",
+      "queryKey": [
+        "notifications",
+        "preferences",
+        "{…}"
       ]
     },
     "useRegisterDevice": {
@@ -128,6 +185,17 @@
         [
           "notifications",
           "devices"
+        ]
+      ]
+    },
+    "useUpdateNotificationPreferences": {
+      "kind": "mutation",
+      "operation": "updatePreferences",
+      "invalidates": [
+        [
+          "notifications",
+          "preferences",
+          "{…}"
         ]
       ]
     }
@@ -254,6 +322,25 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.invalid_quiet_hours": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.invalid_timezone": {
+      "status": 400,
+      "params": [
+        "timezone"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.notification_category_mandatory": {
+      "status": 400,
+      "params": [
+        "category"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.read_target_required": {
       "status": 400,
       "params": [],
@@ -264,6 +351,21 @@
       "params": [
         "requested",
         "limit"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.unknown_category_channel": {
+      "status": 400,
+      "params": [
+        "category",
+        "channel"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.400.unknown_notification_category": {
+      "status": 400,
+      "params": [
+        "category"
       ],
       "remediation": "fix_input"
     },
@@ -291,6 +393,11 @@
       "status": 402,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -526,13 +633,19 @@
     "error.400.invalid_ad_id",
     "error.400.invalid_device_id",
     "error.400.invalid_platform",
+    "error.400.invalid_quiet_hours",
+    "error.400.invalid_timezone",
+    "error.400.notification_category_mandatory",
     "error.400.read_target_required",
     "error.400.too_many_ids",
+    "error.400.unknown_category_channel",
+    "error.400.unknown_notification_category",
     "error.400.validation_error",
     "error.400.verification_failed",
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",
@@ -629,9 +742,12 @@
       "NOTIFICATIONS_ERROR_CODES",
       "NOTIFICATIONS_FLOWS",
       "NOTIFICATIONS_I18N_KEYS",
+      "NOTIFICATION_DIGEST_TYPE",
       "NotificationFeed",
       "NotificationsProvider",
       "NotificationsRuntimeContext",
+      "applyInboxArrival",
+      "applyInboxReadSignal",
       "applyReadSignal",
       "canFingerprint",
       "createFlowMachine",
@@ -644,23 +760,33 @@
       "flowEndpoints",
       "formatDateTime",
       "formatFeedTime",
+      "inboxAdmits",
+      "inboxReadBody",
       "isErrorCode",
       "isFeedItemUnread",
+      "isInboxItemUnread",
       "markReadLocally",
+      "mergeArrivedInboxItem",
       "mergeArrivedItem",
       "notificationsErrorBundleEn",
       "notificationsI18nBundleEn",
       "notificationsQueryKeys",
+      "readPushData",
       "registerNotificationsI18n",
+      "stampInboxRead",
       "toFlowError",
       "tokenFingerprint",
       "unreadCountOf",
       "useDevices",
       "useFeedDelivery",
       "useFlow",
+      "useInboxUnreadCount",
+      "useInfiniteInbox",
       "useInfiniteNotificationFeed",
       "useMarkFeedRead",
+      "useMarkInboxRead",
       "useNotificationFeed",
+      "useNotificationPreferences",
       "useNotificationsAnalytics",
       "useNotificationsApi",
       "useNotificationsRuntime",
@@ -668,9 +794,12 @@
       "useRegisterDevice",
       "useUnreadCount",
       "useUnregisterDevice",
-      "useUnregisterDeviceById"
+      "useUnregisterDeviceById",
+      "useUpdateNotificationPreferences"
     ],
     "types": [
+      "CategoryPreference",
+      "ChannelSwitch",
       "CreateNotificationsRuntimeOptions",
       "DeviceListItem",
       "DeviceRegistrationBag",
@@ -691,10 +820,22 @@
       "FlowMachine",
       "FlowMachineOptions",
       "FlowStateBase",
+      "InboxCache",
+      "InboxFilters",
+      "InboxItem",
+      "InboxPage",
+      "InboxParams",
+      "InboxReadRequest",
+      "InboxReadSignal",
+      "InboxReadTarget",
+      "InboxUnreadCount",
       "MarkFeedReadContext",
       "NotificationFeedBag",
       "NotificationFeedPage",
       "NotificationFeedParams",
+      "NotificationPreferences",
+      "NotificationPreferencesPatch",
+      "NotificationPriority",
       "NotificationsApi",
       "NotificationsErrorCode",
       "NotificationsErrorSpec",
@@ -703,8 +844,11 @@
       "NotificationsI18nKey",
       "NotificationsRuntime",
       "Platform",
+      "PreferenceSwitch",
       "PushBlockedReason",
+      "PushData",
       "PushState",
+      "QuietHours",
       "RegisterDeviceVariables",
       "Remediation",
       "Schemas"

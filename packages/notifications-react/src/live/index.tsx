@@ -43,7 +43,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useStream } from "@stapel/realtime/react";
 import type { RealtimeFrame, RealtimeStreamStatus } from "@stapel/realtime";
-import type { FeedItem } from "../api/types.js";
+import type { FeedItem, InboxItem } from "../api/types.js";
+import { applyInboxArrival, applyInboxReadSignal } from "../model/inbox.js";
 import { notificationsQueryKeys } from "../model/queryKeys.js";
 import { applyReadSignal, mergeArrivedItem } from "../model/feedCache.js";
 import type { FeedCache, FeedReadSignal } from "../model/feedCache.js";
@@ -71,6 +72,14 @@ export const NOTIFICATION_NEW_SIGNAL = "notification.new";
  * correcting each other in a loop.
  */
 export const NOTIFICATION_READ_SIGNAL = "notification.read";
+
+/** An inbox row was written (stapel-notifications 0.32.0); the payload is the
+ * `GET inbox/` item field-for-field. */
+export const INBOX_NEW_SIGNAL = "inbox.new";
+
+/** `POST inbox/read/` changed something; same payload shape as
+ * `notification.read`, with the whole inbox's `unread_count`. */
+export const INBOX_READ_SIGNAL = "inbox.read";
 
 /** The read-only socket route the module mounts. No user segment: the stream
  * key comes from the authenticated scope, server-side. */
@@ -154,6 +163,42 @@ function readFeedItem(payload: Readonly<Record<string, unknown>>): FeedItem | un
   };
 }
 
+function optionalString(value: unknown): string | null | undefined {
+  return typeof value === "string" ? value : value === null ? null : undefined;
+}
+
+/** An `inbox.new` payload as an {@link InboxItem}, or `undefined` when a
+ * required field is missing or mistyped. */
+function readInboxItem(payload: Readonly<Record<string, unknown>>): InboxItem | undefined {
+  const { id, notification_type, category, priority, title, body, created_at, data, read_at } = payload;
+  if (
+    typeof id !== "string" ||
+    typeof notification_type !== "string" ||
+    typeof category !== "string" ||
+    typeof priority !== "string" ||
+    typeof title !== "string" ||
+    typeof body !== "string" ||
+    typeof created_at !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    id,
+    notification_type,
+    category,
+    priority,
+    title,
+    body,
+    created_at,
+    url: optionalString(payload["url"]) ?? null,
+    scope_key: optionalString(payload["scope_key"]) ?? null,
+    object_type: optionalString(payload["object_type"]) ?? null,
+    object_id: optionalString(payload["object_id"]) ?? null,
+    data: typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {},
+    read_at: typeof read_at === "string" ? read_at : null,
+  };
+}
+
 /**
  * A `notification.read` payload off the wire, or `undefined` when it is not
  * one.
@@ -188,6 +233,8 @@ export interface NotificationsLiveProps {
   /** Called for every arriving row, after the cache merge — a host's hook for
    * a toast or a title-bar count. */
   readonly onNotification?: (item: FeedItem) => void;
+  /** Called for every arriving inbox row, after the cache merge. */
+  readonly onInboxItem?: (item: InboxItem) => void;
   readonly children?: ReactNode;
 }
 
@@ -196,15 +243,30 @@ export interface NotificationsLiveProps {
  * to every notifications skin below it. Renders nothing of its own.
  */
 export function NotificationsLive(props: NotificationsLiveProps): ReactElement {
-  const { userId, url, enabled = true, onNotification, children } = props;
+  const { userId, url, enabled = true, onNotification, onInboxItem, children } = props;
   const queryClient: QueryClient = useQueryClient();
   const stream = notificationsInboxStream(userId);
 
   const notify = useRef(onNotification);
   notify.current = onNotification;
+  const notifyInbox = useRef(onInboxItem);
+  notifyInbox.current = onInboxItem;
 
   const onFrame = useCallback(
     (frame: RealtimeFrame): void => {
+      if (frame.type === INBOX_NEW_SIGNAL) {
+        const item = readInboxItem(frame.payload);
+        if (item === undefined) return;
+        applyInboxArrival(queryClient, item);
+        notifyInbox.current?.(item);
+        return;
+      }
+      if (frame.type === INBOX_READ_SIGNAL) {
+        const signal = readReadSignal(frame.payload);
+        if (signal === undefined) return;
+        applyInboxReadSignal(queryClient, signal, new Date().toISOString());
+        return;
+      }
       if (frame.type === NOTIFICATION_NEW_SIGNAL) {
         const item = readFeedItem(frame.payload);
         if (item === undefined) return;
@@ -243,6 +305,8 @@ export function NotificationsLive(props: NotificationsLiveProps): ReactElement {
   useEffect(() => {
     if (!live) return;
     void queryClient.invalidateQueries({ queryKey: notificationsQueryKeys.feed() });
+    void queryClient.invalidateQueries({ queryKey: notificationsQueryKeys.inbox() });
+    void queryClient.invalidateQueries({ queryKey: notificationsQueryKeys.inboxUnreadAll() });
   }, [live, queryClient]);
 
   const delivery = useMemo<FeedDelivery>(

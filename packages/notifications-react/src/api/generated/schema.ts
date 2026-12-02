@@ -148,6 +148,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications/api/v1/inbox/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the notification inbox
+         * @description The caller's inbox, newest first, anchor-paginated. Every notification of an inbox-enabled type is here whether or not a push, e-mail or SMS went out (muted category, quiet hours, no device). Filters: `category`, `scope_key`, `unread=true`. The envelope's `unread_count` is the badge.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["get_notification_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/api/v1/inbox/read/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark inbox items read
+         * @description Send exactly one of `ids` (at most 500) or `all: true` (narrowed by `category` / `scope_key` when given). Idempotent: `marked` counts what this call changed. `unread_count` is the caller's whole-inbox unread total after the write. Foreign or unknown ids are ignored. When something changed, `inbox.read` goes out on `notifications:user:<id>`.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["mark_notification_inbox_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/api/v1/inbox/unread-count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count unread inbox items
+         * @description The badge without a page: unread items in the caller's inbox, total and per category, optionally in one `scope_key`.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["get_notification_inbox_unread_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications/api/v1/notification-keys/": {
         parameters: {
             query?: never;
@@ -170,10 +236,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications/api/v1/preferences/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get notification preferences
+         * @description Every declared category with one switch per channel its notifications use (`enabled` is the caller's effective answer, `default` the server's), and the quiet-hours window. With `scope_key` the switches are the ones that apply inside that scope.
+         *
+         *     **Permissions:** `IsNotAnonymousUser`
+         */
+        get: operations["get_notification_preferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change notification preferences
+         * @description Set switches (`enabled: null` returns a switch to its default — or, with `scope_key`, to the caller's general answer) and/or the quiet-hours window. All-or-nothing: one invalid switch changes nothing. A mandatory category cannot be switched. Answers the preferences as they now are.
+         *
+         *     **Permissions:** `IsNotAnonymousUser`
+         */
+        patch: operations["update_notification_preferences"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One notification category as the caller's preferences screen shows it. */
+        CategoryPreferenceItem: {
+            /**
+             * @description Category key
+             * @example announcements
+             */
+            category: string;
+            /**
+             * @description Translation key of the category's title
+             * @example settings.notifications.announcements
+             */
+            title_key: string;
+            /**
+             * @description True for a category the caller cannot switch off
+             * @example false
+             */
+            mandatory: boolean;
+            /** @description One switch per channel the category's notifications use */
+            channels: components["schemas"]["ChannelSwitch"][];
+            /**
+             * @description Translation key of a longer description, or null
+             * @example settings.notifications.announcements.hint
+             */
+            description_key?: string | null;
+        };
+        /** @description One channel's switch inside one category. */
+        ChannelSwitch: {
+            /**
+             * @description Channel name
+             * @example push
+             */
+            channel: string;
+            /**
+             * @description Whether this channel delivers this category to the caller (in the scope asked)
+             * @example true
+             */
+            enabled: boolean;
+            /**
+             * @description The server-configured default for this switch
+             * @example true
+             */
+            default: boolean;
+        };
         /**
          * @description One push device registered to the caller.
          *
@@ -356,18 +493,133 @@ export interface components {
              */
             unread_count: number;
         };
+        /**
+         * @description One notification in the caller's inbox.
+         *
+         *     Written for every notification of an inbox-enabled type, whether or not a
+         *     push, e-mail or SMS went out — a muted category or quiet hours change
+         *     what is delivered, never what is here.
+         */
+        InboxItemResponse: {
+            /**
+             * Format: uuid
+             * @description Inbox item UUID — mark it read with POST inbox/read/ {ids:[id]}
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
+            id: string;
+            /**
+             * @description Type
+             * @example news.important
+             */
+            notification_type: string;
+            /**
+             * @description The type's notification category (empty when it declares none)
+             * @example announcements
+             */
+            category: string;
+            /**
+             * @description normal, important or critical
+             * @example important
+             */
+            priority: string;
+            /**
+             * @description Title
+             * @example Water supply interrupted
+             */
+            title: string;
+            /**
+             * @description Short text
+             * @example Water is off on your street from 10:00 to 14:00.
+             */
+            body: string;
+            /**
+             * @description ISO 8601 timestamp
+             * @example 2026-03-17T10:30:00Z
+             */
+            created_at: string;
+            /**
+             * @description Deep link to the related object, or null
+             * @example /news/42
+             */
+            url?: string | null;
+            /**
+             * @description The scope (workspace, project…) the notification belongs to, or null
+             * @example ws:8f14e45f
+             */
+            scope_key?: string | null;
+            /**
+             * @description Type of the related object, or null
+             * @example post
+             */
+            object_type?: string | null;
+            /**
+             * @description Id of the related object, or null
+             * @example 8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e
+             */
+            object_id?: string | null;
+            /**
+             * @description Declared extra data
+             * @example {}
+             */
+            data?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description ISO 8601 timestamp the recipient read it, or null while unread
+             * @example 2026-03-17T11:04:52Z
+             */
+            read_at?: string | null;
+        };
+        /** @description Mark inbox items read. Send exactly one of ``ids`` or ``all``. */
+        InboxReadRequest: {
+            /** @description Inbox item ids to mark read (at most 500) */
+            ids?: string[];
+            /**
+             * @description Mark every unread item read — narrowed by `category` and `scope_key` when given
+             * @example false
+             */
+            all?: boolean;
+            /**
+             * @description With `all`: only this category
+             * @example announcements
+             */
+            category?: string | null;
+            /**
+             * @description With `all`: only this scope
+             * @example ws:8f14e45f
+             */
+            scope_key?: string | null;
+        };
+        /** @description Unread inbox items — the badge, without loading a page. */
+        InboxUnreadCountResponse: {
+            /**
+             * @description Unread items in the caller's inbox (in the scope, when one was asked)
+             * @example 3
+             */
+            unread_count: number;
+            /**
+             * @description Unread items per category; the key "" counts types without a category
+             * @example {
+             *       "announcements": 2,
+             *       "appeals": 1
+             *     }
+             */
+            categories?: {
+                [key: string]: unknown;
+            };
+        };
         PaginatedFeedItemResponseList: {
             items: components["schemas"]["FeedItemResponse"][];
             /**
-             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @description Anchor value for next page. Opaque string; pass it back as `anchor` unchanged.
              * @example null
              */
-            next_anchor?: (string | number) | null;
+            next_anchor?: string | null;
             /**
-             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @description Anchor value for previous page. Opaque string; pass it back as `anchor` unchanged.
              * @example null
              */
-            prev_anchor?: (string | number) | null;
+            prev_anchor?: string | null;
             /**
              * @description Whether there are more items after this page
              * @example false
@@ -388,6 +640,135 @@ export interface components {
              * @example 0
              */
             unread_count: number;
+        };
+        PaginatedInboxItemResponseList: {
+            items: components["schemas"]["InboxItemResponse"][];
+            /**
+             * @description Anchor value for next page. Opaque string; pass it back as `anchor` unchanged.
+             * @example null
+             */
+            next_anchor?: string | null;
+            /**
+             * @description Anchor value for previous page. Opaque string; pass it back as `anchor` unchanged.
+             * @example null
+             */
+            prev_anchor?: string | null;
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
+            has_next: boolean;
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
+            has_prev: boolean;
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
+            count: number;
+            /**
+             * @description Unread items in the caller's inbox (in `scope_key` when given) — not just this page and not narrowed by `category`.
+             * @example 0
+             */
+            unread_count: number;
+        };
+        /** @description Change switches and/or the quiet-hours window. Omitted parts are unchanged. */
+        PatchedPreferencesUpdateRequest: {
+            /** @description Switches to set */
+            switches?: components["schemas"]["PreferenceSwitchRequest"][];
+            /** @description The new quiet-hours window */
+            quiet_hours?: components["schemas"]["QuietHoursSetting"] | null;
+            /**
+             * @description Apply the switches only inside this scope (null: everywhere)
+             * @example ws:8f14e45f
+             */
+            scope_key?: string | null;
+        };
+        /** @description Set one category/channel switch. */
+        PreferenceSwitchRequest: {
+            /**
+             * @description Category key
+             * @example discussions
+             */
+            category: string;
+            /**
+             * @description Channel name
+             * @example push
+             */
+            channel: string;
+            /**
+             * @description The new value; null removes the caller's choice so the default (or, in a scope, the general answer) applies again
+             * @example false
+             */
+            enabled?: boolean | null;
+        };
+        /** @description The caller's notification preferences. */
+        PreferencesResponse: {
+            /**
+             * @description Every declared category, in the server's order
+             * @example [
+             *       {
+             *         "category": "announcements",
+             *         "title_key": "settings.notifications.announcements",
+             *         "description_key": null,
+             *         "mandatory": false,
+             *         "channels": [
+             *           {
+             *             "channel": "push",
+             *             "enabled": true,
+             *             "default": true
+             *           }
+             *         ]
+             *       }
+             *     ]
+             */
+            categories: components["schemas"]["CategoryPreferenceItem"][];
+            /**
+             * @description The quiet-hours window
+             * @example {
+             *       "enabled": true,
+             *       "start": "22:00",
+             *       "end": "08:00",
+             *       "timezone": "Europe/Berlin"
+             *     }
+             */
+            quiet_hours: components["schemas"]["QuietHoursSetting"];
+            /**
+             * @description The scope these switches were read for, or null for the caller's general answer
+             * @example ws:8f14e45f
+             */
+            scope_key?: string | null;
+        };
+        /**
+         * @description The caller's quiet-hours window.
+         *
+         *     During it, ordinary pushes and SMS are held and sent when it ends (several
+         *     held pushes arrive as one summary); the inbox fills as usual; critical
+         *     notifications are not held.
+         */
+        QuietHoursSetting: {
+            /**
+             * @description Whether the window is on
+             * @example true
+             */
+            enabled: boolean;
+            /**
+             * @description Local start time, HH:MM
+             * @example 22:00
+             */
+            start: string;
+            /**
+             * @description Local end time, HH:MM — earlier than start for a window across midnight
+             * @example 08:00
+             */
+            end: string;
+            /**
+             * @description IANA time zone the times are read in; null uses the server's choice
+             * @example Europe/Berlin
+             */
+            timezone?: string | null;
         };
         /** @description Structured error returned by all Stapel API endpoints. */
         StapelError: {
@@ -618,7 +999,7 @@ export interface operations {
     get_notification_feed: {
         parameters: {
             query?: {
-                /** @description Anchor value to paginate from (exclusive) */
+                /** @description Opaque anchor from a previous page's next_anchor or prev_anchor (exclusive) */
                 anchor?: string;
                 /** @description Pagination direction */
                 direction?: "next" | "prev" | "center";
@@ -674,6 +1055,93 @@ export interface operations {
             };
         };
     };
+    get_notification_inbox: {
+        parameters: {
+            query?: {
+                /** @description Opaque anchor from a previous page's next_anchor or prev_anchor (exclusive) */
+                anchor?: string;
+                /** @description Only this category. */
+                category?: string;
+                /** @description Pagination direction */
+                direction?: "next" | "prev" | "center";
+                /** @description Number of items (default 20, max 50) */
+                limit?: number;
+                /** @description Only this scope. */
+                scope_key?: string;
+                /** @description Only unread items. */
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedInboxItemResponseList"];
+                };
+            };
+        };
+    };
+    mark_notification_inbox_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InboxReadRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["InboxReadRequest"];
+                "multipart/form-data": components["schemas"]["InboxReadRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedReadResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    get_notification_inbox_unread_count: {
+        parameters: {
+            query?: {
+                /** @description Only this scope. */
+                scope_key?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxUnreadCountResponse"];
+                };
+            };
+        };
+    };
     get_notification_keys: {
         parameters: {
             query?: never;
@@ -691,6 +1159,77 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    get_notification_preferences: {
+        parameters: {
+            query?: {
+                /** @description Read the switches for this scope. */
+                scope_key?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    update_notification_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPreferencesUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPreferencesUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedPreferencesUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
                 };
             };
         };

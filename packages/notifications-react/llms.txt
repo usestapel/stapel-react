@@ -1,6 +1,6 @@
 # @stapel/notifications-react 0.13.2
 
-Headless React flow pair for stapel-notifications (contract >=0.31 <0.32) — business + state, zero visual opinion.
+Headless React flow pair for stapel-notifications (contract >=0.32 <0.33) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -22,30 +22,40 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 Request/response schema names are in manifest.json + the generated types.
 Paths are relative to `/notifications/api/v1/`.
 - get_notification_feed: GET /feed/
+- get_notification_inbox: GET /inbox/
+- get_notification_inbox_unread_count: GET /inbox/unread-count/
 - get_notification_keys: GET /notification-keys/
+- get_notification_preferences: GET /preferences/
 - list_device_tokens: GET /devices/
 - mark_notification_feed_read: POST /feed/read/
+- mark_notification_inbox_read: POST /inbox/read/
 - register_device_token: POST /devices/
 - unregister_device: DELETE /devices/by-id/{device_id}/
 - unregister_device_token: DELETE /devices/{token}/
 - unregister_push_device: POST /devices/unregister/
+- update_notification_preferences: PATCH /preferences/
 
 ## Query hooks (server state; keys come only from the key factory)
 - useDevices (query) → listDevices : UseQueryResult< readonly DeviceListItem[], StapelApiError >
+- useInboxUnreadCount (query) → inboxUnreadCount : UseQueryResult<InboxUnreadCount, StapelApiError>
 - useMarkFeedRead (mutation) → markFeedRead : UseMutationResult< FeedReadResponse, StapelApiError, FeedReadTarget, MarkFeedReadContext >
+- useMarkInboxRead (mutation) → markInboxRead : UseMutationResult<FeedReadResponse, StapelApiError, InboxReadTarget>
 - useNotificationFeed (query) → feed : UseQueryResult<NotificationFeedPage, StapelApiError>
+- useNotificationPreferences (query) → preferences : UseQueryResult<NotificationPreferences, StapelApiError>
 - useRegisterDevice (mutation) → registerDevice : UseMutationResult< DeviceTokenResponse, StapelApiError, RegisterDeviceVariables >
 - useUnregisterDevice (mutation) → unregisterDevice : UseMutationResult< void, StapelApiError, string >
 - useUnregisterDeviceById (mutation) → unregisterDeviceById : UseMutationResult< void, StapelApiError, number >
+- useUpdateNotificationPreferences (mutation) → updatePreferences : UseMutationResult< NotificationPreferences, StapelApiError, NotificationPreferencesPatch >
 
 ## Other hooks (call shape; a REQUIRED option missing is a type error)
 - useInfiniteNotificationFeed(limit?: number) → UseInfiniteQueryResult< InfiniteData<NotificationFeedPage, …
 - useUnreadCount() → LoadState<number>
 - useFeedDelivery() → FeedDelivery
 - usePageVisible() → boolean
+- useInfiniteInbox(filters?: InboxFilters, limit?: number) → UseInfiniteQueryResult<InboxCache, StapelApiError>
 
 ## Errors (render t(code, params); UX from remediation)
-49 keys (full catalog: manifest.json §errors). By remediation: fix_input 22 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+55 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -58,7 +68,11 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.invalid_timezone [400] → fix_input {timezone}
+- error.400.notification_category_mandatory [400] → fix_input {category}
 - error.400.too_many_ids [400] → fix_input {requested,limit}
+- error.400.unknown_category_channel [400] → fix_input {category,channel}
+- error.400.unknown_notification_category [400] → fix_input {category}
 - error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)

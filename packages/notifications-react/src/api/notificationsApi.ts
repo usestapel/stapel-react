@@ -7,9 +7,15 @@ import type {
   FeedReadTarget,
   NotificationFeedPage,
   NotificationFeedParams,
+  InboxPage,
+  InboxParams,
+  InboxReadTarget,
+  InboxUnreadCount,
+  NotificationPreferences,
+  NotificationPreferencesPatch,
   Platform,
 } from "./types.js";
-import { feedReadBody } from "./types.js";
+import { feedReadBody, inboxReadBody } from "./types.js";
 
 /**
  * CSRF rule for cookie-authenticated browser clients (mirrors auth-react): the
@@ -80,6 +86,17 @@ export interface NotificationsApi {
    * recovery is the same either way (re-read the feed).
    */
   markFeedRead(target: FeedReadTarget): Promise<FeedReadResponse>;
+  /** A page of the inbox (stapel-notifications 0.32.0), newest first. */
+  inbox(params?: InboxParams): Promise<InboxPage>;
+  /** The inbox badge — total and per category, optionally in one scope. */
+  inboxUnreadCount(scopeKey?: string): Promise<InboxUnreadCount>;
+  /** Mark inbox rows read; `marked` is what changed, `unread_count` is the
+   * whole inbox's afterwards. Emits `inbox.read` when something changed. */
+  markInboxRead(target: InboxReadTarget): Promise<FeedReadResponse>;
+  /** The caller's switches and quiet hours (general, or in one scope). */
+  preferences(scopeKey?: string): Promise<NotificationPreferences>;
+  /** Change switches and/or quiet hours; answers the new state. */
+  updatePreferences(patch: NotificationPreferencesPatch): Promise<NotificationPreferences>;
 }
 
 export function createNotificationsApi(client: StapelClient): NotificationsApi {
@@ -111,5 +128,31 @@ export function createNotificationsApi(client: StapelClient): NotificationsApi {
 
     markFeedRead: (target) =>
       client.post("/feed/read/", feedReadBody(target), mutating()),
+
+    inbox: (params) => {
+      const query: Record<string, string | number> = {};
+      if (params?.anchor !== undefined) query.anchor = params.anchor;
+      if (params?.direction !== undefined) query.direction = params.direction;
+      if (params?.limit !== undefined) query.limit = params.limit;
+      if (params?.category !== undefined) query.category = params.category;
+      if (params?.scopeKey !== undefined) query.scope_key = params.scopeKey;
+      if (params?.unread === true) query.unread = "true";
+      return client.get("/inbox/", { query });
+    },
+
+    inboxUnreadCount: (scopeKey) =>
+      client.get("/inbox/unread-count/", {
+        query: scopeKey !== undefined ? { scope_key: scopeKey } : {},
+      }),
+
+    markInboxRead: (target) =>
+      client.post("/inbox/read/", inboxReadBody(target), mutating()),
+
+    preferences: (scopeKey) =>
+      client.get("/preferences/", {
+        query: scopeKey !== undefined ? { scope_key: scopeKey } : {},
+      }),
+
+    updatePreferences: (patch) => client.patch("/preferences/", patch, mutating()),
   };
 }

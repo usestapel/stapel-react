@@ -18,6 +18,8 @@ export {
   feedItemLink,
   feedReadBody,
   isFeedItemUnread,
+  inboxReadBody,
+  isInboxItemUnread,
 } from "./api/types.js";
 export type {
   Schemas,
@@ -31,6 +33,20 @@ export type {
   NotificationFeedPage,
   NotificationFeedParams,
   Platform,
+  InboxItem,
+  InboxPage,
+  InboxReadRequest,
+  InboxReadTarget,
+  InboxFilters,
+  InboxParams,
+  InboxUnreadCount,
+  NotificationPriority,
+  NotificationPreferences,
+  NotificationPreferencesPatch,
+  CategoryPreference,
+  ChannelSwitch,
+  QuietHours,
+  PreferenceSwitch,
 } from "./api/types.js";
 
 // ── flows ────────────────────────────────────────────────────────────────────
@@ -110,6 +126,25 @@ export type {
   FeedDeliveryMode,
   FeedRefusalKind,
 } from "./model/delivery.js";
+
+// the inbox (0.32.0): reads, mark-read, preferences, and the cache transforms
+// `/live` applies for `inbox.new` / `inbox.read`
+export {
+  useInfiniteInbox,
+  useInboxUnreadCount,
+  useNotificationPreferences,
+  useMarkInboxRead,
+  useUpdateNotificationPreferences,
+  inboxAdmits,
+  mergeArrivedInboxItem,
+  stampInboxRead,
+  applyInboxArrival,
+  applyInboxReadSignal,
+} from "./model/inbox.js";
+export type { InboxCache, InboxReadSignal } from "./model/inbox.js";
+// the push payload's `data` map, typed (docs/push.json contract v "1")
+export { readPushData, NOTIFICATION_DIGEST_TYPE } from "./model/push.js";
+export type { PushData } from "./model/push.js";
 
 // this device's identity in a registry that never echoes tokens
 export { canFingerprint, tokenFingerprint } from "./model/fingerprint.js";

@@ -58,7 +58,96 @@ export type FeedReadRequest = Schemas["FeedReadRequest"];
  * `unread_count` is the caller's remaining unread total after the write. */
 export type FeedReadResponse = Schemas["FeedReadResponse"];
 
+/**
+ * One inbox row (stapel-notifications 0.32.0) — a notification of an
+ * inbox-enabled type, present whether or not a push, e-mail or SMS went out.
+ * `priority` is a {@link NotificationPriority}; `read_at` reads through
+ * {@link isInboxItemUnread} for the same reason as the feed's.
+ */
+export type InboxItem = Schemas["InboxItemResponse"];
+/** GET /inbox/ 200 body. `unread_count` is the whole inbox's (in `scope_key`
+ * when one was asked) — never the page's and never narrowed by `category`. */
+export type InboxPage = Schemas["PaginatedInboxItemResponseList"];
+/** POST /inbox/read/ request body; build it from {@link InboxReadTarget}. */
+export type InboxReadRequest = Schemas["InboxReadRequest"];
+/** GET/PATCH /preferences/ 200 body — every category × channel switch plus
+ * the quiet-hours window. */
+export type NotificationPreferences = Schemas["PreferencesResponse"];
+/** One category on the preferences screen. */
+export type CategoryPreference = Schemas["CategoryPreferenceItem"];
+/** One channel's switch inside a category. */
+export type ChannelSwitch = Schemas["ChannelSwitch"];
+/** The quiet-hours window (`HH:MM` local times, IANA zone or null). */
+export type QuietHours = Schemas["QuietHoursSetting"];
+/** One switch to set; `enabled: null` returns it to the default. */
+export type PreferenceSwitch = Schemas["PreferenceSwitchRequest"];
+/** PATCH /preferences/ body — omitted parts are unchanged. All-or-nothing:
+ * one invalid switch changes nothing. */
+export type NotificationPreferencesPatch = Schemas["PatchedPreferencesUpdateRequest"];
+
 // ── documented corrections (drf-spectacular under-describes) ──────────────────
+
+/** The three priorities the backend writes into `InboxItem.priority` (typed
+ * as a bare string on the wire). */
+export type NotificationPriority = "normal" | "important" | "critical";
+
+/** The inbox twin of {@link isFeedItemUnread}. */
+export function isInboxItemUnread(item: InboxItem): boolean {
+  return item.read_at === null || item.read_at === undefined;
+}
+
+/**
+ * GET /inbox/unread-count/ 200 body. The generated schema types `categories`
+ * as `unknown` values; the endpoint writes integers (the key `""` counts
+ * types without a category).
+ */
+export interface InboxUnreadCount {
+  readonly unread_count: number;
+  readonly categories?: Readonly<Record<string, number>>;
+}
+
+/** Filters for GET /inbox/ — part of the list's query key. */
+export interface InboxFilters {
+  readonly category?: string;
+  readonly scopeKey?: string;
+  /** Only unread rows. */
+  readonly unread?: boolean;
+}
+
+/** Anchor pagination plus filters for one GET /inbox/ page. */
+export interface InboxParams extends InboxFilters {
+  readonly anchor?: string;
+  readonly direction?: "next" | "prev" | "center";
+  readonly limit?: number;
+}
+
+/**
+ * What POST /inbox/read/ marks: named ids, or everything — optionally only
+ * in one category and/or scope. Neither-nor and both are unconstructible.
+ */
+export type InboxReadTarget =
+  | {
+      readonly ids: readonly string[];
+      readonly all?: undefined;
+      readonly category?: undefined;
+      readonly scopeKey?: undefined;
+    }
+  | {
+      readonly all: true;
+      readonly ids?: undefined;
+      readonly category?: string;
+      readonly scopeKey?: string;
+    };
+
+/** An {@link InboxReadTarget} as the wire body — exactly one target key. */
+export function inboxReadBody(target: InboxReadTarget): InboxReadRequest {
+  if (target.all !== true) return { ids: [...target.ids] };
+  return {
+    all: true,
+    ...(target.category !== undefined ? { category: target.category } : {}),
+    ...(target.scopeKey !== undefined ? { scope_key: target.scopeKey } : {}),
+  };
+}
 
 /**
  * Is this row still unread?
