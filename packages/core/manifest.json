@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/core",
-  "version": "0.32.0",
+  "version": "0.32.1",
   "backend": null,
   "description": "Stapel frontend runtime (L0): typed fetch with the Stapel error envelope, auth token/refresh seams, verification-403 interception, TanStack Query layer with per-user persistence, i18n engine, config provider, breakpoints hook. The /dom subpath is the document runtime every UI paradigm shares (theme mode and brand scope, dialog surface, page scroll lock, element width, visuallyHidden), with no component library.",
   "flows": {},
