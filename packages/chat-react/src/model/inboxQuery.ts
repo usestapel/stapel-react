@@ -90,6 +90,40 @@ export interface ChatInboxFilter {
    * the value from a URL it already debounced.
    */
   readonly searchDebounceMs?: number;
+  /**
+   * Room filters (stapel-chat 0.15.0), applied server-side and part of the
+   * cache key: `hidden` lists hidden rooms, `pinned` only pinned ones,
+   * `membership` explicit threads or scope-read rooms, `subject` with or
+   * without a subject, `subjectType` one subject type.
+   */
+  readonly rooms?: ChatRoomFilter;
+}
+
+/** Server-side room filters of the conversation list. */
+export interface ChatRoomFilter {
+  readonly hidden?: boolean;
+  readonly pinned?: boolean;
+  readonly membership?: "explicit" | "scope";
+  readonly subject?: "any" | "none";
+  readonly subjectType?: string;
+}
+
+/** Only the set room filters, in a stable shape for a cache key. */
+export function normalizeRoomFilter(filter: ChatRoomFilter | undefined): ChatRoomFilter {
+  const out: {
+    hidden?: boolean;
+    pinned?: boolean;
+    membership?: "explicit" | "scope";
+    subject?: "any" | "none";
+    subjectType?: string;
+  } = {};
+  if (filter?.hidden === true) out.hidden = true;
+  if (filter?.pinned === true) out.pinned = true;
+  if (filter?.membership !== undefined) out.membership = filter.membership;
+  if (filter?.subject !== undefined) out.subject = filter.subject;
+  const type = filter?.subjectType?.trim() ?? "";
+  if (type !== "") out.subjectType = type;
+  return out;
 }
 
 /**
@@ -161,12 +195,17 @@ export function useSettledInboxFilter(
   readonly search: string;
   readonly unreadOnly: boolean;
   readonly left: boolean;
+  readonly rooms?: ChatRoomFilter;
 } {
   const delay = filter?.searchDebounceMs ?? INBOX_SEARCH_DEBOUNCE_MS;
   const search = useDebouncedValue(normalizeInboxSearch(filter?.search), delay);
+  const rooms = normalizeRoomFilter(filter?.rooms);
   return {
     search,
     unreadOnly: filter?.unreadOnly === true,
     left: filter?.view === "left",
+    // Only when set: the unfiltered list keeps the key it always had, so a
+    // host that seeds or reads it by key is unaffected.
+    ...(Object.keys(rooms).length > 0 ? { rooms } : {}),
   };
 }

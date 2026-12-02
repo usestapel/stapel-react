@@ -110,6 +110,7 @@ export function useConversations(
         ...(settled.search !== "" ? { search: settled.search } : {}),
         ...(settled.unreadOnly ? { unread: true } : {}),
         ...(settled.left ? { left: true } : {}),
+        ...(settled.rooms ?? {}),
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>

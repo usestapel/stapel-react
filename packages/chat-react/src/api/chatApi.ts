@@ -9,6 +9,7 @@ import type {
   MessagePage,
   SendMessageRequest,
   SubjectRef,
+  UpdateRoomRequest,
 } from "./types.js";
 
 /**
@@ -58,6 +59,12 @@ function conversationQuery(
   if (search !== "") query.search = search;
   if (params?.unread === true) query.unread = "true";
   if (params?.left === true) query.left = "true";
+  if (params?.hidden === true) query.hidden = "true";
+  if (params?.pinned === true) query.pinned = "true";
+  if (params?.membership !== undefined) query.membership = params.membership;
+  if (params?.subject !== undefined) query.subject = params.subject;
+  const subjectType = params?.subjectType?.trim() ?? "";
+  if (subjectType !== "") query.subject_type = subjectType;
   return query;
 }
 
@@ -175,11 +182,41 @@ export interface ChatApi {
    * refusal on the way back can. See `useRejoinConversation`.
    */
   rejoinConversation(conversationId: string): Promise<void>;
+  /**
+   * `PATCH /conversations/{id}` (stapel-chat 0.15.0) — rename, describe,
+   * close/reopen, hide or pin a ROOM. Only the fields sent change. A thread
+   * that is not a room answers `error.400.chat_not_a_room`.
+   */
+  updateConversation(
+    conversationId: string,
+    patch: UpdateRoomRequest
+  ): Promise<Conversation>;
+  /** `POST …/messages/{id}/hide` — a moderator hides a message, keeping the
+   * original for its author and moderators. Answers the message. */
+  hideMessage(
+    conversationId: string,
+    messageId: string,
+    reason?: string
+  ): Promise<ChatMessage>;
+  /** `POST …/messages/{id}/unhide` — lift a hide; the message is re-delivered whole. */
+  unhideMessage(conversationId: string, messageId: string): Promise<ChatMessage>;
+  /**
+   * `POST …/messages/{id}/move` — copy the message into another room of the
+   * same scope; the original becomes a tombstone with `moved_to`. Answers
+   * the copy (201).
+   */
+  moveMessage(
+    conversationId: string,
+    messageId: string,
+    targetConversationId: string
+  ): Promise<ChatMessage>;
 }
 
 export function createChatApi(client: StapelClient): ChatApi {
   const conversationPath = (id: string): string =>
     `/conversations/${encodeURIComponent(id)}`;
+  const messagePath = (id: string, messageId: string, action: string): string =>
+    `${conversationPath(id)}/messages/${encodeURIComponent(messageId)}/${action}`;
 
   return {
     client,
@@ -236,5 +273,25 @@ export function createChatApi(client: StapelClient): ChatApi {
     // bytes on the wire to say nothing.
     rejoinConversation: (conversationId) =>
       client.post(`${conversationPath(conversationId)}/rejoin`, undefined, mutating()),
+
+    updateConversation: (conversationId, patch) =>
+      client.patch(conversationPath(conversationId), patch, mutating()),
+
+    hideMessage: (conversationId, messageId, reason) =>
+      client.post(
+        messagePath(conversationId, messageId, "hide"),
+        reason !== undefined && reason !== "" ? { reason } : {},
+        mutating()
+      ),
+
+    unhideMessage: (conversationId, messageId) =>
+      client.post(messagePath(conversationId, messageId, "unhide"), undefined, mutating()),
+
+    moveMessage: (conversationId, messageId, targetConversationId) =>
+      client.post(
+        messagePath(conversationId, messageId, "move"),
+        { conversation_id: targetConversationId },
+        mutating()
+      ),
   };
 }

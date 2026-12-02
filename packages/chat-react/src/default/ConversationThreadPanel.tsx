@@ -25,6 +25,8 @@ import { MessageComposer } from "../headless/MessageComposer.js";
 import { useChatNotifications } from "../model/notifications.js";
 import { useConversation } from "../model/queries.js";
 import { systemLineText } from "../model/systemLines.js";
+import { chatMessageNoticeKey } from "../model/messageState.js";
+import { conversationWriteNoticeKey } from "../model/rooms.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import type {
   AttachmentDraftBag,
@@ -313,6 +315,9 @@ function MessageRow(props: {
   const isOwn =
     !isSystem && viewerId != null && message.sender_id === viewerId;
   const attachments = readAttachments(message);
+  // A deleted, hidden or moved row says so instead of drawing an empty
+  // bubble; a moderator still reading a hidden original sees it under the note.
+  const notice = isSystem ? null : chatMessageNoticeKey(message);
   const bubble: CSSProperties = {
     alignSelf: isOwn ? "flex-end" : "flex-start",
     maxWidth: "42rem",
@@ -334,7 +339,14 @@ function MessageRow(props: {
           non-empty `attachments`, and a bubble that printed a blank line above
           the picture would be drawing the absence of words as if it were
           words. A TOMBSTONE keeps its paragraph: its emptiness is the point. */}
-      {said === undefined && message.body === "" && attachments.length > 0 ? null : (
+      {notice !== null ? (
+        <Typography.Text type="secondary" italic data-testid="chat-message-notice">
+          {t(notice)}
+        </Typography.Text>
+      ) : null}
+      {notice !== null && message.body === "" ? null : said === undefined &&
+        message.body === "" &&
+        attachments.length > 0 ? null : (
         <Typography.Paragraph
           style={{ marginBottom: 0 }}
           {...(isSystem ? { "data-testid": "chat-system-body" } : {})}
@@ -526,6 +538,9 @@ export function ConversationThreadPanel(
   // The row behind the header. Its failure is deliberately NOT surfaced: a
   // header that could not be built must not take the messages down with it.
   const conversation = useConversation(props.conversationId).data;
+  // A closed room, or one this reader may read but not post in, gets a
+  // sentence where the composer would be (stapel-chat 0.15.0).
+  const writeNotice = conversationWriteNoticeKey(conversation);
   const viewerId = props.viewerId ?? null;
   const subject = conversation?.subject ?? null;
   const notifications = props.notifications ?? true;
@@ -681,14 +696,20 @@ export function ConversationThreadPanel(
           </PeopleScope>
 
           <div style={{ marginTop: spacing[4] }}>
-            <Composer
-              conversationId={props.conversationId}
-              maxLength={props.maxLength}
-              initialText={props.initialText}
-              upload={props.upload}
-              maxAttachments={props.maxAttachments}
-              voice={props.voice}
-            />
+            {writeNotice !== null ? (
+              <Typography.Text type="secondary" data-testid="chat-composer-closed">
+                {t(writeNotice)}
+              </Typography.Text>
+            ) : (
+              <Composer
+                conversationId={props.conversationId}
+                maxLength={props.maxLength}
+                initialText={props.initialText}
+                upload={props.upload}
+                maxAttachments={props.maxAttachments}
+                voice={props.voice}
+              />
+            )}
           </div>
           </Card>
         </ChatSkinTheme>

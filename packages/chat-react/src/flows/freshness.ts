@@ -42,7 +42,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 import { useStream, useRealtimeState } from "@stapel/realtime/react";
 import { defaultSchedule } from "@stapel/realtime";
 import type { RealtimeFrame, RealtimeStreamStatus } from "@stapel/realtime";
@@ -50,16 +50,23 @@ import type { NoProviderStatus } from "@stapel/realtime/react";
 import { useChatRuntime } from "../model/context.js";
 import { chatQueryKeys } from "../model/queryKeys.js";
 import { applyConversationPresence } from "../model/presence.js";
-import { applyRevision, threadLastRevSeq } from "../model/threadWindow.js";
+import {
+  applyRevision,
+  isErasedMessage,
+  revisionNeedsReread,
+  threadLastRevSeq,
+} from "../model/threadWindow.js";
 import type { ChatThreadWindow } from "../model/threadWindow.js";
+import type { Conversation, ConversationPage } from "../api/types.js";
 import {
   readChatActivityFrame,
   readChatInboxFrame,
   readChatPresenceFrame,
   readChatMarkerFrame,
   readChatMessageFrame,
+  readChatRoomUpdatedFrame,
 } from "../realtime/frames.js";
-import type { ChatMessagePayload } from "../realtime/frames.js";
+import type { ChatMessagePayload, ChatRoomUpdatedPayload } from "../realtime/frames.js";
 import {
   RENEWING_CREDENTIAL_DEBOUNCE_MS,
   chatDegradation,
@@ -128,6 +135,17 @@ export type ChatSignal =
       readonly userId: string;
       readonly online: boolean;
       readonly lastSeenAt: string | null;
+    }
+  | {
+      /**
+       * A room's card changed (`chat.room.updated` / `chat.inbox.room_updated`,
+       * stapel-chat 0.15.0). Already written into the cached conversation and
+       * list rows when a consumer sees it.
+       */
+      readonly kind: "room";
+      readonly conversationId: string;
+      readonly changed: readonly string[];
+      readonly room: ChatRoomUpdatedPayload;
     }
   | { readonly kind: "resync"; readonly conversationId: string | null }
   | { readonly kind: "tick" };
@@ -237,7 +255,60 @@ function applyThreadRevision(
   const window = queryClient.getQueryData<ChatThreadWindow>(key);
   if (window === undefined) return;
   const next = applyRevision(window, message);
-  if (next !== window) queryClient.setQueryData(key, next);
+  if (next === window) return;
+  if (revisionNeedsReread(window, message)) {
+    // An unhide re-delivered a message with attachments, which the socket
+    // carries raw: only a fresh REST read renders them.
+    void queryClient.resetQueries({ queryKey: key, exact: true });
+    return;
+  }
+  queryClient.setQueryData(key, next);
+}
+
+/**
+ * Is a journal frame a REVISION of a row (applied in place) rather than a new
+ * line (read over REST)? Edits, tombstones, hides and moves are; so is any
+ * re-delivery of an id the window already holds — an unhide comes back with
+ * `hidden: false` and nothing else that marks it.
+ */
+function isRevisionFrame(
+  queryClient: QueryClient,
+  message: ChatMessagePayload
+): boolean {
+  if (isErasedMessage(message) || message.edited) return true;
+  const window = queryClient.getQueryData<ChatThreadWindow>(
+    chatQueryKeys.thread(message.conversation_id)
+  );
+  return window?.messages.some((row) => row.id === message.message_id) ?? false;
+}
+
+/** Write a room's new card into the cached conversation and every list row. */
+function applyRoomUpdate(queryClient: QueryClient, room: ChatRoomUpdatedPayload): void {
+  const patch = (conversation: Conversation): Conversation =>
+    conversation.id !== room.conversation_id
+      ? conversation
+      : {
+          ...conversation,
+          title: room.title,
+          description: room.description,
+          state: room.state,
+          hidden: room.hidden,
+          pinned: room.pinned,
+        };
+  queryClient.setQueryData<Conversation>(
+    chatQueryKeys.conversation(room.conversation_id),
+    (current) => (current === undefined ? current : patch(current))
+  );
+  queryClient.setQueriesData<InfiniteData<ConversationPage, string | undefined>>(
+    { queryKey: chatQueryKeys.conversations() },
+    (data) =>
+      data === undefined || !Array.isArray(data.pages)
+        ? data
+        : {
+            ...data,
+            pages: data.pages.map((page) => ({ ...page, items: page.items.map(patch) })),
+          }
+  );
 }
 
 /**
@@ -355,7 +426,7 @@ export function useChatFreshness(
     (frame: RealtimeFrame): void => {
       const message = readChatMessageFrame(frame);
       if (message !== null) {
-        const revision = message.edited || message.deleted;
+        const revision = isRevisionFrame(queryClient, message);
         // An edit or a tombstone keeps its `seq`, so no anchored refetch can
         // reach it — apply it where it lives. A new line is left to the REST
         // read, which is the only place attachments arrive rendered.
@@ -413,6 +484,20 @@ export function useChatFreshness(
           kind: "inbox",
           conversationId: inbox.conversation_id,
           lastSeq: inbox.last_seq,
+        });
+        return;
+      }
+      const room = readChatRoomUpdatedFrame(frame);
+      if (room !== null) {
+        // Applied, then published: the frame carries the whole card. A row
+        // that became hidden leaves the default list on the next read, which
+        // the list's own key map triggers.
+        applyRoomUpdate(queryClient, room);
+        push({
+          kind: "room",
+          conversationId: room.conversation_id,
+          changed: room.changed,
+          room,
         });
       }
       // `welcome`, `replay_done`, `ping`/`pong` and `kick` carry no news the
@@ -559,6 +644,7 @@ export function useChatFreshness(
   const degradedAttempt = degradation?.attempt ?? 0;
   const degradedSince = degradation?.since;
   const degradedKey = degradation?.messageKey ?? "";
+  const kickReason = degradation?.kickReason;
 
   return useMemo(
     () => ({
@@ -572,6 +658,7 @@ export function useChatFreshness(
               attempt: degradedAttempt,
               since: degradedSince,
               messageKey: degradedKey,
+              ...(kickReason !== undefined ? { kickReason } : {}),
             },
       pollNow,
       reconnect,
@@ -584,6 +671,7 @@ export function useChatFreshness(
       degradedAttempt,
       degradedSince,
       degradedKey,
+      kickReason,
       pollNow,
       reconnect,
       send,

@@ -392,6 +392,34 @@ and `null` in a group, since a call is between two people.
    resume hands back; `applyRevision` is the only thing that may rewrite a row
    already in the window, and it moves nothing. An edit that reordered the
    thread would be the two sequences confused, on screen.
+5. **A hide, a move and an unhide are revisions** (stapel-chat 0.15.0). A
+   frame with `hidden: true` or `moved_to` erases the row in place (no body,
+   no attachments — what every shared surface carries); any re-delivery of an
+   id the window already holds is applied in place, which is how an unhide
+   (whole again, fresh `rev_seq`, `hidden: false`) comes back. An unhide that
+   brings attachments resets the thread query, because the socket carries raw
+   descriptors and only REST renders them (`revisionNeedsReread`).
+
+## Rooms and moderation (stapel-chat 0.15.0)
+
+- `conversationWriteState(conversation)` → `open | closed | read_only` from
+  `state` and `can_post`; `conversationWriteNoticeKey` is the sentence the
+  default skin shows in place of the composer.
+- `chatMessageState(message)` → `visible | deleted | hidden | moved`;
+  `chatMessageNoticeKey` is the bubble's notice. A moderator reading a hidden
+  original over REST gets `hidden` AND the body.
+- `chat.room.updated` / `chat.inbox.room_updated` are applied straight into
+  the cached conversation and every loaded list row (signal kind `room`);
+  lists then re-read, so a hidden room leaves the default list.
+- `useUpdateConversation` (PATCH), `useHideMessage`, `useUnhideMessage`,
+  `useMoveMessage`; `mentionIds` on `useSendMessage` and the socket `send`.
+- List filters: `ChatInboxFilter.rooms` (`hidden`, `pinned`, `membership`,
+  `subject`, `subjectType`) — part of the cache key only when set.
+- A kick with reason `access_revoked` keeps degradation `revoked` and carries
+  `kickReason` plus its own sentence (`transportAccessRevoked`).
+- Socket refusals `write_forbidden`, `room_closed`, `hidden` are in
+  `CHAT_WS_ERRORS`; the REST twins are `error.403.chat_write_forbidden`,
+  `error.403.chat_room_closed`, `error.403.chat_message_hidden`.
 
 ## Localization — the twelve keys this pair owns
 

@@ -148,10 +148,49 @@ export interface ChatMessageRevision {
   readonly edited_at: string | null;
   readonly deleted: boolean;
   readonly deleted_at: string | null;
+  /**
+   * Moderation state (stapel-chat 0.15.0). Absent on a revision from an older
+   * server, which leaves the stored values alone. A hidden or moved message
+   * is erased like a tombstone: every shared surface carries it without body
+   * or attachments.
+   */
+  readonly hidden?: boolean;
+  readonly hidden_at?: string | null;
+  readonly moved_to?: string | null;
+  readonly moved_from?: string | null;
+}
+
+/** Is this message hidden, moved away or deleted — a row with nothing to read? */
+export function isErasedMessage(message: {
+  readonly deleted?: boolean;
+  readonly hidden?: boolean;
+  readonly moved_to?: string | null;
+}): boolean {
+  return (
+    message.deleted === true ||
+    message.hidden === true ||
+    (message.moved_to !== null && message.moved_to !== undefined && message.moved_to !== "")
+  );
 }
 
 /**
- * Apply an edit or a tombstone to the message it revises.
+ * Does applying `revision` leave a row whose attachments only a REST read can
+ * restore? An UNHIDE re-delivers a message whole, but the socket carries raw
+ * attachment descriptors, not the rendered ones the window holds — so a row
+ * that was erased and comes back with attachments needs the thread re-read.
+ */
+export function revisionNeedsReread(
+  window: ChatThreadWindow,
+  revision: ChatMessageRevision & { readonly attachments?: readonly unknown[] }
+): boolean {
+  if (isErasedMessage(revision)) return false;
+  if ((revision.attachments?.length ?? 0) === 0) return false;
+  const current = window.messages.find((message) => message.id === revision.message_id);
+  return current !== undefined && (current.attachments?.length ?? 0) === 0;
+}
+
+/**
+ * Apply an edit, a tombstone, a hide/unhide or a move to the message it revises.
  *
  * WHY THIS EXISTS AT ALL, when every other kind of news is a refetch. A
  * revision keeps its `seq`: the thread query advances by
@@ -182,9 +221,14 @@ export function applyRevision(
     edited_at: revision.edited_at,
     deleted: revision.deleted,
     deleted_at: revision.deleted_at,
+    ...(revision.hidden !== undefined ? { hidden: revision.hidden } : {}),
+    ...(revision.hidden_at !== undefined ? { hidden_at: revision.hidden_at } : {}),
+    ...(revision.moved_to !== undefined ? { moved_to: revision.moved_to } : {}),
+    ...(revision.moved_from !== undefined ? { moved_from: revision.moved_from } : {}),
     // A tombstone erases: the row keeps its id, its seq and its author, and
-    // loses everything a reader could still read.
-    ...(revision.deleted ? { attachments: [] } : {}),
+    // loses everything a reader could still read. A hide and a move erase
+    // the same way on every shared surface.
+    ...(isErasedMessage(revision) ? { attachments: [] } : {}),
   };
   const messages = [...window.messages];
   messages[index] = next;

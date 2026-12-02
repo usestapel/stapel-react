@@ -84,6 +84,13 @@
     "en": "The replied-to message does not belong to this conversation"
   },
   {
+    "code": "error.400.chat_invalid_room_state",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "A room's state is open or closed"
+  },
+  {
     "code": "error.400.chat_kind_disabled",
     "status": 400,
     "params": [],
@@ -96,6 +103,20 @@
     "params": [],
     "remediation": "fix_input",
     "en": "This message has been deleted"
+  },
+  {
+    "code": "error.400.chat_move_refused",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This message cannot be moved there"
+  },
+  {
+    "code": "error.400.chat_not_a_room",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Only a room can be renamed, closed, hidden or pinned"
   },
   {
     "code": "error.400.chat_not_editable",
@@ -304,11 +325,25 @@
     "en": "Attachment {index} of this message is not yours to share"
   },
   {
+    "code": "error.403.chat_message_hidden",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "This message was hidden by a moderator and cannot be edited"
+  },
+  {
     "code": "error.403.chat_not_author",
     "status": 403,
     "params": [],
     "remediation": "retry",
     "en": "Only the author may edit or delete this message"
+  },
+  {
+    "code": "error.403.chat_not_moderator",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "You do not moderate this conversation"
   },
   {
     "code": "error.403.chat_not_operator",
@@ -325,6 +360,13 @@
     "en": "You are not a participant of this conversation"
   },
   {
+    "code": "error.403.chat_room_closed",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "This room is closed for new messages"
+  },
+  {
     "code": "error.403.chat_rooms_forbidden",
     "status": 403,
     "params": [],
@@ -337,6 +379,13 @@
     "params": [],
     "remediation": "retry",
     "en": "This message could not be sent"
+  },
+  {
+    "code": "error.403.chat_write_forbidden",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "You may read this conversation but not post in it"
   },
   {
     "code": "error.403.forbidden",
@@ -509,6 +558,13 @@
     "params": [],
     "remediation": "contact_support",
     "en": "Something went wrong"
+  },
+  {
+    "code": "error.503.chat_access_unavailable",
+    "status": 503,
+    "params": [],
+    "remediation": "retry",
+    "en": "Access to this conversation cannot be verified right now, please try again"
   },
   {
     "code": "error.503.chat_attachment_unavailable",

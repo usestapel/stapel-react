@@ -196,6 +196,24 @@ export const CHAT_I18N_KEYS = {
    * language it does not own.
    */
   systemParticipantLeft: "chat.system.participant_left",
+  /** `chat.room.closed:<actor>` — `{name}` closed the room. */
+  systemRoomClosed: "chat.system.room_closed",
+  /** `chat.room.reopened:<actor>` — `{name}` reopened the room. */
+  systemRoomReopened: "chat.system.room_reopened",
+  /** A tombstone row in the thread. */
+  messageDeleted: "chat.message.deleted",
+  /** A message hidden by a moderator (stapel-chat 0.15.0). */
+  messageHidden: "chat.message.hidden",
+  /** The tombstone a moved message leaves behind. */
+  messageMoved: "chat.message.moved",
+  /** The last line of a row is a hidden message. */
+  listPreviewHidden: "chat.list.preview_hidden",
+  /** The composer of a closed room. */
+  composerRoomClosed: "chat.composer.room_closed",
+  /** The composer where the reader may read but not post. */
+  composerReadOnly: "chat.composer.read_only",
+  /** A room's access policy stopped admitting this reader (kick `access_revoked`). */
+  transportAccessRevoked: "chat.transport.degraded.access_revoked",
 
   /**
    * The right pane of the desktop split inbox before anything is open. An
@@ -495,6 +513,15 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.leave.confirm": "Leave",
   "chat.leave.pending": "Leaving…",
   "chat.system.participant_left": "{name} left the conversation",
+  "chat.system.room_closed": "{name} closed the room",
+  "chat.system.room_reopened": "{name} reopened the room",
+  "chat.message.deleted": "Message deleted",
+  "chat.message.hidden": "Hidden by a moderator",
+  "chat.message.moved": "Message moved to another room",
+  "chat.list.preview_hidden": "Message hidden",
+  "chat.composer.room_closed": "This room is closed for new messages.",
+  "chat.composer.read_only": "You can read this conversation but not post in it.",
+  "chat.transport.degraded.access_revoked": "This conversation is no longer open to you.",
 
   "chat.split.empty": "Pick a conversation",
 

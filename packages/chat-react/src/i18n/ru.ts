@@ -66,6 +66,14 @@ export const chatI18nBundleRu: I18nDictionary = {
   "error.404.chat_attachment_not_found": "Это вложение не существует или больше недоступно",
   "error.503.chat_attachment_unavailable": "Вложение временно недоступно, попробуйте ещё раз",
   "error.409.chat_already_assigned": "Это обращение уже взято в работу",
+  "error.400.chat_invalid_room_state": "Комната может быть только открытой или закрытой",
+  "error.400.chat_move_refused": "Это сообщение нельзя перенести туда",
+  "error.400.chat_not_a_room": "Переименовать, закрыть, скрыть или закрепить можно только комнату",
+  "error.403.chat_message_hidden": "Это сообщение скрыто модератором, его нельзя изменить",
+  "error.403.chat_not_moderator": "Вы не модерируете этот диалог",
+  "error.403.chat_room_closed": "Комната закрыта для новых сообщений",
+  "error.403.chat_write_forbidden": "Вы можете читать этот диалог, но не писать в него",
+  "error.503.chat_access_unavailable": "Не удалось проверить доступ к диалогу, попробуйте ещё раз",
   // A 503: the block check could not be reached, which is NOT a refusal. The
   // copy has to invite another try, or a transient outage reads as a ban.
   "error.503.chat_blocks_unavailable":
@@ -169,6 +177,15 @@ export const chatI18nBundleRu: I18nDictionary = {
   // user id and never a gender, and picking one would be wrong for half a
   // marketplace.
   "chat.system.participant_left": "{name} покинул(а) диалог",
+  "chat.system.room_closed": "{name} закрыл(а) комнату",
+  "chat.system.room_reopened": "{name} снова открыл(а) комнату",
+  "chat.message.deleted": "Сообщение удалено",
+  "chat.message.hidden": "Скрыто модератором",
+  "chat.message.moved": "Сообщение перенесено в другую комнату",
+  "chat.list.preview_hidden": "Сообщение скрыто",
+  "chat.composer.room_closed": "Комната закрыта для новых сообщений.",
+  "chat.composer.read_only": "Вы можете читать этот диалог, но не писать в него.",
+  "chat.transport.degraded.access_revoked": "Этот диалог вам больше недоступен.",
 
   "chat.split.empty": "Выберите диалог",
 

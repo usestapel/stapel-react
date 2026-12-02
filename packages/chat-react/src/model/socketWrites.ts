@@ -51,6 +51,8 @@ export interface ChatSocketWrites {
     readonly replyTo?: string;
     readonly clientMsgId?: string;
     readonly attachments?: readonly unknown[];
+    /** Users the message mentions (stapel-chat 0.15.0). */
+    readonly mentionIds?: readonly string[];
   }): ChatSendOverSocket;
   edit(messageId: string, body: string): boolean;
   remove(messageId: string): boolean;
@@ -78,6 +80,9 @@ export function createChatSocketWrites(
         ...(options?.replyTo !== undefined ? { reply_to: options.replyTo } : {}),
         ...(options?.attachments !== undefined
           ? { attachments: [...options.attachments] }
+          : {}),
+        ...(options?.mentionIds !== undefined && options.mentionIds.length > 0
+          ? { mention_ids: [...options.mentionIds] }
           : {}),
       });
       return { clientMsgId: sent ? clientMsgId : null, sent };

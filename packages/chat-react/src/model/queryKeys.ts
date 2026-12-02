@@ -30,6 +30,14 @@ export interface ChatConversationsKeyFilter {
    * other.
    */
   readonly left: boolean;
+  /** Server-side room filters; `{}` when none (stapel-chat 0.15.0). */
+  readonly rooms?: {
+    readonly hidden?: boolean;
+    readonly pinned?: boolean;
+    readonly membership?: "explicit" | "scope";
+    readonly subject?: "any" | "none";
+    readonly subjectType?: string;
+  };
 }
 
 export const chatQueryKeys: {

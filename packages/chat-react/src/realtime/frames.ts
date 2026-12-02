@@ -66,6 +66,22 @@ export const CHAT_SIGNAL_INBOX = "chat.inbox";
  * signal exists.
  */
 export const CHAT_SIGNAL_PRESENCE = "chat.presence.changed";
+/**
+ * A room's card changed — renamed, described, closed/reopened, hidden or
+ * pinned (stapel-chat 0.15.0). On the room's own stream.
+ */
+export const CHAT_SIGNAL_ROOM_UPDATED = "chat.room.updated";
+/** The inbox copy of {@link CHAT_SIGNAL_ROOM_UPDATED}: the list row redraws. */
+export const CHAT_SIGNAL_INBOX_ROOM_UPDATED = "chat.inbox.room_updated";
+
+/** `kick` reasons (stapel-realtime `KICK_REASONS`, as chat uses them). */
+export const CHAT_KICK_REASONS = {
+  leftConversation: "left_conversation",
+  removedFromConversation: "removed_from_conversation",
+  accountDeleted: "account_deleted",
+  /** A room's access policy no longer admits this reader (0.15.0). */
+  accessRevoked: "access_revoked",
+} as const;
 
 // ── client → server frame types (`stapel_chat.consumers`) ────────────────────
 
@@ -110,6 +126,12 @@ export const CHAT_WS_ERRORS = {
   unknownActivity: "unknown_activity",
   sendRefused: "send_refused",
   unavailable: "unavailable",
+  /** The reader may read but not post (room access policy, 0.15.0). */
+  writeForbidden: "write_forbidden",
+  /** The room is closed: read-only for everyone (0.15.0). */
+  roomClosed: "room_closed",
+  /** The message is hidden by a moderator and cannot be edited (0.15.0). */
+  hidden: "hidden",
 } as const;
 
 /** One socket-local refusal code. */
@@ -148,6 +170,31 @@ export interface ChatMessagePayload {
   readonly deleted: boolean;
   readonly deleted_at: string | null;
   readonly created_at: string;
+  /**
+   * Hidden by a moderator (0.15.0). On the socket a hidden message always
+   * arrives with an empty body and no attachments; unhiding re-delivers it
+   * whole under a fresh `rev_seq`. `false` from a server that predates it.
+   */
+  readonly hidden: boolean;
+  readonly hidden_at: string | null;
+  /** On the tombstone a move leaves behind: the copy's id. */
+  readonly moved_to: string | null;
+  /** On a moved copy: the original's id. */
+  readonly moved_from: string | null;
+}
+
+/**
+ * `chat.room.updated` / `chat.inbox.room_updated` — a room's card changed.
+ * `changed` names which fields this update moved.
+ */
+export interface ChatRoomUpdatedPayload {
+  readonly conversation_id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly state: "open" | "closed";
+  readonly hidden: boolean;
+  readonly pinned: boolean;
+  readonly changed: readonly string[];
 }
 
 /** `chat.read` / `chat.delivered` — a participant's marker moved. */
@@ -261,6 +308,38 @@ export function readChatMessagePayload(
     deleted: flag(payload["deleted"]),
     deleted_at: str(payload["deleted_at"]),
     created_at: createdAt,
+    hidden: flag(payload["hidden"]),
+    hidden_at: str(payload["hidden_at"]),
+    moved_to: str(payload["moved_to"]),
+    moved_from: str(payload["moved_from"]),
+  };
+}
+
+/** A `chat.room.updated` or `chat.inbox.room_updated` signal. */
+export function readChatRoomUpdatedFrame(
+  frame: RealtimeFrame
+): ChatRoomUpdatedPayload | null {
+  if (frame.type !== CHAT_SIGNAL_ROOM_UPDATED && frame.type !== CHAT_SIGNAL_INBOX_ROOM_UPDATED) {
+    return null;
+  }
+  const p = frame.payload;
+  const conversationId = str(p["conversation_id"]);
+  const title = str(p["title"]);
+  const state = str(p["state"]);
+  if (conversationId === null || title === null || (state !== "open" && state !== "closed")) {
+    return null;
+  }
+  const changed = p["changed"];
+  return {
+    conversation_id: conversationId,
+    title,
+    description: str(p["description"]) ?? "",
+    state,
+    hidden: flag(p["hidden"]),
+    pinned: flag(p["pinned"]),
+    changed: Array.isArray(changed)
+      ? changed.filter((c): c is string => typeof c === "string")
+      : [],
   };
 }
 
@@ -344,6 +423,7 @@ export interface ChatSendPayload {
   readonly client_msg_id: string;
   readonly reply_to?: string;
   readonly attachments?: readonly unknown[];
+  readonly mention_ids?: readonly string[];
 }
 
 export interface ChatEditPayload {

@@ -4,7 +4,7 @@
   "version": "0.23.3",
   "backend": {
     "module": "stapel-chat",
-    "contract": ">=0.14 <0.15"
+    "contract": ">=0.15 <0.16"
   },
   "layers": [
     "api",
@@ -72,6 +72,13 @@
       "request": null,
       "response": "MessageResponse"
     },
+    "chat_api_v1_conversations_messages_hide_create": {
+      "method": "POST",
+      "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/hide",
+      "tag": "Chat",
+      "request": "HideMessageRequest",
+      "response": "MessageResponse"
+    },
     "chat_api_v1_conversations_messages_list": {
       "method": "GET",
       "path": "/chat/api/v1/conversations/{conversation_id}/messages",
@@ -79,12 +86,33 @@
       "request": null,
       "response": "PaginatedMessageResponseList"
     },
+    "chat_api_v1_conversations_messages_move_create": {
+      "method": "POST",
+      "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/move",
+      "tag": "Chat",
+      "request": "MoveMessageRequest",
+      "response": "MessageResponse"
+    },
     "chat_api_v1_conversations_messages_partial_update": {
       "method": "PATCH",
       "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}",
       "tag": "Chat",
       "request": "PatchedEditMessageRequest",
       "response": "MessageResponse"
+    },
+    "chat_api_v1_conversations_messages_unhide_create": {
+      "method": "POST",
+      "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/unhide",
+      "tag": "Chat",
+      "request": null,
+      "response": "MessageResponse"
+    },
+    "chat_api_v1_conversations_partial_update": {
+      "method": "PATCH",
+      "path": "/chat/api/v1/conversations/{conversation_id}",
+      "tag": "Chat",
+      "request": "PatchedUpdateRoomRequest",
+      "response": "ConversationResponse"
     },
     "chat_api_v1_conversations_read_create": {
       "method": "POST",
@@ -146,6 +174,10 @@
         "{conversationId}"
       ]
     },
+    "useHideMessage": {
+      "kind": "mutation",
+      "operation": "hideMessage"
+    },
     "useLeaveConversation": {
       "kind": "mutation",
       "operation": "leaveConversation",
@@ -178,6 +210,21 @@
         [
           "chat",
           "read-marker",
+          "{conversationId}"
+        ]
+      ]
+    },
+    "useMoveMessage": {
+      "kind": "mutation",
+      "operation": "moveMessage",
+      "invalidates": [
+        [
+          "chat",
+          "conversations"
+        ],
+        [
+          "chat",
+          "thread",
           "{conversationId}"
         ]
       ]
@@ -224,6 +271,25 @@
     "useThread": {
       "kind": "query",
       "operation": "messages"
+    },
+    "useUnhideMessage": {
+      "kind": "mutation",
+      "operation": "unhideMessage"
+    },
+    "useUpdateConversation": {
+      "kind": "mutation",
+      "operation": "updateConversation",
+      "invalidates": [
+        [
+          "chat",
+          "conversation",
+          "{conversationId}"
+        ],
+        [
+          "chat",
+          "conversations"
+        ]
+      ]
     }
   },
   "errors": {
@@ -287,12 +353,27 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.chat_invalid_room_state": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.chat_kind_disabled": {
       "status": 400,
       "params": [],
       "remediation": "fix_input"
     },
     "error.400.chat_message_deleted": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.chat_move_refused": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.chat_not_a_room": {
       "status": 400,
       "params": [],
       "remediation": "fix_input"
@@ -453,7 +534,17 @@
       ],
       "remediation": "fix_input"
     },
+    "error.403.chat_message_hidden": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
     "error.403.chat_not_author": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.chat_not_moderator": {
       "status": 403,
       "params": [],
       "remediation": "retry"
@@ -468,12 +559,22 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.chat_room_closed": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
     "error.403.chat_rooms_forbidden": {
       "status": 403,
       "params": [],
       "remediation": "retry"
     },
     "error.403.chat_send_refused": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.chat_write_forbidden": {
       "status": 403,
       "params": [],
       "remediation": "retry"
@@ -601,6 +702,11 @@
       "status": 500,
       "params": [],
       "remediation": "contact_support"
+    },
+    "error.503.chat_access_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "retry"
     },
     "error.503.chat_attachment_unavailable": {
       "status": 503,
@@ -923,6 +1029,8 @@
     "chat.composer.blocked.sign_in",
     "chat.composer.blocked.too_long",
     "chat.composer.placeholder",
+    "chat.composer.read_only",
+    "chat.composer.room_closed",
     "chat.composer.send",
     "chat.composer.sending",
     "chat.composer.sign_in",
@@ -945,6 +1053,7 @@
     "chat.list.open",
     "chat.list.preview_attachment",
     "chat.list.preview_deleted",
+    "chat.list.preview_hidden",
     "chat.list.preview_own",
     "chat.list.preview_system",
     "chat.list.retry",
@@ -955,6 +1064,9 @@
     "chat.list.tab.left",
     "chat.list.title",
     "chat.list.unread",
+    "chat.message.deleted",
+    "chat.message.hidden",
+    "chat.message.moved",
     "chat.nav.conversations",
     "chat.notify.allow",
     "chat.notify.body",
@@ -985,6 +1097,8 @@
     "chat.subject.unavailable",
     "chat.subject.unresolved",
     "chat.system.participant_left",
+    "chat.system.room_closed",
+    "chat.system.room_reopened",
     "chat.thread.beginning",
     "chat.thread.empty",
     "chat.thread.empty_subject",
@@ -995,6 +1109,7 @@
     "chat.thread.system",
     "chat.transport.catching_up",
     "chat.transport.connecting",
+    "chat.transport.degraded.access_revoked",
     "chat.transport.degraded.forbidden",
     "chat.transport.degraded.never_connected",
     "chat.transport.degraded.no_socket",
@@ -1019,8 +1134,11 @@
     "error.400.chat_invalid_kind",
     "error.400.chat_invalid_membership",
     "error.400.chat_invalid_reply",
+    "error.400.chat_invalid_room_state",
     "error.400.chat_kind_disabled",
     "error.400.chat_message_deleted",
+    "error.400.chat_move_refused",
+    "error.400.chat_not_a_room",
     "error.400.chat_not_editable",
     "error.400.chat_not_support",
     "error.400.chat_unknown_activity_state",
@@ -1046,11 +1164,15 @@
     "error.401.unauthorized",
     "error.402.payment_required",
     "error.403.chat_attachment_not_owned",
+    "error.403.chat_message_hidden",
     "error.403.chat_not_author",
+    "error.403.chat_not_moderator",
     "error.403.chat_not_operator",
     "error.403.chat_not_participant",
+    "error.403.chat_room_closed",
     "error.403.chat_rooms_forbidden",
     "error.403.chat_send_refused",
+    "error.403.chat_write_forbidden",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",
@@ -1075,6 +1197,7 @@
     "error.429.rate_limit",
     "error.429.too_many_requests",
     "error.500.internal",
+    "error.503.chat_access_unavailable",
     "error.503.chat_attachment_unavailable",
     "error.503.chat_blocks_unavailable",
     "error.503.mandate_unavailable"
@@ -1096,12 +1219,17 @@
       "CHAT_FRAME_SEND",
       "CHAT_I18N_KEYS",
       "CHAT_INBOX_SOCKET_PATH",
+      "CHAT_KICK_REASONS",
       "CHAT_MARKER_PARTICIPANT_LEFT",
+      "CHAT_MARKER_ROOM_CLOSED",
+      "CHAT_MARKER_ROOM_REOPENED",
       "CHAT_SIGNAL_ACTIVITY",
       "CHAT_SIGNAL_DELIVERED",
       "CHAT_SIGNAL_INBOX",
+      "CHAT_SIGNAL_INBOX_ROOM_UPDATED",
       "CHAT_SIGNAL_PRESENCE",
       "CHAT_SIGNAL_READ",
+      "CHAT_SIGNAL_ROOM_UPDATED",
       "CHAT_STREAM_MODULE",
       "CHAT_SYSTEM_LINE_LABELS",
       "CHAT_WS_ERRORS",
@@ -1136,11 +1264,15 @@
       "chatErrorBundleEn",
       "chatI18nBundleEn",
       "chatInboxStream",
+      "chatMessageNoticeKey",
+      "chatMessageState",
       "chatQueryKeys",
       "chatSocketUrl",
       "chatSocketUrlForStreamKey",
       "chatStreamForConversation",
       "chatUserStreamKey",
+      "conversationWriteNoticeKey",
+      "conversationWriteState",
       "createChatApi",
       "createChatRuntime",
       "createChatSocketWrites",
@@ -1155,6 +1287,7 @@
       "isAnimated",
       "isAttachmentOnly",
       "isChatMessageFrame",
+      "isErasedMessage",
       "isErrorCode",
       "mergeMessage",
       "mergeNewerPage",
@@ -1163,6 +1296,7 @@
       "nextReadMarker",
       "noPeopleSlot",
       "normalizeInboxSearch",
+      "normalizeRoomFilter",
       "participantHasLeft",
       "participantLeftAt",
       "participantPresence",
@@ -1176,9 +1310,12 @@
       "readChatMessageFrame",
       "readChatMessagePayload",
       "readChatPresenceFrame",
+      "readChatRoomUpdatedFrame",
       "readSystemMarker",
       "registerChatI18n",
+      "replaceThreadMessage",
       "reservedAspect",
+      "revisionNeedsReread",
       "so",
       "systemLineText",
       "threadFirstSeq",
@@ -1197,8 +1334,12 @@
       "useConversations",
       "useDebouncedValue",
       "useFlow",
+      "useHideMessage",
+      "useMoveMessage",
       "useSettledInboxFilter",
       "useThread",
+      "useUnhideMessage",
+      "useUpdateConversation",
       "withRenewingCredential"
     ],
     "types": [
@@ -1236,6 +1377,7 @@
       "ChatMessage",
       "ChatMessagePayload",
       "ChatMessageRevision",
+      "ChatMessageState",
       "ChatNotificationCopy",
       "ChatPeopleDirectory",
       "ChatPeopleSlot",
@@ -1246,6 +1388,8 @@
       "ChatRealtimeClientOptions",
       "ChatRealtimeConfig",
       "ChatRealtimeOptions",
+      "ChatRoomFilter",
+      "ChatRoomUpdatedPayload",
       "ChatRuntime",
       "ChatSendOverSocket",
       "ChatSendPayload",
@@ -1262,7 +1406,9 @@
       "ChatThreadWindow",
       "ChatTransport",
       "ChatWriteRefusal",
+      "ChatWriteState",
       "Conversation",
+      "ConversationAccessMode",
       "ConversationKind",
       "ConversationListBag",
       "ConversationListParams",
@@ -1275,6 +1421,8 @@
       "FlowMachine",
       "FlowMachineOptions",
       "FlowStateBase",
+      "HideMessageRequest",
+      "HideMessageVariables",
       "InboxPreviewMarks",
       "InboxRowText",
       "LastMessage",
@@ -1284,9 +1432,13 @@
       "MessageHistoryParams",
       "MessageKind",
       "MessagePage",
+      "MessageRefVariables",
+      "MoveMessageRequest",
+      "MoveMessageVariables",
       "Participant",
       "ParticipantRole",
       "Remediation",
+      "RoomState",
       "Schemas",
       "SendMessageRequest",
       "SendMessageVariables",
@@ -1297,6 +1449,8 @@
       "SubjectRef",
       "SupportStatus",
       "ThreadMergeResult",
+      "UpdateConversationVariables",
+      "UpdateRoomRequest",
       "UseAttachmentDraftOptions",
       "UseChatNotificationsOptions",
       "so"

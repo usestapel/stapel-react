@@ -73,7 +73,18 @@ export interface paths {
         delete: operations["chat_api_v1_conversations_destroy"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * @description Change a ROOM's card: rename, describe, close/reopen, hide, pin.
+         *
+         *     Needs ``ScopeProvider.can_update_rooms`` (defaults to the room-creation
+         *     authority) and read access to the room. Omitted fields are left
+         *     alone; a PATCH that changes nothing answers ``200`` with the room and
+         *     writes, emits and announces nothing. See
+         *     :func:`services.update_room` for what each change does.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        patch: operations["chat_api_v1_conversations_partial_update"];
         trace?: never;
     };
     "/chat/api/v1/conversations/{conversation_id}/activity": {
@@ -250,6 +261,76 @@ export interface paths {
         get: operations["chat_api_v1_conversations_messages_attachments_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Hide a message, keeping its content (``ScopeProvider.can_moderate``).
+         *
+         *     Every shared surface then carries it as a tombstone (``hidden: true``,
+         *     empty body): socket frames and replay, the inbox line, search, unread.
+         *     Its author and moderators still read it here. Idempotent.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["chat_api_v1_conversations_messages_hide_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Move a message to another room of the same scope (moderators of that
+         *     scope who read both rooms). Answers ``201`` with the COPY; the original
+         *     becomes a tombstone whose ``moved_to`` names it. See
+         *     ``services.move_message`` for what moves and what does not.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["chat_api_v1_conversations_messages_move_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Lift a hide (moderators): re-delivered whole to every reader.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["chat_api_v1_conversations_messages_unhide_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -531,6 +612,18 @@ export interface components {
             membership?: string;
             /** @description The room's topic, blank when the header is the counterpart or */
             title?: string;
+            /** @description Who reads this ROOM — ``scope`` (every scope member), */
+            access_mode?: string;
+            /** @description Whether the REQUESTING user may post here now. False when a */
+            can_post?: boolean;
+            /** @description What the room is for (rooms; blank elsewhere) */
+            description?: string;
+            /** @description ``open`` or ``closed`` (read-only for everyone). Always */
+            state?: string;
+            /** @description Off the default list (``?hidden=true`` lists these) */
+            hidden?: boolean;
+            /** @description Pinned first (``?pinned=true`` lists these) */
+            pinned?: boolean;
         };
         /** @description Create a conversation. */
         CreateConversationRequest: {
@@ -548,6 +641,12 @@ export interface components {
             membership?: string;
             /** @description The room's topic (optional, ≤200 chars) */
             title?: string;
+            /** @description What the room is for (optional, rooms only) */
+            description?: string;
+        };
+        /** @description Hide a message (moderators). ``reason`` is shown to moderators only. */
+        HideMessageRequest: {
+            reason?: string;
         };
         /**
          * @description The one line an inbox row draws under the title.
@@ -574,7 +673,7 @@ export interface components {
             sender_id?: string | null;
             /** @description The text the row DRAWS for that line, or ``null`` */
             body_preview?: string | null;
-            /** @description Which of the three ``null`` cases this is, or */
+            /** @description Which of the ``null`` cases this is, or */
             preview_reason?: string | null;
             /** @description The DISTINCT attachment types the last message */
             attachment_types?: string[];
@@ -643,6 +742,26 @@ export interface components {
              * @description When it was deleted (null if live)
              */
             deleted_at?: string | null;
+            /** @description Hidden by moderation. Its author and the scope's moderators */
+            hidden?: boolean;
+            /**
+             * Format: date-time
+             * @description When it was hidden (null if not)
+             */
+            hidden_at?: string | null;
+            /** @description The moderator who hid it — moderators only, else empty */
+            hidden_by?: string;
+            /** @description Why — moderators only, else blank */
+            hide_reason?: string;
+            /** @description On the tombstone a moved message leaves: its copy's id */
+            moved_to?: string | null;
+            /** @description On the copy: the original's id */
+            moved_from?: string | null;
+        };
+        /** @description Move a message to another room of the same scope (moderators). */
+        MoveMessageRequest: {
+            /** @description The target room */
+            conversation_id: string;
         };
         PaginatedConversationResponseList: {
             items: components["schemas"]["ConversationResponse"][];
@@ -734,6 +853,23 @@ export interface components {
             body?: string;
         };
         /**
+         * @description Change a ROOM's card. Every field optional; an omitted field is left
+         *     alone, and a request that changes nothing changes nothing (no event, no
+         *     system line, no live frame).
+         */
+        PatchedUpdateRoomRequest: {
+            /** @description New title (≤200 chars) */
+            title?: string | null;
+            /** @description New description (≤2000 chars; blank clears it) */
+            description?: string | null;
+            /** @description ``open`` or ``closed``. Closed is read-only for everyone — */
+            state?: string | null;
+            /** @description Take the room off the default conversation list (``true``) */
+            hidden?: boolean | null;
+            /** @description Pin the room first (``GET /conversations?pinned=true``) */
+            pinned?: boolean | null;
+        };
+        /**
          * @description Post a message.
          *
          *     There is deliberately **no draft**. A compose box is client state; the
@@ -755,6 +891,7 @@ export interface components {
             reply_to?: string | null;
             /** @description Sender-generated idempotency key. Retrying the same */
             client_msg_id?: string;
+            mention_ids?: string[];
         };
         /**
          * @description What a conversation is about, and the card somebody else rendered.
@@ -794,12 +931,22 @@ export interface operations {
                 anchor?: string;
                 /** @description Pagination direction */
                 direction?: "next" | "prev" | "center";
+                /** @description A hidden room (PATCH hidden=true) is off the default list. `true` lists ONLY hidden rooms; any other value is the default list. A hidden room is still readable by id. */
+                hidden?: boolean;
                 /** @description `true` returns ONLY the threads the caller has LEFT — the exact complement of the default list, never a widening of it, so a thread is on one of the two and never on both. It exists because leaving destroys nothing: without a listing that shows them, a thread left by mistake is reachable only by a URL somebody kept. Ordered by WHEN THE CALLER LEFT, newest departure first — so `anchor` is that timestamp on this list, not `updated_at` — and every row carries it as `left_at`. `search` and `unread` compose exactly as they do on the default list. Any other value is the default list, unchanged. `POST /conversations/{id}/rejoin` is the way back. */
                 left?: boolean;
                 /** @description Number of items (default 50, max 200) */
                 limit?: number;
+                /** @description `scope`: only rooms; `explicit`: only participant threads. Anything else: no filter. */
+                membership?: "explicit" | "scope";
+                /** @description `true`: only pinned rooms; `false`: only unpinned. Anything else: no filter. */
+                pinned?: boolean;
                 /** @description Case-insensitive substring over the three things an inbox row draws: the COUNTERPART'S DISPLAY NAME (the user-model fields STAPEL_CHAT['SEARCH_NAME_FIELDS'] names — username, first name and last name out of the box), the SUBJECT CARD'S TITLE where the thread carries a subject (the fields that subject type's `search_fields` policy names, `title` by default), and the LAST MESSAGE'S body — the very text that row's `last_message.body_preview` ships, one rule for both. A tombstone is never matched (it draws as deleted), and neither is a system marker, unless this deployment gave that marker words in STAPEL_CHAT['SYSTEM_LINE_LABELS'] — then the row draws the label and those words find it. Filters BEFORE paging: anchor, direction and limit walk the filtered list and mean exactly what they mean without a search. Blank or whitespace-only is no search at all. Title matching covers the newest STAPEL_CHAT['SEARCH_SUBJECT_SCAN'] subject threads (500 by default); older ones are still matched by name and last line. */
                 search?: string;
+                /** @description `none`: only threads about no subject (general rooms); `any`: only threads about one. */
+                subject?: "any" | "none";
+                /** @description Only threads about a subject of this registered type. */
+                subject_type?: string;
                 /** @description `true` returns only conversations whose `unread_count` is above zero for the caller — the same rule that produces the number on each row (messages past your read marker, written by somebody else, tombstones and system lines excluded). Any other value is no filter. Composes with `search` (both narrow, then the page is taken). */
                 unread?: boolean;
             };
@@ -882,6 +1029,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    chat_api_v1_conversations_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedUpdateRoomRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedUpdateRoomRequest"];
+                "multipart/form-data": components["schemas"]["PatchedUpdateRoomRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationResponse"];
+                };
             };
         };
     };
@@ -1056,6 +1230,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    chat_api_v1_conversations_messages_hide_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["HideMessageRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["HideMessageRequest"];
+                "multipart/form-data": components["schemas"]["HideMessageRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    chat_api_v1_conversations_messages_move_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveMessageRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MoveMessageRequest"];
+                "multipart/form-data": components["schemas"]["MoveMessageRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    chat_api_v1_conversations_messages_unhide_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
             };
         };
     };

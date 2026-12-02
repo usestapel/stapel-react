@@ -69,6 +69,10 @@ describe("a message payload, off a journal frame", () => {
       deleted: false,
       deleted_at: null,
       created_at: "2026-08-26T18:20:00+00:00",
+      hidden: false,
+      hidden_at: null,
+      moved_to: null,
+      moved_from: null,
     });
   });
 

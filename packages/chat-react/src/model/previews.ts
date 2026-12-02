@@ -55,6 +55,9 @@ const REASON_KEY: Readonly<Record<LastMessagePreviewReason, string>> = {
   deleted: CHAT_I18N_KEYS.listPreviewDeleted,
   attachment: CHAT_I18N_KEYS.listPreviewAttachment,
   system: CHAT_I18N_KEYS.listPreviewSystem,
+  // stapel-chat 0.15.0: a hidden last line. Unknown to the table before, it
+  // fell through to "Attachment" — a sentence about something nobody sent.
+  hidden: CHAT_I18N_KEYS.listPreviewHidden,
 };
 
 /**
@@ -231,6 +234,8 @@ export function inboxPreviewMarks(
 
   const reason = previewReason(last);
   if (reason === "deleted") return { glyphs: [DELETED_GLYPH], overflow: 0 };
+  // A hidden line carries no attachment information on any shared surface.
+  if (reason === "hidden") return NO_MARKS;
 
   const types = attachmentTypes(last);
   if (types === undefined || types.length === 0) {

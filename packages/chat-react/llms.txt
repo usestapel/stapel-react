@@ -1,6 +1,6 @@
 # @stapel/chat-react 0.23.3
 
-Headless React flow pair for stapel-chat (contract >=0.14 <0.15) — business + state, zero visual opinion.
+Headless React flow pair for stapel-chat (contract >=0.15 <0.16) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -29,8 +29,12 @@ Paths are relative to `/chat/api/v1/`.
 - chat_api_v1_conversations_messages_attachments_retrieve: GET /conversations/{conversation_id}/messages/{message_id}/attachments/{index}
 - chat_api_v1_conversations_messages_create: POST /conversations/{conversation_id}/messages
 - chat_api_v1_conversations_messages_destroy: DELETE /conversations/{conversation_id}/messages/{message_id}
+- chat_api_v1_conversations_messages_hide_create: POST /conversations/{conversation_id}/messages/{message_id}/hide
 - chat_api_v1_conversations_messages_list: GET /conversations/{conversation_id}/messages
+- chat_api_v1_conversations_messages_move_create: POST /conversations/{conversation_id}/messages/{message_id}/move
 - chat_api_v1_conversations_messages_partial_update: PATCH /conversations/{conversation_id}/messages/{message_id}
+- chat_api_v1_conversations_messages_unhide_create: POST /conversations/{conversation_id}/messages/{message_id}/unhide
+- chat_api_v1_conversations_partial_update: PATCH /conversations/{conversation_id}
 - chat_api_v1_conversations_read_create: POST /conversations/{conversation_id}/read
 - chat_api_v1_conversations_rejoin_create: POST /conversations/{conversation_id}/rejoin
 - chat_api_v1_conversations_retrieve: GET /conversations/{conversation_id}
@@ -41,13 +45,17 @@ Paths are relative to `/chat/api/v1/`.
 
 ## Query hooks (server state; keys come only from the key factory)
 - useConversation (query) → conversation : UseQueryResult<Conversation, StapelApiError>
+- useHideMessage (mutation) → hideMessage : UseMutationResult<ChatMessage, StapelApiError, HideMessageVariables>
 - useLeaveConversation (mutation) → leaveConversation : UseMutationResult< void, StapelApiError, string >
 - useLoadOlderMessages (mutation) → messages : UseMutationResult<ChatThreadWindow | null, StapelApiError, void>
 - useMarkRead (mutation) → markRead : UseMutationResult<number | null, StapelApiError, number>
+- useMoveMessage (mutation) → moveMessage : UseMutationResult<ChatMessage, StapelApiError, MoveMessageVariables>
 - useRejoinConversation (mutation) → rejoinConversation : UseMutationResult< void, StapelApiError, string >
 - useSendMessage (mutation) → sendMessage : UseMutationResult<ChatMessage, StapelApiError, SendMessageVariables>
 - useStartDirectChat (mutation) → createConversation : UseMutationResult< Conversation, StapelApiError, StartDirectChatVariables >
 - useThread (query) → messages : UseQueryResult<ChatThreadWindow, StapelApiError>
+- useUnhideMessage (mutation) → unhideMessage : UseMutationResult<ChatMessage, StapelApiError, MessageRefVariables>
+- useUpdateConversation (mutation) → updateConversation : UseMutationResult< Conversation, StapelApiError, UpdateConversationVariables >
 
 ## Other hooks (call shape; a REQUIRED option missing is a type error)
 - useChatFreshness(stream: ChatStream | null, mapToQueryKeys: ChatSignalKeyMap, options?: ChatFreshnessOptions — 4 optional) → ChatFreshness
@@ -59,7 +67,7 @@ Paths are relative to `/chat/api/v1/`.
 - useAttachmentDraft(options: UseAttachmentDraftOptions — required { upload: AttachmentUpload }, 1 optional) → AttachmentDraftBag
 
 ## Errors (render t(code, params); UX from remediation)
-71 keys (full catalog: manifest.json §errors). By remediation: fix_input 35 · retry 23 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+79 keys (full catalog: manifest.json §errors). By remediation: fix_input 38 · retry 28 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

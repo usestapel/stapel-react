@@ -99,6 +99,12 @@ export interface ChatDegraded {
    * of course use `reason` and its own copy instead.
    */
   readonly messageKey: string;
+  /**
+   * The server's `kick` reason for a `revoked` stream (`left_conversation`,
+   * `removed_from_conversation`, `account_deleted`, `access_revoked`), when
+   * it gave one.
+   */
+  readonly kickReason?: string;
 }
 
 const DEGRADED_KEYS: Readonly<Record<ChatDegradedReason, string>> = {
@@ -177,12 +183,21 @@ export function chatDegradation(
       // Behind the replay window, socket still open, and the store is already
       // re-reading over REST. Healing is not degrading.
       return null;
-    case "refused":
-      return chatDegraded(
+    case "refused": {
+      const degraded = chatDegraded(
         refusalDegradation(status),
         attempt,
         clientDegradation?.kind === "refused" ? clientDegradation.since : undefined
       );
+      // A room whose access policy stopped admitting this reader says so in
+      // the kick (stapel-chat 0.15.0) — a different sentence from leaving or
+      // being removed.
+      return degraded.reason === "revoked" && status.reason === "access_revoked"
+        ? { ...degraded, kickReason: status.reason, messageKey: CHAT_I18N_KEYS.transportAccessRevoked }
+        : status.reason !== undefined && degraded.reason === "revoked"
+          ? { ...degraded, kickReason: status.reason }
+          : degraded;
+    }
     case "idle":
       // Subscribed to nothing yet (the thread window is still loading, or the
       // surface is disabled). Nothing has failed.

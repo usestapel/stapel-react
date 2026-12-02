@@ -41,8 +41,15 @@ export const CHAT_MARKER_PARTICIPANT_LEFT = "chat.participant.left";
  * whole rule, as a table — the shape `STAPEL_CHAT["SYSTEM_LINE_LABELS"]` has
  * on the server, with i18n keys in place of a deployment's literal strings.
  */
+/** A room was closed by `<actor id>` (stapel-chat 0.15.0). */
+export const CHAT_MARKER_ROOM_CLOSED = "chat.room.closed";
+/** A room was reopened by `<actor id>` (stapel-chat 0.15.0). */
+export const CHAT_MARKER_ROOM_REOPENED = "chat.room.reopened";
+
 export const CHAT_SYSTEM_LINE_LABELS: Readonly<Record<string, string>> = {
   [CHAT_MARKER_PARTICIPANT_LEFT]: CHAT_I18N_KEYS.systemParticipantLeft,
+  [CHAT_MARKER_ROOM_CLOSED]: CHAT_I18N_KEYS.systemRoomClosed,
+  [CHAT_MARKER_ROOM_REOPENED]: CHAT_I18N_KEYS.systemRoomReopened,
 };
 
 /** A system body split into its marker and its argument. */

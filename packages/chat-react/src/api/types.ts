@@ -108,7 +108,24 @@ export type MessageKind = "text" | "system";
  * "Attachment" over a deleted message — right for the common case, wrong for
  * the one where being wrong is a lie about somebody's words.
  */
-export type LastMessagePreviewReason = "deleted" | "attachment" | "system";
+export type LastMessagePreviewReason = "deleted" | "attachment" | "system" | "hidden";
+
+/**
+ * Who reads a ROOM (stapel-chat 0.15.0): `scope` (every scope member),
+ * `restricted` (named participants and holders of a read capability) or
+ * `staff` (capability holders only). Blank on explicit threads.
+ */
+export type ConversationAccessMode = "" | "scope" | "restricted" | "staff";
+
+/** A room's state: `closed` is read-only for everyone. */
+export type RoomState = "open" | "closed";
+
+/** `PATCH /conversations/{id}` body — rename, describe, close/reopen, hide, pin. */
+export type UpdateRoomRequest = Schemas["PatchedUpdateRoomRequest"];
+/** `POST …/messages/{id}/hide` body. */
+export type HideMessageRequest = Schemas["HideMessageRequest"];
+/** `POST …/messages/{id}/move` body. */
+export type MoveMessageRequest = Schemas["MoveMessageRequest"];
 
 /**
  * Support lifecycle. Empty string for non-support threads — the serializer
@@ -184,6 +201,18 @@ export interface ConversationListParams {
    * filter, so this pair sends the parameter only when it is `true`.
    */
   readonly unread?: boolean;
+  /**
+   * Room filters (stapel-chat 0.15.0). `hidden: true` lists hidden rooms
+   * (the default list leaves them out); `pinned: true` only pinned ones;
+   * `membership` `explicit` (threads the caller was added to) or `scope`
+   * (rooms read by scope); `subject` `any` / `none`; `subjectType` one
+   * subject type. Sent only when set.
+   */
+  readonly hidden?: boolean;
+  readonly pinned?: boolean;
+  readonly membership?: "explicit" | "scope";
+  readonly subject?: "any" | "none";
+  readonly subjectType?: string;
 }
 
 /** Query for `GET /conversations/{id}/messages` (anchored on `seq`). */

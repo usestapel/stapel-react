@@ -62,6 +62,11 @@ export interface SendMessageVariables {
    * the composer's emptiness gate asks the draft as well as the text box.
    */
   readonly attachments?: readonly { readonly key: string; readonly type: string }[];
+  /**
+   * Users this message mentions (stapel-chat 0.15.0): a deployment that
+   * requests `mention` notifications tells them. Sent only when non-empty.
+   */
+  readonly mentionIds?: readonly string[];
 }
 
 /**
@@ -98,6 +103,9 @@ export function useSendMessage(
         // to use.
         ...(vars.attachments !== undefined && vars.attachments.length > 0
           ? { attachments: [...vars.attachments] }
+          : {}),
+        ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
+          ? { mention_ids: [...vars.mentionIds] }
           : {}),
       }),
     onSuccess: (message) => {

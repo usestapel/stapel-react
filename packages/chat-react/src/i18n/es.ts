@@ -66,6 +66,14 @@ export const chatI18nBundleEs: I18nDictionary = {
   "error.404.chat_attachment_not_found": "Este adjunto no existe o ya no se puede abrir",
   "error.503.chat_attachment_unavailable": "Este adjunto no está disponible temporalmente, inténtalo de nuevo",
   "error.409.chat_already_assigned": "Esta conversación de soporte ya está asignada",
+  "error.400.chat_invalid_room_state": "Una sala solo puede estar abierta o cerrada",
+  "error.400.chat_move_refused": "Este mensaje no se puede mover allí",
+  "error.400.chat_not_a_room": "Solo una sala se puede renombrar, cerrar, ocultar o fijar",
+  "error.403.chat_message_hidden": "Un moderador ocultó este mensaje y no se puede editar",
+  "error.403.chat_not_moderator": "No moderas esta conversación",
+  "error.403.chat_room_closed": "Esta sala está cerrada para mensajes nuevos",
+  "error.403.chat_write_forbidden": "Puedes leer esta conversación, pero no escribir en ella",
+  "error.503.chat_access_unavailable": "No se pudo verificar el acceso a esta conversación, inténtalo de nuevo",
   // A 503: the block check could not be reached, which is NOT a refusal. The
   // copy has to invite another try, or a transient outage reads as a ban.
   "error.503.chat_blocks_unavailable":
@@ -166,6 +174,15 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.leave.confirm": "Salir",
   "chat.leave.pending": "Saliendo…",
   "chat.system.participant_left": "{name} salió de la conversación",
+  "chat.system.room_closed": "{name} cerró la sala",
+  "chat.system.room_reopened": "{name} volvió a abrir la sala",
+  "chat.message.deleted": "Mensaje eliminado",
+  "chat.message.hidden": "Ocultado por un moderador",
+  "chat.message.moved": "Mensaje movido a otra sala",
+  "chat.list.preview_hidden": "Mensaje oculto",
+  "chat.composer.room_closed": "Esta sala está cerrada para mensajes nuevos.",
+  "chat.composer.read_only": "Puedes leer esta conversación, pero no escribir en ella.",
+  "chat.transport.degraded.access_revoked": "Esta conversación ya no está disponible para ti.",
 
   "chat.split.empty": "Elige una conversación",
 

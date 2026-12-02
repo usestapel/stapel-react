@@ -43,6 +43,11 @@ export type {
   Subject,
   SubjectRef,
   SupportStatus,
+  ConversationAccessMode,
+  RoomState,
+  UpdateRoomRequest,
+  HideMessageRequest,
+  MoveMessageRequest,
 } from "./api/types.js";
 
 // ── realtime (chat's stream keys and payloads, on @stapel/realtime) ─────────
@@ -64,7 +69,11 @@ export {
   CHAT_SIGNAL_INBOX,
   CHAT_SIGNAL_PRESENCE,
   CHAT_SIGNAL_READ,
+  CHAT_SIGNAL_ROOM_UPDATED,
+  CHAT_SIGNAL_INBOX_ROOM_UPDATED,
+  CHAT_KICK_REASONS,
   CHAT_WS_ERRORS,
+  readChatRoomUpdatedFrame,
   chatClientMessageId,
   isChatMessageFrame,
   readChatActivityFrame,
@@ -85,6 +94,7 @@ export type {
   ChatMarkerPayload,
   ChatMessagePayload,
   ChatPresencePayload,
+  ChatRoomUpdatedPayload,
   ChatSendPayload,
   ChatWriteRefusal,
 } from "./realtime/frames.js";
@@ -187,9 +197,11 @@ export {
   normalizeInboxSearch,
   useDebouncedValue,
   useSettledInboxFilter,
+  normalizeRoomFilter,
 } from "./model/inboxQuery.js";
 export type {
   ChatInboxFilter,
+  ChatRoomFilter,
   // WHICH OF THE TWO LISTS a pane is showing (stapel-chat 0.8.6). Not a
   // filter: `?left=true` is the exact complement of the inbox, so a thread is
   // on one of them and never on both.
@@ -259,8 +271,30 @@ export {
 // vocabulary stays the host's to draw (`<ConversationThreadPanel
 // renderSystemMessage>`), because a chat renderer carrying a table of other
 // modules' event names is a copy going stale from the day it is written.
+// Rooms and moderation (stapel-chat 0.15.0): update a room's card, hide /
+// unhide / move a message, and what a row or a composer IS before anything
+// draws it.
+export {
+  useUpdateConversation,
+  useHideMessage,
+  useUnhideMessage,
+  useMoveMessage,
+  replaceThreadMessage,
+} from "./model/moderation.js";
+export type {
+  UpdateConversationVariables,
+  HideMessageVariables,
+  MessageRefVariables,
+  MoveMessageVariables,
+} from "./model/moderation.js";
+export { chatMessageState, chatMessageNoticeKey } from "./model/messageState.js";
+export type { ChatMessageState } from "./model/messageState.js";
+export { conversationWriteState, conversationWriteNoticeKey } from "./model/rooms.js";
+export type { ChatWriteState } from "./model/rooms.js";
 export {
   CHAT_MARKER_PARTICIPANT_LEFT,
+  CHAT_MARKER_ROOM_CLOSED,
+  CHAT_MARKER_ROOM_REOPENED,
   CHAT_SYSTEM_LINE_LABELS,
   readSystemMarker,
   systemLineText,
@@ -277,6 +311,8 @@ export type {
 export {
   EMPTY_THREAD_WINDOW,
   applyRevision,
+  isErasedMessage,
+  revisionNeedsReread,
   mergeMessage,
   mergeNewerPage,
   mergeOlderPage,
