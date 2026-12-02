@@ -4,7 +4,7 @@
   "version": "0.24.0",
   "backend": {
     "module": "stapel-workspaces",
-    "contract": ">=0.41 <0.42"
+    "contract": ">=0.42 <0.43"
   },
   "layers": [
     "api",
@@ -51,7 +51,7 @@
       "path": "/workspaces/api/v1/internal/{workspace_id}/members/{user_id}",
       "tag": "Internal",
       "request": null,
-      "response": "MemberResponse"
+      "response": "InternalMembershipResponse"
     },
     "workspaces_api_v1_internal_users_personal_create": {
       "method": "POST",
@@ -984,6 +984,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -1377,6 +1382,7 @@
     "error.402.entitlement_required",
     "error.402.member_limit_reached",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.forbidden_workspace",
     "error.403.last_owner_cannot_be_removed",
@@ -1761,6 +1767,7 @@
       "useWorkspacesApi",
       "useWorkspacesRuntime",
       "workspaceAccessState",
+      "workspaceConnectorsAllowed",
       "workspacesErrorBundleEn",
       "workspacesI18nBundleEn",
       "workspacesQueryKeys"

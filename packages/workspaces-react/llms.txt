@@ -1,6 +1,6 @@
 # @stapel/workspaces-react 0.24.0
 
-Headless React flow pair for stapel-workspaces (contract >=0.41 <0.42) — business + state, zero visual opinion.
+Headless React flow pair for stapel-workspaces (contract >=0.42 <0.43) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -118,7 +118,7 @@ Paths are relative to `/workspaces/api/v1/`.
 - useMandateSource() → MandateSource
 
 ## Errors (render t(code, params); UX from remediation)
-82 keys (full catalog: manifest.json §errors). By remediation: fix_input 42 · retry 13 · wait_and_retry 10 · contact_support 9 · verify 5 · reauthenticate 3.
+83 keys (full catalog: manifest.json §errors). By remediation: fix_input 42 · retry 13 · wait_and_retry 10 · contact_support 9 · verify 5 · reauthenticate 3 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

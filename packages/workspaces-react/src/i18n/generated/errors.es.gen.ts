@@ -50,6 +50,7 @@ export const workspacesErrorBundleEs: Record<WorkspacesErrorCode, string> = {
   "error.402.entitlement_required": "El plan del propietario del espacio de trabajo no incluye esta función",
   "error.402.member_limit_reached": "Se ha alcanzado el límite de miembros del espacio de trabajo ({limit})",
   "error.402.payment_required": "Se requiere pago",
+  "error.403.delegation_scope": "El acceso delegado no cubre esta solicitud",
   "error.403.forbidden": "No tienes permiso para realizar esta acción",
   "error.403.forbidden_workspace": "No tienes acceso a este espacio de trabajo",
   "error.403.last_owner_cannot_be_removed": "El último propietario no se puede eliminar; primero transfiere la propiedad",

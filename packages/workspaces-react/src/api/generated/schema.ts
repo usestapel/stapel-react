@@ -1326,6 +1326,86 @@ export interface components {
              */
             registration_open: boolean;
         };
+        /**
+         * @description Workspace member, as the service-to-service membership read reports it.
+         *
+         *     The serializer reads a class's own docstring only, so the member fields
+         *     are described again here (keep in step with MemberResponse).
+         */
+        InternalMembershipResponse: {
+            /**
+             * Format: uuid
+             * @description Membership UUID
+             * @example 0192f1a4-8d2e-7c1b-a3f5-6b7c8d9e0f1a
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Workspace UUID
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
+             */
+            workspace_id: string;
+            /**
+             * Format: uuid
+             * @description User UUID
+             * @example 3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            user_id: string;
+            /**
+             * @description User email (best-effort, from JWT claim cache)
+             * @example alice@example.com
+             */
+            email: string | null;
+            /**
+             * @description owner / admin / member / viewer
+             * @example admin
+             */
+            role: string;
+            /**
+             * @description ISO 8601 invite timestamp
+             * @example 2026-05-20T10:00:00Z
+             */
+            invited_at: string;
+            /**
+             * @description ISO 8601 acceptance timestamp; null while pending
+             * @example 2026-05-21T09:15:00Z
+             */
+            accepted_at: string | null;
+            /**
+             * @description ISO 8601 last access; null if never accessed
+             * @example 2026-05-22T08:00:00Z
+             */
+            last_accessed_at: string | null;
+            /**
+             * @description Whether this is an org-created (synthetic) member joined via members/provision
+             * @example false
+             */
+            provisioned?: boolean;
+            /** @description ISO 8601 suspension timestamp; null while active */
+            suspended_at?: string | null;
+            /** @description Why the membership is suspended (canonical value no_mfa); null while active */
+            suspension_reason?: string | null;
+            /**
+             * @description Best-effort display name (stapel-profiles, else the invite-time hint)
+             * @example Ada Lovelace
+             */
+            display_name?: string | null;
+            /**
+             * @description Whether this member was PROVEN to hold a strong second factor — true, false, or null for "nobody has asked yet"
+             * @example true
+             */
+            mfa_compliant?: boolean | null;
+            /**
+             * @description Always false here: the caller is a service, not a member
+             * @example false
+             */
+            is_self?: boolean;
+            /**
+             * @description The workspace's settings.security.connectors_allowed switch (absent = true). Always present, also on the not-a-member 404 body: a consumer that reads false treats a request made on the member's behalf by a connected application as not a member, and treats an answer WITHOUT the field as no verdict
+             * @example true
+             */
+            connectors_allowed?: boolean;
+        };
         /** @description Get-or-create result for a user's personal workspace (service-to-service). */
         InternalPersonalWorkspaceResponse: {
             /**
@@ -2243,6 +2323,11 @@ export interface components {
              * @example error.409.workspace_is_instance_default
              */
             delete_blocked_reason?: string;
+            /**
+             * @description The workspace's settings.security.connectors_allowed switch, resolved (absent = true): whether requests a connected third-party application makes on a member's behalf count as that member here. A workspace with it off is still listed
+             * @example true
+             */
+            connectors_allowed?: boolean;
         };
     };
     responses: never;
@@ -2874,7 +2959,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MemberResponse"];
+                    "application/json": components["schemas"]["InternalMembershipResponse"];
                 };
             };
         };

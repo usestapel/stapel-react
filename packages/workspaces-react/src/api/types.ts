@@ -22,6 +22,17 @@ export type Operations = operations;
 
 /** One workspace — identity, storage, my role, member count (GET/POST/PATCH). */
 export type Workspace = Schemas["WorkspaceResponse"];
+
+/**
+ * Whether connected third-party applications may act for members of this
+ * workspace (stapel-workspaces 0.42.0). The server resolves the switch
+ * (absent = true) and lists a switched-off workspace, flagged; a body from
+ * a backend older than 0.42 carries no field and reads as allowed, which is
+ * what that backend does.
+ */
+export function workspaceConnectorsAllowed(workspace: Pick<Workspace, "connectors_allowed">): boolean {
+  return workspace.connectors_allowed !== false;
+}
 /** GET / 200 body — the caller's workspaces (memberships). */
 export type WorkspaceList = Schemas["WorkspaceListResponse"];
 /** PUT /me/preferred-workspace request body — the workspace the person is
@@ -300,6 +311,13 @@ export interface WorkspaceSecuritySettings {
   /** Derived, read-only: whether the org actually set the policies (as
    * opposed to inheriting the `password_change` default). Never sent. */
   readonly policies_configured?: boolean;
+  /**
+   * Whether requests a connected third-party application makes on a
+   * member's behalf count as that member here (stapel-workspaces 0.42.0;
+   * absent = true). Changed under `workspace.security.manage` plus step-up;
+   * the resolved value is `Workspace.connectors_allowed`.
+   */
+  readonly connectors_allowed?: boolean;
   /** Extra keys pass through the backend verbatim (client extension). */
   readonly [extra: string]: unknown;
 }

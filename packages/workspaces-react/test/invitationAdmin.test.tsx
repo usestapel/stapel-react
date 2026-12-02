@@ -22,6 +22,7 @@ import {
   capabilityLevel,
   readVerificationEnrollment,
 } from "../src/model/stepUp.js";
+import { workspaceConnectorsAllowed } from "../src/api/types.js";
 
 /**
  * The invitation-administration + administrative-password-reset wave
@@ -487,6 +488,27 @@ describe("useUpdateSecuritySettings (PATCH /{ws} settings.security)", () => {
       },
     });
     expect(reads).toBe(0);
+  });
+
+  it("switches connected applications off and reads the resolved flag back (0.42.0)", async () => {
+    let sent: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(`${BASE}/${WS}`, async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...WORKSPACE, connectors_allowed: false });
+      })
+    );
+    const runtime = createWorkspacesRuntime({ baseUrl: BASE });
+    const queryClient = makeClient();
+    const { result } = renderHook(() => useUpdateSecuritySettings(WS), {
+      wrapper: ({ children }) => wrap(runtime, queryClient, children),
+    });
+    result.current.mutate({ connectors_allowed: false });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(sent).toEqual({ settings: { security: { connectors_allowed: false } } });
+    expect(workspaceConnectorsAllowed(result.current.data ?? {})).toBe(false);
+    // A pre-0.42 body has no field: allowed, which is what that backend does.
+    expect(workspaceConnectorsAllowed({})).toBe(true);
   });
 
   it("removes a key by sending null, which the merge reads as removal", async () => {

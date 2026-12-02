@@ -50,6 +50,7 @@ export const workspacesErrorBundleRu: Record<WorkspacesErrorCode, string> = {
   "error.402.entitlement_required": "Тариф владельца рабочего пространства не включает эту возможность",
   "error.402.member_limit_reached": "Достигнут лимит участников рабочего пространства ({limit})",
   "error.402.payment_required": "Требуется оплата",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",
   "error.403.forbidden_workspace": "У вас нет доступа к этому рабочему пространству",
   "error.403.last_owner_cannot_be_removed": "Нельзя удалить последнего владельца; сначала передайте права владения",

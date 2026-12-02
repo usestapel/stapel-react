@@ -81,6 +81,17 @@ Headless only; no default screen yet.
     workspace detail.
   - Every write that moves the caller's standing invalidates the `me` key root.
 
+## Connected applications switch (stapel-workspaces 0.42.0)
+
+`Workspace.connectors_allowed` (list and detail) is the resolved
+`settings.security.connectors_allowed` (absent = true): whether a connected
+third-party application acting for a member counts as that member here. A
+workspace with it off is still listed, flagged. Read it through
+`workspaceConnectorsAllowed(workspace)`, which treats a pre-0.42 body as
+allowed. Change it with `useUpdateSecuritySettings(id)` and
+`{connectors_allowed: false}` (`workspace.security.manage` plus step-up,
+like `require_mfa`). The default skin does not draw the switch yet.
+
 ## Extension seams (frontend-standard §7)
 
 - Client is injected via `<WorkspacesProvider>` / core's `StapelConfigProvider`

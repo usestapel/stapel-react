@@ -13,6 +13,7 @@
 export { createWorkspacesApi } from "./api/workspacesApi.js";
 export type { WorkspacesApi } from "./api/workspacesApi.js";
 export type { Schemas } from "./api/types.js";
+export { workspaceConnectorsAllowed } from "./api/types.js";
 
 // ── flows ────────────────────────────────────────────────────────────────────
 // The flow-machine primitive lives in `@stapel/core` (one reviewed copy for
