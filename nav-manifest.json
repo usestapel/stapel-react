@@ -224,7 +224,7 @@
     },
     {
       "package": "@stapel/billing-react",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "entries": [
         {
           "id": "account.billing",
@@ -339,7 +339,7 @@
     },
     {
       "package": "@stapel/chat-react",
-      "version": "0.24.0",
+      "version": "0.24.1",
       "entries": [
         {
           "id": "chat.conversations",
@@ -740,7 +740,7 @@
     },
     {
       "package": "@stapel/notifications-react",
-      "version": "0.13.2",
+      "version": "0.14.0",
       "entries": [
         {
           "id": "notifications.feed",
@@ -1294,7 +1294,7 @@
     },
     {
       "package": "@stapel/workspaces-react",
-      "version": "0.24.0",
+      "version": "0.25.0",
       "entries": [
         {
           "id": "workspaces.list",

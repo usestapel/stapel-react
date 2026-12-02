@@ -1,6 +1,6 @@
 {
   "name": "@stapel/posts-react",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Headless React pair for stapel-posts: short posts and tracked requests — typed client, TanStack Query hooks (kinds, filtered lists with anchor or position paging, idempotent create, publication moves, lifecycle transitions with conflict detection, assignment, history, audience preview, discussion) and pure model helpers that read what the server says the viewer may do. No component library.",
   "license": "MIT",
   "repository": {
