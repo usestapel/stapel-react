@@ -297,6 +297,7 @@ export const WORKSPACES_I18N_KEYS = {
   inviteWrongAccountHint: "workspaces.invite.wrongAccountHint",
   inviteSwitchAccountCta: "workspaces.invite.switchAccountCta",
   inviteLoginTitle: "workspaces.invite.loginTitle",
+  inviteLoginPhoneTitle: "workspaces.invite.loginPhoneTitle",
   inviteNewUserHint: "workspaces.invite.newUserHint",
   inviteCreateAccountCta: "workspaces.invite.createAccountCta",
   inviteClaiming: "workspaces.invite.claiming",
@@ -629,6 +630,7 @@ export const workspacesI18nBundleEn: I18nDictionary = {
     "You're signed in as {email}, but the invitation was sent to {invited}. Switch accounts to continue.",
   "workspaces.invite.switchAccountCta": "Switch account",
   "workspaces.invite.loginTitle": "Sign in to accept the invitation",
+  "workspaces.invite.loginPhoneTitle": "Sign in with {phone} to accept the invitation",
   "workspaces.invite.newUserHint":
     "We'll create a verified account for {email} — no password or email confirmation needed.",
   "workspaces.invite.createAccountCta": "Create account and continue",

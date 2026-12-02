@@ -545,6 +545,8 @@ export function useAcceptInvitation(): UseMutationResult<
       void queryClient.invalidateQueries({
         queryKey: workspacesQueryKeys.invitationPreview(body.token),
       });
+      // `me/access` and the caller's invitation list moved with it.
+      void queryClient.invalidateQueries({ queryKey: workspacesQueryKeys.me() });
     },
   };
   return useMutation(options);

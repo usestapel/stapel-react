@@ -4,7 +4,7 @@
   "version": "0.23.1",
   "backend": {
     "module": "stapel-workspaces",
-    "contract": ">=0.40 <0.41"
+    "contract": ">=0.41 <0.42"
   },
   "layers": [
     "api",
@@ -116,6 +116,104 @@
       "request": null,
       "response": "InvitationResponse"
     },
+    "workspaces_api_v1_join_code_destroy": {
+      "method": "DELETE",
+      "path": "/workspaces/api/v1/{workspace_id}/join-code",
+      "tag": "Join requests",
+      "request": null,
+      "response": null
+    },
+    "workspaces_api_v1_join_code_retrieve": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/{workspace_id}/join-code",
+      "tag": "Join requests",
+      "request": null,
+      "response": "JoinCodeResponse"
+    },
+    "workspaces_api_v1_join_code_rotate_create": {
+      "method": "POST",
+      "path": "/workspaces/api/v1/{workspace_id}/join-code/rotate",
+      "tag": "Join requests",
+      "request": null,
+      "response": "JoinCodeResponse"
+    },
+    "workspaces_api_v1_join_codes_retrieve": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/join-codes/{code}",
+      "tag": "Join requests",
+      "request": null,
+      "response": "JoinCodeLookupResponse"
+    },
+    "workspaces_api_v1_join_requests_approve_create": {
+      "method": "POST",
+      "path": "/workspaces/api/v1/{workspace_id}/join-requests/{join_request_id}/approve",
+      "tag": "Join requests",
+      "request": "JoinRequestApproveRequest",
+      "response": "JoinRequestResponse"
+    },
+    "workspaces_api_v1_join_requests_create": {
+      "method": "POST",
+      "path": "/workspaces/api/v1/join-requests",
+      "tag": "Join requests",
+      "request": "JoinRequestCreateRequest",
+      "response": "JoinRequestResponse"
+    },
+    "workspaces_api_v1_join_requests_decline_create": {
+      "method": "POST",
+      "path": "/workspaces/api/v1/{workspace_id}/join-requests/{join_request_id}/decline",
+      "tag": "Join requests",
+      "request": "JoinRequestDeclineRequest",
+      "response": "JoinRequestResponse"
+    },
+    "workspaces_api_v1_join_requests_list": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/{workspace_id}/join-requests",
+      "tag": "Join requests",
+      "request": null,
+      "response": "PaginatedJoinRequestResponseList"
+    },
+    "workspaces_api_v1_me_access_retrieve": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/me/access",
+      "tag": "Join requests",
+      "request": null,
+      "response": "AccessResponse"
+    },
+    "workspaces_api_v1_me_invitations_accept_create": {
+      "method": "POST",
+      "path": "/workspaces/api/v1/me/invitations/{invitation_id}/accept",
+      "tag": "Members",
+      "request": null,
+      "response": "MemberResponse"
+    },
+    "workspaces_api_v1_me_invitations_list": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/me/invitations",
+      "tag": "Members",
+      "request": null,
+      "response": null
+    },
+    "workspaces_api_v1_me_join_requests_cancel_create": {
+      "method": "POST",
+      "path": "/workspaces/api/v1/me/join-requests/{join_request_id}/cancel",
+      "tag": "Join requests",
+      "request": null,
+      "response": "JoinRequestResponse"
+    },
+    "workspaces_api_v1_me_join_requests_list": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/me/join-requests",
+      "tag": "Join requests",
+      "request": null,
+      "response": null
+    },
+    "workspaces_api_v1_me_join_requests_retrieve": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/me/join-requests/{join_request_id}",
+      "tag": "Join requests",
+      "request": null,
+      "response": "JoinRequestResponse"
+    },
     "workspaces_api_v1_me_preferred_workspace_destroy": {
       "method": "DELETE",
       "path": "/workspaces/api/v1/me/preferred-workspace",
@@ -221,6 +319,46 @@
         [
           "workspaces",
           "list"
+        ],
+        [
+          "workspaces",
+          "me"
+        ]
+      ]
+    },
+    "useAcceptMyInvitation": {
+      "kind": "mutation",
+      "operation": "acceptMyInvitation",
+      "invalidates": [
+        [
+          "workspaces",
+          "list"
+        ]
+      ]
+    },
+    "useApproveJoinRequest": {
+      "kind": "mutation",
+      "operation": "approveJoinRequest",
+      "invalidates": [
+        [
+          "workspaces",
+          "audit",
+          "{workspaceId}"
+        ],
+        [
+          "workspaces",
+          "detail",
+          "{workspaceId}"
+        ],
+        [
+          "workspaces",
+          "join-requests",
+          "{workspaceId}"
+        ],
+        [
+          "workspaces",
+          "members",
+          "{workspaceId}"
         ]
       ]
     },
@@ -232,6 +370,18 @@
         "audit",
         "{workspaceId}",
         "{params}"
+      ]
+    },
+    "useCancelJoinRequest": {
+      "kind": "mutation",
+      "operation": "cancelMyJoinRequest",
+      "invalidates": [
+        [
+          "workspaces",
+          "me",
+          "join-requests",
+          "{joinRequestId}"
+        ]
       ]
     },
     "useClaimInvitation": {
@@ -269,6 +419,17 @@
         ]
       ]
     },
+    "useDeclineJoinRequest": {
+      "kind": "mutation",
+      "operation": "declineJoinRequest",
+      "invalidates": [
+        [
+          "workspaces",
+          "join-requests",
+          "{workspaceId}"
+        ]
+      ]
+    },
     "useDeleteWorkspace": {
       "kind": "mutation",
       "operation": "deleteWorkspace",
@@ -281,6 +442,17 @@
         [
           "workspaces",
           "list"
+        ]
+      ]
+    },
+    "useDisableJoinCode": {
+      "kind": "mutation",
+      "operation": "disableJoinCode",
+      "invalidates": [
+        [
+          "workspaces",
+          "join-code",
+          "{workspaceId}"
         ]
       ]
     },
@@ -327,6 +499,34 @@
         ]
       ]
     },
+    "useJoinCode": {
+      "kind": "query",
+      "operation": "getJoinCode",
+      "queryKey": [
+        "workspaces",
+        "join-code",
+        "{workspaceId}"
+      ]
+    },
+    "useJoinCodeLookup": {
+      "kind": "query",
+      "operation": "lookupJoinCode",
+      "queryKey": [
+        "workspaces",
+        "join-code-lookup",
+        "{code}"
+      ]
+    },
+    "useJoinRequests": {
+      "kind": "query",
+      "operation": "listJoinRequests",
+      "queryKey": [
+        "workspaces",
+        "join-requests",
+        "{workspaceId}",
+        "{params}"
+      ]
+    },
     "useMembers": {
       "kind": "query",
       "operation": "listMembers",
@@ -335,6 +535,44 @@
         "members",
         "{workspaceId}",
         "{params}"
+      ]
+    },
+    "useMyAccess": {
+      "kind": "query",
+      "operation": "getMyAccess",
+      "queryKey": [
+        "workspaces",
+        "me",
+        "access",
+        "{…}"
+      ]
+    },
+    "useMyInvitations": {
+      "kind": "query",
+      "operation": "listMyInvitations",
+      "queryKey": [
+        "workspaces",
+        "me",
+        "invitations"
+      ]
+    },
+    "useMyJoinRequest": {
+      "kind": "query",
+      "operation": "getMyJoinRequest",
+      "queryKey": [
+        "workspaces",
+        "me",
+        "join-requests",
+        "{joinRequestId}"
+      ]
+    },
+    "useMyJoinRequests": {
+      "kind": "query",
+      "operation": "listMyJoinRequests",
+      "queryKey": [
+        "workspaces",
+        "me",
+        "join-requests"
       ]
     },
     "useRemoveMember": {
@@ -420,6 +658,17 @@
         "roles"
       ]
     },
+    "useRotateJoinCode": {
+      "kind": "mutation",
+      "operation": "rotateJoinCode",
+      "invalidates": [
+        [
+          "workspaces",
+          "join-code",
+          "{workspaceId}"
+        ]
+      ]
+    },
     "useSetPreferredWorkspace": {
       "kind": "mutation",
       "operation": "setPreferredWorkspace",
@@ -427,6 +676,18 @@
         [
           "workspaces",
           "list"
+        ]
+      ]
+    },
+    "useSubmitJoinRequest": {
+      "kind": "mutation",
+      "operation": "submitJoinRequest",
+      "invalidates": [
+        [
+          "workspaces",
+          "me",
+          "join-requests",
+          "{joinRequestId}"
         ]
       ]
     },
@@ -631,6 +892,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.invalid_invitation_phone": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.invalid_provision_username": {
       "status": 400,
       "params": [],
@@ -660,6 +926,13 @@
       "status": 400,
       "params": [],
       "remediation": "contact_support"
+    },
+    "error.400.payload_too_large": {
+      "status": 400,
+      "params": [
+        "limit"
+      ],
+      "remediation": "fix_input"
     },
     "error.400.too_many_ids": {
       "status": 400,
@@ -777,6 +1050,16 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.404.join_code_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.404.join_request_not_found": {
+      "status": 404,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.404.member_not_found": {
       "status": 404,
       "params": [],
@@ -821,6 +1104,21 @@
       "status": 409,
       "params": [],
       "remediation": "reauthenticate"
+    },
+    "error.409.invitation_requires_phone_sign_in": {
+      "status": 409,
+      "params": [],
+      "remediation": "reauthenticate"
+    },
+    "error.409.join_request_not_pending": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.join_request_pending": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
     },
     "error.409.workspace_is_instance_default": {
       "status": 409,
@@ -1062,12 +1360,14 @@
     "error.400.field.required",
     "error.400.field.unique",
     "error.400.invalid_ad_id",
+    "error.400.invalid_invitation_phone",
     "error.400.invalid_provision_username",
     "error.400.invalid_role",
     "error.400.invitation_already_used",
     "error.400.invitation_declined",
     "error.400.invitation_expired",
     "error.400.invitation_revoked",
+    "error.400.payload_too_large",
     "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",
@@ -1089,6 +1389,8 @@
     "error.403.workspace_creation_closed",
     "error.404.ad_not_found",
     "error.404.invitation_not_found",
+    "error.404.join_code_not_found",
+    "error.404.join_request_not_found",
     "error.404.member_not_found",
     "error.404.not_found",
     "error.404.verification_challenge_not_found",
@@ -1098,6 +1400,9 @@
     "error.408.request_timeout",
     "error.409.conflict",
     "error.409.email_already_registered",
+    "error.409.invitation_requires_phone_sign_in",
+    "error.409.join_request_not_pending",
+    "error.409.join_request_pending",
     "error.409.workspace_is_instance_default",
     "error.409.workspace_is_personal",
     "error.410.gone",
@@ -1194,6 +1499,7 @@
     "workspaces.invite.exitCta",
     "workspaces.invite.joinCta",
     "workspaces.invite.loading",
+    "workspaces.invite.loginPhoneTitle",
     "workspaces.invite.loginTitle",
     "workspaces.invite.newUserHint",
     "workspaces.invite.retryCta",
@@ -1384,6 +1690,8 @@
       "WorkspaceSelectionProvider",
       "WorkspacesProvider",
       "WorkspacesRuntimeContext",
+      "accessEntryFor",
+      "accessStateFor",
       "capabilityLevel",
       "capabilityMatches",
       "createFlowMachine",
@@ -1394,30 +1702,44 @@
       "explainWorkspacesError",
       "flowEndpoints",
       "hasCapability",
+      "invitationAnchor",
       "isErrorCode",
+      "isPhoneSignInRequired",
       "maskEmail",
       "readVerificationEnrollment",
       "registerWorkspacesI18n",
       "toFlowError",
       "useAcceptInvitation",
+      "useAcceptMyInvitation",
+      "useApproveJoinRequest",
       "useAudit",
       "useCanCreateWorkspace",
+      "useCancelJoinRequest",
       "useCapabilities",
       "useCapabilityGate",
       "useClaimInvitation",
       "useClearPreferredWorkspace",
       "useCreateWorkspace",
       "useDeclineInvitation",
+      "useDeclineJoinRequest",
       "useDeleteWorkspace",
+      "useDisableJoinCode",
       "useFlow",
       "useInfiniteInvitations",
       "useInstanceShape",
       "useInvitationPreview",
       "useInvitations",
       "useInviteMembers",
+      "useJoinCode",
+      "useJoinCodeLookup",
+      "useJoinRequests",
       "useMandateSource",
       "useMandateState",
       "useMembers",
+      "useMyAccess",
+      "useMyInvitations",
+      "useMyJoinRequest",
+      "useMyJoinRequests",
       "useOptionalWorkspaceSelection",
       "useRemoveMember",
       "useRenameInvitation",
@@ -1426,7 +1748,9 @@
       "useResetMemberPassword",
       "useRevokeInvitation",
       "useRoles",
+      "useRotateJoinCode",
       "useSetPreferredWorkspace",
+      "useSubmitJoinRequest",
       "useUpdateMemberRole",
       "useUpdateSecuritySettings",
       "useUpdateWorkspace",
@@ -1436,12 +1760,15 @@
       "useWorkspacesAnalytics",
       "useWorkspacesApi",
       "useWorkspacesRuntime",
+      "workspaceAccessState",
       "workspacesErrorBundleEn",
       "workspacesI18nBundleEn",
       "workspacesQueryKeys"
     ],
     "types": [
       "AcceptInvitationBag",
+      "AccessEntry",
+      "AccessResponse",
       "AuditEvent",
       "AuditPage",
       "AuditParams",
@@ -1450,6 +1777,7 @@
       "CapabilityGate",
       "CapabilityLevel",
       "CreateWorkspacesRuntimeOptions",
+      "DecideJoinRequestVariables",
       "DisplayNameResult",
       "DisplayNameUpdate",
       "FlowEndpoint",
@@ -1459,6 +1787,7 @@
       "FlowStateBase",
       "Invitation",
       "InvitationAccept",
+      "InvitationAnchor",
       "InvitationClaim",
       "InvitationListData",
       "InvitationPreview",
@@ -1469,6 +1798,16 @@
       "InviteAcceptFlowController",
       "InviteAcceptFlowDeps",
       "InviteAcceptState",
+      "JoinCode",
+      "JoinCodeLookup",
+      "JoinRequest",
+      "JoinRequestApprove",
+      "JoinRequestCreate",
+      "JoinRequestDecline",
+      "JoinRequestPage",
+      "JoinRequestStatus",
+      "JoinRequestStatusFilter",
+      "JoinRequestsParams",
       "MemberData",
       "MemberInvite",
       "MemberInviteResult",
@@ -1481,6 +1820,7 @@
       "MemberRoleUpdate",
       "MembersBag",
       "MembersParams",
+      "MyInvitation",
       "PreferredWorkspace",
       "PreferredWorkspaceResult",
       "ProvisionedUserPolicy",
@@ -1490,6 +1830,7 @@
       "RoleSelectBag",
       "Schemas",
       "VerificationEnrollment",
+      "WorkspaceAccessState",
       "WorkspaceCreate",
       "WorkspaceData",
       "WorkspaceKind",

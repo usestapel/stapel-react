@@ -330,6 +330,7 @@ export const workspacesI18nBundleRu: I18nDictionary = {
     "Вы вошли как {email}, а приглашение отправлено на {invited}. Смените аккаунт, чтобы продолжить.",
   "workspaces.invite.switchAccountCta": "Сменить аккаунт",
   "workspaces.invite.loginTitle": "Войдите, чтобы принять приглашение",
+  "workspaces.invite.loginPhoneTitle": "Войдите по номеру {phone}, чтобы принять приглашение",
   "workspaces.invite.newUserHint":
     "Мы создадим подтверждённый аккаунт для {email} — без пароля и подтверждения почты.",
   "workspaces.invite.createAccountCta": "Создать аккаунт и продолжить",

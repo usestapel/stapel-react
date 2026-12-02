@@ -132,6 +132,30 @@ export type {
   MemberPasswordResetVars,
 } from "./model/mutations.js";
 
+// ── membership entry: access state, join codes, join requests (0.41.0) ───────
+export {
+  accessEntryFor,
+  accessStateFor,
+  invitationAnchor,
+  isPhoneSignInRequired,
+  workspaceAccessState,
+  useMyAccess,
+  useMyInvitations,
+  useAcceptMyInvitation,
+  useMyJoinRequests,
+  useMyJoinRequest,
+  useSubmitJoinRequest,
+  useCancelJoinRequest,
+  useJoinCode,
+  useJoinCodeLookup,
+  useRotateJoinCode,
+  useDisableJoinCode,
+  useJoinRequests,
+  useApproveJoinRequest,
+  useDeclineJoinRequest,
+} from "./model/membershipEntry.js";
+export type { DecideJoinRequestVariables } from "./model/membershipEntry.js";
+
 // ── api (wire type aliases) ──────────────────────────────────────────────────
 export type {
   Workspace as WorkspaceData,
@@ -167,6 +191,21 @@ export type {
   RoleList,
   WorkspaceRole,
   WorkspaceKind,
+  AccessResponse,
+  AccessEntry,
+  WorkspaceAccessState,
+  MyInvitation,
+  InvitationAnchor,
+  JoinCode,
+  JoinCodeLookup,
+  JoinRequest,
+  JoinRequestPage,
+  JoinRequestCreate,
+  JoinRequestApprove,
+  JoinRequestDecline,
+  JoinRequestsParams,
+  JoinRequestStatus,
+  JoinRequestStatusFilter,
 } from "./api/types.js";
 
 // ── headless (renderless components) ─────────────────────────────────────────

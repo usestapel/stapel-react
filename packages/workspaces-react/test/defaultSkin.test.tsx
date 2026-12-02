@@ -456,6 +456,21 @@ describe("<InviteAcceptPage/> (default skin — §B4 route component)", () => {
     last_accessed_at: null,
   };
 
+  it("a phone invitation names the phone and asks to sign in with it, with no create-account offer", async () => {
+    server.use(
+      http.get(`${BASE}/invitations/${TOKEN}`, () =>
+        HttpResponse.json({ ...PREVIEW, email_masked: "", anchor: "phone", phone_masked: "+7 *** ***-**-12" })
+      )
+    );
+    const runtime = createWorkspacesRuntime({ baseUrl: BASE });
+    render(wrap(runtime, <InviteAcceptPage token={TOKEN} sessionEmail={null} />));
+    await waitFor(() =>
+      expect(screen.getByText("Sign in with +7 *** ***-**-12 to accept the invitation")).toBeDefined()
+    );
+    expect(screen.getByText("Invitation for +7 *** ***-**-12")).toBeDefined();
+    expect(screen.queryByText("Create account and continue")).toBeNull();
+  });
+
   it("walks the whole new-user path: claim → grant seam → initial-setup slot → accept", async () => {
     server.use(
       http.get(`${BASE}/invitations/${TOKEN}`, () => HttpResponse.json(PREVIEW)),

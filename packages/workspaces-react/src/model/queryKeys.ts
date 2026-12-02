@@ -1,6 +1,7 @@
 import type {
   AuditParams,
   InvitationsParams,
+  JoinRequestsParams,
   MembersParams,
 } from "../api/types.js";
 
@@ -48,6 +49,18 @@ export const workspacesQueryKeys: {
   invitationPreview(
     token: string
   ): readonly ["workspaces", "invitation-preview", string];
+  me(): readonly ["workspaces", "me"];
+  access(workspaceId?: string): readonly ["workspaces", "me", "access", string];
+  myInvitations(): readonly ["workspaces", "me", "invitations"];
+  myJoinRequests(): readonly ["workspaces", "me", "join-requests"];
+  myJoinRequest(joinRequestId: string): readonly ["workspaces", "me", "join-requests", string];
+  joinCode(workspaceId: string): readonly ["workspaces", "join-code", string];
+  joinCodeLookup(code: string): readonly ["workspaces", "join-code-lookup", string];
+  joinRequests(workspaceId: string): readonly ["workspaces", "join-requests", string];
+  joinRequestsPage(
+    workspaceId: string,
+    params: JoinRequestsParams
+  ): readonly ["workspaces", "join-requests", string, JoinRequestsParams];
 } = {
   all: [ROOT],
   list: () => [ROOT, "list"],
@@ -95,4 +108,17 @@ export const workspacesQueryKeys: {
   // (masked email only) — but hosts logging query keys should treat this one
   // as sensitive.
   invitationPreview: (token) => [ROOT, "invitation-preview", token],
+  // The caller's own standing: one root, so a membership change anywhere
+  // invalidates every narrowing (`me/access` for all, or for one workspace).
+  me: () => [ROOT, "me"],
+  access: (workspaceId) => [ROOT, "me", "access", workspaceId ?? "all"],
+  myInvitations: () => [ROOT, "me", "invitations"],
+  myJoinRequests: () => [ROOT, "me", "join-requests"],
+  myJoinRequest: (joinRequestId) => [ROOT, "me", "join-requests", joinRequestId],
+  joinCode: (workspaceId) => [ROOT, "join-code", workspaceId],
+  // Carries the code — a shareable secret of the workspace; treat as
+  // sensitive in key logs, like the invite token above.
+  joinCodeLookup: (code) => [ROOT, "join-code-lookup", code],
+  joinRequests: (workspaceId) => [ROOT, "join-requests", workspaceId],
+  joinRequestsPage: (workspaceId, params) => [ROOT, "join-requests", workspaceId, params],
 };

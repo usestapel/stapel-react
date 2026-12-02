@@ -54,6 +54,7 @@ import type { InviteAcceptFlowBag } from "../headless/InviteAcceptFlow.js";
 import type { InvitationPreview, Member } from "../api/types.js";
 import { WORKSPACES_I18N_KEYS } from "../i18n/keys.js";
 import { useRoleLabel } from "./RoleSelectField.js";
+import { invitationAnchor } from "../model/membershipEntry.js";
 
 export interface InviteAcceptPageProps {
   /** The invite token from the route — a bearer secret, never log it. */
@@ -145,7 +146,10 @@ function InviteHeader(props: { preview: InvitationPreview }): ReactElement {
       </Typography.Text>
       <Typography.Text type="secondary">
         {t(WORKSPACES_I18N_KEYS.inviteEmailLine, {
-          email: props.preview.email_masked,
+          email:
+            invitationAnchor(props.preview) === "phone"
+              ? (props.preview.phone_masked ?? "")
+              : props.preview.email_masked,
         })}
       </Typography.Text>
     </Flex>
@@ -295,7 +299,11 @@ function PageBody(props: {
           <Flex vertical gap={spacing["4"]}>
             <InviteHeader preview={s.preview} />
             <Typography.Text strong>
-              {t(WORKSPACES_I18N_KEYS.inviteLoginTitle)}
+              {invitationAnchor(s.preview) === "phone"
+                ? t(WORKSPACES_I18N_KEYS.inviteLoginPhoneTitle, {
+                    phone: s.preview.phone_masked ?? "",
+                  })
+                : t(WORKSPACES_I18N_KEYS.inviteLoginTitle)}
             </Typography.Text>
             {props.renderLoginPanel !== undefined ? (
               props.renderLoginPanel({

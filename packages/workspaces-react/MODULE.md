@@ -51,6 +51,36 @@ it — the scaffold mounts that provider around the member shell whenever the
 pair is selected. Outside a provider, or with no workspace, it renders nothing;
 a failed list is a retry, never an empty select.
 
+## Membership entry (stapel-workspaces 0.41.0)
+
+Headless only; no default screen yet.
+
+- **Standing.** `useMyAccess(workspaceId?)` reads `GET me/access`.
+  `accessStateFor(access, id)` returns one of six `WorkspaceAccessState`
+  values: `member`, `suspended`, `invited`, `pending`, `revoked`, `guest`. An
+  unknown value reads as `guest`.
+- **Invitations without a token.** `useMyInvitations` lists them and
+  `useAcceptMyInvitation(id)` accepts one. An email anchor counts only for a
+  verified email.
+- **Phone invitations.** `useInviteMembers` takes `phones` and `payload` as
+  generated. `invitationAnchor(preview)` returns `phone` or `email`. In the
+  invite flow, a phone invitation without a session routes to `loginRequired`,
+  because no email grant can be minted for a phone. With a session it routes
+  to `acceptPrompt`, and the server matches the verified phone. A claim that
+  answers 409 `invitation_requires_phone_sign_in` also routes to
+  `loginRequired`.
+- **Join codes.** `useJoinCode`, `useRotateJoinCode` and `useDisableJoinCode`
+  are gated by `members.join_code.manage`. `useJoinCodeLookup(code)` is
+  throttled on the server and is never retried.
+- **Join requests.**
+  - `useSubmitJoinRequest`, `useCancelJoinRequest`, `useMyJoinRequests` and
+    `useMyJoinRequest` are the requester's side.
+  - `useJoinRequests`, `useApproveJoinRequest` and `useDeclineJoinRequest` are
+    the admin's side, gated by `members.requests.decide`.
+  - Approving invalidates the queue, the roster, the audit trail and the
+    workspace detail.
+  - Every write that moves the caller's standing invalidates the `me` key root.
+
 ## Extension seams (frontend-standard §7)
 
 - Client is injected via `<WorkspacesProvider>` / core's `StapelConfigProvider`

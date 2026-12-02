@@ -300,6 +300,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/api/v1/{workspace_id}/join-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The workspace's join code: read it, or turn joining by code off.
+         *
+         *     Gated on ``members.join_code.manage``. ``POST .../join-code/rotate``
+         *     mints a new one (and turns joining by code on).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_join_code_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * @description The workspace's join code: read it, or turn joining by code off.
+         *
+         *     Gated on ``members.join_code.manage``. ``POST .../join-code/rotate``
+         *     mints a new one (and turns joining by code on).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        delete: operations["workspaces_api_v1_join_code_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/{workspace_id}/join-code/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mint a new join code; the previous one stops working at once.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["workspaces_api_v1_join_code_rotate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/{workspace_id}/join-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The workspace's join requests, for whoever decides them.
+         *
+         *     Gated on ``members.requests.decide``. ``?status=`` defaults to
+         *     ``pending``. Each row carries the requester's name (stapel-profiles)
+         *     and the host payload as filed.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_join_requests_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/{workspace_id}/join-requests/{join_request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Approve: membership + host hook + decision in one transaction.
+         *
+         *     ``role`` defaults to ``JOIN_REQUEST_DEFAULT_ROLE`` and is held to the
+         *     approver's rank like an invitation's. A request already decided answers
+         *     409 ``join_request_not_pending`` — approving twice joins nobody twice.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["workspaces_api_v1_join_requests_approve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/{workspace_id}/join-requests/{join_request_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Decline with an optional reason the requester will see.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["workspaces_api_v1_join_requests_decline_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/api/v1/{workspace_id}/members": {
         parameters: {
             query?: never;
@@ -789,6 +913,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/api/v1/join-codes/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What a join code leads to: the workspace's id and name, nothing else.
+         *
+         *     No members, no settings, no owner: the code is something people pass
+         *     around, so its answer is what a stranger may know. Throttled per
+         *     account (``JOIN_CODE_THROTTLE``); an unknown code and a disabled one
+         *     are the same 404. Signed-in accounts only — a guest session cannot file
+         *     the request this lookup leads to.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_join_codes_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/join-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description File a join request with a workspace's join code.
+         *
+         *     201 with the new request; 200 with the existing one when the same
+         *     request is already pending (a retried submit); 409
+         *     ``join_request_pending`` when a different one is; 400
+         *     ``already_workspace_member`` for a member. The host validator's refusal
+         *     answers with the host's own error key.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["workspaces_api_v1_join_requests_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/me/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The caller's standing per workspace — what a client routes on.
+         *
+         *     ``member`` / ``suspended`` / ``invited`` / ``pending`` / ``revoked``,
+         *     one entry per workspace the caller has any standing in; with
+         *     ``?workspace_id=`` exactly one entry (``guest`` when there is none).
+         *     Read live from the database on every call, so a removal shows on the
+         *     next request. Open to guest sessions: their answer is ``is_guest``.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_me_access_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/me/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Live invitations that name the caller — by email, or by VERIFIED phone.
+         *
+         *     What lets an app that was opened without the invitation link still
+         *     show "you are invited": signing in proves the address the link would
+         *     have proved.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_me_invitations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/me/invitations/{invitation_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Accept an invitation that names the caller, by its id.
+         *
+         *     The same acceptance as ``POST invitations/accept`` with the token; the
+         *     proof is the caller's own verified address instead of the link. An id
+         *     that does not name the caller is the same 404 as an unknown one.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["workspaces_api_v1_me_invitations_accept_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/me/join-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The caller's own join requests, newest first, every status.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_me_join_requests_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/me/join-requests/{join_request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description One of the caller's own join requests (its current status).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["workspaces_api_v1_me_join_requests_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/api/v1/me/join-requests/{join_request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Withdraw the caller's own pending join request.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["workspaces_api_v1_me_join_requests_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/api/v1/me/preferred-workspace": {
         parameters: {
             query?: never;
@@ -862,6 +1180,51 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The caller's standing across workspaces (GET me/access). */
+        AccessResponse: {
+            /**
+             * @description True when the caller holds no active membership anywhere
+             * @example true
+             */
+            is_guest: boolean;
+            /** @description One entry per workspace the caller has any standing in (all of them, or the one asked for with ?workspace_id=, which answers a guest entry when there is none) */
+            workspaces?: components["schemas"]["AccessStateResponse"][];
+        };
+        /** @description The caller's standing in one workspace. */
+        AccessStateResponse: {
+            /**
+             * Format: uuid
+             * @description Workspace UUID
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
+             */
+            workspace_id: string;
+            /**
+             * @description Workspace display name
+             * @example Acme Engineering
+             */
+            workspace_name: string;
+            /**
+             * @description member (active) / suspended (membership on hold) / invited (a live invitation names the caller) / pending (the caller's join request awaits a decision) / revoked (an admin removed the caller) / guest (none of these)
+             * @example pending
+             */
+            state: string;
+            /**
+             * @description ISO 8601 time the state began; null for guest
+             * @example 2026-07-24T10:00:00Z
+             */
+            since?: string | null;
+            /**
+             * Format: uuid
+             * @description The invitation an invited state rests on (accept it with POST me/invitations/{id}/accept)
+             */
+            invitation_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The request a pending state rests on
+             * @example 0192f1a4-9e3f-7d2c-b4a6-7c8d9e0f1a2b
+             */
+            join_request_id?: string | null;
+        };
         /** @description One line of a workspace's membership history. */
         AuditEventResponse: {
             /**
@@ -1004,7 +1367,7 @@ export interface components {
              */
             status: string;
             /**
-             * @description Whether an account already exists for the invited email — steers the frontend to login vs claim
+             * @description Whether an account already exists for the invited email — steers the frontend to login vs claim. Always false for a phone invitation (route on anchor instead)
              * @example false
              */
             email_registered: boolean;
@@ -1013,6 +1376,25 @@ export interface components {
              * @example 2026-07-31T10:00:00Z
              */
             expires_at: string;
+            /**
+             * @description Which address the invitation is bound to: email / phone. A phone invitation is taken up by signing in with that phone (OTP), then accepting; it has no claim step
+             * @example phone
+             */
+            anchor?: string;
+            /**
+             * @description Invited phone, masked for the public page; "" for an email invitation
+             * @example +7*******67
+             */
+            phone_masked?: string;
+            /**
+             * @description The host data attached at invite time, for the page to render (opaque to this module)
+             * @example {
+             *       "unit": "14"
+             *     }
+             */
+            payload?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * @description One invitation row — the admin's "who has not accepted yet" table (#109).
@@ -1041,7 +1423,7 @@ export interface components {
              */
             workspace_id: string;
             /**
-             * @description Invited email address (normalized lowercase)
+             * @description Invited email address (normalized lowercase); "" for a phone invitation
              * @example alice@example.com
              */
             email: string;
@@ -1089,10 +1471,158 @@ export interface components {
              */
             revoked_by_id?: string | null;
             /**
-             * @description ISO 8601 time the invitation was last emailed; null if no letter was ever sent
+             * @description ISO 8601 time the invitation letter (email) or SMS (phone) was last handed to the notification service; null if no hand-off succeeded. A hand-off is not a delivery receipt: whether the message went out is the notification service's to report
              * @example 2026-07-24T10:00:00Z
              */
             last_sent_at?: string | null;
+            /**
+             * @description Which address the invitation is bound to: email / phone
+             * @example phone
+             */
+            anchor?: string;
+            /**
+             * @description Invited phone in E.164; null for an email invitation
+             * @example +79991234567
+             */
+            phone?: string | null;
+            /**
+             * @description The host data attached at invite time (opaque to this module)
+             * @example {
+             *       "unit": "14"
+             *     }
+             */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description What a join code reveals before a request is filed — deliberately little. */
+        JoinCodeLookupResponse: {
+            /**
+             * Format: uuid
+             * @description UUID of the workspace the code belongs to
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
+             */
+            workspace_id: string;
+            /**
+             * @description Display name of the workspace
+             * @example Acme Engineering
+             */
+            workspace_name: string;
+            /**
+             * @description The caller's standing there: member / suspended / invited / pending / revoked / guest
+             * @example guest
+             */
+            access: string;
+        };
+        /** @description The workspace's join code (admins only). */
+        JoinCodeResponse: {
+            /**
+             * @description The current code, or null while joining by code is off
+             * @example K7M2QX9P
+             */
+            join_code?: string | null;
+        };
+        /** @description Approve a join request. */
+        JoinRequestApproveRequest: {
+            /**
+             * @description Role of the membership; omitted, JOIN_REQUEST_DEFAULT_ROLE
+             * @example member
+             */
+            role?: string | null;
+        };
+        /** @description File a join request. */
+        JoinRequestCreateRequest: {
+            /**
+             * @description The code the workspace handed out (case and dashes ignored)
+             * @example K7M2-QX9P
+             */
+            join_code: string;
+            /**
+             * @description Opaque host data validated by the host's JOIN_REQUEST_VALIDATOR and handed to JOIN_REQUEST_APPROVE_HOOK on approval. A JSON object within PAYLOAD_MAX_BYTES
+             * @example {
+             *       "unit": "14",
+             *       "relation": "owner"
+             *     }
+             */
+            payload?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description Decline a join request. */
+        JoinRequestDeclineRequest: {
+            /**
+             * @description Shown to the requester
+             * @default
+             * @example The unit number does not match our records
+             */
+            reason: string;
+        };
+        /** @description One join request. */
+        JoinRequestResponse: {
+            /**
+             * Format: uuid
+             * @description Request UUID
+             * @example 0192f1a4-9e3f-7d2c-b4a6-7c8d9e0f1a2b
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Workspace UUID
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
+             */
+            workspace_id: string;
+            /**
+             * @description Workspace display name
+             * @example Acme Engineering
+             */
+            workspace_name: string;
+            /**
+             * Format: uuid
+             * @description Requester UUID
+             * @example 0192a3b4-1111-7d2c-b4a6-7c8d9e0f1a2b
+             */
+            user_id: string;
+            /**
+             * @description pending / approved / declined / cancelled
+             * @example pending
+             */
+            status: string;
+            /**
+             * @description The host data stored with the request
+             * @example {
+             *       "unit": "14"
+             *     }
+             */
+            payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description ISO 8601 submission time
+             * @example 2026-07-24T10:00:00Z
+             */
+            created_at: string;
+            /**
+             * @description Requester's name (stapel-profiles), when known
+             * @example Ada Lovelace
+             */
+            display_name?: string | null;
+            /**
+             * @description Role the membership was created with; "" until approved
+             * @example member
+             */
+            role?: string;
+            /**
+             * @description The decliner's reason; "" otherwise
+             * @example
+             */
+            reason?: string;
+            /**
+             * Format: uuid
+             * @description UUID of the admin who decided; null while pending or when withdrawn
+             */
+            decided_by_id?: string | null;
+            /** @description ISO 8601 decision (or withdrawal) time; null while pending */
+            decided_at?: string | null;
         };
         /** @description How far the workspace's require_mfa policy has actually got. */
         MFAEnforcementStatus: {
@@ -1142,17 +1672,33 @@ export interface components {
              */
             display_name?: string | null;
             /**
-             * @description One or more emails to invite
+             * @description Emails to invite (one invitation each). At least one email or phone is required across both lists
              * @example [
              *       "alice@example.com"
              *     ]
              */
-            emails: string[];
+            emails?: string[];
             /**
              * @description Role to grant on acceptance
              * @example member
              */
             role?: string;
+            /**
+             * @description Phone numbers to invite in international format (one SMS invitation each, normalised to E.164); accepted by an account that verified that number
+             * @example [
+             *       "+79991234567"
+             *     ]
+             */
+            phones?: string[];
+            /**
+             * @description Opaque host data stored on every invitation of this request and handed to the host's INVITATION_ACCEPT_HOOK on acceptance. A JSON object within PAYLOAD_MAX_BYTES; visible to workspace admins and to the invitee
+             * @example {
+             *       "unit": "14"
+             *     }
+             */
+            payload?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** @description MemberInviteResponse(invitations: List[ForwardRef('InvitationResponse')] = <factory>) */
         MemberInviteResponse: {
@@ -1266,6 +1812,50 @@ export interface components {
              */
             is_self?: boolean;
         };
+        /** @description A live invitation that names the caller (by email or verified phone). */
+        MyInvitationResponse: {
+            /**
+             * Format: uuid
+             * @description Invitation UUID
+             * @example 0192f1a4-9e3f-7d2c-b4a6-7c8d9e0f1a2b
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Workspace UUID
+             * @example 0192f1a4-7c3e-7b2a-9d41-5e6f7a8b9c0d
+             */
+            workspace_id: string;
+            /**
+             * @description Workspace display name
+             * @example Acme Engineering
+             */
+            workspace_name: string;
+            /**
+             * @description Role granted on acceptance
+             * @example member
+             */
+            role: string;
+            /**
+             * @description email / phone
+             * @example phone
+             */
+            anchor: string;
+            /**
+             * @description ISO 8601 expiry time
+             * @example 2026-07-31T10:00:00Z
+             */
+            expires_at: string;
+            /**
+             * @description The host data attached at invite time
+             * @example {
+             *       "unit": "14"
+             *     }
+             */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
         PaginatedAuditEventResponseList: {
             items: components["schemas"]["AuditEventResponse"][];
             /**
@@ -1296,6 +1886,34 @@ export interface components {
         };
         PaginatedInvitationResponseList: {
             items: components["schemas"]["InvitationResponse"][];
+            /**
+             * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
+            next_anchor?: (string | number) | null;
+            /**
+             * @description Anchor value for previous page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
+             * @example null
+             */
+            prev_anchor?: (string | number) | null;
+            /**
+             * @description Whether there are more items after this page
+             * @example false
+             */
+            has_next: boolean;
+            /**
+             * @description Whether there are items before this page
+             * @example false
+             */
+            has_prev: boolean;
+            /**
+             * @description Number of items in current page
+             * @example 1
+             */
+            count: number;
+        };
+        PaginatedJoinRequestResponseList: {
+            items: components["schemas"]["JoinRequestResponse"][];
             /**
              * @description Anchor value for next page. The raw value of the ordering field: a string for a datetime anchor, an integer for a sequence one. Set `anchor_type` on the paginator to narrow this.
              * @example null
@@ -1788,7 +2406,7 @@ export interface operations {
                 direction?: "next" | "prev" | "center";
                 /** @description Number of items (default 100, max 500) */
                 limit?: number;
-                /** @description Case-insensitive substring filter on the invited email address. */
+                /** @description Case-insensitive substring filter on the invited email address or phone number. */
                 search?: string;
                 /** @description Which invitations to return. `pending` (default) — live, actionable, seat-reserving ones, i.e. who has not accepted yet. `never_accepted` — those plus the declined, revoked and expired ones. `all` — the full history, accepted rows included. */
                 status?: "all" | "never_accepted" | "pending";
@@ -1879,6 +2497,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_code_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinCodeResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_code_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    workspaces_api_v1_join_code_rotate_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinCodeResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_requests_list: {
+        parameters: {
+            query?: {
+                /** @description Anchor value to paginate from (exclusive) */
+                anchor?: string;
+                /** @description Pagination direction */
+                direction?: "next" | "prev" | "center";
+                /** @description Number of items (default 100, max 500) */
+                limit?: number;
+                /** @description Which requests to return; `pending` by default. */
+                status?: "all" | "approved" | "cancelled" | "declined" | "pending";
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedJoinRequestResponseList"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_requests_approve_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                join_request_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["JoinRequestApproveRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["JoinRequestApproveRequest"];
+                "multipart/form-data": components["schemas"]["JoinRequestApproveRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_requests_decline_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                join_request_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["JoinRequestDeclineRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["JoinRequestDeclineRequest"];
+                "multipart/form-data": components["schemas"]["JoinRequestDeclineRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"];
                 };
             };
         };
@@ -2027,7 +2793,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["MemberInviteRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["MemberInviteRequest"];
@@ -2225,6 +2991,183 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_codes_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinCodeLookupResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_join_requests_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequestCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["JoinRequestCreateRequest"];
+                "multipart/form-data": components["schemas"]["JoinRequestCreateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_me_access_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Narrow the answer to one workspace (UUID). */
+                workspace_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_me_invitations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvitationResponse"][];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_me_invitations_accept_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_me_join_requests_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"][];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_me_join_requests_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                join_request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_me_join_requests_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                join_request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestResponse"];
                 };
             };
         };

@@ -317,6 +317,7 @@ export const workspacesI18nBundleEs: I18nDictionary = {
     "Ha entrado como {email}, pero la invitación se envió a {invited}. Cambie de cuenta para continuar.",
   "workspaces.invite.switchAccountCta": "Cambiar de cuenta",
   "workspaces.invite.loginTitle": "Inicie sesión para aceptar la invitación",
+  "workspaces.invite.loginPhoneTitle": "Inicie sesión con {phone} para aceptar la invitación",
   "workspaces.invite.newUserHint":
     "Crearemos una cuenta verificada para {email}: sin contraseña ni confirmación por correo.",
   "workspaces.invite.createAccountCta": "Crear la cuenta y continuar",

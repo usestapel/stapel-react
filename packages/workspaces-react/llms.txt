@@ -1,6 +1,6 @@
 # @stapel/workspaces-react 0.23.1
 
-Headless React flow pair for stapel-workspaces (contract >=0.40 <0.41) — business + state, zero visual opinion.
+Headless React flow pair for stapel-workspaces (contract >=0.41 <0.42) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -38,6 +38,20 @@ Paths are relative to `/workspaces/api/v1/`.
 - workspaces_api_v1_invitations_resend_create: POST /{workspace_id}/invitations/{invitation_id}/resend
 - workspaces_api_v1_invitations_retrieve: GET /invitations/{token}
 - workspaces_api_v1_invitations_revoke_create: POST /{workspace_id}/invitations/{invitation_id}/revoke
+- workspaces_api_v1_join_code_destroy: DELETE /{workspace_id}/join-code
+- workspaces_api_v1_join_code_retrieve: GET /{workspace_id}/join-code
+- workspaces_api_v1_join_code_rotate_create: POST /{workspace_id}/join-code/rotate
+- workspaces_api_v1_join_codes_retrieve: GET /join-codes/{code}
+- workspaces_api_v1_join_requests_approve_create: POST /{workspace_id}/join-requests/{join_request_id}/approve
+- workspaces_api_v1_join_requests_create: POST /join-requests
+- workspaces_api_v1_join_requests_decline_create: POST /{workspace_id}/join-requests/{join_request_id}/decline
+- workspaces_api_v1_join_requests_list: GET /{workspace_id}/join-requests
+- workspaces_api_v1_me_access_retrieve: GET /me/access
+- workspaces_api_v1_me_invitations_accept_create: POST /me/invitations/{invitation_id}/accept
+- workspaces_api_v1_me_invitations_list: GET /me/invitations
+- workspaces_api_v1_me_join_requests_cancel_create: POST /me/join-requests/{join_request_id}/cancel
+- workspaces_api_v1_me_join_requests_list: GET /me/join-requests
+- workspaces_api_v1_me_join_requests_retrieve: GET /me/join-requests/{join_request_id}
 - workspaces_api_v1_me_preferred_workspace_destroy: DELETE /me/preferred-workspace
 - workspaces_api_v1_me_preferred_workspace_update: PUT /me/preferred-workspace
 - workspaces_api_v1_members_destroy: DELETE /{workspace_id}/members/{user_id}
@@ -54,17 +68,29 @@ Paths are relative to `/workspaces/api/v1/`.
 
 ## Query hooks (server state; keys come only from the key factory)
 - useAcceptInvitation (mutation) → acceptInvitation : UseMutationResult< Member, StapelApiError, InvitationAccept >
+- useAcceptMyInvitation (mutation) → acceptMyInvitation : UseMutationResult<Member, StapelApiError, string>
+- useApproveJoinRequest (mutation) → approveJoinRequest : UseMutationResult< JoinRequest, StapelApiError, DecideJoinRequestVariables & JoinRequestApprove >
 - useAudit (query) → listAudit : UseQueryResult<AuditPage, StapelApiError>
+- useCancelJoinRequest (mutation) → cancelMyJoinRequest : UseMutationResult<JoinRequest, StapelApiError, string>
 - useClaimInvitation (mutation) → claimInvitation : UseMutationResult< InvitationClaim, StapelApiError, string >
 - useClearPreferredWorkspace (mutation) → clearPreferredWorkspace : UseMutationResult< PreferredWorkspaceResult, StapelApiError, void >
 - useCreateWorkspace (mutation) → createWorkspace : UseMutationResult< Workspace, StapelApiError, WorkspaceCreate >
 - useDeclineInvitation (mutation) → declineInvitation : UseMutationResult< void, StapelApiError, string >
+- useDeclineJoinRequest (mutation) → declineJoinRequest : UseMutationResult< JoinRequest, StapelApiError, DecideJoinRequestVariables & Partial<JoinRequestDecline> >
 - useDeleteWorkspace (mutation) → deleteWorkspace : UseMutationResult< void, StapelApiError, string >
+- useDisableJoinCode (mutation) → disableJoinCode : UseMutationResult<void, StapelApiError, void>
 - useInstanceShape (query) → getInstanceShape : UseQueryResult< InstanceShape, StapelApiError >
 - useInvitationPreview (query) → getInvitationPreview : UseQueryResult<InvitationPreview, StapelApiError>
 - useInvitations (query) → listInvitations : UseQueryResult<InvitationPage, StapelApiError>
 - useInviteMembers (mutation) → inviteMembers : UseMutationResult<MemberInviteResult, StapelApiError, MemberInvite>
+- useJoinCode (query) → getJoinCode : UseQueryResult<JoinCode, StapelApiError>
+- useJoinCodeLookup (query) → lookupJoinCode : UseQueryResult<JoinCodeLookup, StapelApiError>
+- useJoinRequests (query) → listJoinRequests : UseQueryResult<JoinRequestPage, StapelApiError>
 - useMembers (query) → listMembers : UseQueryResult<MemberPage, StapelApiError>
+- useMyAccess (query) → getMyAccess : UseQueryResult<AccessResponse, StapelApiError>
+- useMyInvitations (query) → listMyInvitations : UseQueryResult<MyInvitation[], StapelApiError>
+- useMyJoinRequest (query) → getMyJoinRequest : UseQueryResult<JoinRequest, StapelApiError>
+- useMyJoinRequests (query) → listMyJoinRequests : UseQueryResult<JoinRequest[], StapelApiError>
 - useRemoveMember (mutation) → removeMember : UseMutationResult<void, StapelApiError, string>
 - useRenameInvitation (mutation) → renameInvitation : UseMutationResult<DisplayNameResult, StapelApiError, InvitationRename>
 - useRenameMember (mutation) → renameMember : UseMutationResult<DisplayNameResult, StapelApiError, MemberRename>
@@ -72,7 +98,9 @@ Paths are relative to `/workspaces/api/v1/`.
 - useResetMemberPassword (mutation) → resetMemberPassword : UseMutationResult< MemberPasswordResetResult, StapelApiError, MemberPasswordResetVars >
 - useRevokeInvitation (mutation) → revokeInvitation : UseMutationResult<Invitation, StapelApiError, string>
 - useRoles (query) → listRoles : UseQueryResult< readonly RoleInfo[], StapelApiError >
+- useRotateJoinCode (mutation) → rotateJoinCode : UseMutationResult<JoinCode, StapelApiError, void>
 - useSetPreferredWorkspace (mutation) → setPreferredWorkspace : UseMutationResult< PreferredWorkspaceResult, StapelApiError, PreferredWorkspace >
+- useSubmitJoinRequest (mutation) → submitJoinRequest : UseMutationResult< JoinRequest, StapelApiError, JoinRequestCreate >
 - useUpdateMemberRole (mutation) → updateMemberRole : UseMutationResult<Member, StapelApiError, MemberRoleChange>
 - useUpdateSecuritySettings (mutation) → updateWorkspace : UseMutationResult<Workspace, StapelApiError, WorkspaceSecurityPatch>
 - useUpdateWorkspace (mutation) → updateWorkspace : UseMutationResult<Workspace, StapelApiError, WorkspaceUpdate>
@@ -90,7 +118,7 @@ Paths are relative to `/workspaces/api/v1/`.
 - useMandateSource() → MandateSource
 
 ## Errors (render t(code, params); UX from remediation)
-75 keys (full catalog: manifest.json §errors). By remediation: fix_input 36 · retry 13 · wait_and_retry 10 · contact_support 9 · verify 5 · reauthenticate 2.
+82 keys (full catalog: manifest.json §errors). By remediation: fix_input 42 · retry 13 · wait_and_retry 10 · contact_support 9 · verify 5 · reauthenticate 3.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -103,6 +131,7 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.payload_too_large [400] → fix_input {limit}
 - error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.402.member_limit_reached [402] → fix_input {limit}
 - error.403.membership_suspended [403] → fix_input {reason}

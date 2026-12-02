@@ -173,6 +173,13 @@
     "en": "Invalid advertisement ID"
   },
   {
+    "code": "error.400.invalid_invitation_phone",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Not a valid international phone number"
+  },
+  {
     "code": "error.400.invalid_provision_username",
     "status": 400,
     "params": [],
@@ -213,6 +220,15 @@
     "params": [],
     "remediation": "contact_support",
     "en": "Invitation has been revoked"
+  },
+  {
+    "code": "error.400.payload_too_large",
+    "status": 400,
+    "params": [
+      "limit"
+    ],
+    "remediation": "fix_input",
+    "en": "The attached data is too large (limit {limit} bytes)"
   },
   {
     "code": "error.400.too_many_ids",
@@ -373,6 +389,20 @@
     "en": "Invitation not found"
   },
   {
+    "code": "error.404.join_code_not_found",
+    "status": 404,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "No workspace has this join code"
+  },
+  {
+    "code": "error.404.join_request_not_found",
+    "status": 404,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Join request not found"
+  },
+  {
     "code": "error.404.member_not_found",
     "status": 404,
     "params": [],
@@ -434,6 +464,27 @@
     "params": [],
     "remediation": "reauthenticate",
     "en": "An account with this email already exists — log in instead"
+  },
+  {
+    "code": "error.409.invitation_requires_phone_sign_in",
+    "status": 409,
+    "params": [],
+    "remediation": "reauthenticate",
+    "en": "This invitation was sent to a phone number — sign in with that number to accept it"
+  },
+  {
+    "code": "error.409.join_request_not_pending",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This join request has already been decided or withdrawn"
+  },
+  {
+    "code": "error.409.join_request_pending",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "You already have a join request waiting for a decision here"
   },
   {
     "code": "error.409.workspace_is_instance_default",

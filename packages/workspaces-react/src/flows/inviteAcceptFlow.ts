@@ -4,6 +4,7 @@ import type { FlowMachine } from "@stapel/core";
 import type { WorkspacesApi } from "../api/workspacesApi.js";
 import type { InvitationPreview, Member } from "../api/types.js";
 import { emailMatchesMask } from "../model/emailMask.js";
+import { invitationAnchor, isPhoneSignInRequired } from "../model/membershipEntry.js";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
 
@@ -147,6 +148,9 @@ function routeSignedIn(
   preview: InvitationPreview,
   email: string
 ): InviteAcceptState {
+  // A phone invitation is matched by the account's VERIFIED phone, which
+  // only the server knows; accept is the check (a mismatch is its 403).
+  if (invitationAnchor(preview) === "phone") return { step: "acceptPrompt", preview };
   return emailMatchesMask(email, preview.email_masked)
     ? { step: "acceptPrompt", preview }
     : { step: "wrongAccount", preview };
@@ -162,6 +166,9 @@ function routePreview(
   if (sessionEmail !== null && sessionEmail !== "") {
     return routeSignedIn(preview, sessionEmail);
   }
+  // No grant can be minted for a phone (auth's login grant is email-bound):
+  // the invitee signs in with that phone through the host's login slot.
+  if (invitationAnchor(preview) === "phone") return { step: "loginRequired", preview };
   return preview.email_registered
     ? { step: "loginRequired", preview }
     : { step: "newUser", preview };
@@ -202,11 +209,14 @@ export function createInviteAcceptFlow(
           deps.onLoginGrant?.(r.grant_token);
           return { step: "grantIssued", preview, grantToken: r.grant_token };
         },
-        reject: (error): InviteAcceptState => ({
-          step: "claimError",
-          preview,
-          error: toFlowError(error),
-        }),
+        reject: (error): InviteAcceptState => {
+          const flowError = toFlowError(error);
+          // 409 invitation_requires_phone_sign_in: a preview from before the
+          // anchor was known — route to the login slot rather than retry.
+          return isPhoneSignInRequired(flowError)
+            ? { step: "loginRequired", preview }
+            : { step: "claimError", preview, error: flowError };
+        },
       }
     );
   }

@@ -57,19 +57,19 @@
   },
   "size-limit": [
     {
-      "name": "index — the ru/es locales must NOT be in the main bundle",
+      "name": "index — the ru/es locales must NOT be in the main bundle. Raised 12.5 -> 13.6 KB for stapel-workspaces 0.41.0: the membership-entry layer (me/access and its six states, invitations by id, join codes, join requests, eleven hooks with their invalidation) and the phone route of the invite flow, plus the generated en floor for eight new error codes. Measured 13.28 KB.",
       "path": "dist/index.js",
-      "limit": "12.5 KB"
+      "limit": "13.6 KB"
     },
     {
-      "name": "i18n/ru subpath (opt-in locale: en floor + generated ru errors + COMPLETE ru UI copy)",
+      "name": "i18n/ru subpath (opt-in locale: en floor + generated ru errors + COMPLETE ru UI copy). Raised 11 -> 11.6 KB for stapel-workspaces 0.41.0: generated ru text for eight new error codes and the phone sign-in line. Measured 11.35 KB.",
       "path": "dist/i18n/ru.js",
-      "limit": "11 KB"
+      "limit": "11.6 KB"
     },
     {
-      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + COMPLETE es UI copy)",
+      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + COMPLETE es UI copy). Raised 9.5 -> 9.8 KB for stapel-workspaces 0.41.0: the same codes and line in es. Measured 9.49 KB, 10 B under the old ceiling.",
       "path": "dist/i18n/es.js",
-      "limit": "9.5 KB"
+      "limit": "9.8 KB"
     },
     {
       "name": "default — seven antd screens; must stay out of the main bundle",

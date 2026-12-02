@@ -122,6 +122,76 @@ export type RoleList = Schemas["RoleListResponse"];
  */
 export type InstanceShape = Schemas["InstanceShapeResponse"];
 
+// ── membership entry (stapel-workspaces 0.41.0) ───────────────────────────────
+
+/** GET /me/access 200 body — the caller's standing per workspace, plus
+ * `is_guest` (no active membership anywhere). */
+export type AccessResponse = Schemas["AccessResponse"];
+/** One workspace's entry in {@link AccessResponse}; `state` is one of
+ * {@link WorkspaceAccessState} (an open string on the wire). */
+export type AccessEntry = Schemas["AccessStateResponse"];
+/** GET /me/invitations — one live invitation naming the caller (by verified
+ * email or verified phone), acceptable by id. */
+export type MyInvitation = Schemas["MyInvitationResponse"];
+/** GET|POST rotate /{id}/join-code 200 body; `join_code` null = off. */
+export type JoinCode = Schemas["JoinCodeResponse"];
+/** GET /join-codes/{code} 200 body — the workspace's name and the caller's
+ * {@link WorkspaceAccessState} there, nothing else. */
+export type JoinCodeLookup = Schemas["JoinCodeLookupResponse"];
+/** A join request, either side of it. `status` is one of
+ * {@link JoinRequestStatus}. */
+export type JoinRequest = Schemas["JoinRequestResponse"];
+/** GET /{id}/join-requests 200 body — anchor-paginated. */
+export type JoinRequestPage = Schemas["PaginatedJoinRequestResponseList"];
+/** POST /join-requests body: the code and an optional host payload (checked
+ * by the deployment's `JOIN_REQUEST_VALIDATOR`, bounded by
+ * `PAYLOAD_MAX_BYTES`). */
+export type JoinRequestCreate = Schemas["JoinRequestCreateRequest"];
+/** POST /{id}/join-requests/{rid}/approve body — `role` defaults server-side. */
+export type JoinRequestApprove = Schemas["JoinRequestApproveRequest"];
+/** POST /{id}/join-requests/{rid}/decline body — an optional `reason`. */
+export type JoinRequestDecline = Schemas["JoinRequestDeclineRequest"];
+
+/**
+ * The caller's standing in one workspace (GET /me/access). Six states, and
+ * they are different next steps: `invited` can accept, `pending` waits for a
+ * decision, `revoked` was removed by someone else (leaving on one's own
+ * leaves no trace), `suspended` is a member who cannot act, `guest` has no
+ * standing at all. NOT GENERATED as a union: the serializer types `state` as
+ * a string; these are the backend's values.
+ */
+export type WorkspaceAccessState =
+  | "member"
+  | "suspended"
+  | "invited"
+  | "pending"
+  | "revoked"
+  | "guest";
+
+/** A join request's lifecycle. */
+export type JoinRequestStatus = "pending" | "approved" | "declined" | "cancelled";
+
+/** Which join requests GET /{id}/join-requests returns — verbatim from the
+ * generated operation table (default `pending`). */
+export type JoinRequestStatusFilter = NonNullable<
+  NonNullable<
+    Operations["workspaces_api_v1_join_requests_list"]["parameters"]["query"]
+  >["status"]
+>;
+
+/** Anchor-pagination query for GET /{id}/join-requests. */
+export interface JoinRequestsParams {
+  readonly anchor?: string;
+  readonly direction?: "next" | "prev" | "center";
+  readonly limit?: number;
+  readonly status?: JoinRequestStatusFilter;
+}
+
+/** How an invitation reaches its invitee: by email (the token link) or by a
+ * verified phone (texted; accepted by the account whose verified phone it
+ * is). Absent on a backend older than 0.41.0 — read it as `email`. */
+export type InvitationAnchor = "email" | "phone";
+
 // ── documented corrections (drf-spectacular under-describes) ──────────────────
 
 /**

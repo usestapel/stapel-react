@@ -26,6 +26,16 @@ import type {
   WorkspaceCreate,
   WorkspaceList,
   WorkspaceUpdate,
+  AccessResponse,
+  MyInvitation,
+  JoinCode,
+  JoinCodeLookup,
+  JoinRequest,
+  JoinRequestPage,
+  JoinRequestCreate,
+  JoinRequestApprove,
+  JoinRequestDecline,
+  JoinRequestsParams,
 } from "./types.js";
 
 /**
@@ -235,6 +245,48 @@ export interface WorkspacesApi {
 
   /** Instance shape (GET /instance, unauthenticated). */
   getInstanceShape(): Promise<InstanceShape>;
+
+  // ── membership entry (stapel-workspaces ≥0.41.0) ───────────────────────────
+
+  /** The caller's standing per workspace (GET /me/access). With a
+   * `workspaceId`, exactly that one — a `guest` entry when there is none. */
+  getMyAccess(workspaceId?: string): Promise<AccessResponse>;
+  /** Live invitations naming the caller (GET /me/invitations) — an email
+   * anchor only when the account's email is verified. */
+  listMyInvitations(): Promise<MyInvitation[]>;
+  /** Accept an invitation found without its token (POST
+   * /me/invitations/{id}/accept); the anchor must be the caller's verified
+   * email or phone. */
+  acceptMyInvitation(invitationId: string): Promise<Member>;
+
+  /** The workspace's join code (`members.join_code.manage`); null = off. */
+  getJoinCode(workspaceId: string): Promise<JoinCode>;
+  /** Mint a new join code; the old one stops working at once. */
+  rotateJoinCode(workspaceId: string): Promise<JoinCode>;
+  /** Turn the join code off. */
+  disableJoinCode(workspaceId: string): Promise<void>;
+  /** What a code opens (GET /join-codes/{code}, throttled per account): the
+   * workspace's name and the caller's state there. 404
+   * `join_code_not_found` for a wrong or disabled code. */
+  lookupJoinCode(code: string): Promise<JoinCodeLookup>;
+
+  /** Ask to join by code (POST /join-requests). A retried submit returns the
+   * same pending request. */
+  submitJoinRequest(body: JoinRequestCreate): Promise<JoinRequest>;
+  /** The caller's own requests (GET /me/join-requests). */
+  listMyJoinRequests(): Promise<JoinRequest[]>;
+  getMyJoinRequest(joinRequestId: string): Promise<JoinRequest>;
+  /** Withdraw a pending request. */
+  cancelMyJoinRequest(joinRequestId: string): Promise<JoinRequest>;
+
+  /** The workspace's requests (`members.requests.decide`), anchor-paginated,
+   * `pending` by default. */
+  listJoinRequests(workspaceId: string, params?: JoinRequestsParams): Promise<JoinRequestPage>;
+  /** Approve: the requester becomes a member (role defaults server-side,
+   * rank-gated; a seat is counted). */
+  approveJoinRequest(workspaceId: string, joinRequestId: string, body?: JoinRequestApprove): Promise<JoinRequest>;
+  /** `reason` is shown to the requester; omitted = none given. */
+  declineJoinRequest(workspaceId: string, joinRequestId: string, body?: Partial<JoinRequestDecline>): Promise<JoinRequest>;
 }
 
 export function createWorkspacesApi(client: StapelClient): WorkspacesApi {
@@ -386,5 +438,57 @@ export function createWorkspacesApi(client: StapelClient): WorkspacesApi {
     listRoles: () => client.get("/roles"),
 
     getInstanceShape: () => client.get("/instance"),
+
+    getMyAccess: (workspaceId) =>
+      client.get("/me/access", workspaceId !== undefined ? { query: { workspace_id: workspaceId } } : {}),
+
+    listMyInvitations: () => client.get("/me/invitations"),
+
+    acceptMyInvitation: (invitationId) =>
+      client.post(`/me/invitations/${encodeURIComponent(invitationId)}/accept`, undefined, mutating()),
+
+    getJoinCode: (workspaceId) => client.get(`/${encodeURIComponent(workspaceId)}/join-code`),
+
+    rotateJoinCode: (workspaceId) =>
+      client.post(`/${encodeURIComponent(workspaceId)}/join-code/rotate`, undefined, mutating()),
+
+    disableJoinCode: (workspaceId) =>
+      client.delete(`/${encodeURIComponent(workspaceId)}/join-code`, mutating()),
+
+    lookupJoinCode: (code) => client.get(`/join-codes/${encodeURIComponent(code)}`),
+
+    submitJoinRequest: (body) =>
+      client.post("/join-requests", body satisfies JoinRequestCreate, mutating()),
+
+    listMyJoinRequests: () => client.get("/me/join-requests"),
+
+    getMyJoinRequest: (joinRequestId) =>
+      client.get(`/me/join-requests/${encodeURIComponent(joinRequestId)}`),
+
+    cancelMyJoinRequest: (joinRequestId) =>
+      client.post(`/me/join-requests/${encodeURIComponent(joinRequestId)}/cancel`, undefined, mutating()),
+
+    listJoinRequests: (workspaceId, params) => {
+      const query: Record<string, string | number> = {};
+      if (params?.anchor !== undefined) query.anchor = params.anchor;
+      if (params?.direction !== undefined) query.direction = params.direction;
+      if (params?.limit !== undefined) query.limit = params.limit;
+      if (params?.status !== undefined) query.status = params.status;
+      return client.get(`/${encodeURIComponent(workspaceId)}/join-requests`, { query });
+    },
+
+    approveJoinRequest: (workspaceId, joinRequestId, body) =>
+      client.post(
+        `/${encodeURIComponent(workspaceId)}/join-requests/${encodeURIComponent(joinRequestId)}/approve`,
+        (body ?? {}) satisfies JoinRequestApprove,
+        mutating()
+      ),
+
+    declineJoinRequest: (workspaceId, joinRequestId, body) =>
+      client.post(
+        `/${encodeURIComponent(workspaceId)}/join-requests/${encodeURIComponent(joinRequestId)}/decline`,
+        { reason: body?.reason ?? "" } satisfies JoinRequestDecline,
+        mutating()
+      ),
   };
 }
