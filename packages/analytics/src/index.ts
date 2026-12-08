@@ -13,7 +13,7 @@ export type { StapelCollectorOptions } from "./providers.js";
 // typed events (frontend-guardrails §3): defineEvent + tracked over the facade
 export { defineEvent, prop } from "./defineEvent.js";
 export { createTracked } from "./tracked.js";
-export type { TrackedApi } from "./tracked.js";
+export type { TrackedApi, TrackedProps } from "./tracked.js";
 export { useTracked } from "./useTracked.js";
 
 // The type seam, re-exported from @stapel/core so this package is

@@ -95,6 +95,42 @@ describe("tracked() wrapper", () => {
   });
 });
 
+describe("tracked() with props derived from the handler arguments", () => {
+  it("computes props from the call's own args, once per call, before the handler", async () => {
+    const seen: unknown[] = [];
+    const a = createAnalytics({
+      providers: { c: { track: (e) => void seen.push(e.props) } },
+      consent: "granted",
+      storage: memoryStorage(),
+    });
+    const { tracked, trackedSubmit } = createTracked(a);
+    const moved = defineEvent({
+      name: "card.moved",
+      description: "d",
+      props: { to: prop.string("Target column") },
+    });
+    const order: string[] = [];
+    const onDragEnd = tracked(
+      moved,
+      (ev: { over: string }) => {
+        order.push("props");
+        return { to: ev.over };
+      },
+      (ev: { over: string }) => {
+        order.push("handler");
+        return ev.over;
+      }
+    );
+    expect(onDragEnd({ over: "done" })).toBe("done");
+    onDragEnd({ over: "doing" });
+    const onSubmit = trackedSubmit(moved, (to: string) => ({ to }));
+    onSubmit("backlog");
+    await a.flush();
+    expect(seen).toEqual([{ to: "done" }, { to: "doing" }, { to: "backlog" }]);
+    expect(order.slice(0, 2)).toEqual(["props", "handler"]);
+  });
+});
+
 describe("double-count detection (dev)", () => {
   let warn: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {

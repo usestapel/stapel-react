@@ -21,10 +21,15 @@ export interface TrackedApi {
    * Emit `event` with `props`, then call `handler(...args)` and return its
    * result. `props` is typed by the event's schema — required props are
    * enforced, unknown props rejected.
+   *
+   * `props` may also be a function of the handler's own arguments, for an
+   * interaction whose facts only exist when it fires — a drop target and
+   * source, a swipe direction, a changed value:
+   * `onDragEnd={tracked(cardMoved, (e) => ({ to: e.over?.id }), move)}`.
    */
   tracked<E extends AnyEventDef, A extends unknown[], R>(
     event: E,
-    props: EventProps<E>,
+    props: TrackedProps<E, A>,
     handler?: (...args: A) => R
   ): (...args: A) => R | undefined;
   /**
@@ -34,19 +39,27 @@ export interface TrackedApi {
    */
   trackedSubmit<E extends AnyEventDef, A extends unknown[], R>(
     event: E,
-    props: EventProps<E>,
+    props: TrackedProps<E, A>,
     handler?: (...args: A) => R
   ): (...args: A) => R | undefined;
 }
 
+/** Static event props, or a function deriving them from the handler's args. */
+export type TrackedProps<E extends AnyEventDef, A extends unknown[]> =
+  | EventProps<E>
+  | ((...args: A) => EventProps<E>);
+
 function wrap(analytics: Analytics) {
   return function tracked<E extends AnyEventDef, A extends unknown[], R>(
     event: E,
-    props: EventProps<E>,
+    props: TrackedProps<E, A>,
     handler?: (...args: A) => R
   ): (...args: A) => R | undefined {
     return (...args: A): R | undefined => {
-      analytics.track(event, props);
+      analytics.track(
+        event,
+        typeof props === "function" ? props(...args) : props
+      );
       // Dev-only: flag a flow.* emission that happens inside this handler as a
       // double count. No-op (undefined) in production.
       const close = analytics.__trackedScope?.(event.name);

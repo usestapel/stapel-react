@@ -70,6 +70,8 @@ const planSelected = defineEvent({
 
 const { tracked } = useTracked();
 <Button onClick={tracked(planSelected, { plan }, startCheckout)} />;
+// facts known only when it fires: props as a function of the handler's args
+<DndContext onDragEnd={tracked(cardMoved, (e) => ({ to: String(e.over?.id) }), move)} />;
 ```
 
 `defineEvent` declarations are statically projected into each package's
