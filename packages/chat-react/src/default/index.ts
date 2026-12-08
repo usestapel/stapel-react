@@ -50,7 +50,7 @@ export type { SubjectCardView } from "./subjectCard.js";
 // says whether THIS client's connection is healthy. A host composing its own
 // thread screen gets both, so it cannot rebuild the header that answered the
 // first question with the second one's evidence.
-export { ChatNotificationsPrompt } from "./ChatNotificationsPrompt.js";
+export { ChatNotificationsPrompt, CHAT_NOTIFY_SCENARIO } from "./ChatNotificationsPrompt.js";
 export type { ChatNotificationsPromptProps } from "./ChatNotificationsPrompt.js";
 export { PresenceLine } from "./PresenceLine.js";
 export type { PresenceLineProps } from "./PresenceLine.js";

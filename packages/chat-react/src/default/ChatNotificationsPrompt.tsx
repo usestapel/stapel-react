@@ -5,55 +5,63 @@
  *
  * A permission prompt on arrival is asked before the person knows what the
  * product is, so the honest answer is "no" — and `denied` is TERMINAL: the
- * browser will not ask again, and no amount of product improvement gets that
- * back. Asking early does not merely annoy; it spends the only chance there
- * is.
+ * browser will not ask again. Asking early spends the only chance there is.
  *
  * The moment this component waits for is the first message exchanged in the
- * open thread — sent or received. By then the person has a conversation worth
- * being told about, and the question answers itself before it is asked. The
- * trigger is the thread's own `lastSeq` moving past where it stood at mount,
- * which is true for a send and for an arrival alike and needs no new
- * plumbing.
+ * open thread — sent or received: the thread's own `lastSeq` moving past where
+ * it stood when the thread finished loading.
  *
- * ── Why it is a pre-prompt and not the browser's ──────────────────────────
+ * ── Whose rules ───────────────────────────────────────────────────────────
  *
- * The ask states what the permission is for and offers "Not now" — a
- * dismissal that is NOT a refusal, so the browser is never asked and the one
- * chance is still there tomorrow. Only "Allow" reaches
- * `Notification.requestPermission`. The state machine underneath is core's
- * `usePermission`, shared with the camera, the microphone and the position,
- * so chat has no second answer to "has this been granted".
+ * The decision is `@stapel/permissions-react`'s, the same layer every other
+ * ask in the app goes through: the scenario `chat.message_exchanged` is
+ * OPPORTUNISTIC, so it has its own 24 h cooldown (persisted, not per mount),
+ * the first trigger shows at once, and a refusal evolves — the soft step says
+ * where the switch is, a later one offers "don't show again". Only "Allow"
+ * reaches `Notification.requestPermission`, inside the click; "Not now" is a
+ * dismissal, not a refusal, so the one chance the browser gives is still
+ * there tomorrow.
  *
  * ── Why it is a LINE and not a modal (D64) ────────────────────────────────
  *
- * It used to be `PermissionSheet` — a modal. Opening a modal over a thread a
- * second after the first message means the mask swallows every click outside
- * its own box: the composer, the message list, the other conversation in the
- * split. A walker run sat at the input for 30s and failed; a person just
- * finds the page dead. And the ask has no right to that: nothing is gated
- * behind it, so refusing to answer must cost nothing.
- *
- * So it renders in the thread's own flow, above the composer — an alert with
- * the two buttons on it. Same moment, same copy, same state machine; no mask,
- * no portal, nothing intercepting a pointer outside its own box.
+ * A modal over a thread a second after the first message swallows every click
+ * outside its own box — the composer, the message list, the other
+ * conversation in the split. Nothing is gated behind this ask, so refusing to
+ * answer must cost nothing. The scenario's surface is therefore `inline`: the
+ * layer's dialog host leaves it alone, and this component draws it in the
+ * thread's own flow, above the composer — an alert with its buttons on it.
  *
  * ── What it never does ────────────────────────────────────────────────────
  *
- * Ask twice in one mount, ask when the answer is already `granted`, or ask
- * when it is `denied` / `unsupported` — the two states where every control is
- * theatre (`permissionIsBlocked`). It renders nothing at all in those cases:
- * there is no fallback to offer, because a chat without notifications is the
- * chat, not a degraded one.
+ * Ask twice in one mount, ask when the answer is already `granted`, or offer
+ * a control that cannot work: in the refusal steps the Allow button is gone
+ * and the sentence says where the site settings are.
  */
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Alert, Button, Space } from "antd";
 import { spacing } from "@stapel/tokens";
-import { useT, usePermission } from "@stapel/core";
-import type { PermissionBag } from "@stapel/core";
-import { permissionIsBlocked } from "@stapel/tokens-antd/skin";
+import { useT } from "@stapel/core";
+import type { PermissionBag, PermissionStatus as BagStatus } from "@stapel/core";
+import {
+  createPermissions,
+  defineScenario,
+  memoryPromptStore,
+  PermissionsProvider,
+  PermissionStatuses,
+  usePermissionPrompt,
+  usePermissions,
+} from "@stapel/permissions-react";
+import type { PermissionPlatform, PermissionScenario, PermissionStatus } from "@stapel/permissions-react";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
+
+/** The chat's notification ask as a permissions-layer scenario. */
+export const CHAT_NOTIFY_SCENARIO: PermissionScenario = defineScenario({
+  id: "chat.message_exchanged",
+  kind: "notifications",
+  purpose: "opportunistic",
+  surface: "inline",
+});
 
 export interface ChatNotificationsPromptProps {
   /**
@@ -65,69 +73,106 @@ export interface ChatNotificationsPromptProps {
   /**
    * Whether the thread has finished loading. Load-bearing: `lastSeq` is 0
    * both for "no history yet" and for "still reading", so without this the
-   * history landing reads as an arrival and the prompt opens on page load —
-   * which is precisely the behaviour this component exists to prevent.
+   * history landing reads as an arrival and the prompt opens on page load.
    */
   readonly ready: boolean;
-  /**
-   * Off entirely. A deployment that does not want the offer says so here
-   * rather than by hiding the component somewhere in a skin.
-   */
+  /** Off entirely. A deployment that does not want the offer says so here. */
   readonly offered?: boolean;
   /**
-   * The permission bag to render against, instead of this browser's own.
-   *
-   * The same shape `PermissionSheet` takes for the same reason: the ask has
-   * five states and a real browser is only ever in one of them, so neither a
-   * demo nor a test can photograph the other four. Production passes nothing
-   * and the hook answers.
+   * A permission bag to render against instead of this browser — demos and
+   * tests, which cannot put a real browser in each state. With one, the ask
+   * runs on a private controller over the bag with nothing persisted.
    */
   readonly permission?: PermissionBag;
+  /** The browser answered the Allow press: true when notifications are on. */
   readonly onResolved?: (granted: boolean) => void;
+}
+
+function fromBag(status: BagStatus): PermissionStatus {
+  switch (status) {
+    case "granted":
+      return PermissionStatuses.granted();
+    case "denied":
+      return PermissionStatuses.denied;
+    case "unsupported":
+      return PermissionStatuses.unsupported("no_such_permission");
+    default:
+      return PermissionStatuses.canAsk;
+  }
+}
+
+/** A platform over a supplied bag: the bag's `request` is called inside the click. */
+function bagPlatform(read: () => PermissionBag): PermissionPlatform {
+  return {
+    status: () => Promise.resolve(fromBag(read().status)),
+    request: () => read().request().then((next) => ({ status: fromBag(next), prompted: true })),
+    openSettings: () => Promise.resolve(false),
+  };
+}
+
+/** The old vocabulary on `data-stapel-permission`, so a host's test keeps reading it. */
+function stamp(status: PermissionStatus): string {
+  if (status.type === "can_ask") return "prompt";
+  return status.type;
 }
 
 /**
  * The ask, and nothing else — no content is gated behind it. Renders `null`
- * until the value moment, and `null` forever once the browser has answered.
+ * until the value moment and whenever the layer has nothing to show.
  */
-export function ChatNotificationsPrompt(
-  props: ChatNotificationsPromptProps
-): ReactElement | null {
-  const t = useT();
-  const browserPermission = usePermission("notifications", {
-    ...(props.offered !== undefined ? { offered: props.offered } : {}),
-  });
-  const permission = props.permission ?? browserPermission;
-  const [open, setOpen] = useState(false);
-  const [asked, setAsked] = useState(false);
-  // The browser answered "no" to THIS ask: the line stays, saying where the
-  // switch is, with nothing left to press.
-  const [refused, setRefused] = useState(false);
-  // The tide mark, taken the moment the thread is LOADED — not at mount. A
-  // thread that opens onto fifty existing messages must not read its own
-  // first paint as fifty arrivals and ask on sight.
-  const baseline = useRef<number | null>(null);
+export function ChatNotificationsPrompt(props: ChatNotificationsPromptProps): ReactElement | null {
+  const bag = useRef(props.permission);
+  bag.current = props.permission;
+  const [own] = useState(() =>
+    props.permission === undefined
+      ? null
+      : createPermissions({
+          platform: bagPlatform(() => bag.current as PermissionBag),
+          store: memoryPromptStore(),
+        })
+  );
+  const ask = <Ask {...props} />;
+  return own === null ? ask : <PermissionsProvider permissions={own}>{ask}</PermissionsProvider>;
+}
 
-  const { lastSeq, ready } = props;
-  const { status } = permission;
+function Ask(props: ChatNotificationsPromptProps): ReactElement | null {
+  const t = useT();
+  const permissions = usePermissions();
+  const prompt = usePermissionPrompt(CHAT_NOTIFY_SCENARIO.id);
+  const [asked, setAsked] = useState(false);
+  // The tide mark, taken the moment the thread is LOADED — not at mount.
+  const baseline = useRef<number | null>(null);
+  // Set by the Allow press: only then does the browser's answer reach onResolved.
+  const allowed = useRef(false);
+  const onResolved = useRef(props.onResolved);
+  onResolved.current = props.onResolved;
+
+  const { lastSeq, ready, offered } = props;
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || offered === false) return;
     if (baseline.current === null) {
       baseline.current = lastSeq;
       return;
     }
     if (asked || lastSeq <= baseline.current) return;
-    // `granted` needs nothing; `denied` / `unsupported` can be given nothing.
-    if (status === "granted" || permissionIsBlocked(status)) return;
     setAsked(true);
-    setOpen(true);
-  }, [lastSeq, ready, asked, status]);
+    void permissions.nudge(CHAT_NOTIFY_SCENARIO).then((outcome) => {
+      if (allowed.current && outcome.type === "granted") onResolved.current?.(true);
+    });
+  }, [lastSeq, ready, offered, asked, permissions]);
 
-  if (!open) return null;
+  // A refusal step right after the Allow press is the browser's "no".
+  const step = prompt?.step;
+  useEffect(() => {
+    if (allowed.current && step !== undefined && step !== "ask") {
+      allowed.current = false;
+      onResolved.current?.(false);
+    }
+  }, [step]);
 
-  const close = (): void => {
-    setOpen(false);
-  };
+  if (prompt === null || offered === false) return null;
+  const refused = prompt.step !== "ask";
+  const destructive = prompt.step === "denied_destructive";
 
   return (
     <Alert
@@ -136,35 +181,43 @@ export function ChatNotificationsPrompt(
       closable={false}
       style={{ marginBottom: spacing[2] }}
       data-testid="chat-notifications-prompt"
-      data-stapel-permission={status}
+      data-stapel-permission={stamp(prompt.status)}
+      data-stapel-permission-step={prompt.step}
       title={t(CHAT_I18N_KEYS.notifyTitle)}
       description={
         <Space orientation="vertical" size={spacing[1]} style={{ display: "flex" }}>
-          <span>
-            {t(refused ? CHAT_I18N_KEYS.notifyDenied : CHAT_I18N_KEYS.notifyBody)}
-          </span>
+          <span>{t(refused ? CHAT_I18N_KEYS.notifyDenied : CHAT_I18N_KEYS.notifyBody)}</span>
           <Space size={spacing[1]}>
             {refused ? null : (
-            <Button
-              type="primary"
-              size="small"
-              data-testid="chat-notifications-allow"
-              data-analytics="none"
-              data-analytics-reason="permission pre-prompt — the host app wraps this with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
-              onClick={() => {
-                void permission.request().then((next) => {
-                  props.onResolved?.(next === "granted");
-                  // Refused: the browser will not ask again, so the line stops
-                  // offering a button that cannot do anything and says where
-                  // the switch is instead. Anything else: the ask is done.
-                  if (permissionIsBlocked(next)) setRefused(true);
-                  else close();
-                });
-              }}
-            >
-              {t(CHAT_I18N_KEYS.notifyAllow)}
-            </Button>
+              <Button
+                type="primary"
+                size="small"
+                data-testid="chat-notifications-allow"
+                data-analytics="none"
+                data-analytics-reason="permission pre-prompt — the host app wraps this with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
+                onClick={() => {
+                  allowed.current = true;
+                  // Synchronous: the browser request starts inside this click.
+                  prompt.answer("primary");
+                }}
+              >
+                {t(CHAT_I18N_KEYS.notifyAllow)}
+              </Button>
             )}
+            {destructive ? (
+              <Button
+                size="small"
+                type="text"
+                data-testid="chat-notifications-never"
+                data-analytics="none"
+                data-analytics-reason="local-ui-suppress-permission-prompt"
+                onClick={() => {
+                  prompt.answer("secondary");
+                }}
+              >
+                {t(CHAT_I18N_KEYS.notifyNever)}
+              </Button>
+            ) : null}
             {/* "Not now" never reaches the browser: a dismissal is not a
                 refusal, and the one chance is still there tomorrow. */}
             <Button
@@ -173,7 +226,9 @@ export function ChatNotificationsPrompt(
               data-testid="chat-notifications-dismiss"
               data-analytics="none"
               data-analytics-reason="local-ui-dismiss-permission-prompt"
-              onClick={close}
+              onClick={() => {
+                prompt.answer(destructive ? "dismiss" : "secondary");
+              }}
             >
               {t(CHAT_I18N_KEYS.notifyNotNow)}
             </Button>

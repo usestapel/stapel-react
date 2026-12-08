@@ -343,6 +343,8 @@ export const CHAT_I18N_KEYS = {
    * so it carries its own buttons rather than a dialog's footer. */
   notifyAllow: "chat.notify.allow",
   notifyNotNow: "chat.notify.not_now",
+  /** The later refusal step's way out: this ask stops for good (this browser). */
+  notifyNever: "chat.notify.never",
 
   presenceOnline: "chat.presence.online",
   presenceLastSeen: "chat.presence.last_seen",
@@ -566,6 +568,7 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.notify.from": "New message",
   "chat.notify.allow": "Allow",
   "chat.notify.not_now": "Not now",
+  "chat.notify.never": "Don't show again",
 
   "chat.presence.online": "Online",
   "chat.presence.last_seen": "Last seen {when}",

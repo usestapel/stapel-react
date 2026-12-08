@@ -223,6 +223,7 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.notify.from": "Mensaje nuevo",
   "chat.notify.allow": "Permitir",
   "chat.notify.not_now": "Ahora no",
+  "chat.notify.never": "No volver a mostrar",
 
   "chat.presence.online": "en línea",
   "chat.presence.last_seen": "última vez {when}",

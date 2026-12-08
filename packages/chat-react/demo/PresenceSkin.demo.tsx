@@ -98,8 +98,8 @@ function Header(props: {
  * The catalogue cannot photograph this state by standing in it: a headless
  * Chromium has already answered the notifications permission, and the
  * component correctly renders nothing once the browser has — which is the
- * behaviour, and a blank frame. So the bag is supplied, exactly as
- * `PermissionSheet` takes one, and the picture is of the arm the state names.
+ * behaviour, and a blank frame. So the bag is supplied (the prompt runs a
+ * private controller over it), and the picture is of the arm the state names.
  */
 const NOT_YET_ASKED: PermissionBag = {
   kind: "notifications",

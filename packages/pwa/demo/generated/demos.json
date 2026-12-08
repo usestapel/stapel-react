@@ -1,0 +1,41 @@
+{
+  "$generated": "by scripts/gen-demos.mjs — do not edit; drift-gated (pnpm gen:demos:check)",
+  "package": "@stapel/pwa",
+  "version": "0.0.0",
+  "demos": [
+    {
+      "id": "pwa.install",
+      "title": "Install the app (rationale)",
+      "description": "pwa.install as a permission kind: our explanation first, then Chromium's own install dialog — or, on iOS Safari, the Share → Add to Home Screen instructions, because Safari has no install API.",
+      "component": "PwaProvider",
+      "covers": [
+        "PwaProvider"
+      ],
+      "tokens": [],
+      "variants": [
+        {
+          "id": "default",
+          "description": "Chromium on a phone: the main button opens the browser's install dialog.",
+          "viewport": "phone",
+          "step": "prompt"
+        },
+        {
+          "id": "ios",
+          "description": "iOS Safari: the instructions sheet.",
+          "viewport": "phone",
+          "step": "ios"
+        },
+        {
+          "id": "desktop",
+          "description": "Chromium on desktop: the same ask as a modal.",
+          "viewport": "desktop",
+          "step": "prompt-modal"
+        }
+      ],
+      "source": {
+        "file": "demo/PwaInstall.demo.tsx",
+        "line": 26
+      }
+    }
+  ]
+}

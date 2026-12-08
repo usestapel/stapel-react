@@ -1077,6 +1077,7 @@
     "chat.notify.body",
     "chat.notify.denied",
     "chat.notify.from",
+    "chat.notify.never",
     "chat.notify.not_now",
     "chat.notify.title",
     "chat.person.loading",

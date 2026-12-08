@@ -1,0 +1,184 @@
+/**
+ * The runtime switch. `<PwaProvider enabled>` registers the service worker,
+ * captures the install prompt and teaches the permissions layer the
+ * `pwa.install` kind. Without `enabled` (the default) it does none of that:
+ * an app opts in, and a flag can turn it off again without a rebuild.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { ReactElement, ReactNode } from "react";
+import {
+  defineScenario,
+  registerPermissionKind,
+  registerPermissionsFloor,
+  usePermissions,
+} from "@stapel/permissions-react";
+import type { PermissionOutcome, PermissionScenario } from "@stapel/permissions-react";
+import { pwaI18nBundleEn } from "../i18n/keys.js";
+import {
+  captureInstallPrompt,
+  installPath,
+  PWA_INSTALL_KIND,
+  pwaInstallHandler,
+  pwaInstallScenario,
+  subscribeInstall,
+} from "../install.js";
+import type { InstallPath } from "../install.js";
+import { pushSupported, subscribePush } from "../push.js";
+
+/** Props of {@link PwaProvider}. */
+export interface PwaProviderProps {
+  /** The switch. Default false: nothing is registered or captured. */
+  readonly enabled?: boolean;
+  /** Where the plugin emitted the service worker. Default `"/sw.js"`. */
+  readonly serviceWorkerUrl?: string;
+  /** The service worker's scope. Default `"/"`. */
+  readonly scope?: string;
+  readonly children?: ReactNode;
+}
+
+/** What {@link PwaBag.enablePush} takes. */
+export interface EnablePushOptions {
+  /** The app's VAPID public key (base64url). */
+  readonly vapidPublicKey: string;
+  /** The token the backend registers; default the subscription's JSON (see `pushTokenSeams`). */
+  readonly toToken?: (subscription: PushSubscription, registration: ServiceWorkerRegistration) => Promise<string>;
+  /** Hands the token to the backend (e.g. notifications-react's register mutation). */
+  readonly register?: (token: string) => Promise<void>;
+  /** The notifications scenario; default `pwa.push`, essential (called from a press). */
+  readonly scenario?: PermissionScenario;
+  /** The install scenario used first where push needs an installed app (iOS). */
+  readonly installScenario?: PermissionScenario;
+}
+
+/** How {@link PwaBag.enablePush} ended. */
+export type EnablePushResult =
+  | { readonly type: "off" }
+  /** iOS Safari in a tab: push needs the installed app; the instructions were shown. */
+  | { readonly type: "needs_install"; readonly outcome: PermissionOutcome }
+  /** The notifications ask did not end in a grant. */
+  | { readonly type: "not_granted"; readonly outcome: PermissionOutcome }
+  /** No web push here (no PushManager, no service worker, no Notification). */
+  | { readonly type: "unsupported" }
+  /** Permission granted, but the push service refused the subscription. */
+  | { readonly type: "subscribe_failed"; readonly error: unknown }
+  | { readonly type: "subscribed"; readonly token: string; readonly subscription: PushSubscription };
+
+/** What {@link usePwa} returns. */
+export interface PwaBag {
+  readonly enabled: boolean;
+  /** The install path now, `"off"` while disabled. */
+  readonly install: InstallPath | "off";
+  /** The service worker registration once registered. */
+  readonly registration: ServiceWorkerRegistration | null;
+  /** Runs the install scenario (rationale → the browser's dialog, or the iOS instructions). */
+  readonly requestInstall: (scenario?: PermissionScenario) => Promise<PermissionOutcome | null>;
+  /** install (where push needs it) → notifications → subscribe → register. */
+  readonly enablePush: (options: EnablePushOptions) => Promise<EnablePushResult>;
+}
+
+const PUSH_SCENARIO: PermissionScenario = defineScenario({
+  id: "pwa.push",
+  kind: "notifications",
+  purpose: "essential",
+});
+
+const OFF: PwaBag = {
+  enabled: false,
+  install: "off",
+  registration: null,
+  requestInstall: () => Promise.resolve(null),
+  enablePush: () => Promise.resolve({ type: "off" }),
+};
+
+const PwaContext = createContext<PwaBag>(OFF);
+
+let floorRegistered = false;
+
+/** The switch and its runtime. */
+export function PwaProvider(props: PwaProviderProps): ReactElement {
+  const enabled = props.enabled ?? false;
+  const permissions = usePermissions();
+  const swUrl = props.serviceWorkerUrl ?? "/sw.js";
+  const scope = props.scope ?? "/";
+  const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
+
+  // During render, once: `beforeinstallprompt` can fire before any effect runs.
+  useState(() => {
+    if (enabled) captureInstallPrompt();
+    return null;
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    captureInstallPrompt();
+    registerPermissionKind(permissions, PWA_INSTALL_KIND, pwaInstallHandler());
+    if (!floorRegistered) {
+      registerPermissionsFloor(pwaI18nBundleEn);
+      floorRegistered = true;
+    }
+  }, [enabled, permissions]);
+
+  useEffect(() => {
+    if (!enabled || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    let live = true;
+    navigator.serviceWorker.register(swUrl, { scope }).then(
+      (reg) => {
+        if (live) setRegistration(reg);
+      },
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [enabled, swUrl, scope]);
+
+  const path = useSyncExternalStore(subscribeInstall, installPath, (): InstallPath => "unsupported");
+
+  const requestInstall = useCallback(
+    async (scenario?: PermissionScenario): Promise<PermissionOutcome | null> => {
+      if (!enabled) return null;
+      return permissions.request(scenario ?? pwaInstallScenario());
+    },
+    [enabled, permissions]
+  );
+
+  const enablePush = useCallback(
+    async (options: EnablePushOptions): Promise<EnablePushResult> => {
+      if (!enabled) return { type: "off" };
+      if (installPath() === "ios") {
+        const outcome = await permissions.request(options.installScenario ?? pwaInstallScenario());
+        return { type: "needs_install", outcome };
+      }
+      const outcome = await permissions.request(options.scenario ?? PUSH_SCENARIO);
+      if (outcome.type !== "granted") return { type: "not_granted", outcome };
+      if (outcome.status.type !== "granted" || !pushSupported()) return { type: "unsupported" };
+      const reg = registration ?? (await navigator.serviceWorker.ready);
+      let subscription: PushSubscription;
+      try {
+        subscription = await subscribePush(reg, options.vapidPublicKey);
+      } catch (error) {
+        // The browser's push service refused (no push service, a bad key, a
+        // blocked endpoint): data, not a throw — the permission is still granted.
+        return { type: "subscribe_failed", error };
+      }
+      const token = options.toToken
+        ? await options.toToken(subscription, reg)
+        : JSON.stringify(subscription.toJSON());
+      if (options.register !== undefined) await options.register(token);
+      return { type: "subscribed", token, subscription };
+    },
+    [enabled, permissions, registration]
+  );
+
+  const bag = useMemo<PwaBag>(
+    () =>
+      enabled ? { enabled, install: path, registration, requestInstall, enablePush } : OFF,
+    [enabled, path, registration, requestInstall, enablePush]
+  );
+  return <PwaContext.Provider value={bag}>{props.children}</PwaContext.Provider>;
+}
+
+/** The PWA runtime in context (all off outside an enabled `PwaProvider`). */
+export function usePwa(): PwaBag {
+  return useContext(PwaContext);
+}

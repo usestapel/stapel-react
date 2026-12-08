@@ -1,0 +1,57 @@
+{
+  "$generated": "by scripts/gen-demos.mjs — do not edit; drift-gated (pnpm gen:demos:check)",
+  "package": "@stapel/permissions-react",
+  "version": "0.0.0",
+  "demos": [
+    {
+      "id": "permissions.prompt",
+      "title": "Permission rationale (default skin)",
+      "description": "Our own explanation before the browser's one-attempt prompt: icon, title, reason and two buttons. A sheet on a phone, a modal on desktop. Refusal steps say where the site settings are, because the web cannot open them.",
+      "component": "PermissionPromptDialog",
+      "covers": [
+        "PermissionsHost",
+        "PermissionsProvider"
+      ],
+      "tokens": [
+        "brand",
+        "brand-subtle"
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "description": "Ask step on a phone: a bottom sheet, the main button on top, full width.",
+          "viewport": "phone",
+          "step": "ask"
+        },
+        {
+          "id": "desktop",
+          "description": "The same ask on desktop: a centred modal, the buttons in a row at the end.",
+          "viewport": "desktop",
+          "step": "ask-modal"
+        },
+        {
+          "id": "deniedSoft",
+          "description": "The first refusal step: how to turn it back on in the site settings, then check again.",
+          "viewport": "phone",
+          "step": "denied_soft"
+        },
+        {
+          "id": "deniedDestructive",
+          "description": "Later refusals of an opportunistic scenario: the secondary button becomes 'Don't show again'.",
+          "viewport": "phone",
+          "step": "denied_destructive"
+        },
+        {
+          "id": "live",
+          "description": "The real controller: press Continue and the demo browser refuses, so the soft refusal step follows.",
+          "viewport": "phone",
+          "step": "controller"
+        }
+      ],
+      "source": {
+        "file": "demo/PermissionPrompt.demo.tsx",
+        "line": 51
+      }
+    }
+  ]
+}

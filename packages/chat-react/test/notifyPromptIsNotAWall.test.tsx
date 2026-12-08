@@ -37,7 +37,7 @@ function bag(overrides: Partial<PermissionBag> = {}): PermissionBag {
 /** The prompt at its value moment: the thread is loaded and a message has
  * arrived since. Rendered beside a stand-in composer, which is exactly what
  * the modal used to cover. */
-function renderAsk(permission: PermissionBag = bag()) {
+async function renderAsk(permission: PermissionBag = bag()) {
   const view = render(
     <TestHarness server={mockServer({})} realtime={{ socketUrl: null }}>
       <div>
@@ -60,57 +60,65 @@ function renderAsk(permission: PermissionBag = bag()) {
       </div>
     </TestHarness>
   );
+  // The permissions layer decides asynchronously (status read, cooldown,
+  // stored state); the ask is on screen once it has.
+  await screen.findByTestId("chat-notifications-prompt");
   return view;
 }
 
 describe("the notification ask does not take the screen hostage", () => {
-  it("opens at the value moment", () => {
-    renderAsk();
+  it("opens at the value moment", async () => {
+    await renderAsk();
     expect(screen.queryByTestId("chat-notifications-prompt")).not.toBeNull();
   });
 
-  it("draws no modal mask and no dialog surface — nothing to intercept a click", () => {
-    renderAsk();
+  it("draws no modal mask and no dialog surface — nothing to intercept a click", async () => {
+    await renderAsk();
     expect(document.querySelector(".ant-modal-wrap")).toBeNull();
     expect(document.querySelector(".ant-drawer-mask")).toBeNull();
     expect(document.querySelector("[data-stapel-dialog-surface]")).toBeNull();
   });
 
-  it("renders in the thread's own flow, not in a portal over it", () => {
-    const { container } = renderAsk();
+  it("renders in the thread's own flow, not in a portal over it", async () => {
+    const { container } = await renderAsk();
     expect(container.querySelector("[data-testid='chat-notifications-prompt']")).not.toBeNull();
   });
 
-  it("the control behind it stays clickable while the ask stands", () => {
+  it("the control behind it stays clickable while the ask stands", async () => {
     const clicked = vi.fn();
-    render(
+    const ui = (seq: number) => (
       <TestHarness server={mockServer({})} realtime={{ socketUrl: null }}>
         <div>
-          <ChatNotificationsPrompt lastSeq={1} ready permission={bag()} />
+          <ChatNotificationsPrompt lastSeq={seq} ready permission={bag()} />
           <button type="button" data-testid="behind-the-ask" onClick={clicked}>
             send
           </button>
         </div>
       </TestHarness>
     );
+    const view = render(ui(1));
+    view.rerender(ui(2));
+    await screen.findByTestId("chat-notifications-prompt");
     fireEvent.click(screen.getByTestId("behind-the-ask"));
     expect(clicked).toHaveBeenCalledTimes(1);
   });
 
   it("Allow reaches the browser; dismissing does not spend the one refusal", async () => {
     const request = vi.fn(async (): Promise<PermissionStatus> => "granted");
-    renderAsk(bag({ request }));
+    const first = await renderAsk(bag({ request }));
     fireEvent.click(screen.getByTestId("chat-notifications-allow"));
+    // Inside the click: the browser's gesture requirement.
     expect(request).toHaveBeenCalledTimes(1);
+    first.unmount();
 
     const dismissed = vi.fn(async (): Promise<PermissionStatus> => "granted");
-    renderAsk(bag({ request: dismissed }));
+    await renderAsk(bag({ request: dismissed }));
     fireEvent.click(screen.getAllByTestId("chat-notifications-dismiss")[0] as HTMLElement);
     expect(dismissed).not.toHaveBeenCalled();
   });
 
-  it("dismissal closes the ask", () => {
-    renderAsk();
+  it("dismissal closes the ask", async () => {
+    await renderAsk();
     fireEvent.click(screen.getByTestId("chat-notifications-dismiss"));
     expect(screen.queryByTestId("chat-notifications-prompt")).toBeNull();
   });

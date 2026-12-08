@@ -20,8 +20,8 @@
  *
  * It does not ask for permission. Asking is a decision about WHEN, it belongs
  * to a moment in the product rather than to a subscription, and it lives in
- * `default/ChatNotificationsPrompt.tsx` on the shared substrate
- * (`usePermission` + `PermissionSheet`). This hook only spends a permission
+ * `default/ChatNotificationsPrompt.tsx` on the permissions layer
+ * (`@stapel/permissions-react`). This hook only spends a permission
  * somebody already granted: `status !== "granted"` and it does nothing at
  * all, silently, because a person who said no must not be asked again by a
  * side effect.

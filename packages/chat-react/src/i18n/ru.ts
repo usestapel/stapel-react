@@ -228,6 +228,7 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.notify.from": "Новое сообщение",
   "chat.notify.allow": "Разрешить",
   "chat.notify.not_now": "Не сейчас",
+  "chat.notify.never": "Больше не показывать",
 
   "chat.presence.online": "в сети",
   "chat.presence.last_seen": "был(а) в сети {when}",
