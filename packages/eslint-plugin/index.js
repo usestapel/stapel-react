@@ -15,6 +15,7 @@ import i18nKeyExists from "./rules/i18n-key-exists.js";
 import noHardcodedText from "./rules/no-hardcoded-text.js";
 import requireDisableDescription from "./rules/require-disable-description.js";
 import clickableNeedsEvent from "./rules/clickable-needs-event.js";
+import interactionNeedsEvent from "./rules/interaction-needs-event.js";
 import noDoubleCount from "./rules/no-double-count.js";
 import eventLiteralMeta from "./rules/event-literal-meta.js";
 import knownEvent from "./rules/known-event.js";
@@ -56,6 +57,8 @@ const rules = {
   "no-hardcoded-text": noHardcodedText,
   "require-disable-description": requireDisableDescription,
   // Typed-analytics guardrails (frontend-guardrails §3, task G4).
+  "interaction-needs-event": interactionNeedsEvent,
+  // Deprecated alias: the original click-only id, pinned to its legacy scope.
   "clickable-needs-event": clickableNeedsEvent,
   "no-double-count": noDoubleCount,
   "event-literal-meta": eventLiteralMeta,
@@ -514,6 +517,12 @@ const recommended = [
       "stapel/no-hardcoded-text": "error",
       // Clickable-without-an-outcome is a JSX concern (§3.2).
       "stapel/clickable-needs-event": "error",
+      // The widening of the rule above to every other user interaction (drag
+      // and drop, gestures, selection controls, key actions, scroll actions,
+      // component-level callbacks). WARN here, ERROR in `strict`: the clicks
+      // are already a gate, the added kinds are a worklist per package until
+      // their owners have wired events (see the rule's docs for the census).
+      "stapel/interaction-needs-event": ["warn", { scope: "added" }],
       // antd 6's Alert rename. Not a doctrine rule — a vendor deprecation
       // whose every site is `message` → `title`, autofixed, so it ships at
       // ERROR straight away instead of joining the worklist tier.
@@ -612,6 +621,7 @@ const recommended = [
       // anti-patterns (dynamic defineEvent, deliberate double-count, unknown
       // events, un-tracked clickables) — off there, on in product/demos.
       "stapel/clickable-needs-event": "off",
+      "stapel/interaction-needs-event": "off",
       "stapel/event-literal-meta": "off",
       "stapel/no-double-count": "off",
       "stapel/known-event": "off",
@@ -689,6 +699,9 @@ const strict = [
       // The self-measuring ref is a correctness defect, not a style ruling:
       // a pair that has opted into `strict` wants it to fail the build.
       "stapel/no-self-measuring-ref": "error",
+      // Every interaction kind beyond the clicks (which `recommended` already
+      // fails on) is a gate too.
+      "stapel/interaction-needs-event": ["error", { scope: "added" }],
       // The full dialog surface — Modal, Drawer AND Popconfirm — as an ERROR
       // on every file, not just the skins. This is what a product repo arms
       // when it wants the doctrine to be a gate rather than a worklist.
@@ -702,7 +715,10 @@ const strict = [
     // Re-assert the fixture carve-outs, which the two blocks above would
     // otherwise have switched back on for test files.
     files: TEST_FILES,
-    rules: doctrineRules([...DOCTRINE_TS, ...DOCTRINE_JSX], "off"),
+    rules: {
+      ...doctrineRules([...DOCTRINE_TS, ...DOCTRINE_JSX], "off"),
+      "stapel/interaction-needs-event": "off",
+    },
   },
   {
     // Same for the dialog substrate: the block above re-arms no-bare-dialog
