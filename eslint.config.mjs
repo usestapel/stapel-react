@@ -7,6 +7,14 @@ import tseslint from "typescript-eslint";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import stapel from "@stapel/eslint-plugin";
+import { readFileSync } from "node:fs";
+
+// Packages whose interaction-event ratchet is at 0 (scripts/interaction-ratchet.json,
+// gate: scripts/check-interaction-ratchet.mjs): the rule runs at ERROR there,
+// everywhere else it stays the recommended warning worklist.
+const interactionRatchet = JSON.parse(
+  readFileSync(new URL("./scripts/interaction-ratchet.json", import.meta.url), "utf8")
+);
 
 export default tseslint.config(
   {
@@ -98,5 +106,17 @@ export default tseslint.config(
   // Guardrail preset (frontend-guardrails §2): data-driven rules reading the
   // generated token/i18n manifests. Spread last so its file-scoped overrides
   // (raw-ramp imports in theme/showcase, fetch in the api layer) win.
-  ...stapel.configs.recommended
+  ...stapel.configs.recommended,
+  {
+    files: interactionRatchet.enforced.map((p) => `packages/${p}/**/*.{ts,tsx,js,jsx,mjs}`),
+    ignores: [
+      "**/*.{test,spec}.*",
+      "**/test/**",
+      "**/tests/**",
+      "**/__tests__/**",
+      "**/__mocks__/**",
+      "**/fixtures/**",
+    ],
+    rules: { "stapel/interaction-needs-event": ["error", { scope: "added" }] },
+  }
 );

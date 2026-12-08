@@ -17,6 +17,11 @@
 
 /**
  * Props valid on ANY element, DOM or component: prop -> interaction kind.
+ * `leaf: true` marks the generic selection/action callbacks (`onConfirm`,
+ * `onToggle`, …): they count on DOM elements and on components of the explicit
+ * third-party table only. On one of the repo's own components such a prop is
+ * plumbing — the element that really receives the interaction carries the
+ * event (the leaf principle, see the rule doc).
  * `legacy: true` marks the set `clickable-needs-event` shipped with, so the old
  * rule id keeps its exact behaviour.
  */
@@ -80,27 +85,27 @@ export const GLOBAL_PROPS = {
   onPullToRefresh: { kind: "scroll-action" },
 
   // selection / toggle callbacks of the fleet's own and headless components
-  onToggle: { kind: "selection" },
-  onCheckedChange: { kind: "selection" },
-  onPressedChange: { kind: "selection" },
-  onSelectionChange: { kind: "selection" },
-  onPick: { kind: "selection" },
-  onChoose: { kind: "selection" },
-  onTabChange: { kind: "selection" },
-  onTabClick: { kind: "selection" },
+  onToggle: { kind: "selection", leaf: true },
+  onCheckedChange: { kind: "selection", leaf: true },
+  onPressedChange: { kind: "selection", leaf: true },
+  onSelectionChange: { kind: "selection", leaf: true },
+  onPick: { kind: "selection", leaf: true },
+  onChoose: { kind: "selection", leaf: true },
+  onTabChange: { kind: "selection", leaf: true },
+  onTabClick: { kind: "selection", leaf: true },
   // …and the verbs a skin hands its host: the host's wiring is where the
   // event lives.
-  onConfirm: { kind: "action" },
-  onApply: { kind: "action" },
-  onRetry: { kind: "action" },
-  onRemove: { kind: "action" },
-  onDelete: { kind: "action" },
-  onRename: { kind: "action" },
-  onCreate: { kind: "action" },
-  onSave: { kind: "action" },
-  onEdit: { kind: "action" },
-  onAdd: { kind: "action" },
-  onCopy: { kind: "action" },
+  onConfirm: { kind: "action", leaf: true },
+  onApply: { kind: "action", leaf: true },
+  onRetry: { kind: "action", leaf: true },
+  onRemove: { kind: "action", leaf: true },
+  onDelete: { kind: "action", leaf: true },
+  onRename: { kind: "action", leaf: true },
+  onCreate: { kind: "action", leaf: true },
+  onSave: { kind: "action", leaf: true },
+  onEdit: { kind: "action", leaf: true },
+  onAdd: { kind: "action", leaf: true },
+  onCopy: { kind: "action", leaf: true },
 };
 
 /**
@@ -109,8 +114,8 @@ export const GLOBAL_PROPS = {
  * `<input onSelect>` is a text-selection event, not a pick.
  */
 export const COMPONENT_ONLY_PROPS = {
-  onSelect: { kind: "selection" },
-  onDeselect: { kind: "selection" },
+  onSelect: { kind: "selection", leaf: true },
+  onDeselect: { kind: "selection", leaf: true },
 };
 
 /**

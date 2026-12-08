@@ -33,6 +33,40 @@ described `eslint-disable`. A dynamic `data-analytics={…}` is not read.
 Handlers whose whole body is `e.stopPropagation()` / `e.preventDefault()` are
 plumbing and exempt.
 
+## The leaf principle
+
+The event belongs on the element that **really receives** the interaction — a
+DOM element, or a third-party component of the explicit table below (antd
+`Button`, `Popconfirm`, `Modal`, `Switch`, …) — and nowhere else. A callback
+prop on one of the repo's own components is plumbing: requiring an event on
+every hop would count one click once per layer (`no-double-count`). So:
+
+- the **generic selection/action callbacks** (`onConfirm`, `onApply`,
+  `onRetry`, `onRemove`, `onDelete`, `onRename`, `onCreate`, `onSave`, `onEdit`,
+  `onAdd`, `onCopy`, `onToggle`, `onPick`, `onChoose`, `onSelect`, `onTabChange`,
+  `onCheckedChange`, …) count only on DOM elements and on components in the
+  table (or listed under `components`); on any other capitalised component they
+  do not count;
+- for every other kind, a handler on an own component that is **merely
+  forwarded** — a bare parameter of the enclosing function (`onClick={onClick}`,
+  `onDrop={props.onDrop}`) — is skipped as well; a handler defined at that site
+  (`onClick={() => go()}`) is not a passthrough and still needs its event.
+
+```tsx
+// ErrorAlert is the repo's own component: nothing to report here …
+function Panel({ refetch }: Props) {
+  return <ErrorAlert onRetry={refetch} />;
+}
+// … the event lives at the leaf that receives the press:
+function ErrorAlert({ onRetry }: { onRetry: () => void }) {
+  const { tracked } = useTracked();
+  return <Button onClick={tracked(retryClicked, {}, onRetry)}>{t("retry")}</Button>;
+}
+```
+
+An app whose own component is itself the leaf (no antd/DOM element inside) opts
+it in: `components: { Wizard: { onNext: "selection" } }`.
+
 ## What counts, and what does not
 
 The line: **a prop counts when it fires once, when a person completes a
@@ -91,14 +125,17 @@ full dotted name, then `<First>.*`, then the first segment, so `Radio` covers
   (`GLOBAL_PROPS`, `COMPONENT_PROPS`, `HOOK_HANDLERS`, `HOTKEY_HOOKS`), or the
   `extraProps` / `components` options.
 
-## Roll-out and census
+## Roll-out, census and ratchet
 
 `recommended` runs the click family at `error` (unchanged) and the added kinds
 at `warn`, so `eslint .` stays green while `pnpm turbo run lint` lists the
 worklist per package; `strict` makes the added kinds `error`. Reproduce the
 census with `node scripts/interaction-census.mjs --scope added` (repo root).
-Promote a package to `strict` once its count is zero. Ratchet by hand: the count
-may only go down.
+`pnpm check:interaction-ratchet` (in `pnpm run ci`) pins the per-package count
+in `scripts/interaction-ratchet.json`: above the record fails, below it fails
+too (lower the number in the same change: `--write`), so the count can only go
+down. A package at 0 is listed under `enforced`, and the root
+`eslint.config.mjs` runs this rule at `error` for exactly those packages.
 
 ## Known limits
 

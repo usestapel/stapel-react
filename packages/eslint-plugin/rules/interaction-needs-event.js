@@ -186,6 +186,20 @@ export function createInteractionRule({ defaultScope = "all", legacyId = false }
       const inScope = (info) =>
         scope === "all" || (scope === "legacy" ? info.legacy === true : info.legacy !== true);
 
+      /** True when `expr` is a parameter of an enclosing function (or a member of one): a forwarded prop. */
+      function isForwardedParam(expr, node) {
+        let id = expr;
+        while (id && id.type === "MemberExpression" && !id.computed) id = id.object;
+        if (!id || id.type !== "Identifier") return false;
+        let scope = context.sourceCode.getScope(node);
+        while (scope) {
+          const v = scope.set.get(id.name);
+          if (v) return v.defs.length > 0 && v.defs.every((d) => d.type === "Parameter");
+          scope = scope.upper;
+        }
+        return false;
+      }
+
       /** {kind, legacy} for `prop` on element `el`, or null. */
       function classify(el, prop, attributes) {
         if (ignore.has(prop)) return null;
@@ -195,7 +209,12 @@ export function createInteractionRule({ defaultScope = "all", legacyId = false }
           row ? { kind: row.kind, legacy: row.legacy === true && !capture } : null;
         if (extra[base]) return mark(extra[base]);
         const isDom = /^[a-z]/.test(el);
-        if (globalProps[base]) return mark(globalProps[base]);
+        const row = isDom ? null : componentRow(el, componentTable);
+        // Leaf principle: a generic selection/action callback on one of the
+        // repo's own components is plumbing; it counts on DOM elements and on
+        // components of the explicit table.
+        const leafOk = (r) => !r.leaf || isDom || row !== null;
+        if (globalProps[base]) return leafOk(globalProps[base]) ? mark(globalProps[base]) : null;
         if (isDom) {
           if (base === "onChange" && el in DOM_CHANGE) {
             if (el === "select") return { kind: "selection", legacy: false };
@@ -206,8 +225,8 @@ export function createInteractionRule({ defaultScope = "all", legacyId = false }
           }
           return null;
         }
-        if (COMPONENT_ONLY_PROPS[base]) return mark(COMPONENT_ONLY_PROPS[base]);
-        const row = componentRow(el, componentTable);
+        if (COMPONENT_ONLY_PROPS[base])
+          return leafOk(COMPONENT_ONLY_PROPS[base]) ? mark(COMPONENT_ONLY_PROPS[base]) : null;
         if (row && Object.hasOwn(row, base)) return { kind: row[base], legacy: false };
         return null;
       }
@@ -242,7 +261,18 @@ export function createInteractionRule({ defaultScope = "all", legacyId = false }
               hasReason = typeof val === "string" && val.trim().length > 0;
             } else if (attr.value != null) {
               const info = classify(el, name, node.attributes);
-              if (info) recognised.push({ attr, prop: name, info });
+              if (!info) continue;
+              // Merely forwarded to one of the repo's own components: the
+              // leaf that finally receives it carries the event.
+              const v = attr.value;
+              const ownComponent = /^[A-Z]/.test(el) && componentRow(el, componentTable) === null;
+              if (
+                ownComponent &&
+                v.type === "JSXExpressionContainer" &&
+                isForwardedParam(v.expression, node)
+              )
+                continue;
+              recognised.push({ attr, prop: name, info });
             }
           }
 

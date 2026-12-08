@@ -56,6 +56,16 @@ describe("interaction-needs-event", () => {
       `const x = <input onSelect={sel} />;`,
       // Props with no value (shorthand) and spreads are not inspected.
       `const x = <Foo {...rest} />;`,
+      // ---- LEAF PRINCIPLE: callbacks of the repo's own components are plumbing ----
+      `const x = <ErrorAlert onRetry={refetch} />;`,
+      `const x = <Panel onConfirm={a} onApply={b} onSave={c} onToggle={d} onPick={e} onSelect={f} />;`,
+      `const x = <Skin onRemove={a} onDelete={b} onRename={c} onCreate={d} onEdit={e} onAdd={f} onCopy={g} onChoose={h} />;`,
+      // a prop merely forwarded to an own component, of any kind
+      `function A({ onClick, onSwipeLeft }) { return <Row onClick={onClick} onSwipeLeft={onSwipeLeft} />; }`,
+      `function A(props) { return <Row onClick={props.onClick} />; }`,
+      `const A = ({ onDrop }) => <Zone onDrop={onDrop} />;`,
+      // …but the leaf (a DOM element or a table component) still needs its event
+      `function A({ onClick }) { return <button onClick={tracked(ev, {}, onClick)}>x</button>; }`,
       // Hooks: wrapped, or not a listed handler.
       `useSwipeable({ onSwipedLeft: tracked(ev, {}, next) });`,
       `useSwipeable({ trackMouse: true, onTouchStartOrOnMouseDown: x });`,
@@ -132,6 +142,12 @@ describe("interaction-needs-event", () => {
         code: `const x = <${el} ${p}={h} />;`,
         errors: [{ messageId: "needsEvent" }],
       })),
+      // the leaf of a forwarded prop is reported, not the forwarder
+      { code: `function A({ onClick }) { return <button onClick={onClick}>x</button>; }`, errors: [{ messageId: "needsEvent" }] },
+      { code: `function A({ onChange }) { return <Switch onChange={onChange} />; }`, errors: [{ messageId: "needsEvent" }] },
+      { code: `function A({ onOk }) { return <Modal onOk={onOk} />; }`, errors: [{ messageId: "needsEvent" }] },
+      // a local handler (not a parameter) passed to an own component is not a passthrough
+      { code: `function A() { const go = () => nav(); return <Row onClick={go} />; }`, errors: [{ messageId: "needsEvent" }] },
       // onSelect on a component
       {
         code: `const x = <Tree onSelect={pick} />;`,
@@ -142,13 +158,29 @@ describe("interaction-needs-event", () => {
       { code: `const x = <input type="checkbox" onChange={set} />;`, errors: [{ messageId: "needsEvent" }] },
       { code: `const x = <input type="radio" onChange={set} />;`, errors: [{ messageId: "needsEvent" }] },
       { code: `const x = <input type="file" onChange={set} />;`, errors: [{ messageId: "needsEvent" }] },
-      // own component callbacks
-      ...["onToggle", "onConfirm", "onApply", "onPick", "onRetry", "onRemove", "onRefresh"].map(
-        (p) => ({
-          code: `const x = <Panel ${p}={h} />;`,
-          errors: [{ messageId: "needsEvent" }],
-        })
-      ),
+      // generic callbacks count on DOM elements and on table components
+      ...["onToggle", "onConfirm", "onRetry", "onSelect"].map((p) => ({
+        code: `const x = <details ${p}={h}>x</details>;`,
+        errors: p === "onSelect" ? undefined : [{ messageId: "needsEvent" }],
+      })).filter((c) => c.errors),
+      ...["onToggle", "onPick", "onApply", "onRetry"].map((p) => ({
+        code: `const x = <Tree ${p}={h} />;`,
+        errors: [{ messageId: "needsEvent" }],
+      })),
+      // …and on an own component only when the app lists it
+      {
+        code: `const x = <Panel onConfirm={h} />;`,
+        options: [{ components: { Panel: { onConfirm: "action" } } }],
+        errors: [{ messageId: "needsEvent" }],
+      },
+      {
+        code: `const x = <Panel onSave={h} />;`,
+        options: [{ components: { Panel: {} } }],
+        errors: [{ messageId: "needsEvent" }],
+      },
+      // a non-passthrough handler on an own component is still an interaction
+      // for the kinds the leaf principle does not touch
+      { code: `function A() { return <Card onClick={() => go()} />; }`, errors: [{ messageId: "needsEvent" }] },
       // scroll-driven actions
       ...["onLoadMore", "onEndReached", "onPullToRefresh"].map((p) => ({
         code: `const x = <List ${p}={h} />;`,
@@ -191,6 +223,7 @@ describe("interaction-needs-event", () => {
       valid: [
         { code: `const x = <Card onSwipeLeft={d} />;`, options: [{ ignoreProps: ["onSwipeLeft"] }] },
         { code: `const x = <Fancy onSlide={d} />;` },
+        { code: `const x = <Panel onConfirm={d} />;` },
         // scope "legacy" does not see the added kinds
         { code: `const x = <div onDrop={d}>x</div>;`, options: [{ scope: "legacy" }] },
         // scope "added" does not see clicks
