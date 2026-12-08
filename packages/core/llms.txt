@@ -66,6 +66,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - formatNumber
 - formatRelative
 - getActiveSessionManager
+- getAuthSeam
 - hasErrorCode
 - httpStatusFloorKeys
 - idbStorage
@@ -101,6 +102,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - pluralCategory
 - putToForeignOrigin
 - recentsStorageKey
+- registerAuthSeam
 - requireLoaded
 - resolveEmbedProps
 - slugify
@@ -148,6 +150,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - AnalyticsOptions
 - AnalyticsProvider
 - AnyEventDef
+- AuthSeam
 - Breakpoint
 - ConsentState
 - CreateI18nOptions

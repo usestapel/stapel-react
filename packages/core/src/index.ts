@@ -213,6 +213,11 @@ export {
 export { useRecents, recentsStorageKey, RECENTS_DEFAULT_MAX, RECENTS_KEY_PREFIX } from "./useRecents.js";
 export type { RecentsBag, UseRecentsOptions } from "./useRecents.js";
 
+// the auth seam (authSeam.ts): the authenticating module registers it once and
+// every pair's client refreshes on 401 through it.
+export { registerAuthSeam, getAuthSeam } from "./authSeam.js";
+export type { AuthSeam } from "./authSeam.js";
+
 // session substrate (frontend-core-architecture-v2 §43.1–§43.3): status,
 // single-flight refresh, the logout-hook registry, the per-session
 // encryption key `createRepository` uses. An authenticating module (today:

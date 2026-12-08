@@ -17,6 +17,7 @@ import { createStapelClient } from "./client.js";
 import type { StapelClient } from "./client.js";
 import type { Analytics } from "./analytics/types.js";
 import { getActiveSessionManager } from "./session.js";
+import { authSeamOptions } from "./authSeam.js";
 import type { SessionLogoutReason } from "./session.js";
 
 /**
@@ -24,9 +25,9 @@ import type { SessionLogoutReason } from "./session.js";
  * {@link StapelClient} plus the pair's typed API over it. The `client` is
  * what the host injects into core's `StapelConfigProvider` (as the default
  * or the per-module client), preserving the client-injection fork seam
- * (frontend-standard §7.2). Auth token/refresh and the verification-403
- * seam are supplied by the host's auth runtime on the shared client —
- * standard pairs do not re-implement them.
+ * (frontend-standard §7.2). Auth token, 401 refresh and the verification-403
+ * handler come from the registered {@link AuthSeam} — standard pairs do not
+ * re-implement them.
  */
 export interface ModuleRuntime<TApi> {
   readonly client: StapelClient;
@@ -75,6 +76,7 @@ export function createModuleRuntime<TApi>(
     ...(options.defaultHeaders !== undefined
       ? { defaultHeaders: options.defaultHeaders }
       : {}),
+    ...authSeamOptions,
   });
   const api = createApi(client);
 

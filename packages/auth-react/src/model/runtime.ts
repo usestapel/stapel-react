@@ -1,4 +1,4 @@
-import { createStapelClient, defaultPersistStorage } from "@stapel/core";
+import { createStapelClient, defaultPersistStorage, registerAuthSeam } from "@stapel/core";
 import type {
   Analytics,
   ElevationSource,
@@ -239,6 +239,12 @@ export function createAuthRuntime(
       : {}),
   });
 
+  // Every other pair's client refreshes through this same session.
+  registerAuthSeam({
+    getToken: () => session.getAccessToken(),
+    onAuthRefresh: () => session.onAuthRefresh(),
+    onVerificationChallenge: verification.handler,
+  });
   const api = createAuthApi(client);
   holder.current = api;
 

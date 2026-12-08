@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { authSeamOptions } from "./authSeam.js";
 import { createStapelClient } from "./client.js";
 import type { StapelClient } from "./client.js";
 import { StapelConfigProvider } from "./config.js";
@@ -98,7 +99,7 @@ export function StapelProvider(props: StapelProviderProps): ReactElement {
   } = props;
   const [defaults] = useState(() => {
     const resolvedClient =
-      client ?? (baseUrl !== undefined ? createStapelClient({ baseUrl }) : null);
+      client ?? (baseUrl !== undefined ? createStapelClient({ baseUrl, ...authSeamOptions }) : null);
     if (resolvedClient === null) {
       throw new Error(
         "<StapelProvider> needs a `baseUrl` or a `client` — pass your auth runtime's client to wire token refresh and verification."
