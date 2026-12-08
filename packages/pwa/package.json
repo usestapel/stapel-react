@@ -1,6 +1,6 @@
 {
   "name": "@stapel/pwa",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The installable web app, opt-in (off by default): a typed web app manifest builder with shortcuts, share target and protocol/file handlers that refuses an uninstallable manifest, the matching <head> tags (iOS meta and touch icon included), a structural Vite plugin that emits manifest.webmanifest and a classic sw.js, the install flow as the permissions layer's `pwa.install` kind (Chromium's beforeinstallprompt behind our rationale, iOS Safari's Share -> Add to Home Screen instructions), install -> notifications -> web push subscription in the order iOS requires, a service-worker push handler (notification, app badge, same-origin deep link) and the token seams notifications-react's <DeviceRegistration> takes.",
   "license": "MIT",
   "repository": {
