@@ -1,6 +1,6 @@
 {
   "name": "@stapel/permissions-react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "One permissions layer for React, the web port of the Kotlin layer's model: kinds as an open registry (notifications, camera, microphone, geolocation, clipboard-read, persistent-storage, plus app kinds), statuses as data (unsupported is a value, never a throw), essential vs opportunistic scenarios, a pure decision machine with per-scenario 24 h cooldowns and a soft -> destructive refusal evolution, the persisted prompt state, and a controller that queues one prompt at a time. Our rationale surface comes before every browser prompt — a bottom sheet on a phone, a modal on desktop, through the skin registry — and the refusal steps say how to turn a blocked permission back on in the site settings. Headless main entry; the antd skin is the opt-in `/default` subpath.",
   "license": "MIT",
   "repository": {
