@@ -156,6 +156,9 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
   const passkeyDoor = useAuthDoor("passkey");
   const showTwoFactor = totpDoor === "open" || passkeyDoor === "open";
   const passwordDoor = useAuthDoor("passwordManagement");
+  const emailDoor = useAuthDoor("email");
+  const phoneDoor = useAuthDoor("phone");
+  const showContact = emailDoor === "open" || phoneDoor === "open";
   return (
     /* The security page paints its own ground. Every widget below is a
        self-wrapping `SkinTheme surface="bare"` card, so one `SkinTheme` here
@@ -180,10 +183,12 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
         <Typography.Text type="secondary">{t(AUTH_I18N_KEYS.secPageSubtitle)}</Typography.Text>
       </div>
 
-      <Section heading={t(AUTH_I18N_KEYS.secGroupContact)}>
-        <EmailChangePanel />
-        <PhoneChangePanel />
-      </Section>
+      {showContact && (
+        <Section heading={t(AUTH_I18N_KEYS.secGroupContact)}>
+          <EmailChangePanel />
+          <PhoneChangePanel />
+        </Section>
+      )}
 
       {passwordDoor === "open" && (
         <Section heading={t(AUTH_I18N_KEYS.secGroupPassword)}>

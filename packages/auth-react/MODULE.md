@@ -284,6 +284,14 @@ auto-submit, the reference responsive alt-method sheet):
     no forgot-password UI); for a host's `<PasswordReset>` entry;
   - `sso` = `login.sso || registration.sso` → `<SsoOrgsPanel/>`, which states
     "SSO is off" instead of its list;
+  - `email` = `login.email || registration.email` (`AUTH_EMAIL_LOGIN` or
+    `AUTH_EMAIL_REGISTRATION`, which mount `email/change/*`) and `phone` =
+    `login.phone || registration.phone` → `<AuthenticatorChangePanel channel>`
+    (so `<EmailChangePanel/>`, `<PhoneChangePanel/>`) and the contact group of
+    `<SecuritySettings/>`;
+  - `qr` = `login.qr` (`AUTH_QR_LOGIN`, `qr/*`) → `<QrDeviceLinkPanel/>`.
+    `<QrConfirmPanel/>` stays ungated: only the backend's `qr/{key}/scan/`
+    redirect reaches it, and that route exists only with QR on;
   - `adminApi` = `admin.api` (`AUTH_ADMIN_API`: `admin-users/`, `admin/audit/`,
     `staff-roles/`) → `<AdminUsersPanel/>`, `<StaffRolesPanel/>`,
     `<AdminAuditPanel/>`;

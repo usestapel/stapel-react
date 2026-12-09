@@ -27,6 +27,9 @@
  * | `sso`     | `sso/*` (incl. `sso/orgs/`)    | `AUTH_SSO_LOGIN` or `AUTH_SSO_REGISTRATION` | `login.sso \|\| registration.sso` |
  * | `passwordManagement` | `password/methods/`, `password/change/*` | `AUTH_PASSWORD_MANAGEMENT` | `password.management` |
  * | `passwordReset` | `password/reset/{email,phone}/*` | password sign-in or registration | `password.reset` |
+ * | `email`   | `email/change/*` (and `email/request`, `email/verify`) | `AUTH_EMAIL_LOGIN` or `AUTH_EMAIL_REGISTRATION` | `login.email \|\| registration.email` |
+ * | `phone`   | `phone/change/*` (and `phone/request`, `phone/verify`) | `AUTH_PHONE_LOGIN` or `AUTH_PHONE_REGISTRATION` | `login.phone \|\| registration.phone` |
+ * | `qr`      | `qr/*`                         | `AUTH_QR_LOGIN`                             | `login.qr`                        |
  * | `adminApi` | `admin-users/`, `admin/audit/`, `staff-roles/` | `AUTH_ADMIN_API` | `admin.api` |
  * | `serviceKeys` | `service-keys/*` | `AUTH_SERVICE_API_KEYS` | `admin.service_api_keys` |
  *
@@ -61,7 +64,10 @@ export type AuthDoor =
   | "passwordManagement"
   | "passwordReset"
   | "adminApi"
-  | "serviceKeys";
+  | "serviceKeys"
+  | "email"
+  | "phone"
+  | "qr";
 
 /** `pending`: no answer yet. `open`: mount the panel. `closed`: the server
  *  does not offer this door — do not mount, do not request. */
@@ -115,6 +121,14 @@ export function authDoorVerdict(
       return flag(section(caps, "admin")?.["api"]);
     case "serviceKeys":
       return flag(section(caps, "admin")?.["service_api_keys"]);
+    case "email":
+    case "phone":
+      return anyOn(
+        flag(section(caps, "login")?.[door]),
+        flag(section(caps, "registration")?.[door])
+      );
+    case "qr":
+      return flag(section(caps, "login")?.["qr"]);
   }
 }
 

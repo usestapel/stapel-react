@@ -36,6 +36,7 @@ import { QrLogin } from "../../headless/QrLogin.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import { QrCanvas } from "./QrCanvas.js";
 import { SecurityCard } from "./SecurityListRow.js";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 
 function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -221,6 +222,15 @@ export interface QrDeviceLinkPanelProps {
  * dialog is actually opened — same idle-until-triggered shape as
  * `TotpManager`/`PasskeysManager`'s dialogs, which this now matches exactly. */
 export function QrDeviceLinkPanel(props: QrDeviceLinkPanelProps): ReactElement {
+  return (
+    <AuthDoorGate door="qr">
+      <QrDeviceLinkBody {...props} />
+    </AuthDoorGate>
+  );
+}
+
+/** The panel itself; `QrDeviceLinkPanel` mounts it only where `qr/*` exists. */
+function QrDeviceLinkBody(props: QrDeviceLinkPanelProps): ReactElement {
   const t = useT();
   const [open, setOpen] = useState(false);
   const redirectUrl = props.redirectUrl ?? "/";

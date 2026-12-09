@@ -28,18 +28,29 @@ export function capabilitiesDoc(doors: {
   password?: { management: boolean; reset: boolean };
   /** The `admin` object (stapel-auth ≥0.55.1); omitted = not reported. */
   admin?: { api: boolean; service_api_keys: boolean };
+  /** Sign-in axes behind the contact and QR doors; defaults: email on, phone and QR off. */
+  email?: boolean;
+  phone?: boolean;
+  qr?: boolean;
 }): unknown {
   return {
     ...(doors.password !== undefined ? { password: doors.password } : {}),
     ...(doors.admin !== undefined ? { admin: doors.admin } : {}),
-    registration: { phone: false, email: true, password: false, oauth: [], sso: doors.sso, anonymous: false },
-    login: {
-      phone: false,
-      email: true,
+    registration: {
+      phone: doors.phone ?? false,
+      email: doors.email ?? true,
       password: false,
       oauth: [],
       sso: doors.sso,
-      qr: false,
+      anonymous: false,
+    },
+    login: {
+      phone: doors.phone ?? false,
+      email: doors.email ?? true,
+      password: false,
+      oauth: [],
+      sso: doors.sso,
+      qr: doors.qr ?? false,
       passkey: doors.passkey,
       magic_link: false,
     },

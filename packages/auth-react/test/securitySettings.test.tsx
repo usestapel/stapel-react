@@ -57,10 +57,11 @@ function mockEverything(
       HttpResponse.json({ methods: [{ method: "password" }], has_password: true })
     ),
     http.get(`${BASE}/passkey/`, () => HttpResponse.json({ passkeys: [] })),
+    // Phone sign-in and QR are on, so every contact and device widget is offered.
     http.get(`${BASE}/capabilities/`, () =>
       HttpResponse.json({
         registration: { phone: false, email: true, password: false, oauth, sso: false, anonymous: false },
-        login: { phone: false, email: true, password: false, oauth, sso: false, qr: false, passkey: true, magic_link: false },
+        login: { phone: true, email: true, password: false, oauth, sso: false, qr: true, passkey: true, magic_link: false },
         methods: [],
       })
     ),
@@ -90,7 +91,7 @@ describe("<SecuritySettings/> — composed, grouped page", () => {
     // Group headings (owner spec, exact grouping) — real `<h4>` elements,
     // distinct from same-named widget Card titles (e.g. TotpManager's own
     // "Two-factor authentication" Card title, which is a `div`, not a heading).
-    expect(screen.getByRole("heading", { level: 4, name: "Contact details" })).toBeDefined();
+    expect(await screen.findByRole("heading", { level: 4, name: "Contact details" })).toBeDefined();
     // The password and two-factor groups wait for their doors' verdict
     // (`model/doors.ts`), so they get an explicit wait too.
     expect(await screen.findByRole("heading", { level: 4, name: "Password" })).toBeDefined();

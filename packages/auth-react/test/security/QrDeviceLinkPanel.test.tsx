@@ -17,6 +17,7 @@ import type { AuthRuntime } from "../../src/model/runtime.js";
 import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { QrDeviceLinkPanel } from "../../src/default/security/QrDeviceLinkPanel.js";
+import { authQueryKeys } from "../../src/model/queryKeys.js";
 import { BASE } from "../helpers.js";
 
 const server = setupServer();
@@ -30,6 +31,9 @@ afterAll(() => server.close());
 
 function wrap(runtime: AuthRuntime, children: ReactNode): ReactElement {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The qr door is open: this suite is about the panel; the door has its own
+  // cases in doors.test.tsx.
+  queryClient.setQueryData(authQueryKeys.capabilities(), { login: { qr: true } });
   const i18n = createI18n({ locale: "en" });
   registerAuthI18n(i18n);
   return (

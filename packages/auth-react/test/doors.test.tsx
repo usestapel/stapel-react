@@ -24,6 +24,9 @@ import type { Capabilities } from "../src/api/types.js";
 import { PasskeysManager } from "../src/default/security/PasskeysManager.js";
 import { TotpManager } from "../src/default/security/TotpManager.js";
 import { PasswordChangePanel } from "../src/default/security/PasswordChangePanel.js";
+import { EmailChangePanel } from "../src/default/security/EmailChangePanel.js";
+import { PhoneChangePanel } from "../src/default/security/PhoneChangePanel.js";
+import { QrDeviceLinkPanel } from "../src/default/security/QrDeviceLinkPanel.js";
 import {
   AdminAuditPanel,
   AdminUsersPanel,
@@ -111,6 +114,22 @@ const PASSWORD_MANAGEMENT: DoorCase = {
   openTestId: "password-change-panel",
 };
 
+const EMAIL_CHANGE: DoorCase = {
+  door: "email",
+  panel: () => <EmailChangePanel />,
+  route: "email/change/delayed/status/",
+  body: { has_pending_change: false },
+  openTestId: "email-change-panel",
+};
+
+const PHONE_CHANGE: DoorCase = {
+  door: "phone",
+  panel: () => <PhoneChangePanel />,
+  route: "phone/change/delayed/status/",
+  body: { has_pending_change: false },
+  openTestId: "phone-change-panel",
+};
+
 /** A host's own forgot-password entry, gated the way the README says. */
 function HostResetEntry(): ReactElement {
   return (
@@ -129,6 +148,9 @@ function capsBody(answer: "on" | "off" | "absent"): unknown {
     totp: on,
     password: { management: on, reset: on },
     admin: { api: on, service_api_keys: on },
+    email: on,
+    phone: on,
+    qr: on,
   });
 }
 
@@ -218,6 +240,18 @@ describe("authDoorVerdict", () => {
     expect(authDoorVerdict(caps({ admin: { api: "no" } }), "adminApi")).toBeUndefined();
   });
 
+  it("opens a contact door on either its login or its registration axis", () => {
+    for (const door of ["email", "phone"] as const) {
+      expect(authDoorVerdict(caps({ login: { [door]: false }, registration: { [door]: true } }), door)).toBe(true);
+      expect(authDoorVerdict(caps({ login: { [door]: true }, registration: { [door]: false } }), door)).toBe(true);
+      expect(authDoorVerdict(caps({ login: { [door]: false }, registration: { [door]: false } }), door)).toBe(false);
+      expect(authDoorVerdict(caps({ login: { [door]: false } }), door)).toBeUndefined();
+    }
+    expect(authDoorVerdict(caps({ login: { qr: false } }), "qr")).toBe(false);
+    expect(authDoorVerdict(caps({ login: { qr: true } }), "qr")).toBe(true);
+    expect(authDoorVerdict(caps({ methods: [] }), "qr")).toBeUndefined();
+  });
+
   it("survives a null or malformed body", () => {
     expect(authDoorVerdict(null, "passkey")).toBeUndefined();
     expect(authDoorVerdict(caps("nope"), "sso")).toBeUndefined();
@@ -227,7 +261,7 @@ describe("authDoorVerdict", () => {
   });
 });
 
-describe.each([PASSKEY, TOTP, PASSWORD_MANAGEMENT])("<$door panel> behind its door", (c) => {
+describe.each([PASSKEY, TOTP, PASSWORD_MANAGEMENT, EMAIL_CHANGE, PHONE_CHANGE])("<$door panel> behind its door", (c) => {
   it("is not mounted, and never reads its route, when capabilities say off", async () => {
     const served = serve("off", c);
     render(wrap(c.panel()));
@@ -356,6 +390,51 @@ describe.each(CONSOLE)("<$name/> behind its admin door", (c) => {
   );
 });
 
+describe("<QrDeviceLinkPanel/> behind the qr door", () => {
+  function serveQr(answer: CapsAnswer): () => number {
+    let generates = 0;
+    server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        answer === "failed"
+          ? HttpResponse.json({ localizable_error: "error.500.internal" }, { status: 500 })
+          : HttpResponse.json(capsBody(answer))
+      ),
+      http.post(`${BASE}/qr/generate/`, () => {
+        generates += 1;
+        return HttpResponse.json(
+          { key: "k1", type: "session_share", expires_in: 300, scan_url: "https://x/qr/k1/scan/" },
+          { status: 201 }
+        );
+      }),
+      http.get(`${BASE}/qr/k1/status/`, () => HttpResponse.json({ status: "pending" }))
+    );
+    return () => generates;
+  }
+
+  it("is not mounted where capabilities report login.qr false, so nothing can call qr/generate/", async () => {
+    const generates = serveQr("off");
+    const { container } = render(wrap(<QrDeviceLinkPanel />));
+    await settle();
+    expect(container.innerHTML).toBe("");
+    expect(screen.queryByText("Show QR code")).toBeNull();
+    expect(generates()).toBe(0);
+  });
+
+  it.each<CapsAnswer>(["on", "absent", "failed"])(
+    "renders, and its trigger reaches qr/generate/, when capabilities are %s",
+    async (answer) => {
+      const generates = serveQr(answer);
+      render(wrap(<QrDeviceLinkPanel />));
+      const trigger = await screen.findByText("Show QR code");
+      expect(generates()).toBe(0);
+      await act(async () => {
+        trigger.click();
+      });
+      await waitFor(() => expect(generates()).toBe(1));
+    }
+  );
+});
+
 describe("a console screen while capabilities hang", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -419,7 +498,7 @@ describe("a host's forgot-password entry behind the passwordReset door", () => {
 });
 
 describe("<SecuritySettings/>'s groups follow their doors", () => {
-  it("drops the password and two-factor groups when every door in them is off", async () => {
+  it("drops the password, two-factor and contact groups and the QR panel when every door in them is off", async () => {
     let gatedReads = 0;
     const count = (): HttpResponse => {
       gatedReads += 1;
@@ -433,10 +512,15 @@ describe("<SecuritySettings/>'s groups follow their doors", () => {
             sso: false,
             totp: false,
             password: { management: false, reset: false },
+            email: false,
+            phone: false,
+            qr: false,
           })
         )
       ),
       http.get(`${BASE}/password/methods/`, count),
+      http.get(`${BASE}/email/change/delayed/status/`, count),
+      http.get(`${BASE}/phone/change/delayed/status/`, count),
       http.get(`${BASE}/passkey/`, count),
       http.get(`${BASE}/totp/change/delayed/status/`, count),
       // Ungated reads the rest of the page makes.
@@ -445,8 +529,6 @@ describe("<SecuritySettings/>'s groups follow their doors", () => {
         HttpResponse.json({ totp: { is_enabled: false, backup_codes_remaining: 0 } })
       ),
       http.get(`${BASE}/sessions/`, () => HttpResponse.json([])),
-      http.get(`${BASE}/email/change/delayed/status/`, () => HttpResponse.json({ has_pending_change: false })),
-      http.get(`${BASE}/phone/change/delayed/status/`, () => HttpResponse.json({ has_pending_change: false })),
       http.get(`${BASE}/verification/preferences/`, () => HttpResponse.json({ preferences: [] })),
       http.get(`${BASE}/security/audit/`, () => HttpResponse.json({ results: [], count: 0, next: null }))
     );
@@ -455,6 +537,9 @@ describe("<SecuritySettings/>'s groups follow their doors", () => {
     await settle();
     expect(screen.queryByRole("heading", { level: 4, name: "Password" })).toBeNull();
     expect(screen.queryByRole("heading", { level: 4, name: "Two-factor authentication" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 4, name: "Contact details" })).toBeNull();
+    expect(screen.queryByTestId("qr-device-link-panel")).toBeNull();
+    expect(screen.getByTestId("sessions-list")).toBeDefined();
     expect(gatedReads).toBe(0);
   });
 });

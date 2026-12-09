@@ -292,12 +292,19 @@ the way, and none of them sends its request where the door is off:
 | `<PasskeysManager/>` | `login.passkey: false` |
 | `<TotpManager/>` | `mfa.totp: false` |
 | `<PasswordChangePanel/>` | `password.management: false` |
+| `<EmailChangePanel/>` | `login.email` and `registration.email` both false |
+| `<PhoneChangePanel/>` | `login.phone` and `registration.phone` both false |
+| `<QrDeviceLinkPanel/>` | `login.qr: false` |
 | `<SsoOrgsPanel/>` | `login.sso` and `registration.sso` both false (says "SSO is off" instead) |
 | `<AdminUsersPanel/>`, `<StaffRolesPanel/>`, `<AdminAuditPanel/>` | `admin.api: false` (says "This console is off" instead) |
 | `<ServiceKeysPanel/>` | `admin.service_api_keys: false` (says "This console is off" instead) |
 
+The console screens show their frame with a skeleton while capabilities load,
+and open after 4 s without an answer.
+
 `<SecuritySettings/>` follows: its password group goes with its panel, its
-two-factor group when both TOTP and passkeys are off. A failed capabilities
+two-factor group when both TOTP and passkeys are off, its contact group when
+both e-mail and phone are off. A failed capabilities
 read or a missing key keeps the panel — a server that does not send
 `password.*` keeps the password panel exactly as before. The panels render
 nothing until the first answer, and stop waiting after the first failed

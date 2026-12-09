@@ -29,6 +29,7 @@ import type { AuthenticatorChangeBag } from "../../headless/misc.js";
 import { AuthenticatorChange } from "../../headless/misc.js";
 import type { DelayedChangeStatus, OtpChannel } from "../../api/types.js";
 import { useCancelDelayedChange, useInitiateDelayedChange } from "../../model/mutations.js";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { useCapabilities, useDelayedChangeStatus, useMe } from "../../model/queries.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import type { AuthI18nKey } from "../../i18n/keys.js";
@@ -338,8 +339,18 @@ function ChangeJourney(props: {
 /** Full email/phone change screen: masked current value + a "Change"
  * trigger that opens the instant flow (default) or, via a secondary link,
  * the delayed one — OR, if a delayed change is already pending, the pending
- * banner in place of all of the above. */
+ * banner in place of all of the above. Renders nothing where the channel's
+ * door is closed: the server mounts `<channel>/change/*` only while that
+ * channel signs in or registers (`../../model/doors.ts`). */
 export function AuthenticatorChangePanel(props: { readonly channel: OtpChannel }): ReactElement {
+  return (
+    <AuthDoorGate door={props.channel}>
+      <AuthenticatorChangeBody channel={props.channel} />
+    </AuthDoorGate>
+  );
+}
+
+function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): ReactElement {
   const t = useT();
   // Never the raw `.message` — for a response with no error envelope that
   // is the transport's own "Request failed with status 500" (owner report
