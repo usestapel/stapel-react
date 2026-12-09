@@ -84,6 +84,11 @@ behave alike and their tests read alike.
   engine: `unsupported(undetectable)` before the first request, the real
   answer after. Camera/microphone on Safari: `can_ask` until a request says
   otherwise.
+- **A media grant holds for the page.** Once `getUserMedia` succeeded for
+  camera or microphone, the kind reads `granted` until the Permissions API
+  says `denied`. One-time grants (Chrome, Firefox) keep answering `prompt`
+  and Safari answers nothing, so the query alone would make a recorder ask
+  on every start.
 - **Inline surface.** A scenario can declare `surface: "inline"`; the dialog
   host then leaves it alone and a component in the page's own flow draws it
   with `usePermissionPrompt(scenarioId)` (chat's notification ask does this:

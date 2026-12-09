@@ -115,6 +115,42 @@ describe("camera and microphone", () => {
     });
   });
 
+  it("a grant the page received holds while the Permissions API still says prompt", async () => {
+    (globalThis as { __media?: unknown }).__media = {
+      getUserMedia: vi.fn(() => Promise.resolve({ getTracks: () => [] })),
+    };
+    stubQuery({ camera: "prompt", microphone: "prompt" });
+    const p = browserPermissionPlatform();
+    expect(await p.status("camera", null)).toEqual(PermissionStatuses.canAsk);
+    await p.request("camera", null);
+    expect(await p.status("camera", null)).toEqual(PermissionStatuses.granted());
+    expect(await p.status("microphone", null)).toEqual(PermissionStatuses.canAsk);
+  });
+
+  it("a grant holds when the Permissions API has no media answer (Safari)", async () => {
+    (globalThis as { __media?: unknown }).__media = {
+      getUserMedia: vi.fn(() => Promise.resolve({ getTracks: () => [] })),
+    };
+    stubQuery({ microphone: "throws" });
+    const p = browserPermissionPlatform();
+    await p.request("microphone", null);
+    expect(await p.status("microphone", null)).toEqual(PermissionStatuses.granted());
+  });
+
+  it("a later denied answer wins and the in-page grant is forgotten", async () => {
+    (globalThis as { __media?: unknown }).__media = {
+      getUserMedia: vi.fn(() => Promise.resolve({ getTracks: () => [] })),
+    };
+    stubQuery({ camera: "prompt" });
+    const p = browserPermissionPlatform();
+    await p.request("camera", null);
+    expect(await p.status("camera", null)).toEqual(PermissionStatuses.granted());
+    stubQuery({ camera: "denied" });
+    expect(await p.status("camera", null)).toEqual(PermissionStatuses.denied);
+    stubQuery({ camera: "prompt" });
+    expect(await p.status("camera", null)).toEqual(PermissionStatuses.canAsk);
+  });
+
   it("no device is absent, not refused", async () => {
     (globalThis as { __media?: unknown }).__media = {
       getUserMedia: vi.fn(() => Promise.reject(domError("NotFoundError"))),

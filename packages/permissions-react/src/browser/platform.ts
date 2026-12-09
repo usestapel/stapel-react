@@ -35,6 +35,12 @@
  *  8. **A frame's Permissions-Policy can forbid a feature.** Where the
  *     browser exposes the policy (Chromium), a forbidden feature is
  *     `restricted`: neither a prompt nor the person's settings would help.
+ *  9. **A media grant the page received holds for the page.** Once
+ *     `getUserMedia` succeeded for a kind, its status is `granted` until the
+ *     Permissions API says `denied` (the in-page grant is then forgotten).
+ *     Chrome's "allow this time" and Firefox's unremembered grant keep
+ *     answering `prompt`, and Safari has no media answer at all; without this
+ *     a recorder would ask on every start or never start.
  */
 import type { PermissionKind } from "../model/kinds.js";
 import { PermissionKinds } from "../model/kinds.js";
@@ -201,12 +207,19 @@ function notificationsHandler(): BrowserKindHandler {
 
 function mediaHandler(kind: "camera" | "microphone", timeoutMs: number): BrowserKindHandler {
   const available = (): boolean => typeof nav()?.mediaDevices?.getUserMedia === "function";
+  let grantedInPage = false;
   return {
     status: async (previous) => {
       if (insecure()) return INSECURE;
       if (!available()) return NO_SUCH;
       if (!policyAllows(kind)) return PermissionStatuses.restricted;
-      return fromQuery(await query(kind), previous);
+      const state = await query(kind);
+      if (state === "denied") {
+        grantedInPage = false;
+        return PermissionStatuses.denied;
+      }
+      if (grantedInPage) return GRANTED;
+      return fromQuery(state, previous);
     },
     request: (previous) => {
       if (insecure()) return Promise.resolve({ status: INSECURE, prompted: false });
@@ -223,6 +236,7 @@ function mediaHandler(kind: "camera" | "microphone", timeoutMs: number): Browser
       const attempt = started.then(
         (stream): PermissionRequestResult => {
           for (const track of stream.getTracks()) track.stop();
+          grantedInPage = true;
           return { status: GRANTED, prompted: true };
         },
         async (reason: unknown): Promise<PermissionRequestResult> => {
