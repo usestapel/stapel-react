@@ -72,7 +72,7 @@
     {
       "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI)",
       "path": "dist/i18n/es.js",
-      "limit": "16 KB"
+      "limit": "16.1 KB"
     }
   ],
   "peerDependencies": {

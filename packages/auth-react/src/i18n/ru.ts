@@ -381,6 +381,7 @@ export const authI18nBundleRu: I18nDictionary = {
   "auth.admin.sso.empty_hint":
     "Добавьте организацию, чтобы направить её почтовый домен к её поставщику учётных записей.",
   "auth.admin.sso.off": "SSO на этом сервере выключен",
+  "auth.admin.off": "Этот раздел на этом сервере выключен",
   "auth.admin.sso.add": "Добавить организацию",
   "auth.admin.sso.name_label": "Название организации",
   "auth.admin.sso.slug_label": "Короткий идентификатор",

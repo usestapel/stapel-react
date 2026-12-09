@@ -26,9 +26,12 @@ export function capabilitiesDoc(doors: {
   totp?: boolean;
   /** The `password` object servers that report it send; omitted = not reported. */
   password?: { management: boolean; reset: boolean };
+  /** The `admin` object (stapel-auth ≥0.55.1); omitted = not reported. */
+  admin?: { api: boolean; service_api_keys: boolean };
 }): unknown {
   return {
     ...(doors.password !== undefined ? { password: doors.password } : {}),
+    ...(doors.admin !== undefined ? { admin: doors.admin } : {}),
     registration: { phone: false, email: true, password: false, oauth: [], sso: doors.sso, anonymous: false },
     login: {
       phone: false,

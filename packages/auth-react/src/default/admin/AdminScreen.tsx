@@ -7,11 +7,14 @@
  * under `admin.root`), unlike the security widgets, which are cards inside
  * someone else's page and paint nothing of their own.
  */
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Flex, Typography } from "antd";
-import { SkinTheme } from "@stapel/tokens-antd/skin";
+import { EmptyState, SkinTheme } from "@stapel/tokens-antd/skin";
 import { spacing } from "@stapel/tokens";
-import type { CSSProperties } from "react";
+import { useT } from "@stapel/core";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
+import type { AuthDoor } from "../../model/doors.js";
+import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 
 /** Element-relative page padding — never a viewport measurement. */
 const PAGE_STYLE: CSSProperties = {
@@ -59,5 +62,31 @@ export function AdminScreen(props: AdminScreenProps): ReactElement {
         {props.children}
       </Flex>
     </SkinTheme>
+  );
+}
+
+export interface AdminDoorProps extends Omit<AdminScreenProps, "action"> {
+  readonly door: AuthDoor;
+}
+
+/**
+ * A console screen behind its server door (`../../model/doors.ts`): `children`
+ * when the door is open (or the capabilities cannot say), the screen's frame
+ * with "off on this server" when they say it is closed. Nothing is mounted
+ * while the answer is pending, so a closed screen never sends its 404.
+ */
+export function AdminDoor(props: AdminDoorProps): ReactElement {
+  const t = useT();
+  return (
+    <AuthDoorGate
+      door={props.door}
+      closed={
+        <AdminScreen testId={props.testId} title={props.title} subtitle={props.subtitle}>
+          <EmptyState title={t(AUTH_I18N_KEYS.adminOff)} testId={`${props.testId}-door-closed`} />
+        </AdminScreen>
+      }
+    >
+      {props.children}
+    </AuthDoorGate>
   );
 }

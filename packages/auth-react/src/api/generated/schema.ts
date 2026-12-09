@@ -2588,6 +2588,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Staff surfaces mounted here. The routes still demand staff or a
+         *     service key; this only says whether they exist.
+         */
+        AdminCapabilities: {
+            /**
+             * @description admin-users/, admin/audit/ and staff-roles/ are mounted (AUTH_ADMIN_API)
+             * @example false
+             */
+            api: boolean;
+            /**
+             * @description The service-keys CRUD is mounted (AUTH_SERVICE_API_KEYS)
+             * @example false
+             */
+            service_api_keys: boolean;
+        };
         AdminUserCreateRequest: {
             /** Format: email */
             email?: string | null;
@@ -2660,6 +2676,14 @@ export interface components {
             otp: components["schemas"]["OtpMeta"];
             /** @description The declared deployment posture and its stage (PostureInfo) */
             posture: components["schemas"]["PostureInfo"];
+            /** @description Which password routes beside sign-in are mounted (PasswordCapabilities) */
+            password: components["schemas"]["PasswordCapabilities"];
+            /** @description Which sign-in methods are followed by a TOTP challenge (StepUpCapabilities) */
+            step_up: components["schemas"]["StepUpCapabilities"];
+            /** @description Which staff surfaces are mounted (AdminCapabilities) */
+            admin: components["schemas"]["AdminCapabilities"];
+            /** @description Which token-verification surfaces are mounted (OpenIDCapabilities) */
+            openid: components["schemas"]["OpenIDCapabilities"];
         };
         /**
          * @description Per-method display descriptor for the sign-in panel (owner directive:
@@ -3439,6 +3463,21 @@ export interface components {
              * @example true
              */
             magic_link: boolean;
+            /**
+             * @description POST /grant/exchange/ is mounted (AUTH_LOGIN_GRANT)
+             * @example false
+             */
+            grant: boolean;
+            /**
+             * @description What a login grant does to an address that already has a full account: login, refuse or step_up (AUTH_LOGIN_GRANT_EXISTING_ACCOUNTS)
+             * @example login
+             */
+            grant_existing_accounts: string;
+            /**
+             * @description The deprecated POST /token/ signs in: mounted (AUTH_LEGACY_TOKEN_LOGIN) and password login on
+             * @example false
+             */
+            legacy_token: boolean;
             /** @description Email OTP delivery is mocked in this environment (the */
             email_mock?: boolean;
             /** @description Same as ``email_mock``, for phone/SMS OTP delivery */
@@ -3573,6 +3612,19 @@ export interface components {
              */
             name: string;
         };
+        /** @description Token verification surfaces for neighbouring services. */
+        OpenIDCapabilities: {
+            /**
+             * @description .well-known/jwks.json and openid-configuration are mounted (AUTH_OPENID_DISCOVERY)
+             * @example false
+             */
+            discovery: boolean;
+            /**
+             * @description POST oauth2/introspect/ is mounted (AUTH_TOKEN_INTROSPECTION)
+             * @example false
+             */
+            introspection: boolean;
+        };
         /**
          * @description Server-authoritative OTP parameters — the frontend must read these
          *     instead of guessing (e.g. hardcoding a 6-box code input when the backend
@@ -3651,6 +3703,19 @@ export interface components {
             last_used_at: string | null;
             /** @description Full-session JWT pair; only present after an enroll-only upgrade. */
             tokens?: components["schemas"]["TokenPairResponse"] | null;
+        };
+        /** @description What a client may offer around a password, as mounted here. */
+        PasswordCapabilities: {
+            /**
+             * @description True when the account's own password routes are mounted (methods, change, change/otp/*; AUTH_PASSWORD_MANAGEMENT)
+             * @example true
+             */
+            management: boolean;
+            /**
+             * @description True when the forgot-password routes are mounted (reset/*; mounted while password sign-in or password registration is on)
+             * @example false
+             */
+            reset: boolean;
         };
         PasswordChangeDirect: {
             old_password: string;
@@ -4042,6 +4107,21 @@ export interface components {
              * @example true
              */
             anonymous: boolean;
+            /**
+             * @description Setting a password on a guest session registers it as a full account (AUTH_PASSWORD_DEANONYMIZES)
+             * @example false
+             */
+            password_deanonymizes: boolean;
+            /**
+             * @description What a stranger sees on the OTP doors when their method's registration is off: silent, request or verify (AUTH_REGISTRATION_CLOSED_BEHAVIOR)
+             * @example silent
+             */
+            closed_behavior: string;
+            /**
+             * @description A registration stores the attribution object the client sends (AUTH_SIGNUP_ATTRIBUTION)
+             * @example true
+             */
+            attribution: boolean;
             /** @description Email OTP delivery is mocked in this environment (the */
             email_mock?: boolean;
             /** @description Same as ``email_mock``, for phone/SMS OTP delivery */
@@ -4353,6 +4433,27 @@ export interface components {
          * @enum {string}
          */
         StateEnum: "received" | "acknowledged" | "in_progress" | "resolved" | "rejected";
+        /**
+         * @description Which first factors are followed by a TOTP challenge for an account
+         *     with an active device.
+         */
+        StepUpCapabilities: {
+            /**
+             * @description OAuth sign-in answers TOTP_REQUIRED (OAUTH_STEP_UP)
+             * @example false
+             */
+            oauth: boolean;
+            /**
+             * @description Password sign-in answers TOTP_REQUIRED (PASSWORD_LOGIN_STEP_UP)
+             * @example true
+             */
+            password: boolean;
+            /**
+             * @description Email/SMS code sign-in answers TOTP_REQUIRED (OTP_LOGIN_STEP_UP)
+             * @example true
+             */
+            otp: boolean;
+        };
         /** @description One processor's contractual deletion window for an erasure. */
         SubprocessorObligationDTO: {
             /**

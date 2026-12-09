@@ -24,7 +24,13 @@ import type { Capabilities } from "../src/api/types.js";
 import { PasskeysManager } from "../src/default/security/PasskeysManager.js";
 import { TotpManager } from "../src/default/security/TotpManager.js";
 import { PasswordChangePanel } from "../src/default/security/PasswordChangePanel.js";
-import { SsoOrgsPanel } from "../src/default/admin/index.js";
+import {
+  AdminAuditPanel,
+  AdminUsersPanel,
+  ServiceKeysPanel,
+  SsoOrgsPanel,
+  StaffRolesPanel,
+} from "../src/default/admin/index.js";
 import { SecuritySettings } from "../src/default/SecuritySettings.js";
 import { AuthDoorGate } from "../src/headless/AuthDoorGate.js";
 import { PasswordReset } from "../src/headless/PasswordReset.js";
@@ -121,6 +127,7 @@ function capsBody(answer: "on" | "off" | "absent"): unknown {
     sso: on,
     totp: on,
     password: { management: on, reset: on },
+    admin: { api: on, service_api_keys: on },
   });
 }
 
@@ -191,6 +198,25 @@ describe("authDoorVerdict", () => {
     expect(authDoorVerdict(legacy, "passwordReset")).toBeUndefined();
   });
 
+  it("reads the console doors from the admin object, one key each", () => {
+    const keysOnly = caps(
+      capabilitiesDoc({ passkey: false, sso: false, admin: { api: false, service_api_keys: true } })
+    );
+    expect(authDoorVerdict(keysOnly, "adminApi")).toBe(false);
+    expect(authDoorVerdict(keysOnly, "serviceKeys")).toBe(true);
+    const apiOnly = caps(
+      capabilitiesDoc({ passkey: false, sso: false, admin: { api: true, service_api_keys: false } })
+    );
+    expect(authDoorVerdict(apiOnly, "adminApi")).toBe(true);
+    expect(authDoorVerdict(apiOnly, "serviceKeys")).toBe(false);
+    // A server before 0.55.1 does not report `admin`: unknown, so open.
+    const legacy = caps(capabilitiesDoc({ passkey: false, sso: false }));
+    expect(authDoorVerdict(legacy, "adminApi")).toBeUndefined();
+    expect(authDoorVerdict(legacy, "serviceKeys")).toBeUndefined();
+    expect(authDoorVerdict(caps({ admin: null }), "adminApi")).toBeUndefined();
+    expect(authDoorVerdict(caps({ admin: { api: "no" } }), "adminApi")).toBeUndefined();
+  });
+
   it("survives a null or malformed body", () => {
     expect(authDoorVerdict(null, "passkey")).toBeUndefined();
     expect(authDoorVerdict(caps("nope"), "sso")).toBeUndefined();
@@ -240,6 +266,91 @@ describe("<SsoOrgsPanel/> behind the sso door", () => {
       await waitFor(() => expect(screen.getByTestId("sso-orgs-add")).toBeDefined());
       expect(screen.queryByTestId("sso-door-closed")).toBeNull();
       await waitFor(() => expect(served.reads()).toBe(1));
+    }
+  );
+});
+
+/** An operator-console screen and the read it makes once mounted. */
+interface ConsoleCase {
+  readonly name: string;
+  readonly panel: () => ReactElement;
+  readonly testId: string;
+  /** The screen's own read; `null` for a screen that only writes. */
+  readonly route: string | null;
+  /** Present when the live screen (not the "off" frame) is mounted. */
+  readonly liveTestId: string;
+}
+
+const CONSOLE: readonly ConsoleCase[] = [
+  {
+    name: "ServiceKeysPanel",
+    panel: () => <ServiceKeysPanel />,
+    testId: "admin-service-keys",
+    route: "service-keys",
+    liveTestId: "service-keys-issue",
+  },
+  {
+    name: "StaffRolesPanel",
+    panel: () => <StaffRolesPanel />,
+    testId: "admin-staff-roles",
+    route: "staff-roles/",
+    liveTestId: "staff-roles-assign",
+  },
+  {
+    name: "AdminAuditPanel",
+    panel: () => <AdminAuditPanel />,
+    testId: "admin-audit",
+    route: "admin/audit/",
+    liveTestId: "admin-audit-filters",
+  },
+  {
+    name: "AdminUsersPanel",
+    panel: () => <AdminUsersPanel />,
+    testId: "admin-users",
+    route: null,
+    liveTestId: "admin-user-form",
+  },
+];
+
+describe.each(CONSOLE)("<$name/> behind its admin door", (c) => {
+  function serveConsole(answer: CapsAnswer): () => number {
+    let reads = 0;
+    server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        answer === "failed"
+          ? HttpResponse.json({ localizable_error: "error.500.internal" }, { status: 500 })
+          : HttpResponse.json(capsBody(answer))
+      ),
+      ...(c.route === null
+        ? []
+        : [
+            http.get(`${BASE}/${c.route}`, () => {
+              reads += 1;
+              return HttpResponse.json(c.route === "admin/audit/" ? { results: [], count: 0, next: null } : []);
+            }),
+          ])
+    );
+    return () => reads;
+  }
+
+  it("states that the console is off, and never reads its route, when capabilities say off", async () => {
+    const reads = serveConsole("off");
+    render(wrap(c.panel()));
+    await waitFor(() => expect(screen.getByTestId(`${c.testId}-door-closed`)).toBeDefined());
+    expect(screen.getByText("This console is off on this server")).toBeDefined();
+    expect(screen.queryByTestId(c.liveTestId)).toBeNull();
+    await settle();
+    expect(reads()).toBe(0);
+  });
+
+  it.each<CapsAnswer>(["on", "absent", "failed"])(
+    "renders the live screen when capabilities are %s",
+    async (answer) => {
+      const reads = serveConsole(answer);
+      render(wrap(c.panel()));
+      await waitFor(() => expect(screen.getByTestId(c.liveTestId)).toBeDefined());
+      expect(screen.queryByTestId(`${c.testId}-door-closed`)).toBeNull();
+      if (c.route !== null) await waitFor(() => expect(reads()).toBe(1));
     }
   );
 });

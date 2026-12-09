@@ -283,7 +283,23 @@ auto-submit, the reference responsive alt-method sheet):
   - `passwordReset` = `password.reset` → no default-skin screen (the skin has
     no forgot-password UI); for a host's `<PasswordReset>` entry;
   - `sso` = `login.sso || registration.sso` → `<SsoOrgsPanel/>`, which states
-    "SSO is off" instead of its list.
+    "SSO is off" instead of its list;
+  - `adminApi` = `admin.api` (`AUTH_ADMIN_API`: `admin-users/`, `admin/audit/`,
+    `staff-roles/`) → `<AdminUsersPanel/>`, `<StaffRolesPanel/>`,
+    `<AdminAuditPanel/>`;
+  - `serviceKeys` = `admin.service_api_keys` (`AUTH_SERVICE_API_KEYS`) →
+    `<ServiceKeysPanel/>`. Both console doors render the screen frame with
+    "This console is off on this server" (`AdminDoor`,
+    `default/admin/AdminScreen.tsx`) instead of the live screen.
+
+  Keys without a door (stapel-auth 0.55.1): `step_up.*` predicts a
+  `TOTP_REQUIRED` the flows already take from the answer; `openid.*` serves
+  neighbouring services; `login.grant`/`grant_existing_accounts`/
+  `legacy_token` and `registration.password_deanonymizes`/`closed_behavior`/
+  `attribution` gate no panel here. They are typed on `Capabilities`, the two
+  string axes re-typed to literal unions (`GrantExistingAccounts`,
+  `RegistrationClosedBehavior`). `methods[].placement` is read by
+  `computeZones` (`model/channels.ts`).
 
   The password doors read only the `password` object, never `login.password`
   (management outlives password sign-in). A server that does not send
@@ -324,12 +340,13 @@ auto-submit, the reference responsive alt-method sheet):
   `usePasswordMethods()`; a `"totp"` entry is informational only — the
   headless `PasswordChange` flow's OTP channel is email/phone-only, so there
   is no verification path for it to drive yet.
-- **Operator console without doors** — the public capabilities document does
-  not advertise `AUTH_ADMIN_API` or `AUTH_SERVICE_API_KEYS`, on purpose. The
-  users, staff-roles, service-key and admin-audit screens cannot hide up front;
-  today they show a 404 as a failed read (only 403 has its own state). A
-  distinct "not mounted on this server" state for a 404 is a follow-up; until
-  then a host that turns those axes off does not route to those screens.
+- **Console menu entries follow no door** — the screens state "off" (see
+  Server doors), but `admin.*` nav entries stay in the menu: `NavEntry` has no
+  capability condition yet. Hiding them needs a `@stapel/core` nav field.
+- **`exchangeLoginGrant` is typed `AuthResponse`** — with
+  `login.grant_existing_accounts: "step_up"` the server answers a
+  `TOTP_REQUIRED` challenge instead; widening the return type is a breaking
+  change for its callers (workspaces-react's invite flow).
 
 ## Status
 

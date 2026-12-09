@@ -376,6 +376,8 @@ export const AUTH_I18N_KEYS = {
   adminSsoEmpty: "auth.admin.sso.empty",
   adminSsoEmptyHint: "auth.admin.sso.empty_hint",
   adminSsoOff: "auth.admin.sso.off",
+  /** A console screen whose routes the server does not mount (`admin.*` off). */
+  adminOff: "auth.admin.off",
   adminSsoAdd: "auth.admin.sso.add",
   adminSsoNameLabel: "auth.admin.sso.name_label",
   adminSsoSlugLabel: "auth.admin.sso.slug_label",
@@ -882,6 +884,7 @@ export const authI18nBundleEn: I18nDictionary = {
   "auth.admin.sso.empty_hint":
     "Add one to route a company's email domain to its own identity provider.",
   "auth.admin.sso.off": "SSO is off on this server",
+  "auth.admin.off": "This console is off on this server",
   "auth.admin.sso.add": "Add an organization",
   "auth.admin.sso.name_label": "Organization name",
   "auth.admin.sso.slug_label": "Short id",

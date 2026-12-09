@@ -1,0 +1,5 @@
+---
+"@stapel/auth-react": minor
+---
+
+Regenerated against stapel-auth 0.55.1 (contract `>=0.55 <0.56`), whose `GET capabilities/` reports every configuration axis. The operator console now follows the new `admin` object: `<AdminUsersPanel/>`, `<StaffRolesPanel/>` and `<AdminAuditPanel/>` sit behind the new `adminApi` door (`admin.api`), `<ServiceKeysPanel/>` behind `serviceKeys` (`admin.service_api_keys`); where the server reports the door off, the screen states "This console is off on this server" and never sends its read. A failed capabilities read or a server that does not send `admin` keeps the screens as before. `Capabilities` gains the typed `password`, `step_up`, `admin`, `openid` objects and the `login.grant`/`grant_existing_accounts`/`legacy_token` and `registration.password_deanonymizes`/`closed_behavior`/`attribution` keys; new type exports `PasswordCapabilities`, `StepUpCapabilities`, `AdminCapabilities`, `OpenIDCapabilities`, `RegistrationClosedBehavior` (`"silent" | "request" | "verify"`) and `GrantExistingAccounts` (`"login" | "refuse" | "step_up"`). The error catalogue gains `error.403.delegation_scope`.

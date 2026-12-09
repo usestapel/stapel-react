@@ -41,7 +41,7 @@ import { useAssignStaffRole, useRemoveStaffRole } from "../../model/mutations.js
 import { useAuthDateFormat } from "../../model/formatDate.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import { SecurityList, SecurityListRow } from "../security/SecurityListRow.js";
-import { AdminScreen } from "./AdminScreen.js";
+import { AdminDoor, AdminScreen } from "./AdminScreen.js";
 import { ForbiddenState, forbiddenGate, isForbidden } from "./forbidden.js";
 
 interface AssignFormValues {
@@ -90,8 +90,26 @@ function RoleRow(props: {
   );
 }
 
-/** The staff-role list: filter by account, assign, remove. */
+/**
+ * The staff-role list: filter by account, assign, remove.
+ * Behind the `adminApi` door (`../../model/doors.ts`): where the server does not
+ * mount these routes the screen says so instead of reading a 404.
+ */
 export function StaffRolesPanel(): ReactElement {
+  const t = useT();
+  return (
+    <AdminDoor
+      door="adminApi"
+      testId="admin-staff-roles"
+      title={t(AUTH_I18N_KEYS.adminRolesTitle)}
+      subtitle={t(AUTH_I18N_KEYS.adminRolesSubtitle)}
+    >
+      <StaffRolesBody />
+    </AdminDoor>
+  );
+}
+
+function StaffRolesBody(): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   // The COMMITTED filter — typing does not refetch on every keystroke, so a

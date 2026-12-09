@@ -293,6 +293,8 @@ the way, and none of them sends its request where the door is off:
 | `<TotpManager/>` | `mfa.totp: false` |
 | `<PasswordChangePanel/>` | `password.management: false` |
 | `<SsoOrgsPanel/>` | `login.sso` and `registration.sso` both false (says "SSO is off" instead) |
+| `<AdminUsersPanel/>`, `<StaffRolesPanel/>`, `<AdminAuditPanel/>` | `admin.api: false` (says "This console is off" instead) |
+| `<ServiceKeysPanel/>` | `admin.service_api_keys: false` (says "This console is off" instead) |
 
 `<SecuritySettings/>` follows: its password group goes with its panel, its
 two-factor group when both TOTP and passkeys are off. A failed capabilities
@@ -300,6 +302,14 @@ read or a missing key keeps the panel — a server that does not send
 `password.*` keeps the password panel exactly as before. The panels render
 nothing until the first answer, and stop waiting after the first failed
 attempt rather than the host's retries.
+
+The remaining keys stapel-auth 0.55.1 reports (`step_up.*`, `openid.*`,
+`login.grant`, `login.grant_existing_accounts`, `login.legacy_token`,
+`registration.password_deanonymizes`, `registration.closed_behavior`,
+`registration.attribution`) hide no panel of this pair; they are typed on
+`Capabilities` (`RegistrationClosedBehavior`, `GrantExistingAccounts`,
+`StepUpCapabilities`, …) for host screens. The sign-in panel already orders its
+methods by `methods[].placement` and `order`.
 
 The default skin has no forgot-password screen. The `passwordReset` door
 (`password.reset`) is for yours, and the gate is exported for any host screen.

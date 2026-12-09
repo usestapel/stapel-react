@@ -4,7 +4,7 @@
   "version": "0.31.0",
   "backend": {
     "module": "stapel-auth",
-    "contract": ">=0.54 <0.55"
+    "contract": ">=0.55 <0.56"
   },
   "layers": [
     "api",
@@ -1977,6 +1977,11 @@
       "params": [],
       "remediation": "verify"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -2708,6 +2713,7 @@
     "auth.admin.keys.secret_title",
     "auth.admin.keys.subtitle",
     "auth.admin.keys.title",
+    "auth.admin.off",
     "auth.admin.roles.assign",
     "auth.admin.roles.assigned_by",
     "auth.admin.roles.assigned_by_system",
@@ -3104,6 +3110,7 @@
     "error.401.user_not_found",
     "error.402.payment_required",
     "error.403.change_requires_current",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.gdpr.account_closed",
     "error.403.gdpr.closure_token_scope",
@@ -3329,6 +3336,7 @@
       "validRedirectUrl"
     ],
     "types": [
+      "AdminCapabilities",
       "AnonymousBag",
       "AnonymousElevationOptions",
       "AnonymousFlow",
@@ -3377,6 +3385,7 @@
       "ForcedPasswordChangeFlow",
       "ForcedPasswordChangeFlowDeps",
       "ForcedPasswordChangeState",
+      "GrantExistingAccounts",
       "JwtStatus",
       "JwtStatusTokens",
       "LinkedOAuthAccount",
@@ -3398,6 +3407,7 @@
       "OAuthProviderInfo",
       "OAuthState",
       "OauthAuthorizeTarget",
+      "OpenIDCapabilities",
       "OtpChannel",
       "OtpChannelInfo",
       "OtpCodeEntry",
@@ -3421,6 +3431,7 @@
       "PasskeyRegistrationBag",
       "PasskeyRegistrationFlow",
       "PasskeyRegistrationFlowDeps",
+      "PasswordCapabilities",
       "PasswordChangeBag",
       "PasswordChangeFlow",
       "PasswordChangeFlowDeps",
@@ -3455,6 +3466,7 @@
       "QrType",
       "RefreshResponse",
       "RegistrationCapabilities",
+      "RegistrationClosedBehavior",
       "Remediation",
       "ResendCooldown",
       "SecurityStatus",
@@ -3467,6 +3479,7 @@
       "SsoState",
       "StapelUser",
       "StatusResponse",
+      "StepUpCapabilities",
       "TOTPChallengeResponse",
       "TeardownReason",
       "TotpDisableRequest",

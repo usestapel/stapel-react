@@ -37,7 +37,7 @@ import type { AdminAuditQuery } from "../../api/types.js";
 import { useAdminAudit } from "../../model/queries.js";
 import { useAuthDateFormat } from "../../model/formatDate.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
-import { AdminScreen } from "./AdminScreen.js";
+import { AdminDoor, AdminScreen } from "./AdminScreen.js";
 import { ForbiddenState, isForbidden } from "./forbidden.js";
 import { SecurityList, SecurityListRow } from "../security/SecurityListRow.js";
 
@@ -88,8 +88,26 @@ function toQuery(values: FilterFormValues, page: number): AdminAuditQuery {
   return query as AdminAuditQuery;
 }
 
-/** The global audit stream with committed filters and page-at-a-time reads. */
+/**
+ * The global audit stream with committed filters and page-at-a-time reads.
+ * Behind the `adminApi` door (`../../model/doors.ts`): where the server does not
+ * mount these routes the screen says so instead of reading a 404.
+ */
 export function AdminAuditPanel(): ReactElement {
+  const t = useT();
+  return (
+    <AdminDoor
+      door="adminApi"
+      testId="admin-audit"
+      title={t(AUTH_I18N_KEYS.adminAuditTitle)}
+      subtitle={t(AUTH_I18N_KEYS.adminAuditSubtitle)}
+    >
+      <AdminAuditBody />
+    </AdminDoor>
+  );
+}
+
+function AdminAuditBody(): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   const when = useAuthDateFormat();

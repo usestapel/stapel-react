@@ -233,9 +233,46 @@ export interface OtpVerifyOptions {
 // consumes `methods`).
 
 export type OAuthProviderInfo = Schemas["OAuthProviderInfo"];
-export type RegistrationCapabilities = Schemas["RegistrationCapabilities"];
-export type LoginCapabilities = Schemas["LoginCapabilities"];
 export type MFACapabilities = Schemas["MFACapabilities"];
+
+/** What a stranger sees on the OTP doors when their channel's registration is
+ *  off (stapel-auth ≥0.55.1, `AUTH_REGISTRATION_CLOSED_BEHAVIOR`): `"silent"`
+ *  answers "code sent" and delivers nothing, `"request"` refuses the request
+ *  with `error.403.registration_closed`, `"verify"` sends and refuses at verify. */
+export type RegistrationClosedBehavior = "silent" | "request" | "verify";
+
+/** What a login grant does to an address that already has a full account
+ *  (stapel-auth ≥0.55.1, `AUTH_LOGIN_GRANT_EXISTING_ACCOUNTS`). `"step_up"`
+ *  answers `TOTP_REQUIRED`; `"refuse"` answers `error.403.grant_existing_account`. */
+export type GrantExistingAccounts = "login" | "refuse" | "step_up";
+
+/** ADAPTER (4): `closed_behavior` re-typed from the generated plain `string`. */
+export type RegistrationCapabilities = Omit<Schemas["RegistrationCapabilities"], "closed_behavior"> & {
+  readonly closed_behavior: RegistrationClosedBehavior;
+};
+
+/** ADAPTER (4): `grant_existing_accounts` re-typed from the generated plain `string`. */
+export type LoginCapabilities = Omit<Schemas["LoginCapabilities"], "grant_existing_accounts"> & {
+  readonly grant_existing_accounts: GrantExistingAccounts;
+};
+
+/** Which password routes beside sign-in are mounted (stapel-auth ≥0.55.1):
+ *  `management` = `password/methods/` + `password/change/*`, `reset` =
+ *  `password/reset/*`. Read by the `passwordManagement`/`passwordReset` doors. */
+export type PasswordCapabilities = Schemas["PasswordCapabilities"];
+
+/** Which sign-in methods are followed by a TOTP challenge for an account with
+ *  an active device (stapel-auth ≥0.55.1). Informational: the flows react to
+ *  the `TOTP_REQUIRED` answer itself, never to this prediction. */
+export type StepUpCapabilities = Schemas["StepUpCapabilities"];
+
+/** Which staff surfaces are mounted (stapel-auth ≥0.55.1). Read by the
+ *  `adminApi`/`serviceKeys` doors that gate the operator console. */
+export type AdminCapabilities = Schemas["AdminCapabilities"];
+
+/** Token-verification surfaces for neighbouring services (stapel-auth ≥0.55.1).
+ *  No screen in this pair reads them; a pass-through for hosts. */
+export type OpenIDCapabilities = Schemas["OpenIDCapabilities"];
 
 /**
  * Where a sign-in method's control renders in the default skin, and how it is
@@ -313,9 +350,18 @@ export type PostureInfo = Schemas["PostureInfo"];
  *
  * `posture` (stapel-auth ≥0.36.0) rides through untouched — see
  * {@link PostureInfo}.
+ *
+ * `password`/`step_up`/`admin`/`openid` (stapel-auth ≥0.55.1) are required on
+ * the wire, but the door reads in `../model/doors.ts` treat a missing key as
+ * "open": a body from an older server is still accepted at runtime.
  */
-export type Capabilities = Omit<Schemas["AuthCapabilities"], "methods"> & {
+export type Capabilities = Omit<
+  Schemas["AuthCapabilities"],
+  "methods" | "login" | "registration"
+> & {
   readonly methods: readonly AuthMethodInfo[];
+  readonly login: LoginCapabilities;
+  readonly registration: RegistrationCapabilities;
 };
 
 /**

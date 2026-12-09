@@ -27,7 +27,7 @@ import { ErrorAlert } from "@stapel/tokens-antd/skin";
 import type { AdminUserCreateResponse } from "../../api/types.js";
 import { useCreateAdminUser } from "../../model/mutations.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
-import { AdminScreen } from "./AdminScreen.js";
+import { AdminDoor, AdminScreen } from "./AdminScreen.js";
 
 interface UserFormValues {
   readonly email?: string;
@@ -73,8 +73,26 @@ function CreatedSummary(props: {
   );
 }
 
-/** The account-provisioning screen. */
+/**
+ * The account-provisioning screen.
+ * Behind the `adminApi` door (`../../model/doors.ts`): where the server does not
+ * mount these routes the screen says so instead of reading a 404.
+ */
 export function AdminUsersPanel(): ReactElement {
+  const t = useT();
+  return (
+    <AdminDoor
+      door="adminApi"
+      testId="admin-users"
+      title={t(AUTH_I18N_KEYS.adminUsersTitle)}
+      subtitle={t(AUTH_I18N_KEYS.adminUsersSubtitle)}
+    >
+      <AdminUsersBody />
+    </AdminDoor>
+  );
+}
+
+function AdminUsersBody(): ReactElement {
   const t = useT();
   const create = useCreateAdminUser();
   const [created, setCreated] = useState<AdminUserCreateResponse | null>(null);

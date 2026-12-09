@@ -399,6 +399,7 @@ export const authI18nBundleEs: I18nDictionary = {
   "auth.admin.sso.empty_hint":
     "Añade una para dirigir el dominio de correo de una empresa a su propio proveedor de identidad.",
   "auth.admin.sso.off": "El SSO está desactivado en este servidor",
+  "auth.admin.off": "Esta consola está desactivada en este servidor",
   "auth.admin.sso.add": "Añadir una organización",
   "auth.admin.sso.name_label": "Nombre de la organización",
   "auth.admin.sso.slug_label": "Identificador corto",

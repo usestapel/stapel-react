@@ -50,7 +50,7 @@ import {
 import { useAuthDateFormat } from "../../model/formatDate.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import { SecurityList, SecurityListRow } from "../security/SecurityListRow.js";
-import { AdminScreen } from "./AdminScreen.js";
+import { AdminDoor, AdminScreen } from "./AdminScreen.js";
 import { ForbiddenState, forbiddenGate, isForbidden } from "./forbidden.js";
 
 interface KeyFormValues {
@@ -201,8 +201,26 @@ function SecretDialog(props: { secret: string | null; onClose: () => void }): Re
   );
 }
 
-/** The operator's machine-credential list: issue, switch off, delete. */
+/**
+ * The operator's machine-credential list: issue, switch off, delete.
+ * Behind the `serviceKeys` door (`../../model/doors.ts`): where the server does not
+ * mount these routes the screen says so instead of reading a 404.
+ */
 export function ServiceKeysPanel(): ReactElement {
+  const t = useT();
+  return (
+    <AdminDoor
+      door="serviceKeys"
+      testId="admin-service-keys"
+      title={t(AUTH_I18N_KEYS.adminKeysTitle)}
+      subtitle={t(AUTH_I18N_KEYS.adminKeysSubtitle)}
+    >
+      <ServiceKeysBody />
+    </AdminDoor>
+  );
+}
+
+function ServiceKeysBody(): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   const keys = useServiceKeys();

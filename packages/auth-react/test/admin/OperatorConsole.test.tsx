@@ -329,7 +329,7 @@ describe("<AdminUsersPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <AdminUsersPanel />));
 
-    const form = screen.getByTestId("admin-user-form");
+    const form = await screen.findByTestId("admin-user-form");
     fireEvent.submit(form);
     await waitFor(() =>
       expect(screen.getByTestId("admin-user-needs-contact")).toBeDefined()
@@ -351,7 +351,7 @@ describe("<AdminUsersPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <AdminUsersPanel />));
 
-    const form = screen.getByTestId("admin-user-form");
+    const form = await screen.findByTestId("admin-user-form");
     const email = form.querySelector("#email") as HTMLInputElement;
     fireEvent.change(email, { target: { value: "grace@example.com" } });
     fireEvent.submit(form);

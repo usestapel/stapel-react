@@ -26,17 +26,23 @@
  * | `totp`    | `totp/*` (incl. delayed change)| `AUTH_TOTP`                                 | `mfa.totp`                        |
  * | `sso`     | `sso/*` (incl. `sso/orgs/`)    | `AUTH_SSO_LOGIN` or `AUTH_SSO_REGISTRATION` | `login.sso \|\| registration.sso` |
  * | `passwordManagement` | `password/methods/`, `password/change/*` | `AUTH_PASSWORD_MANAGEMENT` | `password.management` |
- * | `passwordReset` | `password/reset/{email,phone}/*` | password sign-in/registration, or `AUTH_PASSWORD_RESET` | `password.reset` |
+ * | `passwordReset` | `password/reset/{email,phone}/*` | password sign-in or registration | `password.reset` |
+ * | `adminApi` | `admin-users/`, `admin/audit/`, `staff-roles/` | `AUTH_ADMIN_API` | `admin.api` |
+ * | `serviceKeys` | `service-keys/*` | `AUTH_SERVICE_API_KEYS` | `admin.service_api_keys` |
  *
  * The two password doors are read only from the `password` object, never
  * derived from `login.password`: management outlives password sign-in, so a
  * derived verdict would hide a working panel. A server that does not report
- * `password.*` leaves both doors open — the behaviour before the object
- * existed. `password/forced-change/` is always mounted and has no door.
+ * `password.*` (before stapel-auth 0.55.1) leaves both doors open.
+ * `password/forced-change/` is always mounted and has no door. The `admin`
+ * object says only whether a staff route exists; the route still answers 403
+ * to a caller without the role, which the console states on its own.
  *
- * The operator console's other screens (`AUTH_ADMIN_API`,
- * `AUTH_SERVICE_API_KEYS`) have no door on purpose: the public document does
- * not advertise staff surfaces, and those screens read a 404 as "not mounted".
+ * The other 0.55.1 keys gate no panel in this pair: `step_up.*` predicts a
+ * `TOTP_REQUIRED` the flows already handle from the answer itself,
+ * `openid.*` serves neighbouring services, and `login.grant*`,
+ * `login.legacy_token`, `registration.{password_deanonymizes,
+ * closed_behavior, attribution}` are typed on `Capabilities` for host code.
  *
  * Only the default-skin panels are gated. The query hooks themselves
  * (`usePasskeys`, `useSsoOrgs`, `useSecurityStatus`, …) stay ungated: host code
@@ -48,7 +54,14 @@ import type { Capabilities } from "../api/types.js";
 import { useCapabilities } from "./queries.js";
 
 /** An optional route group a panel depends on. */
-export type AuthDoor = "passkey" | "totp" | "sso" | "passwordManagement" | "passwordReset";
+export type AuthDoor =
+  | "passkey"
+  | "totp"
+  | "sso"
+  | "passwordManagement"
+  | "passwordReset"
+  | "adminApi"
+  | "serviceKeys";
 
 /** `pending`: no answer yet. `open`: mount the panel. `closed`: the server
  *  does not offer this door — do not mount, do not request. */
@@ -98,6 +111,10 @@ export function authDoorVerdict(
       return flag(section(caps, "password")?.["management"]);
     case "passwordReset":
       return flag(section(caps, "password")?.["reset"]);
+    case "adminApi":
+      return flag(section(caps, "admin")?.["api"]);
+    case "serviceKeys":
+      return flag(section(caps, "admin")?.["service_api_keys"]);
   }
 }
 
