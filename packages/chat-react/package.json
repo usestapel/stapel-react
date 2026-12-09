@@ -78,9 +78,9 @@
   ],
   "peerDependencies": {
     "@stapel/cdn-react": ">=0.8.0 <1.0.0",
-    "@stapel/core": ">=0.20.0 <1.0.0",
+    "@stapel/core": ">=0.32.0 <1.0.0",
     "@stapel/image": ">=0.5.0 <1.0.0",
-    "@stapel/permissions-react": ">=0.1.0 <1.0.0",
+    "@stapel/permissions-react": ">=0.2.0 <1.0.0",
     "@stapel/realtime": ">=0.1.1",
     "@stapel/tokens-antd": ">=0.20.0",
     "@tanstack/react-query": "^5.0.0",
