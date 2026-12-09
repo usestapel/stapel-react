@@ -1,0 +1,55 @@
+import type { I18nDictionary, I18nEngine } from "@stapel/core";
+
+/** Russian copy of the image editor, shipped as `@stapel/image/i18n/ru` (opt-in). */
+export const imageEditorI18nBundleRu: I18nDictionary = {
+  "image.editor.title": "Редактирование изображения",
+  "image.editor.canvas": "Редактируемое изображение",
+  "image.editor.loading": "Открываем изображение…",
+  "image.editor.loadFailed": "Не удалось открыть это изображение.",
+  "image.editor.exportFailed": "Не удалось подготовить изображение. Попробуйте ещё раз.",
+  "image.editor.done": "Готово",
+  "image.editor.preparing": "Готовим…",
+  "image.editor.cancel": "Отмена",
+  "image.editor.undo": "Отменить",
+  "image.editor.redo": "Повторить",
+  "image.editor.reset": "Сбросить",
+  "image.editor.modes": "Режим",
+  "image.editor.mode.draw": "Рисовать",
+  "image.editor.mode.crop": "Обрезать и повернуть",
+  "image.editor.tools": "Инструменты",
+  "image.editor.tool.pencil": "Карандаш",
+  "image.editor.tool.arrow": "Стрелка",
+  "image.editor.tool.line": "Линия",
+  "image.editor.tool.rect": "Рамка",
+  "image.editor.tool.text": "Текст",
+  "image.editor.palette": "Цвет",
+  "image.editor.color.red": "Красный",
+  "image.editor.color.orange": "Оранжевый",
+  "image.editor.color.green": "Зелёный",
+  "image.editor.color.blue": "Синий",
+  "image.editor.color.white": "Белый",
+  "image.editor.color.black": "Чёрный",
+  "image.editor.thickness": "Толщина",
+  "image.editor.thickness.thin": "Тонкая",
+  "image.editor.thickness.medium": "Средняя",
+  "image.editor.thickness.bold": "Толстая",
+  "image.editor.aspect": "Пропорции",
+  "image.editor.aspect.free": "Свободно",
+  "image.editor.aspect.ratio": "{width}:{height}",
+  "image.editor.rotate.left": "Повернуть влево",
+  "image.editor.rotate.right": "Повернуть вправо",
+  "image.editor.flip.horizontal": "Отразить по горизонтали",
+  "image.editor.flip.vertical": "Отразить по вертикали",
+  "image.editor.crop.marksOutside": "Часть пометок за рамкой — они будут обрезаны",
+  "image.editor.text.placeholder": "Введите текст и нажмите Enter",
+  "image.editor.text.label": "Текст на изображении",
+  "image.editor.discard.title": "Отменить изменения?",
+  "image.editor.discard.message": "Пометки и обрезка не сохранятся.",
+  "image.editor.discard.confirm": "Отменить изменения",
+  "image.editor.discard.keep": "Продолжить",
+};
+
+/** Registers the Russian copy (call once at startup, after the English bundle). */
+export function registerImageEditorI18nRu(engine: I18nEngine, locale = "ru"): void {
+  engine.registerBundle(locale, imageEditorI18nBundleRu);
+}

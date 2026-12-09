@@ -17,6 +17,22 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./editor": {
+      "types": "./dist/default/editor.d.ts",
+      "default": "./dist/default/editor.js"
+    },
+    "./editor/core": {
+      "types": "./dist/editor/index.d.ts",
+      "default": "./dist/editor/index.js"
+    },
+    "./i18n/ru": {
+      "types": "./dist/i18n/ru.d.ts",
+      "default": "./dist/i18n/ru.js"
+    },
+    "./i18n/es": {
+      "types": "./dist/i18n/es.d.ts",
+      "default": "./dist/i18n/es.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -33,19 +49,46 @@
   },
   "size-limit": [
     {
+      "name": "index — tier math, the slot hook and <Image>; the editor never reaches it",
       "path": "dist/index.js",
       "limit": "6 KB"
+    },
+    {
+      "name": "editor/core — the headless editor: model, stapel.image-edit format, geometry, history, canvas renderer",
+      "path": "dist/editor/index.js",
+      "limit": "7 KB"
+    },
+    {
+      "name": "editor — <ImageEditor> (antd skin) plus the headless core",
+      "path": "dist/default/editor.js",
+      "limit": "14 KB"
+    },
+    {
+      "name": "i18n/ru",
+      "path": "dist/i18n/ru.js",
+      "limit": "1 KB"
+    },
+    {
+      "name": "i18n/es",
+      "path": "dist/i18n/es.js",
+      "limit": "1 KB"
     }
   ],
   "peerDependencies": {
+    "@stapel/core": ">=0.20.0 <1.0.0",
+    "@stapel/tokens-antd": ">=0.20.0",
+    "antd": ">=6.0.0 <7",
     "react": ">=19"
   },
   "devDependencies": {
     "@size-limit/preset-small-lib": "^11.2.0",
+    "@stapel/core": "workspace:^",
     "@stapel/showcase": "workspace:^",
+    "@stapel/tokens-antd": "workspace:^",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "antd": "^6.5.0",
     "jsdom": "^26.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -58,5 +101,21 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "stapel": {
+    "skinEntries": [
+      "./editor"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@stapel/core": {
+      "optional": true
+    },
+    "@stapel/tokens-antd": {
+      "optional": true
+    },
+    "antd": {
+      "optional": true
+    }
   }
 }

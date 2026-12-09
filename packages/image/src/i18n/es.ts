@@ -1,0 +1,55 @@
+import type { I18nDictionary, I18nEngine } from "@stapel/core";
+
+/** Spanish copy of the image editor, shipped as `@stapel/image/i18n/es` (opt-in). */
+export const imageEditorI18nBundleEs: I18nDictionary = {
+  "image.editor.title": "Editar imagen",
+  "image.editor.canvas": "Imagen en edición",
+  "image.editor.loading": "Abriendo la imagen…",
+  "image.editor.loadFailed": "No se pudo abrir esta imagen.",
+  "image.editor.exportFailed": "No se pudo preparar la imagen. Inténtalo de nuevo.",
+  "image.editor.done": "Listo",
+  "image.editor.preparing": "Preparando…",
+  "image.editor.cancel": "Cancelar",
+  "image.editor.undo": "Deshacer",
+  "image.editor.redo": "Rehacer",
+  "image.editor.reset": "Restablecer",
+  "image.editor.modes": "Modo de edición",
+  "image.editor.mode.draw": "Dibujar",
+  "image.editor.mode.crop": "Recortar y girar",
+  "image.editor.tools": "Herramientas",
+  "image.editor.tool.pencil": "Lápiz",
+  "image.editor.tool.arrow": "Flecha",
+  "image.editor.tool.line": "Línea",
+  "image.editor.tool.rect": "Rectángulo",
+  "image.editor.tool.text": "Texto",
+  "image.editor.palette": "Color",
+  "image.editor.color.red": "Rojo",
+  "image.editor.color.orange": "Naranja",
+  "image.editor.color.green": "Verde",
+  "image.editor.color.blue": "Azul",
+  "image.editor.color.white": "Blanco",
+  "image.editor.color.black": "Negro",
+  "image.editor.thickness": "Grosor",
+  "image.editor.thickness.thin": "Fino",
+  "image.editor.thickness.medium": "Medio",
+  "image.editor.thickness.bold": "Grueso",
+  "image.editor.aspect": "Proporción",
+  "image.editor.aspect.free": "Libre",
+  "image.editor.aspect.ratio": "{width}:{height}",
+  "image.editor.rotate.left": "Girar a la izquierda",
+  "image.editor.rotate.right": "Girar a la derecha",
+  "image.editor.flip.horizontal": "Voltear horizontalmente",
+  "image.editor.flip.vertical": "Voltear verticalmente",
+  "image.editor.crop.marksOutside": "Algunas marcas quedan fuera del marco y se recortarán",
+  "image.editor.text.placeholder": "Escribe y pulsa Intro",
+  "image.editor.text.label": "Texto sobre la imagen",
+  "image.editor.discard.title": "¿Descartar los cambios?",
+  "image.editor.discard.message": "Se perderán las marcas y el recorte.",
+  "image.editor.discard.confirm": "Descartar",
+  "image.editor.discard.keep": "Seguir editando",
+};
+
+/** Registers the Spanish copy (call once at startup, after the English bundle). */
+export function registerImageEditorI18nEs(engine: I18nEngine, locale = "es"): void {
+  engine.registerBundle(locale, imageEditorI18nBundleEs);
+}

@@ -55,6 +55,7 @@ const { tracked } = useTracked();
 ```
 
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)
+- image.editor → <ImageEditor> [draw|phone|crop|reopened|avatar]  demo/ImageEditor.demo.tsx
 - image.element-width → <Image> [default|fluid|preview-kinds|reserved-box|dead-url|no-ladder]  demo/Image.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 

@@ -15,6 +15,26 @@
   },
   "demos": [
     {
+      "id": "image.editor",
+      "title": "Image editor",
+      "description": "Crop, turn, flip and mark up a picture; the result is one stapel.image-edit document over the untouched source, rendered once on Done. The same document replays on the mobile editor.",
+      "component": "ImageEditor",
+      "tokens": [
+        "surface",
+        "text",
+        "border-subtle",
+        "brand"
+      ],
+      "variants": [
+        "draw",
+        "phone",
+        "crop",
+        "reopened",
+        "avatar"
+      ],
+      "source": "demo/ImageEditor.demo.tsx"
+    },
+    {
       "id": "image.element-width",
       "title": "The variant comes from the element",
       "description": "One image descriptor rendered at several sizes. Each box asks for the smallest ladder rung that does not upscale for ITS measured width at the live device pixel ratio — never a size derived from the viewport — and every rung is a picture of its own tier, so the number in the frame is the file that was fetched. Resizing upgrades; it never downgrades something already painted.",
@@ -36,7 +56,53 @@
       "source": "demo/Image.demo.tsx"
     }
   ],
-  "i18nKeys": [],
+  "i18nKeys": [
+    "image.editor.aspect",
+    "image.editor.aspect.free",
+    "image.editor.aspect.ratio",
+    "image.editor.cancel",
+    "image.editor.canvas",
+    "image.editor.color.black",
+    "image.editor.color.blue",
+    "image.editor.color.green",
+    "image.editor.color.orange",
+    "image.editor.color.red",
+    "image.editor.color.white",
+    "image.editor.crop.marksOutside",
+    "image.editor.discard.confirm",
+    "image.editor.discard.keep",
+    "image.editor.discard.message",
+    "image.editor.discard.title",
+    "image.editor.done",
+    "image.editor.exportFailed",
+    "image.editor.flip.horizontal",
+    "image.editor.flip.vertical",
+    "image.editor.loadFailed",
+    "image.editor.loading",
+    "image.editor.mode.crop",
+    "image.editor.mode.draw",
+    "image.editor.modes",
+    "image.editor.palette",
+    "image.editor.preparing",
+    "image.editor.redo",
+    "image.editor.reset",
+    "image.editor.rotate.left",
+    "image.editor.rotate.right",
+    "image.editor.text.label",
+    "image.editor.text.placeholder",
+    "image.editor.thickness",
+    "image.editor.thickness.bold",
+    "image.editor.thickness.medium",
+    "image.editor.thickness.thin",
+    "image.editor.title",
+    "image.editor.tool.arrow",
+    "image.editor.tool.line",
+    "image.editor.tool.pencil",
+    "image.editor.tool.rect",
+    "image.editor.tool.text",
+    "image.editor.tools",
+    "image.editor.undo"
+  ],
   "exports": {
     "runtime": [
       "Image",

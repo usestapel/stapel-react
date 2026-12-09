@@ -1,0 +1,111 @@
+import type { I18nDictionary, I18nEngine } from "@stapel/core";
+
+/**
+ * The image editor's translation keys. Components render these through
+ * core's i18n engine; the English bundle below is also the floor the editor
+ * falls back to when a host registered nothing, so it never shows raw keys.
+ */
+export const IMAGE_EDITOR_I18N_KEYS = {
+  title: "image.editor.title",
+  canvas: "image.editor.canvas",
+  loading: "image.editor.loading",
+  loadFailed: "image.editor.loadFailed",
+  exportFailed: "image.editor.exportFailed",
+  done: "image.editor.done",
+  preparing: "image.editor.preparing",
+  cancel: "image.editor.cancel",
+  undo: "image.editor.undo",
+  redo: "image.editor.redo",
+  reset: "image.editor.reset",
+  modes: "image.editor.modes",
+  modeDraw: "image.editor.mode.draw",
+  modeCrop: "image.editor.mode.crop",
+  tools: "image.editor.tools",
+  toolPencil: "image.editor.tool.pencil",
+  toolArrow: "image.editor.tool.arrow",
+  toolLine: "image.editor.tool.line",
+  toolRect: "image.editor.tool.rect",
+  toolText: "image.editor.tool.text",
+  palette: "image.editor.palette",
+  colorRed: "image.editor.color.red",
+  colorOrange: "image.editor.color.orange",
+  colorGreen: "image.editor.color.green",
+  colorBlue: "image.editor.color.blue",
+  colorWhite: "image.editor.color.white",
+  colorBlack: "image.editor.color.black",
+  thickness: "image.editor.thickness",
+  thin: "image.editor.thickness.thin",
+  medium: "image.editor.thickness.medium",
+  bold: "image.editor.thickness.bold",
+  aspect: "image.editor.aspect",
+  aspectFree: "image.editor.aspect.free",
+  aspectRatio: "image.editor.aspect.ratio",
+  rotateLeft: "image.editor.rotate.left",
+  rotateRight: "image.editor.rotate.right",
+  flipHorizontal: "image.editor.flip.horizontal",
+  flipVertical: "image.editor.flip.vertical",
+  marksOutside: "image.editor.crop.marksOutside",
+  textPlaceholder: "image.editor.text.placeholder",
+  textLabel: "image.editor.text.label",
+  discardTitle: "image.editor.discard.title",
+  discardMessage: "image.editor.discard.message",
+  discardConfirm: "image.editor.discard.confirm",
+  discardKeep: "image.editor.discard.keep",
+} as const;
+
+/** A key of the editor's copy. */
+export type ImageEditorI18nKey = (typeof IMAGE_EDITOR_I18N_KEYS)[keyof typeof IMAGE_EDITOR_I18N_KEYS];
+
+/** English. */
+export const imageEditorI18nBundleEn: I18nDictionary = {
+  "image.editor.title": "Edit picture",
+  "image.editor.canvas": "Picture being edited",
+  "image.editor.loading": "Opening the picture…",
+  "image.editor.loadFailed": "This picture could not be opened.",
+  "image.editor.exportFailed": "Couldn't prepare the picture. Try again.",
+  "image.editor.done": "Done",
+  "image.editor.preparing": "Preparing…",
+  "image.editor.cancel": "Cancel",
+  "image.editor.undo": "Undo",
+  "image.editor.redo": "Redo",
+  "image.editor.reset": "Reset",
+  "image.editor.modes": "Editing mode",
+  "image.editor.mode.draw": "Draw",
+  "image.editor.mode.crop": "Crop and rotate",
+  "image.editor.tools": "Tools",
+  "image.editor.tool.pencil": "Pencil",
+  "image.editor.tool.arrow": "Arrow",
+  "image.editor.tool.line": "Line",
+  "image.editor.tool.rect": "Rectangle",
+  "image.editor.tool.text": "Text",
+  "image.editor.palette": "Colour",
+  "image.editor.color.red": "Red",
+  "image.editor.color.orange": "Orange",
+  "image.editor.color.green": "Green",
+  "image.editor.color.blue": "Blue",
+  "image.editor.color.white": "White",
+  "image.editor.color.black": "Black",
+  "image.editor.thickness": "Thickness",
+  "image.editor.thickness.thin": "Thin",
+  "image.editor.thickness.medium": "Medium",
+  "image.editor.thickness.bold": "Bold",
+  "image.editor.aspect": "Aspect ratio",
+  "image.editor.aspect.free": "Free",
+  "image.editor.aspect.ratio": "{width}:{height}",
+  "image.editor.rotate.left": "Rotate left",
+  "image.editor.rotate.right": "Rotate right",
+  "image.editor.flip.horizontal": "Flip horizontally",
+  "image.editor.flip.vertical": "Flip vertically",
+  "image.editor.crop.marksOutside": "Some marks are outside the frame and will be cut off",
+  "image.editor.text.placeholder": "Type, then press Enter",
+  "image.editor.text.label": "Text on the picture",
+  "image.editor.discard.title": "Discard changes?",
+  "image.editor.discard.message": "Your marks and crop will be lost.",
+  "image.editor.discard.confirm": "Discard",
+  "image.editor.discard.keep": "Keep editing",
+};
+
+/** Registers the editor's English copy into a core i18n engine (call once at startup). */
+export function registerImageEditorI18n(engine: I18nEngine, locale = "en"): void {
+  engine.registerBundle(locale, imageEditorI18nBundleEn);
+}

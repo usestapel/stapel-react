@@ -4,6 +4,60 @@
   "version": "0.4.2",
   "demos": [
     {
+      "id": "image.editor",
+      "title": "Image editor",
+      "description": "Crop, turn, flip and mark up a picture; the result is one stapel.image-edit document over the untouched source, rendered once on Done. The same document replays on the mobile editor.",
+      "component": "ImageEditor",
+      "covers": [],
+      "tokens": [
+        "surface",
+        "text",
+        "border-subtle",
+        "brand"
+      ],
+      "variants": [
+        {
+          "id": "draw",
+          "description": "Fresh picture, drawing: five tools, the shared six-colour palette, three thicknesses.",
+          "viewport": "desktop",
+          "step": "draw",
+          "play": true
+        },
+        {
+          "id": "phone",
+          "description": "The same editor on a 390-wide phone with the arrow tool picked: the toolbars wrap under the picture.",
+          "viewport": "phone",
+          "step": "draw-arrow",
+          "play": true
+        },
+        {
+          "id": "crop",
+          "description": "Crop mode: the whole frame with the crop over it, free or a fixed aspect, quarter turns and flips.",
+          "viewport": "desktop",
+          "step": "crop",
+          "play": true
+        },
+        {
+          "id": "reopened",
+          "description": "Re-opened on an earlier edit (crop, an arrow, a frame and a label): it starts from the pristine source with the edit applied, never from a flattened copy.",
+          "viewport": "desktop",
+          "step": "reopened",
+          "play": true
+        },
+        {
+          "id": "avatar",
+          "description": "An avatar: a fixed square crop and no drawing tools.",
+          "viewport": "phone",
+          "step": "avatar",
+          "play": true
+        }
+      ],
+      "source": {
+        "file": "demo/ImageEditor.demo.tsx",
+        "line": 79
+      }
+    },
+    {
       "id": "image.element-width",
       "title": "The variant comes from the element",
       "description": "One image descriptor rendered at several sizes. Each box asks for the smallest ladder rung that does not upscale for ITS measured width at the live device pixel ratio — never a size derived from the viewport — and every rung is a picture of its own tier, so the number in the frame is the file that was fetched. Resizing upgrades; it never downgrades something already painted.",

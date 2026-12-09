@@ -88,3 +88,40 @@ there and could not be fetched.
 
 A failed UPGRADE is not an error state: the tier already on screen stays, and
 the next successful pick clears the placeholder.
+
+## The image editor (`@stapel/image/editor`)
+
+Crop, quarter turns, flips and markup (pencil, arrow, line, frame, text) over
+a pristine picture. The result is one `stapel.image-edit` v1 document plus the
+picture rendered from it; the mobile editor in stapel-kmp reads and writes the
+same document, and this package's tests replay its fixtures.
+
+```tsx
+import { ImageEditor, encodeImageEdit } from "@stapel/image/editor";
+
+<ImageEditor
+  source={file}
+  initialEdit={previous}            // re-open: starts from the source, never a flattened copy
+  options={{ aspect: 1, tools: [] }} // e.g. an avatar: fixed square, no drawing
+  onDone={({ edit, blob, changed }) => upload(blob, encodeImageEdit(edit))}
+  onCancel={close}
+/>
+```
+
+- `@stapel/image/editor`: `<ImageEditor>` (antd skin; `antd`, `@stapel/core`
+  and `@stapel/tokens-antd` are optional peers needed only here) plus the
+  whole headless core, the copy keys and the analytics names.
+- `@stapel/image/editor/core`: no React, no antd. The model and reducer with
+  undo/redo, `encodeImageEdit` / `decodeImageEdit`, geometry, and
+  `renderEdit(source, edit) -> Promise<Blob>` on a canvas (EXIF orientation
+  honoured; 2048 px working copy; fitted to 1920 x 1080; JPEG 0.8 stepping
+  down to stay under 1 MiB, PNG when the picture has transparency; an empty
+  edit returns the source itself).
+- Copy: `registerImageEditorI18n(engine)` (English); `@stapel/image/i18n/ru`
+  and `@stapel/image/i18n/es` for the other bundles. Without an engine the
+  English floor is used.
+- Analytics: every control emits an `image_editor.*` event through the
+  `AnalyticsContext` of `@stapel/core`; silent without a provider.
+- Keyboard: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Escape cancels.
+
+The `index` entry does not import the editor: its size is unchanged.
