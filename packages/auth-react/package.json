@@ -1,6 +1,6 @@
 {
   "name": "@stapel/auth-react",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "description": "Headless React flow pair for stapel-auth: typed API client, TanStack Query hooks, flow machines (OTP, password, OAuth, TOTP, sessions, passkeys, QR, magic links, SSO), and the step-up verification factor flow. Zero visual opinion. The root also carries the sign-in page model a skin in any CSS paradigm drives: channel zones and the one-time-code stage, resend wait and code entry.",
   "license": "MIT",
   "repository": {

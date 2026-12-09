@@ -1,5 +1,0 @@
----
-"@stapel/auth-react": minor
----
-
-Panels over a server door the deployment has switched off no longer read a route that answers 404. stapel-auth 0.55 does not mount a closed door, so each default-skin panel now checks capabilities first and never sends its request where the door is off: `<PasskeysManager/>` (`login.passkey`), `<TotpManager/>` (`mfa.totp`) and `<PasswordChangePanel/>` (`password.management`, when the server sends `password.*`) render nothing, and `<SsoOrgsPanel/>` states that SSO is off (`login.sso` and `registration.sso` both false). `<SecuritySettings/>` drops its password group with its panel and its two-factor group when both TOTP and passkeys are off. A failed capabilities read or an absent key keeps today's behaviour (the panel renders), so a server that does not report `password.*` is unaffected. The verdict stops waiting after the first failed attempt instead of the host's retries. New root exports for host screens: `useAuthDoor(door)`, `<AuthDoorGate door closed?>`, `authDoorVerdict`, types `AuthDoor` (`passkey`, `totp`, `sso`, `passwordManagement`, `passwordReset`), `AuthDoorState`, `AuthDoorGateProps`.
