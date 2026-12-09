@@ -603,7 +603,7 @@ describe("<ConversationThreadPanel voice>", () => {
     const upload: AttachmentUpload = () => Promise.resolve({ key: "audio/x" });
     panel({ upload, voice: true });
     await waitFor(() => {
-      expect(screen.getByTestId("chat-attach-media")).toBeTruthy();
+      expect(screen.getByTestId("chat-attach")).toBeTruthy();
     });
     expect(screen.getByTestId("cdn-voice-record")).toBeTruthy();
   });
@@ -612,7 +612,7 @@ describe("<ConversationThreadPanel voice>", () => {
     const upload: AttachmentUpload = () => Promise.resolve({ key: "audio/x" });
     panel({ upload });
     await waitFor(() => {
-      expect(screen.getByTestId("chat-attach-media")).toBeTruthy();
+      expect(screen.getByTestId("chat-attach")).toBeTruthy();
     });
     expect(screen.queryByTestId("cdn-voice-record")).toBeNull();
   });
@@ -620,10 +620,10 @@ describe("<ConversationThreadPanel voice>", () => {
   it("and not without `upload` — a control over bytes that cannot be stored is absent", async () => {
     panel({ voice: true });
     await waitFor(() => {
-      expect(screen.getByTestId("chat-composer-send")).toBeTruthy();
+      expect(screen.getByTestId("chat-composer-input")).toBeTruthy();
     });
     expect(screen.queryByTestId("cdn-voice-record")).toBeNull();
-    expect(screen.queryByTestId("chat-attach-media")).toBeNull();
+    expect(screen.queryByTestId("chat-attach")).toBeNull();
   });
 });
 

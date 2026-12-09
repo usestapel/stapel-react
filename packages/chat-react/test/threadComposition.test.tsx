@@ -197,3 +197,85 @@ describe("the default thread draws bubbles", () => {
     expect((sent?.body as { reply_to?: string }).reply_to).toBe("m-quoted");
   });
 });
+
+describe("the pill composer", () => {
+  it("no send disc while empty; it appears inside the pill once there is text", async () => {
+    const server = threadServer([at(1, SELLER, "2026-08-20T10:00:00Z")]);
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    const input = await screen.findByTestId("chat-composer-input");
+    expect(screen.queryByTestId("chat-composer-send")).toBeNull();
+    fireEvent.change(input, { target: { value: "hi" } });
+    const pill = screen.getByTestId("chat-composer-pill");
+    expect(within(pill).getByTestId("chat-composer-send")).toBeTruthy();
+  });
+
+  it("Shift+Enter keeps the line break and sends nothing; Enter sends", async () => {
+    const server = threadServer([at(1, SELLER, "2026-08-20T10:00:00Z")], () => ({
+      body: message(2, { body: "a", sender_id: BUYER }),
+    }));
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    const input = await screen.findByTestId("chat-composer-input");
+    fireEvent.change(input, { target: { value: "a" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const posts = (): number =>
+      server.calls.filter((call) => call.method === "POST" && call.url.endsWith("/messages")).length;
+    expect(posts()).toBe(0);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(posts()).toBe(1));
+  });
+
+  it("the reply strip names the line being answered and closes", async () => {
+    const server = threadServer([at(1, SELLER, "2026-08-20T10:00:00Z", { body: "the question" })]);
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    fireEvent.doubleClick(await screen.findByTestId("chat-message"));
+    const strip = await screen.findByTestId("chat-composer-reply");
+    expect(strip.textContent).toContain("the question");
+    fireEvent.click(screen.getByTestId("chat-composer-reply-close"));
+    expect(screen.queryByTestId("chat-composer-reply")).toBeNull();
+  });
+
+  it("editing puts the text in the box and Save sends a PATCH, not a new message", async () => {
+    const original = at(1, BUYER, "2026-08-20T10:00:00Z", { id: "m-own", body: "helo" });
+    const server = mockServer({
+      "PATCH /messages/m-own": { body: { ...original, body: "hello", edited: true, rev_seq: 2 } },
+      "GET /messages": { body: { ...messagePage([]), items: [original], count: 1 } },
+      "POST /read": { body: {} },
+      "GET /conversations/": { body: conversation() },
+    });
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    const row = await screen.findByTestId("chat-message");
+    // The touch long-press opens the actions as a sheet.
+    fireEvent.pointerDown(row, { pointerType: "touch", clientX: 10, clientY: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    fireEvent.click(await screen.findByTestId("chat-message-action-edit"));
+    const input = (await screen.findByTestId("chat-composer-input")) as HTMLTextAreaElement;
+    await waitFor(() => expect(input.value).toBe("helo"));
+    expect(screen.getByTestId("chat-composer-edit")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "hello" } });
+    fireEvent.click(screen.getByTestId("chat-composer-send"));
+    await waitFor(() =>
+      expect(server.calls.some((call) => call.method === "PATCH")).toBe(true)
+    );
+    const patch = server.calls.find((call) => call.method === "PATCH");
+    expect(patch?.body).toEqual({ body: "hello" });
+    expect(server.calls.some((call) => call.method === "POST" && call.url.endsWith("/messages"))).toBe(false);
+    await waitFor(() => expect(screen.queryByTestId("chat-composer-edit")).toBeNull());
+  });
+});

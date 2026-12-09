@@ -10,11 +10,10 @@
 import { spacing } from "@stapel/tokens-antd";
 import { useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { Button, Card, Empty, Flex, Input, Space, Spin, Typography } from "antd";
+import { Button, Card, Empty, Flex, Space, Spin, Typography } from "antd";
 import {
   isLoadReady,
   matchList,
-  useActionGate,
   useErrorDisplay,
   useI18n,
   useT,
@@ -31,7 +30,9 @@ import type {
   AttachmentUpload,
 } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
-import { AttachButton, AttachmentChips, VoiceAttachButton } from "./ComposeAttachments.js";
+import { VoiceAttachButton } from "./ComposeAttachments.js";
+import { AttachMenu } from "./AttachMenu.js";
+import { PillComposer } from "./Composer.js";
 import type { VoiceComposeOptions } from "./ComposeAttachments.js";
 import { ThreadMessages } from "./ThreadMessages.js";
 import { ErrorAlert } from "./ErrorAlert.js";
@@ -286,16 +287,17 @@ function Composer(props: {
   maxAttachments: number | undefined;
   voice: boolean | VoiceComposeOptions | undefined;
   replyTo: ChatMessage | null;
-  onSubmitted: () => void;
+  replyName: string | null;
+  editing: ChatMessage | null;
+  onCloseContext: () => void;
 }): ReactElement {
-  const t = useT();
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   return (
     <MessageComposer
       conversationId={props.conversationId}
       clearOnSubmit
       replyTo={props.replyTo?.id ?? null}
-      onSubmit={props.onSubmitted}
+      onSubmit={props.onCloseContext}
       {...(props.maxLength !== undefined ? { maxLength: props.maxLength } : {})}
       {...(props.upload !== undefined ? { upload: props.upload } : {})}
       {...(props.maxAttachments !== undefined
@@ -306,143 +308,32 @@ function Composer(props: {
         : {})}
     >
       {(bag) => (
-        <ComposerBody
-          value={bag.value}
-          setValue={bag.setValue}
-          isSending={bag.isSending}
-          send={bag.send}
-          maxLength={bag.maxLength}
-          length={bag.length}
-          availability={bag.availability}
-          visibleAvailability={bag.visibleAvailability}
-          pristine={bag.pristine}
-          signInHint={bag.signInHint}
-          attachments={bag.attachments}
-          voice={props.voice}
+        <PillComposer
+          bag={bag}
+          conversationId={props.conversationId}
+          replyTo={props.replyTo}
+          replyName={props.replyName}
+          editing={props.editing}
+          onCloseContext={props.onCloseContext}
           errorNode={<ErrorAlert error={errorDisplay(bag.error)} />}
-          t={t}
+          attach={bag.attachments === null ? null : <AttachMenu draft={bag.attachments} />}
+          mic={
+            bag.attachments === null || props.voice === undefined || props.voice === false
+              ? null
+              : () => (
+                  <VoiceAttachButton
+                    draft={bag.attachments as AttachmentDraftBag}
+                    {...(props.voice === true || props.voice === undefined || props.voice === false
+                      ? {}
+                      : { options: props.voice })}
+                  />
+                )
+          }
+          recording={null}
+          hint={null}
         />
       )}
     </MessageComposer>
-  );
-}
-
-/** Split out so `useActionGate` is called from a component, not a callback. */
-function ComposerBody(props: {
-  value: string;
-  setValue: (next: string) => void;
-  isSending: boolean;
-  send: () => void;
-  maxLength: number;
-  length: number;
-  availability: Parameters<typeof useActionGate>[0];
-  visibleAvailability: Parameters<typeof useActionGate>[0];
-  pristine: boolean;
-  signInHint: string | null;
-  attachments: AttachmentDraftBag | null;
-  voice: boolean | VoiceComposeOptions | undefined;
-  errorNode: ReactElement | null;
-  t: (key: string, params?: Readonly<Record<string, unknown>>) => string;
-}): ReactElement {
-  // Two readings of the same verdict: `gate` switches the control off,
-  // `earned` decides whether the reason is on screen. An untouched box has
-  // failed nothing, so it stays neutral — a disabled send button is not an
-  // error state, and after a successful send the composer is untouched again.
-  const gate = useActionGate(props.availability);
-  const earned = useActionGate(props.visibleAvailability);
-  const { t } = props;
-  return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
-      {props.errorNode}
-      {/* ABOVE the field, not below it. A chip that appeared under the send
-          row would push the button somebody is reaching for down the screen
-          on every pick — the layout jump this whole wave is about, on the
-          compose side. */}
-      {props.attachments === null ? null : (
-        <AttachmentChips draft={props.attachments} />
-      )}
-      <Input.TextArea
-        value={props.value}
-        onChange={(event) => props.setValue(event.target.value)}
-        /* Enter SENDS (D35). On a hardware keyboard Enter in a message box is
-           "send" in every messenger a person has met; without this the walker
-           typed, hit Enter, and watched the draft sit in the field with a
-           newline in it. Shift+Enter keeps the newline — the same split every
-           desktop messenger draws — and a phone's soft keyboard is untouched:
-           its return key inserts the newline without a keydown this handler
-           acts on being distinguishable, and the send button sits beside the
-           field either way. `isComposing` guards an IME mid-composition,
-           where Enter commits the candidate and must never post it. `send()`
-           enforces the same gate the button obeys, so Enter can never post
-           what the button refuses — and pressing it over an empty box asks
-           the question, which is what puts the reason on screen. */
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey) return;
-          if (event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          if (props.isSending) return;
-          props.send();
-        }}
-        placeholder={t(CHAT_I18N_KEYS.composerPlaceholder)}
-        autoSize={{ minRows: 2, maxRows: 6 }}
-        data-testid="chat-composer-input"
-        /* Measurable neutrality: an untouched box carries no validation
-           state, so a suite asserts the absence rather than a colour. */
-        data-pristine={String(props.pristine)}
-        data-analytics="none"
-        data-analytics-reason="business action — host app wraps with its own tracked()"
-      />
-      <Flex align="center" gap={spacing[3]} wrap="wrap">
-        {props.attachments === null ? null : (
-          <>
-            <AttachButton draft={props.attachments} kind="media" />
-            <AttachButton draft={props.attachments} kind="file" />
-            {props.voice === undefined || props.voice === false ? null : (
-              <VoiceAttachButton
-                draft={props.attachments}
-                {...(props.voice === true ? {} : { options: props.voice })}
-              />
-            )}
-          </>
-        )}
-        <Button
-          type="primary"
-          disabled={gate.disabled}
-          loading={props.isSending}
-          onClick={props.send}
-          data-testid="chat-composer-send"
-          data-analytics="none"
-          data-analytics-reason="business action — host app wraps with its own tracked()"
-        >
-          {props.isSending
-            ? t(CHAT_I18N_KEYS.composerSending)
-            : t(CHAT_I18N_KEYS.composerSend)}
-        </Button>
-        {/* A switched-off control states its reason as TEXT: a disabled
-            button takes no pointer events, so a tooltip would be a reason
-            nobody can read. From the EARNED gate, so a composer nobody has
-            written in yet says nothing at all. */}
-        {earned.reason ? (
-          <Typography.Text type="secondary" data-testid="chat-composer-blocked">
-            {earned.reason}
-          </Typography.Text>
-        ) : null}
-        {/* A control that WORKS and carries a consequence states it too, in
-            the same place and the same voice as a refusal — see
-            `MessageComposerBag.signInHint`. Unconditional on interaction: a
-            warning that waits for the gesture it is warning about arrives
-            after the fact. It is never both this and a reason above, because
-            the one mandate arm that blocks is the one arm that has no hint. */}
-        {props.signInHint === null ? null : (
-          <Typography.Text type="secondary" data-testid="chat-composer-sign-in">
-            {t(props.signInHint)}
-          </Typography.Text>
-        )}
-        <Typography.Text type="secondary" style={{ marginLeft: "auto" }}>
-          {`${props.length}/${props.maxLength}`}
-        </Typography.Text>
-      </Flex>
-    </Space>
   );
 }
 
@@ -460,7 +351,7 @@ export function ConversationThreadPanel(
   const writeNotice = conversationWriteNoticeKey(conversation);
   const viewerId = props.viewerId ?? null;
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
-  const [, setEditing] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
   const subject = conversation?.subject ?? null;
   const notifications = props.notifications ?? true;
   // A stable list — a fresh `[]` (or a fresh `map`) per render would re-run a
@@ -619,30 +510,41 @@ export function ConversationThreadPanel(
               </Space>
             ),
           })}
-              </>
-            )}
-          </PeopleScope>
-
-          <div style={{ marginTop: spacing[4] }}>
+          <div style={{ marginTop: spacing[2] }}>
             {writeNotice !== null ? (
               <Typography.Text type="secondary" data-testid="chat-composer-closed">
                 {t(writeNotice)}
               </Typography.Text>
             ) : (
-              <Composer
-                conversationId={props.conversationId}
-                maxLength={props.maxLength}
-                initialText={props.initialText}
-                upload={props.upload}
-                maxAttachments={props.maxAttachments}
-                voice={props.voice}
-                replyTo={replyTo}
-                onSubmitted={() => {
-                  setReplyTo(null);
-                }}
-              />
+                  <Composer
+                    conversationId={props.conversationId}
+                    maxLength={props.maxLength}
+                    initialText={props.initialText}
+                    upload={props.upload}
+                    maxAttachments={props.maxAttachments}
+                    voice={props.voice}
+                    replyTo={replyTo}
+                    replyName={
+                      replyTo === null
+                        ? null
+                        : replyTo.sender_id === viewerId && viewerId !== null
+                          ? t(CHAT_I18N_KEYS.messageYou)
+                          : replyTo.sender_id == null
+                            ? null
+                            : (directory.lookup(replyTo.sender_id)?.displayName ?? null)
+                    }
+                    editing={editing}
+                    onCloseContext={() => {
+                      setReplyTo(null);
+                      setEditing(null);
+                    }}
+                  />
             )}
           </div>
+              </>
+            )}
+          </PeopleScope>
+
           </Card>
         </ChatSkinTheme>
       )}

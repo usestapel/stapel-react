@@ -184,9 +184,9 @@ describe("<ConversationThreadPanel/>", () => {
       "Live messages are off here — refreshing every few seconds instead."
     );
 
-    // The send button is off because there is nothing to send — and that is
-    // not an error state: an untouched box shows no refusal caption at all.
-    expect(screen.getByTestId("chat-composer-send")).toHaveProperty("disabled", true);
+    // There is nothing to send, so there is no send disc — and that is not an
+    // error state: an untouched box shows no refusal caption at all.
+    expect(screen.queryByTestId("chat-composer-send")).toBeNull();
     expect(screen.getByTestId("chat-composer-input").getAttribute("data-pristine")).toBe(
       "true"
     );

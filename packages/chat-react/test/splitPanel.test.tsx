@@ -9,7 +9,7 @@
  * the composition, not the geometry: which pane renders in which state, and
  * that the pass-throughs actually reach the thread.
  */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
 import { ConversationSplitPanel } from "../src/default/index.js";
@@ -64,13 +64,18 @@ describe("<ConversationSplitPanel/>", () => {
     expect(screen.queryByTestId("chat-split-empty")).toBeNull();
 
     // The pass-throughs REACH the thread, on the wire and on the screen:
-    // `limit` rides the messages query, `maxLength` is the composer's counter.
+    // `limit` rides the messages query, `maxLength` is the composer's counter
+    // — which appears once the text nears the cap.
     expect(
       server.calls.some(
         (c) => c.url.includes("/messages") && c.url.includes("limit=5")
       )
     ).toBe(true);
-    expect(screen.getByText("0/500")).toBeTruthy();
+    expect(screen.queryByTestId("chat-composer-count")).toBeNull();
+    fireEvent.change(screen.getByTestId("chat-composer-input"), {
+      target: { value: "x".repeat(450) },
+    });
+    expect(screen.getByTestId("chat-composer-count").textContent).toBe("450/500");
   });
 
   it("forwards the header-actions slot, so the desktop thread can host a call button", async () => {
