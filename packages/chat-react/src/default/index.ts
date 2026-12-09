@@ -122,7 +122,16 @@ export {
   STORABLE_ATTACHMENT_TYPES,
   useCdnAttachmentUpload,
   VoiceAttachButton,
+  DEFAULT_VOICE_MAX_MS,
 } from "./ComposeAttachments.js";
+export { AttachMenu, captureIsMeaningful } from "./AttachMenu.js";
+export type { AttachMenuItemKey, AttachMenuProps } from "./AttachMenu.js";
+export { recordingClock, useVoiceComposer } from "./VoiceComposer.js";
+export type {
+  UseVoiceComposerOptions,
+  VoiceComposerBag,
+  VoiceMode,
+} from "./VoiceComposer.js";
 export type {
   AttachButtonProps,
   VoiceAttachButtonProps,

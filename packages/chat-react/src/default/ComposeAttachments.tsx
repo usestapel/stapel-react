@@ -263,7 +263,7 @@ export interface VoiceComposeOptions {
 }
 
 /** Two minutes. */
-const DEFAULT_VOICE_MAX_MS = 120_000;
+export const DEFAULT_VOICE_MAX_MS = 120_000;
 
 export interface VoiceAttachButtonProps {
   readonly draft: AttachmentDraftBag;

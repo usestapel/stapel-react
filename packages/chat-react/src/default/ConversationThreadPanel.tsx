@@ -30,9 +30,11 @@ import type {
   AttachmentUpload,
 } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
-import { VoiceAttachButton } from "./ComposeAttachments.js";
+import { DEFAULT_VOICE_MAX_MS } from "./ComposeAttachments.js";
+import { useVoiceComposer } from "./VoiceComposer.js";
 import { AttachMenu } from "./AttachMenu.js";
 import { PillComposer } from "./Composer.js";
+import type { PillComposerProps } from "./Composer.js";
 import type { VoiceComposeOptions } from "./ComposeAttachments.js";
 import { ThreadMessages } from "./ThreadMessages.js";
 import { ErrorAlert } from "./ErrorAlert.js";
@@ -279,6 +281,29 @@ function ThreadTitle(props: {
   return <>{label}</>;
 }
 
+/** The pill composer with the voice gestures on its mic. */
+function VoicePillComposer(props: {
+  readonly common: Omit<PillComposerProps, "mic" | "recording" | "hint">;
+  readonly draft: AttachmentDraftBag;
+  readonly maxMs: number;
+}): ReactElement {
+  const { bag } = props.common;
+  const voice = useVoiceComposer({
+    draft: props.draft,
+    send: bag.send,
+    maxMs: props.maxMs,
+    availability: props.draft.canAdd,
+  });
+  return (
+    <PillComposer
+      {...props.common}
+      mic={() => voice.mic}
+      recording={voice.bar}
+      hint={voice.hint}
+    />
+  );
+}
+
 function Composer(props: {
   conversationId: string;
   maxLength: number | undefined;
@@ -307,32 +332,28 @@ function Composer(props: {
         ? { initialValue: props.initialText }
         : {})}
     >
-      {(bag) => (
-        <PillComposer
-          bag={bag}
-          conversationId={props.conversationId}
-          replyTo={props.replyTo}
-          replyName={props.replyName}
-          editing={props.editing}
-          onCloseContext={props.onCloseContext}
-          errorNode={<ErrorAlert error={errorDisplay(bag.error)} />}
-          attach={bag.attachments === null ? null : <AttachMenu draft={bag.attachments} />}
-          mic={
-            bag.attachments === null || props.voice === undefined || props.voice === false
-              ? null
-              : () => (
-                  <VoiceAttachButton
-                    draft={bag.attachments as AttachmentDraftBag}
-                    {...(props.voice === true || props.voice === undefined || props.voice === false
-                      ? {}
-                      : { options: props.voice })}
-                  />
-                )
-          }
-          recording={null}
-          hint={null}
-        />
-      )}
+      {(bag) => {
+        const common: Omit<PillComposerProps, "mic" | "recording" | "hint"> = {
+          bag,
+          conversationId: props.conversationId,
+          replyTo: props.replyTo,
+          replyName: props.replyName,
+          editing: props.editing,
+          onCloseContext: props.onCloseContext,
+          errorNode: <ErrorAlert error={errorDisplay(bag.error)} />,
+          attach: bag.attachments === null ? null : <AttachMenu draft={bag.attachments} />,
+        };
+        if (bag.attachments === null || props.voice === undefined || props.voice === false) {
+          return <PillComposer {...common} mic={null} recording={null} hint={null} />;
+        }
+        return (
+          <VoicePillComposer
+            common={common}
+            draft={bag.attachments}
+            maxMs={(props.voice === true ? undefined : props.voice.maxMs) ?? DEFAULT_VOICE_MAX_MS}
+          />
+        );
+      }}
     </MessageComposer>
   );
 }

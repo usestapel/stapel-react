@@ -42,6 +42,7 @@ import {
   VoiceAttachButton,
 } from "../src/default/index.js";
 import { mockServer, TestHarness } from "./harness.js";
+import { recordingClock } from "../src/default/VoiceComposer.js";
 import { CONVERSATION_ID, conversation, message, messagePage } from "./fixtures.js";
 
 // ── a CDN on the wire ───────────────────────────────────────────────────────
@@ -380,27 +381,28 @@ describe("VoiceAttachButton", () => {
         </TestHarness>
       </WithCdn>
     );
-    await waitFor(() => {
-      expect(screen.getByTestId("cdn-voice-record")).toBeTruthy();
-    });
-    await record();
-    // The chip says what it is, not the filename it was stored under.
-    await waitFor(() => {
-      expect(screen.getByTestId("chat-attach-name").textContent).toBe("Voice message");
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId("chat-attach-chip").getAttribute("data-phase")).toBe("ready");
-    });
-    const post = cdn.calls.find((call) => call.url.includes("upload/audio/"));
-    expect(post?.file?.type).toBe("audio/webm;codecs=opus");
-
-    // A VOICE NOTE IS A MESSAGE: no words, one attachment, may be sent.
+    const mic = await screen.findByTestId("chat-voice-mic");
+    // A mouse click starts a locked take; a second click on the mic sends it.
     await act(async () => {
-      screen.getByTestId("chat-composer-send").click();
+      mic.click();
     });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    await act(async () => {
+      screen.getByTestId("chat-voice-mic").click();
+    });
+
+    // A VOICE NOTE IS A MESSAGE: no words, one attachment, posted the moment
+    // its upload settles — no second press.
     await waitFor(() => {
       expect(sent).toHaveLength(1);
     });
+    const post = cdn.calls.find((call) => call.url.includes("upload/audio/"));
+    expect(post?.file?.type).toBe("audio/webm;codecs=opus");
     const body = sent[0] as { body: string; attachments: { key: string; type: string }[] };
     expect(body.body).toBe("");
     expect(body.attachments).toHaveLength(1);
@@ -605,7 +607,7 @@ describe("<ConversationThreadPanel voice>", () => {
     await waitFor(() => {
       expect(screen.getByTestId("chat-attach")).toBeTruthy();
     });
-    expect(screen.getByTestId("cdn-voice-record")).toBeTruthy();
+    expect(screen.getByTestId("chat-voice-mic")).toBeTruthy();
   });
 
   it("and not without it — a paperclip does not imply a microphone", async () => {
@@ -614,7 +616,7 @@ describe("<ConversationThreadPanel voice>", () => {
     await waitFor(() => {
       expect(screen.getByTestId("chat-attach")).toBeTruthy();
     });
-    expect(screen.queryByTestId("cdn-voice-record")).toBeNull();
+    expect(screen.queryByTestId("chat-voice-mic")).toBeNull();
   });
 
   it("and not without `upload` — a control over bytes that cannot be stored is absent", async () => {
@@ -622,8 +624,152 @@ describe("<ConversationThreadPanel voice>", () => {
     await waitFor(() => {
       expect(screen.getByTestId("chat-composer-input")).toBeTruthy();
     });
-    expect(screen.queryByTestId("cdn-voice-record")).toBeNull();
+    expect(screen.queryByTestId("chat-voice-mic")).toBeNull();
     expect(screen.queryByTestId("chat-attach")).toBeNull();
+  });
+});
+
+describe("the voice gestures on the composer mic", () => {
+  // jsdom has no PointerEvent; a MouseEvent carrying the pointer fields is
+  // what the gesture reads.
+  if (typeof globalThis.PointerEvent === "undefined") {
+    class TestPointerEvent extends MouseEvent {
+      readonly pointerId: number;
+      readonly pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 1;
+        this.pointerType = init.pointerType ?? "mouse";
+      }
+    }
+    (globalThis as { PointerEvent?: unknown }).PointerEvent = TestPointerEvent;
+  }
+  function mount(voice: boolean | { maxMs: number } = true): { sent: unknown[] } {
+    const sent: unknown[] = [];
+    const chat = mockServer({
+      [`POST /conversations/${CONVERSATION_ID}/messages`]: (call) => {
+        sent.push(call.body);
+        return { body: message(7, { body: "" }) };
+      },
+      [`GET /conversations/${CONVERSATION_ID}/messages`]: { body: messagePage([]) },
+      [`GET /conversations/${CONVERSATION_ID}`]: { body: conversation({ id: CONVERSATION_ID }) },
+    });
+    function Thread(): ReactElement {
+      const upload = useCdnAttachmentUpload();
+      return <ConversationThreadPanel conversationId={CONVERSATION_ID} upload={upload} voice={voice} />;
+    }
+    render(
+      <WithCdn cdn={cdnServer()}>
+        <TestHarness server={chat}>
+          <Thread />
+        </TestHarness>
+      </WithCdn>
+    );
+    return { sent };
+  }
+  const pause = (ms: number): Promise<void> =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const touch = { pointerType: "touch", pointerId: 7 };
+
+  it("hold records, release sends — straight to the thread, no second press", async () => {
+    const { sent } = mount();
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("held");
+    });
+    expect(screen.getByTestId("chat-voice-lock")).toBeTruthy();
+    expect(screen.getByTestId("chat-voice-slide")).toBeTruthy();
+    await pause(350);
+    fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    const body = sent[0] as { attachments: { type: string }[] };
+    expect(body.attachments[0]?.type).toBe("audio");
+  });
+
+  it("sliding 96 toward the start cancels, and the release sends nothing", async () => {
+    const { sent } = mount();
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
+    await pause(350);
+    fireEvent.pointerMove(mic, { ...touch, clientX: 200, clientY: 600 });
+    fireEvent.pointerUp(mic, { ...touch, clientX: 200, clientY: 600 });
+    await waitFor(() => {
+      expect(screen.queryByTestId("chat-voice-bar")).toBeNull();
+    });
+    await pause(50);
+    expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("sliding 80 up locks; the locked bar offers Cancel", async () => {
+    const { sent } = mount();
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
+    await pause(50);
+    fireEvent.pointerMove(mic, { ...touch, clientX: 300, clientY: 510 });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
+    });
+    fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 510 });
+    expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
+    fireEvent.click(screen.getByTestId("chat-voice-cancel"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("chat-voice-bar")).toBeNull();
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("a touch shorter than 300 ms is dropped and teaches the gesture", async () => {
+    const { sent } = mount();
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
+    await pause(20);
+    fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-hint")).toBeTruthy();
+    });
+    await pause(50);
+    expect(sent).toHaveLength(0);
+    expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
+  });
+
+  it("the keyboard toggles a locked take: Enter starts, Enter sends", async () => {
+    const { sent } = mount();
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.keyDown(mic, { key: "Enter" });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
+    });
+    await pause(350);
+    fireEvent.keyDown(screen.getByTestId("chat-voice-mic"), { key: "Enter" });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  it("the length limit leaves a draft to play, delete or send — never an auto-send", async () => {
+    const { sent } = mount({ maxMs: 400 });
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.keyDown(mic, { key: " " });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-draft")).toBeTruthy();
+    }, { timeout: 3000 });
+    expect(sent).toHaveLength(0);
+    expect(screen.getByTestId("chat-voice-draft-play")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("chat-voice-mic"));
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  it("the timer reads m:ss.cs", () => {
+    expect(recordingClock(0)).toBe("0:00.00");
+    expect(recordingClock(61_234)).toBe("1:01.23");
   });
 });
 
