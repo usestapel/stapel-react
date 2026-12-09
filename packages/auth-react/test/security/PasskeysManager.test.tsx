@@ -21,10 +21,15 @@ import type { AuthRuntime } from "../../src/model/runtime.js";
 import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { PasskeysManager } from "../../src/default/security/PasskeysManager.js";
-import { BASE } from "../helpers.js";
+import { BASE, capabilitiesDoc } from "../helpers.js";
 import type { Passkey } from "../../src/api/types.js";
 
-const server = setupServer();
+// The panel only mounts where the server offers passkeys (model/doors.ts).
+const server = setupServer(
+  http.get(`${BASE}/capabilities/`, () =>
+    HttpResponse.json(capabilitiesDoc({ passkey: true, sso: false }))
+  )
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
@@ -253,7 +258,7 @@ describe("<PasskeysManager/>", () => {
     try {
       const runtime = createAuthRuntime({ baseUrl: BASE });
       render(wrap(runtime, <PasskeysManager />));
-      screen.getByRole("button", { name: "Add a passkey" }).click();
+      (await screen.findByRole("button", { name: "Add a passkey" })).click();
 
       await screen.findByText("Passkey added.");
       const options = create.mock.calls[0]?.[0] as { publicKey: Record<string, unknown> };
@@ -278,7 +283,7 @@ describe("<PasskeysManager/>", () => {
     const webauthnCreate = vi.fn().mockResolvedValue({ id: "cred1" });
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <PasskeysManager webauthnCreate={webauthnCreate} />));
-    screen.getByRole("button", { name: "Add a passkey" }).click();
+    (await screen.findByRole("button", { name: "Add a passkey" })).click();
 
     await waitFor(() => expect(webauthnCreate).toHaveBeenCalledWith({ challenge: "c1" }));
     await screen.findByText("Passkey added.");

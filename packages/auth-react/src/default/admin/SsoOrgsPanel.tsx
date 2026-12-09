@@ -41,6 +41,7 @@ import {
   SkinDialog,
 } from "@stapel/tokens-antd/skin";
 import type { SsoOrg, SsoOrgConfig, SsoProtocol } from "../../api/types.js";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { useSsoOrgs } from "../../model/queries.js";
 import {
   useCreateSsoOrg,
@@ -198,7 +199,34 @@ function ProtocolFields(props: { protocol: SsoProtocol }): ReactElement {
 }
 
 /** The operator's organization list, with create / edit / configure / delete. */
+/** The operator screen. On a deployment whose capabilities say SSO is off
+ *  the server does not mount `sso/*` (`../../model/doors.ts`), so the screen
+ *  states that instead of reading a route that would answer 404. */
 export function SsoOrgsPanel(): ReactElement {
+  return (
+    <AuthDoorGate door="sso" closed={<SsoOff />}>
+      <SsoOrgsBody />
+    </AuthDoorGate>
+  );
+}
+
+function SsoOff(): ReactElement {
+  const t = useT();
+  return (
+    <AdminScreen
+      testId="admin-sso"
+      title={t(AUTH_I18N_KEYS.adminSsoTitle)}
+      subtitle={t(AUTH_I18N_KEYS.adminSsoSubtitle)}
+    >
+      <EmptyState
+        title={t(AUTH_I18N_KEYS.adminSsoOff)}
+        testId="sso-door-closed"
+      />
+    </AdminScreen>
+  );
+}
+
+function SsoOrgsBody(): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   const orgs = useSsoOrgs();

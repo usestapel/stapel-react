@@ -2386,10 +2386,14 @@
       "title": "Enterprise SSO (operator console)",
       "description": "Organizations whose people sign in through their own identity provider: the domain each claims, whether SSO is required on it, and the four operator actions. Removing one takes every account on that domain off its SSO route, so it confirms by name.",
       "component": "SsoOrgsPanel",
+      "covers": [
+        "AuthDoorGate"
+      ],
       "variants": [
         "default",
         "empty",
-        "forbidden"
+        "forbidden",
+        "off"
       ],
       "source": "demo/AdminSsoOrgsSkin.demo.tsx"
     },
@@ -2748,6 +2752,7 @@
     "auth.admin.sso.enforced_off",
     "auth.admin.sso.enforced_on",
     "auth.admin.sso.name_label",
+    "auth.admin.sso.off",
     "auth.admin.sso.oidc_client_id",
     "auth.admin.sso.oidc_client_secret",
     "auth.admin.sso.oidc_discovery",
@@ -3199,6 +3204,7 @@
       "AUTH_ERROR_CODES",
       "AUTH_I18N_KEYS",
       "AnonymousSession",
+      "AuthDoorGate",
       "AuthProvider",
       "AuthRuntimeContext",
       "AuthenticatorChange",
@@ -3225,6 +3231,7 @@
       "WEBAUTHN_UNSUPPORTED",
       "arrayBufferToBase64Url",
       "attributionQuery",
+      "authDoorVerdict",
       "authErrorBundleEn",
       "authI18nBundleEn",
       "authQueryKeys",
@@ -3284,6 +3291,7 @@
       "useAuditLog",
       "useAuthAnalytics",
       "useAuthApi",
+      "useAuthDoor",
       "useAuthRuntime",
       "useAuthSession",
       "useAuthSessionState",
@@ -3329,6 +3337,9 @@
       "AuditEvent",
       "AuditPage",
       "AuthApi",
+      "AuthDoor",
+      "AuthDoorGateProps",
+      "AuthDoorState",
       "AuthErrorCode",
       "AuthErrorSpec",
       "AuthI18nKey",

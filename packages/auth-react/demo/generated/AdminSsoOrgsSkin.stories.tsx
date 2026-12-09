@@ -15,3 +15,6 @@ Empty.parameters = { stapel: {"viewport":"phone","step":"empty"} };
 export const Forbidden = (): ReactElement => renderDemoVariant(demo, "forbidden");
 Forbidden.storyName = "forbidden";
 Forbidden.parameters = { stapel: {"step":"forbidden"} };
+export const Off = (): ReactElement => renderDemoVariant(demo, "off");
+Off.storyName = "off";
+Off.parameters = { stapel: {"step":"door-closed"} };

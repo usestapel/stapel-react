@@ -15,6 +15,10 @@
  *   (f) Extra verification — VerificationPreferences
  *   (g) Security log — AuditLogPanel
  *
+ * Widgets over an optional server door gate themselves on capabilities
+ * (`../model/doors.ts`): PasskeysManager renders nothing where passkeys are
+ * off, because the server does not mount `passkey/*` there.
+ *
  * Composed rather than left as ungrouped tabs because a host wiring
  * `@stapel/shell-react`'s nav needs ONE component per menu item — this reads
  * as one scrollable settings page with real section headings instead of a

@@ -97,7 +97,9 @@
       "title": "Enterprise SSO (operator console)",
       "description": "Organizations whose people sign in through their own identity provider: the domain each claims, whether SSO is required on it, and the four operator actions. Removing one takes every account on that domain off its SSO route, so it confirms by name.",
       "component": "SsoOrgsPanel",
-      "covers": [],
+      "covers": [
+        "AuthDoorGate"
+      ],
       "tokens": [],
       "variants": [
         {
@@ -115,11 +117,16 @@
           "id": "forbidden",
           "description": "The caller holds no staff role. The screen states the refusal — a staff surface must never render a 403 as an empty list.",
           "step": "forbidden"
+        },
+        {
+          "id": "off",
+          "description": "SSO is switched off on this deployment (capabilities report both SSO axes off). The server does not mount the SSO routes, so the screen says so and never reads the organization list.",
+          "step": "door-closed"
         }
       ],
       "source": {
         "file": "demo/AdminSsoOrgsSkin.demo.tsx",
-        "line": 29
+        "line": 30
       }
     },
     {

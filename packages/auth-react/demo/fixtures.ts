@@ -369,6 +369,17 @@ export const ADMIN_HANDLERS_EMPTY: DemoHandlers = {
   "/admin/audit/": AUDIT_EMPTY,
 };
 
+/** A deployment with both SSO axes off: the server does not mount `sso/*`,
+ *  so the screen must not read `sso/orgs/` at all. */
+export const ADMIN_HANDLERS_SSO_OFF: DemoHandlers = {
+  ...ADMIN_HANDLERS,
+  "/capabilities/": {
+    ...CAPABILITIES,
+    registration: { ...CAPABILITIES.registration, sso: false },
+    login: { ...CAPABILITIES.login, sso: false },
+  },
+};
+
 /** Every read refuses. The screens must state the refusal — a staff surface
  *  that renders an empty list over a 403 tells an operator the opposite of
  *  what happened. */

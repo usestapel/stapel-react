@@ -16,6 +16,7 @@ import {
   ADMIN_HANDLERS,
   ADMIN_HANDLERS_EMPTY,
   ADMIN_HANDLERS_FORBIDDEN,
+  ADMIN_HANDLERS_SSO_OFF,
 } from "./fixtures.js";
 
 function Screen(props: { handlers: DemoHandlers }): ReactElement {
@@ -32,6 +33,7 @@ export default defineDemo({
   description:
     "Organizations whose people sign in through their own identity provider: the domain each claims, whether SSO is required on it, and the four operator actions. Removing one takes every account on that domain off its SSO route, so it confirms by name.",
   component: SsoOrgsPanel,
+  covers: ["AuthDoorGate"],
   variants: {
     default: {
       description: "Two organizations — one enforcing SSO, one where it is optional.",
@@ -49,6 +51,12 @@ export default defineDemo({
         "The caller holds no staff role. The screen states the refusal — a staff surface must never render a 403 as an empty list.",
       step: "forbidden",
       render: () => <Screen handlers={ADMIN_HANDLERS_FORBIDDEN} />,
+    },
+    off: {
+      description:
+        "SSO is switched off on this deployment (capabilities report both SSO axes off). The server does not mount the SSO routes, so the screen says so and never reads the organization list.",
+      step: "door-closed",
+      render: () => <Screen handlers={ADMIN_HANDLERS_SSO_OFF} />,
     },
   },
 });

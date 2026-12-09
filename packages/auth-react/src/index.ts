@@ -279,6 +279,10 @@ export type {
 
 // ── headless (renderless components) ─────────────────────────────────────────
 export { AuthProvider } from "./headless/AuthProvider.js";
+export { AuthDoorGate } from "./headless/AuthDoorGate.js";
+export type { AuthDoorGateProps } from "./headless/AuthDoorGate.js";
+export { authDoorVerdict, useAuthDoor } from "./model/doors.js";
+export type { AuthDoor, AuthDoorState } from "./model/doors.js";
 export { PasswordlessLogin } from "./headless/PasswordlessLogin.js";
 export type { PasswordlessLoginBag } from "./headless/PasswordlessLogin.js";
 export { PasswordLogin } from "./headless/PasswordLogin.js";

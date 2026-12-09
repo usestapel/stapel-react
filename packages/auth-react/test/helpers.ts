@@ -17,6 +17,26 @@ export function makeApi(client: StapelClient = makeClient()): AuthApi {
   return createAuthApi(client);
 }
 
+/** A capabilities document with the passkey and SSO doors set as given —
+ *  the shape stapel-auth 0.55.0's `AuthCapabilitiesService` emits. */
+export function capabilitiesDoc(doors: { passkey: boolean; sso: boolean }): unknown {
+  return {
+    registration: { phone: false, email: true, password: false, oauth: [], sso: doors.sso, anonymous: false },
+    login: {
+      phone: false,
+      email: true,
+      password: false,
+      oauth: [],
+      sso: doors.sso,
+      qr: false,
+      passkey: doors.passkey,
+      magic_link: false,
+    },
+    mfa: { totp: true, passkey: doors.passkey },
+    methods: [],
+  };
+}
+
 /** A full generated `User` — the schema requires the whole server projection. */
 export function testUser(overrides: Partial<StapelUser> = {}): StapelUser {
   return {

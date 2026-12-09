@@ -267,6 +267,18 @@ auto-submit, the reference responsive alt-method sheet):
   browser-side step this pair cannot perform itself; `PasskeysManager`'s "Add"
   no longer needs one — `webauthnCreate` is now an OVERRIDE over the built-in
   browser binding (see "WebAuthn binding" above).
+- **Server doors** (`model/doors.ts`, `headless/AuthDoorGate.tsx`) — stapel-auth
+  0.55 does not mount a closed door, so a panel over one would read a 404.
+  `useAuthDoor(door)` answers `pending`/`open`/`closed` from
+  `capabilities()`, and `<AuthDoorGate door>` mounts its children only when
+  open, so a closed door's request is never sent. A failed capabilities read or
+  an absent key is `open` (unmeasured is not off); the verdict is latched
+  against refetch flicker. Doors: `passkey` = `login.passkey`
+  (`AUTH_PASSKEY_LOGIN`) gates `<PasskeysManager/>`; `sso` =
+  `login.sso || registration.sso` gates `<SsoOrgsPanel/>`, which states "SSO is
+  off" instead of its list. Password management is not a door: since
+  stapel-auth 0.55.1 its routes follow `AUTH_PASSWORD_MANAGEMENT`, which
+  capabilities does not report, so `<PasswordChangePanel/>` always renders.
 - **`<AccountMenu/>`** (`default/AccountMenu.tsx`) — the top-bar account control
   (identity line, "Account" when `onOpen` is given, sign-out). It is the pair's
   shell embed `auth.account_menu` (`src/nav/manifest.ts` `navEmbeds`:
@@ -290,6 +302,11 @@ auto-submit, the reference responsive alt-method sheet):
   `usePasswordMethods()`; a `"totp"` entry is informational only — the
   headless `PasswordChange` flow's OTP channel is email/phone-only, so there
   is no verification path for it to drive yet.
+- **Password and console doors in capabilities** — stapel-auth's capabilities
+  document carries no flag for `AUTH_PASSWORD_MANAGEMENT`, `AUTH_ADMIN_API` or
+  `AUTH_SERVICE_API_KEYS`, so `PasswordChangePanel` and the staff/service-key/
+  audit consoles cannot hide on a deployment that turns them off. When the
+  server reports them, each becomes one more `AuthDoor`.
 
 ## Status
 

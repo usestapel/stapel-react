@@ -60,7 +60,7 @@ function mockEverything(
     http.get(`${BASE}/capabilities/`, () =>
       HttpResponse.json({
         registration: { phone: false, email: true, password: false, oauth, sso: false, anonymous: false },
-        login: { phone: false, email: true, password: false, oauth, sso: false, qr: false, passkey: false, magic_link: false },
+        login: { phone: false, email: true, password: false, oauth, sso: false, qr: false, passkey: true, magic_link: false },
         methods: [],
       })
     ),
@@ -159,6 +159,34 @@ describe("<SecuritySettings/> — composed, grouped page", () => {
     await waitFor(() => expect(screen.getByTestId("audit-log-panel")).toBeDefined());
     expect(screen.queryByRole("heading", { level: 4, name: "Connected accounts" })).toBeNull();
     expect(screen.queryByTestId("oauth-links")).toBeNull();
+  });
+
+  it("leaves passkeys out, and never reads passkey/, where the server has passkeys off", async () => {
+    let passkeyReads = 0;
+    mockEverything();
+    server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json({
+          registration: { phone: false, email: true, password: false, oauth: [], sso: false, anonymous: false },
+          login: { phone: false, email: true, password: false, oauth: [], sso: false, qr: false, passkey: false, magic_link: false },
+          methods: [],
+        })
+      ),
+      http.get(`${BASE}/passkey/`, () => {
+        passkeyReads += 1;
+        return HttpResponse.json({ code: "error.404.not_found" }, { status: 404 });
+      })
+    );
+    const runtime = createAuthRuntime({ baseUrl: BASE });
+    render(wrap(runtime, <SecuritySettings />));
+
+    await waitFor(() => expect(screen.getByTestId("totp-manager")).toBeDefined());
+    await waitFor(() => expect(screen.getByTestId("audit-log-panel")).toBeDefined());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByTestId("passkeys-manager")).toBeNull();
+    expect(passkeyReads).toBe(0);
+    // The rest of the two-factor group stays.
+    expect(screen.getByRole("heading", { level: 4, name: "Two-factor authentication" })).toBeDefined();
   });
 });
 

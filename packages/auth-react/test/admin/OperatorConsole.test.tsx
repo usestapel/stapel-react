@@ -33,9 +33,14 @@ import {
   SsoOrgsPanel,
   StaffRolesPanel,
 } from "../../src/default/admin/index.js";
-import { BASE } from "../helpers.js";
+import { BASE, capabilitiesDoc } from "../helpers.js";
 
-const server = setupServer();
+// The SSO screen only reads `sso/orgs/` where the server offers SSO (model/doors.ts).
+const server = setupServer(
+  http.get(`${BASE}/capabilities/`, () =>
+    HttpResponse.json(capabilitiesDoc({ passkey: false, sso: true }))
+  )
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();

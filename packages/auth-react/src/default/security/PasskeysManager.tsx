@@ -83,6 +83,7 @@ import {
 import { fontSize } from "@stapel/tokens";
 import type { Passkey } from "../../api/types.js";
 import { PASSKEY_RENAME_SUPPORTED } from "../../api/authApi.js";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { PasskeyRegistration } from "../../headless/Passkey.js";
 import type { PasskeyRegistrationBag, WebauthnBinding } from "../../headless/Passkey.js";
 import { useRemovePasskey, useRenamePasskey } from "../../model/mutations.js";
@@ -298,8 +299,18 @@ export interface PasskeysManagerProps {
 
 /** Full passkey security screen: list, rename (when the contract has it),
  * remove, add (direct-trigger ceremony — no modal, no name prompt; see the
- * module doc's interaction canon). */
+ * module doc's interaction canon). Renders nothing on a deployment whose
+ * capabilities say passkeys are off: the server does not mount `passkey/*`
+ * there (`../../model/doors.ts`). */
 export function PasskeysManager(props: PasskeysManagerProps): ReactElement {
+  return (
+    <AuthDoorGate door="passkey">
+      <PasskeysManagerBody {...props} />
+    </AuthDoorGate>
+  );
+}
+
+function PasskeysManagerBody(props: PasskeysManagerProps): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   const passkeys = usePasskeys();

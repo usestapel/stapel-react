@@ -220,6 +220,7 @@ Paths are relative to `/auth/api/v1/`.
 - useAuthAnalytics() → Analytics | null
 - useAuthSessionState() → AuthSessionState
 - usePhoneCountryDefault(options?: UsePhoneCountryDefaultOptions — 5 optional) → PhoneCountryDefault
+- useAuthDoor(door: AuthDoor) → AuthDoorState
 - usePasskeyLogin(webauthnGet?: WebauthnBinding) → PasskeyLoginBag
 - useOtpChannel(channel: OtpChannel) → OtpChannelInfo
 - useOtpCodeEntry(options: OtpCodeEntryOptions — required { length: number; error: FlowError | undefined; submitting: boolean; onSubmit: (code: string) => void }, 1 optional) → OtpCodeEntry
@@ -273,7 +274,7 @@ const { tracked } = useTracked();
 - auth.account-menu-skin → <AccountMenu> [default|sign-out-only]  demo/AccountMenuSkin.demo.tsx
 - auth.admin-audit-skin → <AdminAuditPanel> [default|no-matches|forbidden]  demo/AdminAuditSkin.demo.tsx
 - auth.admin-service-keys-skin → <ServiceKeysPanel> [default|empty|forbidden]  demo/AdminServiceKeysSkin.demo.tsx
-- auth.admin-sso-orgs-skin → <SsoOrgsPanel> [default|empty|forbidden]  demo/AdminSsoOrgsSkin.demo.tsx
+- auth.admin-sso-orgs-skin → <SsoOrgsPanel> [default|empty|forbidden|off]  demo/AdminSsoOrgsSkin.demo.tsx
 - auth.admin-staff-roles-skin → <StaffRolesPanel> [default|empty|forbidden]  demo/AdminStaffRolesSkin.demo.tsx
 - auth.admin-users-skin → <AdminUsersPanel> [default]  demo/AdminUsersSkin.demo.tsx
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx

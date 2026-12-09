@@ -281,6 +281,30 @@ function SignIn() {
 }
 ```
 
+## Panels the server does not offer
+
+stapel-auth (0.55+) does not mount a door that is switched off, so its routes
+answer 404. Panels over such a door read `capabilities()` first and stay out of
+the way: `<PasskeysManager/>` (and so `<SecuritySettings/>`) renders nothing
+where `login.passkey` is false, and `<SsoOrgsPanel/>` says "SSO is off" where
+`login.sso` and `registration.sso` are both false. Neither sends its request
+there. A failed capabilities read or a missing key keeps the panel.
+
+The same gate is exported for your own screens:
+
+```tsx
+import { AuthDoorGate, useAuthDoor } from "@stapel/auth-react";
+
+<AuthDoorGate door="passkey" closed={<p>Passkeys are off.</p>}>
+  <MyPasskeyList />
+</AuthDoorGate>;
+
+const sso = useAuthDoor("sso"); // "pending" | "open" | "closed"
+```
+
+`<PasswordChangePanel/>` always renders: the capabilities document does not
+yet report `AUTH_PASSWORD_MANAGEMENT` (stapel-auth 0.55.1).
+
 ## A sign-in page in any skin
 
 The antd `AuthPanel` is one rendering of rules the root exports, so a page
