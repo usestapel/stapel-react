@@ -31,6 +31,8 @@
  * />
  * ```
  */
+import type { ChatLocationOptions, ImageEditorSlot } from "./ThreadComposer.js";
+import type { ChatMapOptions } from "../model/maps.js";
 import { spacing } from "@stapel/tokens-antd";
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
@@ -138,6 +140,12 @@ export interface ConversationSplitPanelProps {
   maxAttachments?: number;
   /** The microphone — forwarded to `<ConversationThreadPanel voice>`, where the reasoning is. */
   voice?: boolean | VoiceComposeOptions;
+  /** Location sharing — forwarded to `<ConversationThreadPanel location>`. */
+  location?: boolean | ChatLocationOptions;
+  /** The static map's overrides — forwarded to `<ConversationThreadPanel map>`. */
+  map?: ChatMapOptions;
+  /** The picture preview's editor — forwarded to `<ConversationThreadPanel renderImageEditor>`. */
+  renderImageEditor?: ImageEditorSlot;
   /**
    * What the OPEN thread's composer already says — forwarded to
    * `<ConversationThreadPanel initialText>`, where the two rules are.
@@ -404,6 +412,11 @@ function SplitBody(props: ConversationSplitPanelProps): ReactElement {
               ? { maxAttachments: props.maxAttachments }
               : {})}
             {...(props.voice !== undefined ? { voice: props.voice } : {})}
+            {...(props.location !== undefined ? { location: props.location } : {})}
+            {...(props.map !== undefined ? { map: props.map } : {})}
+            {...(props.renderImageEditor !== undefined
+              ? { renderImageEditor: props.renderImageEditor }
+              : {})}
             {...(props.notifications !== undefined
               ? { notifications: props.notifications }
               : {})}

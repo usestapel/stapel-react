@@ -313,6 +313,8 @@ export const CHAT_I18N_KEYS = {
   attachmentOpenMap: "chat.attachment.open_map",
   attachmentMap: "chat.attachment.map",
   attachmentDownloadName: "chat.attachment.download_name",
+  attachmentMapAttribution: "chat.attachment.map_attribution",
+  previewEdit: "chat.preview.edit",
 
   // Composer
   composerPlaceholder: "chat.composer.placeholder",
@@ -597,6 +599,10 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.attachment.open_map": "Open in maps",
   "chat.attachment.map": "Map",
   "chat.attachment.download_name": "Download {name}",
+  "chat.attachment.map_attribution": "© OpenStreetMap contributors",
+  "chat.preview.edit": "Edit",
+  "stapel.permissions.chat.share_location.ask.title": "Share your location?",
+  "stapel.permissions.chat.share_location.ask.rationale": "Your current location is sent to this conversation once, and only after you press Send.",
 
 
   "chat.subject.label": "What this conversation is about",

@@ -26,15 +26,14 @@ import { useConversation } from "../model/queries.js";
 import { conversationWriteNoticeKey } from "../model/rooms.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import type {
-  AttachmentDraftBag,
   AttachmentUpload,
 } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { DEFAULT_VOICE_MAX_MS } from "./ComposeAttachments.js";
-import { useVoiceComposer } from "./VoiceComposer.js";
-import { AttachMenu } from "./AttachMenu.js";
-import { PillComposer } from "./Composer.js";
-import type { PillComposerProps } from "./Composer.js";
+import { ThreadComposer } from "./ThreadComposer.js";
+import type { ChatLocationOptions, ImageEditorSlot } from "./ThreadComposer.js";
+import { ChatMapProvider } from "./LocationTile.js";
+import type { ChatMapOptions } from "../model/maps.js";
 import type { VoiceComposeOptions } from "./ComposeAttachments.js";
 import { ThreadMessages } from "./ThreadMessages.js";
 import { ErrorAlert } from "./ErrorAlert.js";
@@ -155,6 +154,21 @@ export interface ConversationThreadPanelProps {
    * registers.
    */
   voice?: boolean | VoiceComposeOptions;
+  /**
+   * Sharing a location — the deployment's `LOCATION_ATTACHMENTS`
+   * (stapel-chat 0.16.0), `true` or the options. The attach menu offers it
+   * only while `@stapel/permissions-react`'s host is mounted, so the ask
+   * always shows its rationale first.
+   */
+  location?: boolean | ChatLocationOptions;
+  /** The static map behind a shared point (tiles, attribution, zoom, external link). */
+  map?: ChatMapOptions;
+  /**
+   * An image editor for the picture preview. Present: an Edit button opens it
+   * in place of the picture; it hands back the edited blob (and its own edit
+   * record). Absent: no Edit button.
+   */
+  renderImageEditor?: ImageEditorSlot;
 }
 
 /** What the header-actions slot is told. */
@@ -164,6 +178,9 @@ export interface ThreadHeaderActionsContext {
   readonly counterpartyId: string | null;
   readonly viewerId: string | null;
 }
+
+/** No map overrides. */
+const NO_MAP_OPTIONS: ChatMapOptions = {};
 
 /** A stable empty list — a fresh `[]` per render would re-run a host's batch. */
 const NO_PEOPLE: readonly string[] = [];
@@ -281,29 +298,6 @@ function ThreadTitle(props: {
   return <>{label}</>;
 }
 
-/** The pill composer with the voice gestures on its mic. */
-function VoicePillComposer(props: {
-  readonly common: Omit<PillComposerProps, "mic" | "recording" | "hint">;
-  readonly draft: AttachmentDraftBag;
-  readonly maxMs: number;
-}): ReactElement {
-  const { bag } = props.common;
-  const voice = useVoiceComposer({
-    draft: props.draft,
-    send: bag.send,
-    maxMs: props.maxMs,
-    availability: props.draft.canAdd,
-  });
-  return (
-    <PillComposer
-      {...props.common}
-      mic={() => voice.mic}
-      recording={voice.bar}
-      hint={voice.hint}
-    />
-  );
-}
-
 function Composer(props: {
   conversationId: string;
   maxLength: number | undefined;
@@ -311,6 +305,8 @@ function Composer(props: {
   upload: AttachmentUpload | undefined;
   maxAttachments: number | undefined;
   voice: boolean | VoiceComposeOptions | undefined;
+  location: boolean | ChatLocationOptions | undefined;
+  renderImageEditor: ImageEditorSlot | undefined;
   replyTo: ChatMessage | null;
   replyName: string | null;
   editing: ChatMessage | null;
@@ -332,28 +328,36 @@ function Composer(props: {
         ? { initialValue: props.initialText }
         : {})}
     >
-      {(bag) => {
-        const common: Omit<PillComposerProps, "mic" | "recording" | "hint"> = {
-          bag,
-          conversationId: props.conversationId,
-          replyTo: props.replyTo,
-          replyName: props.replyName,
-          editing: props.editing,
-          onCloseContext: props.onCloseContext,
-          errorNode: <ErrorAlert error={errorDisplay(bag.error)} />,
-          attach: bag.attachments === null ? null : <AttachMenu draft={bag.attachments} />,
-        };
-        if (bag.attachments === null || props.voice === undefined || props.voice === false) {
-          return <PillComposer {...common} mic={null} recording={null} hint={null} />;
-        }
-        return (
-          <VoicePillComposer
-            common={common}
-            draft={bag.attachments}
-            maxMs={(props.voice === true ? undefined : props.voice.maxMs) ?? DEFAULT_VOICE_MAX_MS}
-          />
-        );
-      }}
+      {(bag) => (
+        <ThreadComposer
+          bag={bag}
+          common={{
+            conversationId: props.conversationId,
+            replyTo: props.replyTo,
+            replyName: props.replyName,
+            editing: props.editing,
+            onCloseContext: props.onCloseContext,
+            errorNode: <ErrorAlert error={errorDisplay(bag.error)} />,
+          }}
+          conversationId={props.conversationId}
+          replyToId={props.replyTo?.id ?? null}
+          voiceMaxMs={
+            bag.attachments === null || props.voice === undefined || props.voice === false
+              ? null
+              : ((props.voice === true ? undefined : props.voice.maxMs) ?? DEFAULT_VOICE_MAX_MS)
+          }
+          location={
+            props.location === undefined || props.location === false
+              ? null
+              : props.location === true
+                ? {}
+                : props.location
+          }
+          {...(props.renderImageEditor === undefined
+            ? {}
+            : { renderImageEditor: props.renderImageEditor })}
+        />
+      )}
     </MessageComposer>
   );
 }
@@ -415,6 +419,7 @@ export function ConversationThreadPanel(
         lastSeq,
       }) => (
         <ChatSkinTheme>
+        <ChatMapProvider options={props.map ?? NO_MAP_OPTIONS}>
           <Card data-testid="chat-thread">
           {/* ONE BATCH FOR THE WHOLE SCREEN. The scope wraps the header AND
               the transcript because both name people: the header names the
@@ -544,6 +549,8 @@ export function ConversationThreadPanel(
                     upload={props.upload}
                     maxAttachments={props.maxAttachments}
                     voice={props.voice}
+                    location={props.location}
+                    renderImageEditor={props.renderImageEditor}
                     replyTo={replyTo}
                     replyName={
                       replyTo === null
@@ -567,6 +574,7 @@ export function ConversationThreadPanel(
           </PeopleScope>
 
           </Card>
+        </ChatMapProvider>
         </ChatSkinTheme>
       )}
     </ConversationThread>

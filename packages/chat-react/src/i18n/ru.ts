@@ -200,6 +200,10 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.attachment.open_map": "Открыть на карте",
   "chat.attachment.map": "Карта",
   "chat.attachment.download_name": "Скачать {name}",
+  "chat.attachment.map_attribution": "© участники OpenStreetMap",
+  "chat.preview.edit": "Изменить",
+  "stapel.permissions.chat.share_location.ask.title": "Поделиться геопозицией?",
+  "stapel.permissions.chat.share_location.ask.rationale": "Текущее местоположение уйдёт в этот разговор один раз и только после нажатия «Отправить».",
 
   "chat.subject.label": "О чём этот диалог",
   "chat.subject.open": "Открыть",

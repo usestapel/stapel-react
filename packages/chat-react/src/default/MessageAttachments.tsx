@@ -56,6 +56,7 @@ import { cssVar, radii, spacing } from "@stapel/tokens";
 import type { Attachment } from "../api/types.js";
 import {
   attachmentExtension,
+  attachmentIdentity,
   attachmentMedium,
   attachmentToImage,
   attachmentUrl,
@@ -63,6 +64,8 @@ import {
   readAttachments,
   reservedAspect,
 } from "../model/attachments.js";
+import { readLocation } from "../model/location.js";
+import { LocationTile } from "./LocationTile.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { ChatRuntimeContext } from "../model/context.js";
 
@@ -115,7 +118,7 @@ function clockOf(durationMs: number | null | undefined): string | null {
 }
 
 /** Bytes, with the unit formatted for the locale the reader is in. */
-function sizeOf(bytes: number | null | undefined, locale: string): string | null {
+export function sizeOf(bytes: number | null | undefined, locale: string): string | null {
   if (typeof bytes !== "number" || bytes < 0) return null;
   const units = ["B", "kB", "MB", "GB"];
   let value = bytes;
@@ -542,7 +545,7 @@ export function MessageAttachments(
   const maxWidth = props.maxWidth ?? ATTACHMENT_MAX_WIDTH_PX;
   return (
     <Flex vertical gap={spacing[2]} data-testid="chat-attachments">
-      {attachments.map((attachment) => {
+      {attachments.map((attachment, index) => {
         // Keyed on the CDN reference: it is the identity of the thing being
         // drawn, and an index key would re-use a video's element for the
         // picture that took its place.
@@ -550,23 +553,29 @@ export function MessageAttachments(
           case "image":
             return (
               <Picture
-                key={attachment.key}
+                key={attachmentIdentity(attachment, index)}
                 attachment={attachment}
                 maxWidth={maxWidth}
               />
             );
           case "video":
             return (
-              <Clip key={attachment.key} attachment={attachment} maxWidth={maxWidth} />
+              <Clip key={attachmentIdentity(attachment, index)} attachment={attachment} maxWidth={maxWidth} />
             );
           case "audio":
             return (
-              <Voice key={attachment.key} attachment={attachment} maxWidth={maxWidth} />
+              <Voice key={attachmentIdentity(attachment, index)} attachment={attachment} maxWidth={maxWidth} />
             );
+          case "location": {
+            const point = readLocation(attachment);
+            return point === null ? null : (
+              <LocationTile key={attachmentIdentity(attachment, index)} point={point} />
+            );
+          }
           case "file":
             return (
               <Document
-                key={attachment.key}
+                key={attachmentIdentity(attachment, index)}
                 attachment={attachment}
                 maxWidth={maxWidth}
               />

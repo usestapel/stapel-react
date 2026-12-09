@@ -127,6 +127,22 @@ export {
 export { AttachMenu, captureIsMeaningful } from "./AttachMenu.js";
 export type { AttachMenuItemKey, AttachMenuProps } from "./AttachMenu.js";
 export { recordingClock, useVoiceComposer } from "./VoiceComposer.js";
+export {
+  AttachPreview,
+  CHAT_LOCATION_SCENARIO,
+  ThreadComposer,
+  useSendWhenSettled,
+} from "./ThreadComposer.js";
+export type {
+  ChatLocationOptions,
+  ImageEditorSlot,
+  ImageEditorSlotProps,
+  ThreadComposerProps,
+} from "./ThreadComposer.js";
+export { PillComposer } from "./Composer.js";
+export type { PillComposerProps } from "./Composer.js";
+export { ChatMapProvider, LocationTile, StaticMap, useChatMapOptions } from "./LocationTile.js";
+export type { StaticMapProps } from "./LocationTile.js";
 export type {
   UseVoiceComposerOptions,
   VoiceComposerBag,

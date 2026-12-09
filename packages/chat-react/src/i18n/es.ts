@@ -200,6 +200,10 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.attachment.open_map": "Abrir en mapas",
   "chat.attachment.map": "Mapa",
   "chat.attachment.download_name": "Descargar {name}",
+  "chat.attachment.map_attribution": "© colaboradores de OpenStreetMap",
+  "chat.preview.edit": "Editar",
+  "stapel.permissions.chat.share_location.ask.title": "¿Compartir tu ubicación?",
+  "stapel.permissions.chat.share_location.ask.rationale": "Tu ubicación actual se envía a esta conversación una sola vez y solo después de pulsar Enviar.",
 
   "chat.subject.label": "De qué trata esta conversación",
   "chat.subject.open": "Abrir",

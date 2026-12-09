@@ -400,11 +400,34 @@ export {
   attachmentUrl,
   isAnimated,
   resolveAttachmentHref,
+  attachmentIdentity,
   isAttachmentOnly,
   readAttachments,
   reservedAspect,
 } from "./model/attachments.js";
 export type { AttachmentMedium } from "./model/attachments.js";
+// A shared map point (stapel-chat 0.16.0, `LOCATION_ATTACHMENTS`) and the
+// static map behind it.
+export {
+  LOCATION_ATTACHMENT_TYPE,
+  LOCATION_TITLE_MAX,
+  locationDescriptor,
+  pointFromPosition,
+  readLocation,
+} from "./model/location.js";
+export type { LocationDescriptor, LocationPoint } from "./model/location.js";
+export {
+  DEFAULT_MAP_TILE_URL,
+  DEFAULT_MAP_ZOOM,
+  MAP_TILE_SIZE,
+  defaultMapLink,
+  geoUri,
+  geoUriHandled,
+  mapLinkFor,
+  tilesAround,
+  worldPixel,
+} from "./model/maps.js";
+export type { ChatMapOptions, MapLinkBuilder, PlacedTile } from "./model/maps.js";
 export { CHAT_DEFAULT_MAX_ATTACHMENTS } from "./model/limits.js";
 // The marks in front of a row's last line. ONE PER TYPE since stapel-chat
 // 0.10.0 ships `attachment_types` / `attachment_count` on the projection — a

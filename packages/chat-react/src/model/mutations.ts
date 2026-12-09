@@ -12,8 +12,10 @@ import type {
   ChatMessage,
   Conversation,
   ConversationPage,
+  SendMessageRequest,
   SubjectRef,
 } from "../api/types.js";
+import type { LocationDescriptor } from "./location.js";
 import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
 import { nextReadMarker } from "./readMarker.js";
@@ -62,7 +64,10 @@ export interface SendMessageVariables {
    * attachment-only case the server spells as an empty `body`, and it is why
    * the composer's emptiness gate asks the draft as well as the text box.
    */
-  readonly attachments?: readonly { readonly key: string; readonly type: string }[];
+  readonly attachments?: readonly (
+    | { readonly key: string; readonly type: string }
+    | LocationDescriptor
+  )[];
   /**
    * Users this message mentions (stapel-chat 0.15.0): a deployment that
    * requests `mention` notifications tells them. Sent only when non-empty.
@@ -110,7 +115,11 @@ export function useSendMessage(
         // an empty one would be this pair asking a question it has no answer
         // to use.
         ...(vars.attachments !== undefined && vars.attachments.length > 0
-          ? { attachments: [...vars.attachments] }
+          ? {
+              // A map point travels without a key (stapel-chat 0.16.0); the
+              // pinned request type predates it.
+              attachments: [...vars.attachments] as NonNullable<SendMessageRequest["attachments"]>,
+            }
           : {}),
         ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
           ? { mention_ids: [...vars.mentionIds] }

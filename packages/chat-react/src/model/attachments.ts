@@ -40,6 +40,7 @@
  */
 import type { StapelImage, VariantMeta } from "@stapel/image";
 import type { Attachment, ChatMessage } from "../api/types.js";
+import { readLocation } from "./location.js";
 
 /**
  * Which ARM draws this attachment. Four, because four is how many genuinely
@@ -48,15 +49,16 @@ import type { Attachment, ChatMessage } from "../api/types.js";
  * `image` and `gif` are one arm with one flag between them (`animated`), which
  * is what lets a skin offer a play affordance without sniffing a mime type.
  */
-export type AttachmentMedium = "image" | "video" | "audio" | "file";
+export type AttachmentMedium = "image" | "video" | "audio" | "file" | "location";
 
-/** The four registry types this build draws with something other than an icon. */
+/** The registry types this build draws with something other than an icon. */
 const MEDIUM_BY_TYPE: Readonly<Record<string, AttachmentMedium>> = {
   image: "image",
   gif: "image",
   video: "video",
   audio: "audio",
   file: "file",
+  location: "location",
 };
 
 /**
@@ -91,15 +93,23 @@ export function readAttachments(
 ): readonly Attachment[] {
   const raw = message.attachments;
   if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (item): item is Attachment =>
-      typeof item === "object" &&
-      item !== null &&
-      typeof (item as Attachment).key === "string" &&
-      (item as Attachment).key !== "" &&
-      typeof (item as Attachment).type === "string" &&
-      (item as Attachment).type !== ""
-  );
+  return raw.filter((item): item is Attachment => {
+    if (typeof item !== "object" || item === null) return false;
+    const { key, type } = item as { readonly key?: unknown; readonly type?: unknown };
+    if (typeof type !== "string" || type === "") return false;
+    if (typeof key === "string" && key !== "") return true;
+    // A map point is not a CDN object: `key: null`, and the point is the content.
+    return key === null && readLocation(item as Attachment) !== null;
+  });
+}
+
+/**
+ * A stable React key for an attachment: its CDN reference, or — for a type
+ * that is not a stored object (a map point) — its type and position.
+ */
+export function attachmentIdentity(attachment: Attachment, index: number): string {
+  const key = (attachment as { readonly key: string | null }).key;
+  return key ?? `${attachment.type}:${String(index)}`;
 }
 
 /**

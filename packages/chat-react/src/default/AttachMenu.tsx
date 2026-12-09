@@ -18,7 +18,7 @@ import { useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ReactElement } from "react";
 import { Dropdown, Flex } from "antd";
 import type { MenuProps } from "antd";
-import { STAPEL_UI_KEYS, useActionGate, useT } from "@stapel/core";
+import { actionAvailable, STAPEL_UI_KEYS, useActionGate, useT } from "@stapel/core";
 import { useDialogSurface } from "@stapel/core/dom";
 import { acceptAttribute, useCdnRuntime } from "@stapel/cdn-react";
 import { SkinDialog } from "@stapel/tokens-antd/skin";
@@ -48,7 +48,8 @@ export function captureIsMeaningful(): boolean {
 }
 
 export interface AttachMenuProps {
-  readonly draft: AttachmentDraftBag;
+  /** Where picks are staged; null when this thread cannot store files (location only). */
+  readonly draft: AttachmentDraftBag | null;
   /**
    * What happens with picked files. Default: they are staged on the draft.
    * The thread panel routes them through its confirm preview instead.
@@ -78,11 +79,13 @@ const LABELS: Readonly<Record<AttachMenuItemKey, string>> = {
   location: CHAT_I18N_KEYS.attachLocation,
 };
 
+const ALWAYS = actionAvailable();
+
 /** The attach disc, its menu or sheet, and the hidden pickers behind it. */
 export function AttachMenu(props: AttachMenuProps): ReactElement {
   const t = useT();
   const runtime = useCdnRuntime();
-  const gate = useActionGate(props.draft.canAdd);
+  const gate = useActionGate(props.draft?.canAdd ?? ALWAYS);
   const dialogSurface = useDialogSurface();
   const [open, setOpen] = useState(false);
   const inputs = useRef<Partial<Record<AttachMenuItemKey, HTMLInputElement | null>>>({});
@@ -98,10 +101,10 @@ export function AttachMenu(props: AttachMenuProps): ReactElement {
     [runtime.limits]
   );
 
+  const files = props.draft !== null;
   const keys: AttachMenuItemKey[] = [
-    ...(camera ? (["photo", "video"] as const) : []),
-    "gallery",
-    "file",
+    ...(files && camera ? (["photo", "video"] as const) : []),
+    ...(files ? (["gallery", "file"] as const) : []),
     ...(props.onLocation !== undefined ? (["location"] as const) : []),
   ];
 
@@ -122,7 +125,7 @@ export function AttachMenu(props: AttachMenuProps): ReactElement {
       props.onPick(files, key);
       return;
     }
-    props.draft.add(files);
+    props.draft?.add(files);
   };
 
   const label = t(CHAT_I18N_KEYS.composerAttach);
