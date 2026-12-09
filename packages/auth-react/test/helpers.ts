@@ -17,10 +17,18 @@ export function makeApi(client: StapelClient = makeClient()): AuthApi {
   return createAuthApi(client);
 }
 
-/** A capabilities document with the passkey and SSO doors set as given —
- *  the shape stapel-auth 0.55.0's `AuthCapabilitiesService` emits. */
-export function capabilitiesDoc(doors: { passkey: boolean; sso: boolean }): unknown {
+/** A capabilities document with the passkey, SSO and TOTP doors set as given
+ *  (TOTP on unless stated) — the shape stapel-auth 0.55.0's
+ *  `AuthCapabilitiesService` emits. */
+export function capabilitiesDoc(doors: {
+  passkey: boolean;
+  sso: boolean;
+  totp?: boolean;
+  /** The `password` object servers that report it send; omitted = not reported. */
+  password?: { management: boolean; reset: boolean };
+}): unknown {
   return {
+    ...(doors.password !== undefined ? { password: doors.password } : {}),
     registration: { phone: false, email: true, password: false, oauth: [], sso: doors.sso, anonymous: false },
     login: {
       phone: false,
@@ -32,7 +40,7 @@ export function capabilitiesDoc(doors: { passkey: boolean; sso: boolean }): unkn
       passkey: doors.passkey,
       magic_link: false,
     },
-    mfa: { totp: true, passkey: doors.passkey },
+    mfa: { totp: doors.totp ?? true, passkey: doors.passkey },
     methods: [],
   };
 }

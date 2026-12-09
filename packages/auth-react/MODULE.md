@@ -273,12 +273,34 @@ auto-submit, the reference responsive alt-method sheet):
   `capabilities()`, and `<AuthDoorGate door>` mounts its children only when
   open, so a closed door's request is never sent. A failed capabilities read or
   an absent key is `open` (unmeasured is not off); the verdict is latched
-  against refetch flicker. Doors: `passkey` = `login.passkey`
-  (`AUTH_PASSKEY_LOGIN`) gates `<PasskeysManager/>`; `sso` =
-  `login.sso || registration.sso` gates `<SsoOrgsPanel/>`, which states "SSO is
-  off" instead of its list. Password management is not a door: since
-  stapel-auth 0.55.1 its routes follow `AUTH_PASSWORD_MANAGEMENT`, which
-  capabilities does not report, so `<PasswordChangePanel/>` always renders.
+  against refetch flicker, and a refetch error with cached data keeps the
+  cached answer. Doors:
+  - `passkey` = `login.passkey` (`AUTH_PASSKEY_LOGIN`) → `<PasskeysManager/>`;
+  - `totp` = `mfa.totp` (`AUTH_TOTP`, which also gates
+    `totp/change/delayed/status/`) → `<TotpManager/>`;
+  - `passwordManagement` = `password.management` → `<PasswordChangePanel/>`
+    and the password group of `<SecuritySettings/>`;
+  - `passwordReset` = `password.reset` → no default-skin screen (the skin has
+    no forgot-password UI); for a host's `<PasswordReset>` entry;
+  - `sso` = `login.sso || registration.sso` → `<SsoOrgsPanel/>`, which states
+    "SSO is off" instead of its list.
+
+  The password doors read only the `password` object, never `login.password`
+  (management outlives password sign-in). A server that does not send
+  `password.*` leaves both open, which is the behaviour before the object
+  existed. `<SecuritySettings/>` drops the two-factor group when both of its
+  doors are closed. The query hooks (`usePasskeys`, `useSsoOrgs`,
+  `useSecurityStatus`, …) stay ungated: host code calling them directly gates
+  its own screen with `useAuthDoor`/`<AuthDoorGate>`.
+
+  **Pending and the host's retries.** A gated panel renders nothing until the
+  first answer. Waiting for `status === "error"` would hold it empty until the
+  host QueryClient's retries run out (~7 s with TanStack's default 3 retries
+  and exponential backoff). So the verdict opens on the first failed attempt
+  (`failureCount > 0`) and the shared capabilities query keeps its retries for
+  every other reader; a later successful retry still wins. Turning retries off
+  for the capabilities query itself was rejected: it would change how the
+  sign-in panel and every other reader react to a transient failure.
 - **`<AccountMenu/>`** (`default/AccountMenu.tsx`) — the top-bar account control
   (identity line, "Account" when `onOpen` is given, sign-out). It is the pair's
   shell embed `auth.account_menu` (`src/nav/manifest.ts` `navEmbeds`:
@@ -302,11 +324,12 @@ auto-submit, the reference responsive alt-method sheet):
   `usePasswordMethods()`; a `"totp"` entry is informational only — the
   headless `PasswordChange` flow's OTP channel is email/phone-only, so there
   is no verification path for it to drive yet.
-- **Password and console doors in capabilities** — stapel-auth's capabilities
-  document carries no flag for `AUTH_PASSWORD_MANAGEMENT`, `AUTH_ADMIN_API` or
-  `AUTH_SERVICE_API_KEYS`, so `PasswordChangePanel` and the staff/service-key/
-  audit consoles cannot hide on a deployment that turns them off. When the
-  server reports them, each becomes one more `AuthDoor`.
+- **Operator console without doors** — the public capabilities document does
+  not advertise `AUTH_ADMIN_API` or `AUTH_SERVICE_API_KEYS`, on purpose. The
+  users, staff-roles, service-key and admin-audit screens cannot hide up front;
+  today they show a 404 as a failed read (only 403 has its own state). A
+  distinct "not mounted on this server" state for a 404 is a follow-up; until
+  then a host that turns those axes off does not route to those screens.
 
 ## Status
 

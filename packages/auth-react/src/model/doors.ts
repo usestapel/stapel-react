@@ -13,30 +13,42 @@
  *    mounted, so its request is never sent.
  * 2. A capabilities read that FAILED, or a document without the key, opens
  *    it: unmeasured is not "off", so the panel renders as it always did and
- *    states its own failure.
+ *    states its own failure. The first failed attempt is enough — the door
+ *    does not wait for the host's retries (see `useAuthDoor`).
  * 3. Until the first answer the door is `pending`: a caller renders nothing
  *    rather than mounting a panel whose request may be a 404.
  *
  * Door → capability (stapel-auth `urls_v1.py` gates vs `AuthCapabilitiesService`):
  *
- * | door      | routes                         | server gate                                      | capability read                         |
- * |-----------|--------------------------------|--------------------------------------------------|-----------------------------------------|
- * | `passkey` | `passkey/*`                    | `AUTH_PASSKEY_LOGIN`                             | `login.passkey`                         |
- * | `sso`     | `sso/*` (incl. `sso/orgs/`)    | `AUTH_SSO_LOGIN` or `AUTH_SSO_REGISTRATION`      | `login.sso \|\| registration.sso`       |
+ * | door      | routes                         | server gate                                 | capability read                   |
+ * |-----------|--------------------------------|---------------------------------------------|-----------------------------------|
+ * | `passkey` | `passkey/*`                    | `AUTH_PASSKEY_LOGIN`                        | `login.passkey`                   |
+ * | `totp`    | `totp/*` (incl. delayed change)| `AUTH_TOTP`                                 | `mfa.totp`                        |
+ * | `sso`     | `sso/*` (incl. `sso/orgs/`)    | `AUTH_SSO_LOGIN` or `AUTH_SSO_REGISTRATION` | `login.sso \|\| registration.sso` |
+ * | `passwordManagement` | `password/methods/`, `password/change/*` | `AUTH_PASSWORD_MANAGEMENT` | `password.management` |
+ * | `passwordReset` | `password/reset/{email,phone}/*` | password sign-in/registration, or `AUTH_PASSWORD_RESET` | `password.reset` |
  *
- * Password management (`password/methods/`, `password/change/*`) is NOT a door
- * here: since stapel-auth 0.55.1 those routes follow `AUTH_PASSWORD_MANAGEMENT`
- * (on by default), which the capabilities document does not carry. Deriving it
- * from `login.password` would hide a working panel on every deployment that
- * signs in by code only, so the password panel keeps rendering until the
- * server reports that axis itself.
+ * The two password doors are read only from the `password` object, never
+ * derived from `login.password`: management outlives password sign-in, so a
+ * derived verdict would hide a working panel. A server that does not report
+ * `password.*` leaves both doors open — the behaviour before the object
+ * existed. `password/forced-change/` is always mounted and has no door.
+ *
+ * The operator console's other screens (`AUTH_ADMIN_API`,
+ * `AUTH_SERVICE_API_KEYS`) have no door on purpose: the public document does
+ * not advertise staff surfaces, and those screens read a 404 as "not mounted".
+ *
+ * Only the default-skin panels are gated. The query hooks themselves
+ * (`usePasskeys`, `useSsoOrgs`, `useSecurityStatus`, …) stay ungated: host code
+ * that calls them directly gates its own screen with `useAuthDoor` or
+ * `<AuthDoorGate>`.
  */
 import { useRef } from "react";
 import type { Capabilities } from "../api/types.js";
 import { useCapabilities } from "./queries.js";
 
 /** An optional route group a panel depends on. */
-export type AuthDoor = "passkey" | "sso";
+export type AuthDoor = "passkey" | "totp" | "sso" | "passwordManagement" | "passwordReset";
 
 /** `pending`: no answer yet. `open`: mount the panel. `closed`: the server
  *  does not offer this door — do not mount, do not request. */
@@ -45,6 +57,14 @@ export type AuthDoorState = "pending" | "open" | "closed";
 /** Read one boolean the document may or may not carry. `undefined` = absent. */
 function flag(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
+}
+
+/** One sub-object of the document, or nothing when it is missing or not an object. */
+function section(caps: object, key: string): Record<string, unknown> | undefined {
+  const value: unknown = (caps as Record<string, unknown>)[key];
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
 
 /** Either flag on opens; both explicitly off closes; anything missing is unknown. */
@@ -57,37 +77,50 @@ function anyOn(a: boolean | undefined, b: boolean | undefined): boolean | undefi
 /**
  * What the capabilities document says about a door: `true` offered, `false`
  * not offered, `undefined` the document does not say (treated as offered).
+ * Any body — `null`, a string, a partial object — is accepted.
  */
 export function authDoorVerdict(
-  caps: Partial<Capabilities> | undefined,
+  caps: Partial<Capabilities> | null | undefined,
   door: AuthDoor
 ): boolean | undefined {
-  if (caps === undefined) return undefined;
-  const login = caps.login as Record<string, unknown> | undefined;
-  const registration = caps.registration as Record<string, unknown> | undefined;
+  if (typeof caps !== "object" || caps === null) return undefined;
   switch (door) {
     case "passkey":
-      return flag(login?.["passkey"]);
+      return flag(section(caps, "login")?.["passkey"]);
+    case "totp":
+      return flag(section(caps, "mfa")?.["totp"]);
     case "sso":
-      return anyOn(flag(login?.["sso"]), flag(registration?.["sso"]));
+      return anyOn(
+        flag(section(caps, "login")?.["sso"]),
+        flag(section(caps, "registration")?.["sso"])
+      );
+    case "passwordManagement":
+      return flag(section(caps, "password")?.["management"]);
+    case "passwordReset":
+      return flag(section(caps, "password")?.["reset"]);
   }
 }
 
 /**
  * Is this door mounted on the server? See the module doc for the rules.
  *
- * Latched: once a verdict exists, a later loading phase (a new observer
- * refetching an errored query) keeps it instead of flashing back to
- * `pending` and unmounting the panel.
+ * Fail-open on the FIRST failed attempt (`failureCount > 0`), not when the
+ * host's retries run out: with TanStack's default 3 retries and exponential
+ * backoff, waiting for `status === "error"` left the panel empty for ~7 s. The
+ * shared capabilities query keeps its retries for every other reader; only
+ * this verdict stops waiting. If a retry later succeeds, its answer wins.
+ *
+ * Latched: once a verdict exists, a later loading phase (a refetch, a new
+ * observer) keeps it instead of flashing back to `pending` and unmounting the
+ * panel; a refetch error with cached data keeps the cached answer.
  */
 export function useAuthDoor(door: AuthDoor): AuthDoorState {
   const caps = useCapabilities();
   const latched = useRef<AuthDoorState | null>(null);
   let next: AuthDoorState | null;
   if (caps.data !== undefined) {
-    // Data wins over a later refetch error: the last answer is still the answer.
     next = authDoorVerdict(caps.data, door) === false ? "closed" : "open";
-  } else if (caps.status === "error") {
+  } else if (caps.status === "error" || caps.failureCount > 0) {
     next = "open";
   } else {
     next = null;

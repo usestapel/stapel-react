@@ -16,8 +16,10 @@
  *   (g) Security log — AuditLogPanel
  *
  * Widgets over an optional server door gate themselves on capabilities
- * (`../model/doors.ts`): PasskeysManager renders nothing where passkeys are
- * off, because the server does not mount `passkey/*` there.
+ * (`../model/doors.ts`): PasswordChangePanel, TotpManager and PasskeysManager
+ * render nothing where their door is off, because the server does not mount
+ * those routes there. The password group goes with its door, the two-factor
+ * group when both of its doors are off.
  *
  * Composed rather than left as ungrouped tabs because a host wiring
  * `@stapel/shell-react`'s nav needs ONE component per menu item — this reads
@@ -35,6 +37,7 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { loadStateFromQuery, mapLoad, matchList, useT } from "@stapel/core";
 import type { WebauthnBinding } from "../headless/Passkey.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
+import { useAuthDoor } from "../model/doors.js";
 import { useCapabilities } from "../model/queries.js";
 import { AuditLogPanel } from "./security/AuditLogPanel.js";
 import { EmailChangePanel } from "./security/EmailChangePanel.js";
@@ -147,6 +150,12 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
   const lastVerdict = useRef(false);
   if (verdict !== null) lastVerdict.current = verdict;
   const showConnected = lastVerdict.current;
+  // The two-factor group holds two gated widgets; its heading shows once
+  // either door is open and goes when both are closed (`../model/doors.ts`).
+  const totpDoor = useAuthDoor("totp");
+  const passkeyDoor = useAuthDoor("passkey");
+  const showTwoFactor = totpDoor === "open" || passkeyDoor === "open";
+  const passwordDoor = useAuthDoor("passwordManagement");
   return (
     /* The security page paints its own ground. Every widget below is a
        self-wrapping `SkinTheme surface="bare"` card, so one `SkinTheme` here
@@ -176,17 +185,21 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
         <PhoneChangePanel />
       </Section>
 
-      <Section heading={t(AUTH_I18N_KEYS.secGroupPassword)}>
-        <PasswordChangePanel />
-      </Section>
+      {passwordDoor === "open" && (
+        <Section heading={t(AUTH_I18N_KEYS.secGroupPassword)}>
+          <PasswordChangePanel />
+        </Section>
+      )}
 
-      <Section heading={t(AUTH_I18N_KEYS.secGroupTwoFactor)}>
-        <TotpManager />
-        <PasskeysManager
-          {...(props.webauthnCreate !== undefined ? { webauthnCreate: props.webauthnCreate } : {})}
-          {...(props.emptyIcon !== undefined ? { emptyIcon: props.emptyIcon } : {})}
-        />
-      </Section>
+      {showTwoFactor && (
+        <Section heading={t(AUTH_I18N_KEYS.secGroupTwoFactor)}>
+          <TotpManager />
+          <PasskeysManager
+            {...(props.webauthnCreate !== undefined ? { webauthnCreate: props.webauthnCreate } : {})}
+            {...(props.emptyIcon !== undefined ? { emptyIcon: props.emptyIcon } : {})}
+          />
+        </Section>
+      )}
 
       <Section heading={t(AUTH_I18N_KEYS.secGroupDevices)}>
         <SessionsList {...(props.emptyIcon !== undefined ? { emptyIcon: props.emptyIcon } : {})} />

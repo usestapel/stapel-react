@@ -44,6 +44,7 @@ import {
 import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
 import { useFormat, useFormatFlowError, useT } from "@stapel/core";
 import { useQueryClient } from "@tanstack/react-query";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { TotpSetup } from "../../headless/TotpSetup.js";
 import type { DelayedChangeStatus } from "../../api/types.js";
 import {
@@ -456,9 +457,19 @@ function DisableDialogBody(props: { onDisabled: () => void }): ReactElement {
 /**
  * Full two-factor security screen: status + enable/replace/disable dialogs,
  * with a pending delayed-removal banner short-circuiting everything else
- * while one is in flight (same rule as `AuthenticatorChangePanel`).
+ * while one is in flight (same rule as `AuthenticatorChangePanel`). Renders
+ * nothing where capabilities say TOTP is off: the server does not mount
+ * `totp/*` there (`../../model/doors.ts`).
  */
 export function TotpManager(): ReactElement {
+  return (
+    <AuthDoorGate door="totp">
+      <TotpManagerBody />
+    </AuthDoorGate>
+  );
+}
+
+function TotpManagerBody(): ReactElement {
   const t = useT();
   const status = useSecurityStatus();
   const delayedStatus = useTotpDelayedChangeStatus();

@@ -24,6 +24,7 @@ import {
 } from "@stapel/core";
 import type { OtpChannel, PasswordMethodEntry } from "../../api/types.js";
 import { methodCapabilityLabel } from "../../model/channels.js";
+import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { PasswordChange } from "../../headless/PasswordChange.js";
 import type { PasswordChangeBag } from "../../headless/PasswordChange.js";
 import { useAuthSessionState } from "../../model/context.js";
@@ -199,8 +200,18 @@ function PanelCard(props: { children?: ReactNode }): ReactElement {
   );
 }
 
-/** Full password-change screen: tabs from the backend's `usePasswordMethods()`. */
+/** Full password-change screen: tabs from the backend's `usePasswordMethods()`.
+ *  Renders nothing where capabilities report `password.management: false`:
+ *  the server does not mount those routes there (`../../model/doors.ts`). */
 export function PasswordChangePanel(): ReactElement {
+  return (
+    <AuthDoorGate door="passwordManagement">
+      <PasswordChangeBody />
+    </AuthDoorGate>
+  );
+}
+
+function PasswordChangeBody(): ReactElement {
   const t = useT();
   const errorDisplay = useErrorDisplay(AUTH_I18N_KEYS.unknownError);
   const methods = usePasswordMethods();

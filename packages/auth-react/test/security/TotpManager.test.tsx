@@ -22,9 +22,14 @@ import type { AuthRuntime } from "../../src/model/runtime.js";
 import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { TotpManager } from "../../src/default/security/TotpManager.js";
-import { BASE } from "../helpers.js";
+import { BASE, capabilitiesDoc } from "../helpers.js";
 
-const server = setupServer();
+// The panel only mounts where the server offers TOTP (model/doors.ts).
+const server = setupServer(
+  http.get(`${BASE}/capabilities/`, () =>
+    HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false, totp: true }))
+  )
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();

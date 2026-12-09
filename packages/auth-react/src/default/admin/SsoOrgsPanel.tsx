@@ -198,7 +198,6 @@ function ProtocolFields(props: { protocol: SsoProtocol }): ReactElement {
   );
 }
 
-/** The operator's organization list, with create / edit / configure / delete. */
 /** The operator screen. On a deployment whose capabilities say SSO is off
  *  the server does not mount `sso/*` (`../../model/doors.ts`), so the screen
  *  states that instead of reading a route that would answer 404. */

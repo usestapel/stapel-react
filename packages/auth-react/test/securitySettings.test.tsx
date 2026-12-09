@@ -91,7 +91,12 @@ describe("<SecuritySettings/> — composed, grouped page", () => {
     // distinct from same-named widget Card titles (e.g. TotpManager's own
     // "Two-factor authentication" Card title, which is a `div`, not a heading).
     expect(screen.getByRole("heading", { level: 4, name: "Contact details" })).toBeDefined();
-    expect(screen.getByRole("heading", { level: 4, name: "Two-factor authentication" })).toBeDefined();
+    // The password and two-factor groups wait for their doors' verdict
+    // (`model/doors.ts`), so they get an explicit wait too.
+    expect(await screen.findByRole("heading", { level: 4, name: "Password" })).toBeDefined();
+    expect(
+      await screen.findByRole("heading", { level: 4, name: "Two-factor authentication" })
+    ).toBeDefined();
     expect(screen.getByRole("heading", { level: 4, name: "Devices & sessions" })).toBeDefined();
     // Depends on `useCapabilities()` resolving (the group hides until then —
     // see the dedicated hide/show test below), so it's the one heading

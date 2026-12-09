@@ -18,7 +18,11 @@ import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { PasswordChangePanel } from "../../src/default/security/PasswordChangePanel.js";
 import { BASE, testUser } from "../helpers.js";
 
-const server = setupServer();
+// The panel only mounts where the server offers password management
+// (model/doors.ts); a document without `password.*` leaves it open.
+const server = setupServer(
+  http.get(`${BASE}/capabilities/`, () => HttpResponse.json({ methods: [] }))
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();

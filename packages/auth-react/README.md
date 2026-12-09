@@ -285,25 +285,36 @@ function SignIn() {
 
 stapel-auth (0.55+) does not mount a door that is switched off, so its routes
 answer 404. Panels over such a door read `capabilities()` first and stay out of
-the way: `<PasskeysManager/>` (and so `<SecuritySettings/>`) renders nothing
-where `login.passkey` is false, and `<SsoOrgsPanel/>` says "SSO is off" where
-`login.sso` and `registration.sso` are both false. Neither sends its request
-there. A failed capabilities read or a missing key keeps the panel.
+the way, and none of them sends its request where the door is off:
 
-The same gate is exported for your own screens:
+| Panel | Hidden where capabilities report |
+|---|---|
+| `<PasskeysManager/>` | `login.passkey: false` |
+| `<TotpManager/>` | `mfa.totp: false` |
+| `<PasswordChangePanel/>` | `password.management: false` |
+| `<SsoOrgsPanel/>` | `login.sso` and `registration.sso` both false (says "SSO is off" instead) |
+
+`<SecuritySettings/>` follows: its password group goes with its panel, its
+two-factor group when both TOTP and passkeys are off. A failed capabilities
+read or a missing key keeps the panel — a server that does not send
+`password.*` keeps the password panel exactly as before. The panels render
+nothing until the first answer, and stop waiting after the first failed
+attempt rather than the host's retries.
+
+The default skin has no forgot-password screen. The `passwordReset` door
+(`password.reset`) is for yours, and the gate is exported for any host screen.
+The query hooks (`usePasskeys`, `useSsoOrgs`, …) are not gated: code that calls
+them directly gates its own screen.
 
 ```tsx
-import { AuthDoorGate, useAuthDoor } from "@stapel/auth-react";
+import { AuthDoorGate, PasswordReset, useAuthDoor } from "@stapel/auth-react";
 
-<AuthDoorGate door="passkey" closed={<p>Passkeys are off.</p>}>
-  <MyPasskeyList />
+<AuthDoorGate door="passwordReset">
+  <PasswordReset>{(bag) => <ForgotPasswordForm bag={bag} />}</PasswordReset>
 </AuthDoorGate>;
 
 const sso = useAuthDoor("sso"); // "pending" | "open" | "closed"
 ```
-
-`<PasswordChangePanel/>` always renders: the capabilities document does not
-yet report `AUTH_PASSWORD_MANAGEMENT` (stapel-auth 0.55.1).
 
 ## A sign-in page in any skin
 
