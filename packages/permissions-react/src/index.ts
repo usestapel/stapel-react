@@ -60,6 +60,7 @@ export {
   defaultPermissions,
   registerPermissionKind,
   usePermissionPrompt,
+  usePromptHostAttached,
   useHoldPermissionPrompts,
   usePermissionRequest,
   usePermissionStatus,

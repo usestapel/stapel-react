@@ -8,12 +8,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createI18n, I18nProvider } from "@stapel/core";
+import type { ReactElement } from "react";
 import {
   createPermissions,
   defineScenario,
   memoryPromptStore,
   PermissionsProvider,
   PermissionStatuses,
+  usePromptHostAttached,
 } from "../src/index.js";
 import type { PermissionPlatform, PermissionStatus } from "../src/index.js";
 import { PermissionPromptDialog, PermissionsHost, PERMISSION_PROMPT_TESTIDS } from "../src/default/index.js";
@@ -200,5 +202,41 @@ describe("the surface", () => {
     );
     expect(screen.getByText("Геолокация заблокирована")).toBeTruthy();
     expect(screen.getByTestId(PERMISSION_PROMPT_TESTIDS.secondary).textContent).toBe("Больше не показывать");
+  });
+});
+
+describe("usePromptHostAttached", () => {
+  function Probe(): ReactElement {
+    return <span data-testid="attached">{String(usePromptHostAttached())}</span>;
+  }
+
+  it("is false with no host and turns true when a PermissionsHost mounts, false again when it goes", () => {
+    const platform: PermissionPlatform = {
+      status: () => Promise.resolve(PermissionStatuses.canAsk),
+      request: () => Promise.resolve({ status: PermissionStatuses.granted(), prompted: true }),
+      openSettings: () => Promise.resolve(false),
+    };
+    const permissions = createPermissions({ platform, store: memoryPromptStore() });
+    const view = render(
+      <PermissionsProvider permissions={permissions}>
+        <Probe />
+      </PermissionsProvider>
+    );
+    expect(screen.getByTestId("attached").textContent).toBe("false");
+    expect(permissions.hasPromptHost()).toBe(false);
+    view.rerender(
+      <PermissionsProvider permissions={permissions}>
+        <Probe />
+        <PermissionsHost surface="sheet" />
+      </PermissionsProvider>
+    );
+    expect(screen.getByTestId("attached").textContent).toBe("true");
+    expect(permissions.hasPromptHost()).toBe(true);
+    view.rerender(
+      <PermissionsProvider permissions={permissions}>
+        <Probe />
+      </PermissionsProvider>
+    );
+    expect(screen.getByTestId("attached").textContent).toBe("false");
   });
 });

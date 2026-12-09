@@ -203,12 +203,14 @@ export class Permissions {
   attachHost(target: PromptHostTarget = "dialog"): () => void {
     const key = hostKey(target);
     this.hosts.set(key, (this.hosts.get(key) ?? 0) + 1);
+    this.notify();
     let detached = false;
     return () => {
       if (detached) return;
       detached = true;
       const left = (this.hosts.get(key) ?? 1) - 1;
       this.hosts.set(key, left);
+      this.notify();
       // The last host of this prompt went away (an inline ask unmounted with
       // its thread): nobody can answer it, so it is dismissed rather than left
       // blocking every request queued behind it.
@@ -217,10 +219,20 @@ export class Permissions {
     };
   }
 
+  /**
+   * Whether a host that draws `target`'s prompts is mounted now. A surface
+   * that should only offer an action when its rationale can be shown (rather
+   * than the browser asked cold) reads this; {@link subscribe} fires when it
+   * changes.
+   */
+  hasPromptHost(target: PromptHostTarget = "dialog"): boolean {
+    return (this.hosts.get(hostKey(target)) ?? 0) > 0;
+  }
+
   /** The prompt to draw now, null when none. */
   getPrompt: () => PermissionPrompt | null = () => this.current;
 
-  /** Calls `listener` whenever {@link getPrompt} changes. */
+  /** Calls `listener` whenever {@link getPrompt} or {@link hasPromptHost} changes. */
   subscribe: (listener: () => void) => () => void = (listener) => {
     this.listeners.add(listener);
     return () => {
@@ -230,6 +242,10 @@ export class Permissions {
 
   private setPrompt(prompt: PermissionPrompt | null): void {
     this.current = prompt;
+    this.notify();
+  }
+
+  private notify(): void {
     for (const listener of [...this.listeners]) listener();
   }
 

@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { browserPermissionPlatform } from "../browser/platform.js";
 import type { BrowserKindHandler } from "../browser/platform.js";
 import { createPermissions } from "../model/controller.js";
-import type { PermissionOutcome, PermissionPrompt, Permissions } from "../model/controller.js";
+import type { PermissionOutcome, PermissionPrompt, Permissions, PromptHostTarget } from "../model/controller.js";
 import type { PermissionKind } from "../model/kinds.js";
 import type { PermissionScenario } from "../model/scenario.js";
 import { repositoryPromptStore } from "../model/state.js";
@@ -78,6 +78,17 @@ export function usePermissionPrompt(scenarioId?: string): PermissionPrompt | nul
   if (prompt === null) return null;
   if (scenarioId === undefined) return prompt.scenario.surface === "dialog" ? prompt : null;
   return prompt.scenario.id === scenarioId ? prompt : null;
+}
+
+/**
+ * Whether the controller in context can show a rationale for `target` now: a
+ * `PermissionsHost` (or that inline scenario's host) is mounted. A surface
+ * whose action must not ask the browser cold offers it only while this holds.
+ */
+export function usePromptHostAttached(target: PromptHostTarget = "dialog"): boolean {
+  const permissions = usePermissions();
+  const read = useCallback(() => permissions.hasPromptHost(target), [permissions, target]);
+  return useSyncExternalStore(permissions.subscribe, read, () => false);
 }
 
 /**
