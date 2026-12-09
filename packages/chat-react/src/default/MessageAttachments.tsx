@@ -41,7 +41,7 @@
  */
 import { useCallback, useContext, useRef, useState } from "react";
 import type { CSSProperties, ReactElement } from "react";
-import { Button, Flex, Tag, Typography } from "antd";
+import { Flex, Typography } from "antd";
 import { Image } from "@stapel/image";
 import {
   actionAvailable,
@@ -66,6 +66,8 @@ import {
 } from "../model/attachments.js";
 import { readLocation } from "../model/location.js";
 import { LocationTile } from "./LocationTile.js";
+import { CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
+import { FileIcon, PauseIcon, PlayIcon } from "./icons.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { ChatRuntimeContext } from "../model/context.js";
 
@@ -88,14 +90,15 @@ const ALT_KEY: Readonly<Record<string, string>> = {
   audio: CHAT_I18N_KEYS.attachmentAudioAlt,
 };
 
-function frameStyle(maxWidth: number | string): CSSProperties {
+function frameStyle(maxWidth: number | string, inBubble = false): CSSProperties {
   return {
     width: "100%",
     maxWidth,
     // An element that declares its own width owns its own padding: measured
     // content-box, the document arm was wider than the column it sits in.
     boxSizing: "border-box",
-    borderRadius: radii.md,
+    // Inside a media bubble the stack clips to the bubble's own corners.
+    borderRadius: inBubble ? 0 : radii.md,
     overflow: "hidden",
     background: cssVar("surface-sunken"),
   };
@@ -156,16 +159,24 @@ function MetaNote(props: { attachment: Attachment }): ReactElement | null {
   );
 }
 
-/** image / gif — the ladder, and the lightbox a tap opens. */
+/** The shape a picture or clip draws at: the reserved aspect, clamped to 0.6..2. */
+function tileAspect(attachment: Attachment, fallback: number | null): number | null {
+  const aspect = reservedAspect(attachment) ?? fallback;
+  if (aspect === null) return null;
+  return Math.min(CHAT_GEOMETRY.pictureMaxAspect, Math.max(CHAT_GEOMETRY.pictureMinAspect, aspect));
+}
+
+/** image / gif — the ladder (tier from slot x DPR), and the lightbox a tap opens. */
 function Picture(props: {
   attachment: Attachment;
   maxWidth: number | string;
+  inBubble: boolean;
 }): ReactElement {
   const t = useT();
   const [open, setOpen] = useState(false);
   const image = attachmentToImage(props.attachment);
   const alt = t(ALT_KEY[props.attachment.type] ?? CHAT_I18N_KEYS.attachmentImageAlt);
-  const aspect = reservedAspect(props.attachment);
+  const aspect = tileAspect(props.attachment, null);
 
   return (
     <>
@@ -173,16 +184,18 @@ function Picture(props: {
           real action, and a keyboard has to be able to take it. */}
       <button
         type="button"
+        className={chatClass.focusable}
         onClick={() => {
           setOpen(true);
         }}
         aria-label={t(CHAT_I18N_KEYS.attachmentOpen)}
         style={{
-          ...frameStyle(props.maxWidth),
+          ...frameStyle(props.maxWidth, props.inBubble),
           padding: 0,
           border: "none",
           display: "block",
           cursor: "pointer",
+          ...(aspect === null ? {} : { aspectRatio: String(aspect) }),
         }}
         data-testid="chat-attachment-image"
         data-animated={String(isAnimated(props.attachment))}
@@ -196,10 +209,10 @@ function Picture(props: {
           style={{
             width: "100%",
             display: "block",
-            // The measured shape when there is one; `<Image>` supplies the
-            // shape `preview_kind` implies when there is not, and NOTHING for
+            // The clamped shape when the geometry is known; `<Image>` supplies
+            // the shape `preview_kind` implies when it is not, and NOTHING for
             // a still whose geometry has not arrived — see the header.
-            ...(aspect === null ? {} : { aspectRatio: String(aspect) }),
+            ...(aspect === null ? {} : { height: "100%", aspectRatio: String(aspect) }),
           }}
         />
       </button>
@@ -227,52 +240,83 @@ function Picture(props: {
 }
 
 /**
- * video — the poster, and a player that loads nothing until it is asked.
- *
- * `preload="none"` is the whole reason this is a native `<video>` with a poster
- * rather than a player that mounts loaded: a thread with six clips in it must
- * not pull six videos over somebody's phone connection to draw six still
- * frames. The poster is an image the CDN already made.
+ * video — the poster with a play disc and the length; the player mounts on
+ * the tap, so a thread with six clips pulls no video to draw six stills.
  */
 function Clip(props: {
   attachment: Attachment;
   maxWidth: number | string;
+  inBubble: boolean;
 }): ReactElement {
   const t = useT();
   const { attachment } = props;
+  const [playing, setPlaying] = useState(false);
   const poster = attachment.poster_url ?? undefined;
   const source = attachmentUrl(attachment, useApiBase());
-  const aspect = reservedAspect(attachment) ?? 16 / 9;
+  const aspect = tileAspect(attachment, 16 / 9) ?? 16 / 9;
+  const clock = clockOf(attachment.duration_ms);
+  const frame: CSSProperties = {
+    ...frameStyle(props.maxWidth, props.inBubble),
+    position: "relative",
+    aspectRatio: String(aspect),
+  };
 
-  if (source === null) {
-    // The ladder is empty and there is no URL on the wire: a poster with no
-    // clip behind it is still worth drawing, and claiming a player over
-    // nothing is not.
+  if (playing && source !== null) {
     return (
-      <div
-        style={{ ...frameStyle(props.maxWidth), aspectRatio: String(aspect) }}
-        data-testid="chat-attachment-video"
-      >
-        {poster === undefined ? null : (
-          <img
-            src={poster}
-            alt={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
-          />
-        )}
-      </div>
+      <video
+        controls
+        autoPlay
+        playsInline
+        preload="auto"
+        {...(poster === undefined ? {} : { poster })}
+        src={source}
+        aria-label={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
+        style={{ ...frame, display: "block" }}
+        data-testid="chat-attachment-video-player"
+      />
     );
   }
   return (
-    <video
-      controls
-      preload="none"
-      {...(poster === undefined ? {} : { poster })}
-      src={source}
-      aria-label={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
-      style={{ ...frameStyle(props.maxWidth), aspectRatio: String(aspect) }}
-      data-testid="chat-attachment-video"
-    />
+    <div style={frame} data-testid="chat-attachment-video">
+      {poster === undefined ? null : (
+        <img
+          src={poster}
+          alt={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
+          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+          data-testid="chat-attachment-video-poster"
+        />
+      )}
+      {clock === null ? null : (
+        <span
+          className={chatClass.badge}
+          style={{ left: CHAT_GEOMETRY.mediaBadgeOffset, top: CHAT_GEOMETRY.mediaBadgeOffset }}
+          data-testid="chat-attachment-video-duration"
+        >
+          {clock}
+        </span>
+      )}
+      {source === null ? null : (
+        <button
+          type="button"
+          className={`${chatClass.playDisc} ${chatClass.focusable}`}
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: "50%",
+            transform: "translate(-50%, -50%)",
+          }}
+          onClick={() => {
+            setPlaying(true);
+          }}
+          aria-label={t(CHAT_I18N_KEYS.attachmentPlayVideo)}
+          data-testid="chat-attachment-video-play"
+          data-analytics="none"
+          data-analytics-reason="business action — host app wraps with its own tracked()"
+        >
+          <PlayIcon />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -282,36 +326,22 @@ function Clip(props: {
  * The strip's 4:1 box already fixes the row's height ONCE the row has a
  * width; this is the floor underneath it, so a bubble that has not been laid
  * out yet, a strip that never arrives (`meta_status: "missing"`) and a strip
- * that does all draw the same row. A one-off geometry rather than a spacing
- * step, named here so the next person changes it in one place.
+ * that does all draw the same row.
  */
 export const VOICE_ROW_MIN_HEIGHT_PX = 48;
 
 /**
- * audio — the waveform, one control, and where the playhead is.
+ * audio — a 40 play disc, the waveform the CDN rendered with the playhead
+ * drawn over it, and the length under it on the left; the bubble's time and
+ * ticks sit on the same line at the right.
  *
- * The waveform is an IMAGE the CDN rendered (`showwavespic`, one ffmpeg pass in
- * the same run that measured the duration), so a client paints one `<img>`
- * rather than looping a canvas over a float array it would have to fetch and
- * decode. `preview_kind: "waveform"` is known from the type alone, which is why
- * the strip's box is reserved at 4:1 before any bytes exist, with
- * {@link VOICE_ROW_MIN_HEIGHT_PX} under it so the row cannot collapse before
- * layout — nothing in this arm moves when the strip, the length or the
- * playhead arrives.
- *
- * The element is a real `<audio>` with no `controls`: the browser's default
- * control bar is 300-odd pixels of chrome that would dwarf the strip, and the
- * three things a voice message needs are play/pause, how long it is and how
- * far it has got. The playhead is a fill drawn OVER the strip, driven by the
- * element's own `timeupdate`, and its denominator is the server's measured
- * length when there is one and the element's decoded duration otherwise —
- * so an unmeasured clip still shows progress once it plays, and the sentence
- * that says nobody measured it stays until then.
+ * The element is a real `<audio>` with no `controls`: the browser's control
+ * bar would dwarf the strip. The playhead's denominator is the server's
+ * measured length when there is one and the element's decoded duration
+ * otherwise — so an unmeasured clip still shows progress once it plays, and
+ * the sentence that says nobody measured it stays until then.
  */
-function Voice(props: {
-  attachment: Attachment;
-  maxWidth: number | string;
-}): ReactElement {
+function Voice(props: { attachment: Attachment }): ReactElement {
   const t = useT();
   const { attachment } = props;
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -329,16 +359,10 @@ function Voice(props: {
   const fraction =
     totalMs === null || totalMs <= 0 ? 0 : Math.min(1, Math.max(0, positionMs / totalMs));
   const percent = Math.round(fraction * 100);
-  /**
-   * A voice message whose ladder came back empty has no URL to play, and the
-   * reason is a FACT about this deployment's CDN — not "disabled for unknown
-   * reasons". The waveform and the length still draw: everything that is known
-   * about the clip is shown, and only the playing is refused.
-   */
+  // No URL to play is a FACT about this deployment's CDN: the waveform and
+  // the length still draw, and only the playing is refused, with its reason.
   const gate = useActionGate(
-    source === null
-      ? actionBlocked(CHAT_I18N_KEYS.attachmentNoLink)
-      : actionAvailable()
+    source === null ? actionBlocked(CHAT_I18N_KEYS.attachmentNoLink) : actionAvailable()
   );
 
   const toggle = useCallback((): void => {
@@ -346,10 +370,7 @@ function Voice(props: {
     if (element === null) return;
     if (element.paused) {
       void element.play().catch(() => {
-        // Autoplay policy, a decode failure, a source that 404s — all end the
-        // same way for this control: it is not playing. The reason belongs to
-        // the element's own error handling, not to a thrown promise nobody
-        // awaited.
+        // Autoplay policy, a decode failure, a source that 404s: not playing.
         setPlaying(false);
       });
     } else {
@@ -363,69 +384,65 @@ function Voice(props: {
     <Flex vertical gap={spacing[1]} data-testid="chat-attachment-audio">
       <Flex
         align="center"
-        gap={spacing[3]}
-        style={{
-          ...frameStyle(props.maxWidth),
-          minHeight: VOICE_ROW_MIN_HEIGHT_PX,
-          paddingInline: spacing[2],
-        }}
+        gap={CHAT_GEOMETRY.recordGap}
+        style={{ width: CHAT_GEOMETRY.voiceWidth, maxWidth: "100%", minHeight: VOICE_ROW_MIN_HEIGHT_PX }}
         data-testid="chat-attachment-audio-row"
       >
-        <Button
-          shape="circle"
+        <button
+          type="button"
+          className={`${chatClass.playDisc} ${chatClass.focusable}`}
           disabled={gate.disabled}
           onClick={toggle}
-          aria-label={t(
-            playing ? CHAT_I18N_KEYS.attachmentPause : CHAT_I18N_KEYS.attachmentPlay
-          )}
+          aria-label={t(playing ? CHAT_I18N_KEYS.attachmentPause : CHAT_I18N_KEYS.attachmentPlay)}
           aria-pressed={playing}
           data-testid="chat-attachment-audio-toggle"
           data-analytics="none"
           data-analytics-reason="business action — host app wraps with its own tracked()"
         >
-          {playing ? "❚❚" : "▶"}
-        </Button>
-        {/* The strip's box is reserved whether or not the bytes are here: the
-            shape follows from `preview_kind`, which follows from `type`. The
-            playhead is a fill over it — the same box, so it costs no height. */}
-        <div
-          style={{ flex: 1, aspectRatio: "4", minWidth: 0, position: "relative" }}
-          role="progressbar"
-          aria-label={t(CHAT_I18N_KEYS.attachmentProgress)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          data-testid="chat-attachment-progress"
-        >
-          {strip == null ? null : (
-            <img
-              src={strip}
-              alt={t(CHAT_I18N_KEYS.attachmentAudioAlt)}
-              style={{ width: "100%", height: "100%", objectFit: "fill", display: "block" }}
-              data-testid="chat-attachment-waveform"
-            />
-          )}
+          {playing ? <PauseIcon /> : <PlayIcon />}
+        </button>
+        <Flex vertical style={{ flex: 1, minWidth: 0 }}>
+          {/* The strip's box is reserved whether or not the bytes are here:
+              the shape follows from `preview_kind`, which follows from `type`. */}
           <div
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              insetBlock: 0,
-              insetInlineStart: 0,
-              width: `${String(percent)}%`,
-              background: cssVar("brand"),
-              opacity: 0.25,
-              pointerEvents: "none",
-            }}
-            data-testid="chat-attachment-playhead"
-          />
-        </div>
-        <Typography.Text type="secondary" data-testid="chat-attachment-duration">
-          {clock === null
-            ? t(CHAT_I18N_KEYS.attachmentDurationUnmeasured)
-            : playing || positionMs > 0
-              ? `${elapsed} / ${clock}`
-              : clock}
-        </Typography.Text>
+            style={{ width: "100%", aspectRatio: "4", maxHeight: CHAT_GEOMETRY.playDisc - 8, position: "relative" }}
+            role="progressbar"
+            aria-label={t(CHAT_I18N_KEYS.attachmentProgress)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            data-testid="chat-attachment-progress"
+          >
+            {strip == null ? null : (
+              <img
+                src={strip}
+                alt={t(CHAT_I18N_KEYS.attachmentAudioAlt)}
+                style={{ width: "100%", height: "100%", objectFit: "fill", display: "block" }}
+                data-testid="chat-attachment-waveform"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                insetBlock: 0,
+                insetInlineStart: 0,
+                width: `${String(percent)}%`,
+                background: cssVar("brand"),
+                opacity: 0.25,
+                pointerEvents: "none",
+              }}
+              data-testid="chat-attachment-playhead"
+            />
+          </div>
+          <Typography.Text type="secondary" style={{ fontSize: "var(--stapel-font-size-xs)" }} data-testid="chat-attachment-duration">
+            {clock === null
+              ? t(CHAT_I18N_KEYS.attachmentDurationUnmeasured)
+              : playing || positionMs > 0
+                ? `${elapsed} / ${clock}`
+                : clock}
+          </Typography.Text>
+        </Flex>
       </Flex>
       {gate.reason === null ? null : (
         <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
@@ -451,10 +468,8 @@ function Voice(props: {
             setPositionMs(Math.round(event.currentTarget.currentTime * 1000));
           }}
           onLoadedMetadata={(event) => {
-            // The element's own decoded length — the denominator for a clip
-            // the server never measured. Never written over the server's
-            // number when there is one: two answers to "how long" is the seam
-            // defect this fleet keeps finding.
+            // The element's decoded length — the denominator for a clip the
+            // server never measured; never written over the server's number.
             const seconds = event.currentTarget.duration;
             if (Number.isFinite(seconds) && seconds > 0) {
               setDecodedMs(Math.round(seconds * 1000));
@@ -468,56 +483,109 @@ function Voice(props: {
   );
 }
 
-/** file — facts and a way out, because no pixels for a PDF exist. */
-function Document(props: {
-  attachment: Attachment;
-  maxWidth: number | string;
-}): ReactElement {
+/** How many trailing characters of a file name stay visible past the ellipsis. */
+const NAME_TAIL = 8;
+
+/**
+ * A name cut in the middle: the head shrinks with an ellipsis, the tail (the
+ * extension and the last characters) always shows. The text content is the
+ * whole name.
+ */
+function MiddleEllipsis(props: { readonly text: string; readonly testId: string }): ReactElement {
+  const cut = Math.max(0, props.text.length - NAME_TAIL);
+  return (
+    <span
+      style={{ display: "flex", minWidth: 0, whiteSpace: "nowrap" }}
+      data-testid={props.testId}
+    >
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+        {props.text.slice(0, cut)}
+      </span>
+      <span style={{ flex: "none" }}>{props.text.slice(cut)}</span>
+    </span>
+  );
+}
+
+/** file — a type disc, the name cut in the middle, the size; the row downloads. */
+function Document(props: { attachment: Attachment; maxWidth: number | string }): ReactElement {
   const t = useT();
   const { locale } = useI18n();
   const { attachment } = props;
   const ext = attachmentExtension(attachment);
   const size = sizeOf(attachment.bytes, locale);
   const href = attachmentUrl(attachment, useApiBase());
-  return (
-    <Flex
-      vertical
-      gap={spacing[2]}
-      style={{ ...frameStyle(props.maxWidth), padding: spacing[3] }}
-      data-testid="chat-attachment-file"
-    >
-      <Flex align="center" gap={spacing[2]} wrap>
-        {ext === "" ? null : <Tag data-testid="chat-attachment-ext">{ext}</Tag>}
-        <Typography.Text ellipsis data-testid="chat-attachment-name">
-          {attachment.name ?? t(CHAT_I18N_KEYS.attachmentDocument)}
-        </Typography.Text>
-      </Flex>
-      <Flex align="center" gap={spacing[3]} wrap>
+  const name = attachment.name ?? t(CHAT_I18N_KEYS.attachmentDocument);
+  const row = (
+    <Flex align="center" gap={CHAT_GEOMETRY.recordGap} style={{ minWidth: 0 }}>
+      <span
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flex: "none",
+          width: CHAT_GEOMETRY.fileDisc,
+          height: CHAT_GEOMETRY.fileDisc,
+          borderRadius: "50%",
+          background: cssVar("brand"),
+          color: cssVar("text-on-accent"),
+          fontSize: "var(--stapel-font-size-xs)",
+          fontWeight: 600,
+        }}
+        aria-hidden={ext === "" ? "true" : undefined}
+      >
+        {ext === "" ? (
+          <span style={{ display: "inline-flex", width: CHAT_GEOMETRY.discIcon, height: CHAT_GEOMETRY.discIcon }}>
+            <FileIcon />
+          </span>
+        ) : (
+          <span data-testid="chat-attachment-ext">{ext}</span>
+        )}
+      </span>
+      <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
+        <MiddleEllipsis text={name} testId="chat-attachment-name" />
         {size === null ? null : (
-          <Typography.Text type="secondary" data-testid="chat-attachment-size">
+          <Typography.Text
+            type="secondary"
+            style={{ fontSize: "var(--stapel-font-size-xs)" }}
+            data-testid="chat-attachment-size"
+          >
             {size}
           </Typography.Text>
         )}
-        {href === null ? (
-          /* No `href` and no ladder: the absence is stated rather than a link
-             built out of the opaque key. */
-          <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
-            {t(CHAT_I18N_KEYS.attachmentNoLink)}
-          </Typography.Text>
-        ) : (
-          <Button
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            size="small"
-            data-testid="chat-attachment-download"
-            data-analytics="none"
-            data-analytics-reason="business action — host app wraps with its own tracked()"
-          >
-            {t(CHAT_I18N_KEYS.attachmentDownload)}
-          </Button>
-        )}
-      </Flex>
+      </span>
+    </Flex>
+  );
+  return (
+    <Flex
+      vertical
+      gap={spacing[1]}
+      style={{ width: CHAT_GEOMETRY.mapWidth, maxWidth: props.maxWidth, minWidth: 0 }}
+      data-testid="chat-attachment-file"
+    >
+      {href === null ? (
+        row
+      ) : (
+        <a
+          href={href}
+          download={attachment.name ?? true}
+          target="_blank"
+          rel="noreferrer"
+          className={`${chatClass.tileButton} ${chatClass.focusable}`}
+          aria-label={t(CHAT_I18N_KEYS.attachmentDownloadName, { name })}
+          data-testid="chat-attachment-download"
+          data-analytics="none"
+          data-analytics-reason="business action — host app wraps with its own tracked()"
+        >
+          {row}
+        </a>
+      )}
+      {href === null ? (
+        /* No `href` and no ladder: the absence is stated rather than a link
+           built out of the opaque key. */
+        <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
+          {t(CHAT_I18N_KEYS.attachmentNoLink)}
+        </Typography.Text>
+      ) : null}
       <MetaNote attachment={attachment} />
     </Flex>
   );
@@ -526,8 +594,21 @@ function Document(props: {
 export interface MessageAttachmentsProps {
   /** The message whose descriptors to draw. */
   readonly message: Parameters<typeof readAttachments>[0];
-  /** Width each attachment draws at. Default {@link ATTACHMENT_MAX_WIDTH_PX}. */
+  /** Width a picture or clip draws at. Default {@link ATTACHMENT_MAX_WIDTH_PX}. */
   readonly maxWidth?: number | string;
+  /**
+   * Drawn edge to edge inside a media bubble: the frames lose their own
+   * corners and the stack takes the bubble's. Default false.
+   */
+  readonly inBubble?: boolean;
+  /** A caption follows the stack (its bottom corners square off). */
+  readonly captioned?: boolean;
+}
+
+/** Whether every attachment draws edge to edge: pictures, clips and map points. */
+export function isMediaAttachment(attachment: Attachment): boolean {
+  const medium = attachmentMedium(attachment);
+  return medium === "image" || medium === "video" || medium === "location";
 }
 
 /**
@@ -543,43 +624,34 @@ export function MessageAttachments(
   const attachments = readAttachments(props.message);
   if (attachments.length === 0) return null;
   const maxWidth = props.maxWidth ?? ATTACHMENT_MAX_WIDTH_PX;
+  const inBubble = props.inBubble === true;
+  const allMedia = attachments.every(isMediaAttachment);
   return (
-    <Flex vertical gap={spacing[2]} data-testid="chat-attachments">
+    <Flex
+      vertical
+      gap={allMedia ? CHAT_GEOMETRY.pictureGap : spacing[2]}
+      className={inBubble ? chatClass.mediaStack : undefined}
+      data-captioned={inBubble ? String(props.captioned === true) : undefined}
+      data-testid="chat-attachments"
+    >
       {attachments.map((attachment, index) => {
         // Keyed on the CDN reference: it is the identity of the thing being
         // drawn, and an index key would re-use a video's element for the
         // picture that took its place.
+        const key = attachmentIdentity(attachment, index);
         switch (attachmentMedium(attachment)) {
           case "image":
-            return (
-              <Picture
-                key={attachmentIdentity(attachment, index)}
-                attachment={attachment}
-                maxWidth={maxWidth}
-              />
-            );
+            return <Picture key={key} attachment={attachment} maxWidth={maxWidth} inBubble={inBubble} />;
           case "video":
-            return (
-              <Clip key={attachmentIdentity(attachment, index)} attachment={attachment} maxWidth={maxWidth} />
-            );
+            return <Clip key={key} attachment={attachment} maxWidth={maxWidth} inBubble={inBubble} />;
           case "audio":
-            return (
-              <Voice key={attachmentIdentity(attachment, index)} attachment={attachment} maxWidth={maxWidth} />
-            );
+            return <Voice key={key} attachment={attachment} />;
           case "location": {
             const point = readLocation(attachment);
-            return point === null ? null : (
-              <LocationTile key={attachmentIdentity(attachment, index)} point={point} />
-            );
+            return point === null ? null : <LocationTile key={key} point={point} />;
           }
           case "file":
-            return (
-              <Document
-                key={attachmentIdentity(attachment, index)}
-                attachment={attachment}
-                maxWidth={maxWidth}
-              />
-            );
+            return <Document key={key} attachment={attachment} maxWidth={maxWidth} />;
         }
       })}
     </Flex>

@@ -57,7 +57,7 @@ import {
   ReplyIcon,
   RetryIcon,
 } from "./icons.js";
-import { MessageAttachments } from "./MessageAttachments.js";
+import { isMediaAttachment, MessageAttachments } from "./MessageAttachments.js";
 
 /** The hoisted composition sheet. Rendered by every surface that uses it. */
 export function ChatSkinStyle(): ReactElement {
@@ -214,15 +214,14 @@ function useShrinkWrap(
   }, [bubble, text, content]);
 }
 
-/** Whether every attachment is a picture or a clip — a bubble drawn edge to edge. */
+/** Whether every attachment is a picture, a clip or a map — a bubble drawn edge to edge. */
 function isMediaOnly(attachments: readonly Attachment[]): boolean {
-  return (
-    attachments.length > 0 &&
-    attachments.every((item) => {
-      const medium = attachmentMedium(item);
-      return medium === "image" || medium === "video";
-    })
-  );
+  return attachments.length > 0 && attachments.every(isMediaAttachment);
+}
+
+/** A voice note alone: the bubble's time sits on the length's line. */
+function isVoiceOnly(attachments: readonly Attachment[]): boolean {
+  return attachments.length > 0 && attachments.every((item) => attachmentMedium(item) === "audio");
 }
 
 interface BubbleProps {
@@ -250,9 +249,7 @@ export function MessageBubble(props: BubbleProps): ReactElement {
   const drawn =
     attachments.length > 0
       ? attachments
-      : ((props.pendingAttachments ?? []).filter(
-          (item) => typeof item.key === "string" && typeof item.type === "string"
-        ) as Attachment[]);
+      : readAttachments({ attachments: [...(props.pendingAttachments ?? [])] as Attachment[] });
   const media = notice === null && isMediaOnly(drawn);
   const body = notice !== null ? t(notice) : message.body;
   const hasText = body !== "";
@@ -318,7 +315,9 @@ export function MessageBubble(props: BubbleProps): ReactElement {
       {drawn.length > 0 && notice === null ? (
         <MessageAttachments
           message={{ attachments: [...drawn] }}
-          {...(media ? { maxWidth: CHAT_GEOMETRY.pictureMaxWidth } : {})}
+          {...(media
+            ? { maxWidth: CHAT_GEOMETRY.pictureMaxWidth, inBubble: true, captioned: hasText }
+            : {})}
         />
       ) : null}
       {hasText ? (
@@ -338,7 +337,11 @@ export function MessageBubble(props: BubbleProps): ReactElement {
       <span
         className={media && !hasText ? `${chatClass.meta} ${chatClass.metaOnMedia}` : chatClass.meta}
         data-testid="chat-message-meta"
-        style={!hasText && !media ? { position: "static", justifyContent: "flex-end" } : undefined}
+        style={
+          !hasText && !media && !isVoiceOnly(drawn)
+            ? { position: "static", justifyContent: "flex-end" }
+            : undefined
+        }
       >
         {meta}
       </span>
@@ -771,7 +774,9 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
           locale={locale}
           quoted={quoted}
           quotedName={nameOf(quoted)}
-          pendingAttachments={line.variables.descriptors ?? []}
+          pendingAttachments={
+            line.variables.descriptors ?? ((line.variables.attachments ?? []) as readonly Partial<Attachment>[])
+          }
         />
         {status === "failed" ? (
           <span className={chatClass.failed} data-testid="chat-outbox-failed">

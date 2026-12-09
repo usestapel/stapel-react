@@ -101,6 +101,7 @@ export interface ChatClassNames {
   readonly meta: string;
   readonly metaSpacer: string;
   readonly metaOnMedia: string;
+  readonly mediaStack: string;
   readonly quote: string;
   readonly day: string;
   readonly dayFloat: string;
@@ -148,6 +149,7 @@ export const chatClass: ChatClassNames = {
   meta: `${C}-meta`,
   metaSpacer: `${C}-meta-spacer`,
   metaOnMedia: `${C}-meta-media`,
+  mediaStack: `${C}-media-stack`,
   quote: `${C}-quote`,
   day: `${C}-day`,
   dayFloat: `${C}-day-float`,
@@ -233,6 +235,9 @@ export function chatSkinCss(): string {
       `color:${v("text")};overflow-wrap:anywhere;width:fit-content;user-select:none;-webkit-user-select:none}`,
     `@media (pointer:fine){.${chatClass.bubble}{user-select:text;-webkit-user-select:text}}`,
     `.${chatClass.bubble}.${chatClass.media}{padding:${px(G.pictureInset)}}`,
+    `.${chatClass.bubble}.${chatClass.media} .${chatClass.mediaStack}{border-radius:inherit;overflow:hidden}`,
+    `.${chatClass.bubble}.${chatClass.media} .${chatClass.mediaStack}[data-captioned="true"]{` +
+      `border-bottom-left-radius:0;border-bottom-right-radius:0}`,
     `.${chatClass.bubble}.${chatClass.media} .${chatClass.text}{padding:${px(G.bubbleMediaPadding)} ${px(
       G.bubblePaddingInline - G.pictureInset
     )} ${px(G.bubblePaddingBlock - G.pictureInset)}}`,

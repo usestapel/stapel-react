@@ -110,6 +110,7 @@ export { StartCallButton } from "./StartCallButton.js";
 export type { StartCallButtonProps } from "./StartCallButton.js";
 export {
   ATTACHMENT_MAX_WIDTH_PX,
+  isMediaAttachment,
   MessageAttachments,
   VOICE_ROW_MIN_HEIGHT_PX,
 } from "./MessageAttachments.js";

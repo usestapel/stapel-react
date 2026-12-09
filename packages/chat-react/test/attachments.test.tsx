@@ -16,7 +16,7 @@
  *   4. nothing anywhere asks the CDN — the descriptors arrive with the thread,
  *      and a per-bubble describe would undo the batch the backend provides.
  */
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
@@ -320,11 +320,19 @@ describe("each medium gets its own arm", () => {
         />
       </Localized>
     );
-    const video = screen.getByTestId("chat-attachment-video");
-    expect(video.tagName).toBe("VIDEO");
-    // A thread with six clips must not pull six videos to draw six stills.
-    expect(video.getAttribute("preload")).toBe("none");
-    expect(video.getAttribute("poster")).toBe("https://cdn.test/p.webp");
+    // A thread with six clips must not pull six videos to draw six stills:
+    // the tile is the poster, a play disc and the length — no <video> yet.
+    const tile = screen.getByTestId("chat-attachment-video");
+    expect(tile.querySelector("video")).toBeNull();
+    expect(screen.getByTestId("chat-attachment-video-poster").getAttribute("src")).toBe(
+      "https://cdn.test/p.webp"
+    );
+    expect(screen.getByTestId("chat-attachment-video-duration").textContent).toBe("0:13");
+    fireEvent.click(screen.getByTestId("chat-attachment-video-play"));
+    const player = screen.getByTestId("chat-attachment-video-player");
+    expect(player.tagName).toBe("VIDEO");
+    expect(player.getAttribute("src")).toBe("https://cdn.test/clip.mp4");
+    expect(player.getAttribute("poster")).toBe("https://cdn.test/p.webp");
   });
 
   it("a voice message is the waveform, its length, and one control", () => {
@@ -769,5 +777,55 @@ describe("the preview is an enhancement, never a condition", () => {
       URL.createObjectURL = create;
       URL.revokeObjectURL = revoke;
     }
+  });
+});
+
+describe("the bubble tiles", () => {
+  it("a picture's box is clamped to 0.6..2, however wide the photo", () => {
+    render(
+      <Localized>
+        <MessageAttachments message={withAttachments(attachment({ aspect: 5 }))} />
+      </Localized>
+    );
+    expect(screen.getByTestId("chat-attachment-image").style.aspectRatio).toBe("2");
+    cleanup();
+    render(
+      <Localized>
+        <MessageAttachments message={withAttachments(attachment({ aspect: 0.2 }))} />
+      </Localized>
+    );
+    expect(screen.getByTestId("chat-attachment-image").style.aspectRatio).toBe("0.6");
+  });
+
+  it("a file is one row that downloads: the type disc, the whole name, the size", () => {
+    const name = "quarterly-report-with-a-very-long-name-2026.pdf";
+    render(
+      <Localized>
+        <MessageAttachments
+          message={withAttachments(
+            attachment({
+              key: "file/x",
+              type: "file",
+              name,
+              ext: ".pdf",
+              bytes: 2_500_000,
+              preview_b64: null,
+              preview_kind: null,
+              variants: [],
+              href: "https://chat.test/chat/api/v1/messages/m/attachments/0",
+            } as Partial<Attachment>)
+          )}
+        />
+      </Localized>
+    );
+    const link = screen.getByTestId("chat-attachment-download");
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("download")).toBe(name);
+    expect(link.getAttribute("aria-label")).toContain(name);
+    // Cut in the middle on screen, whole in the text: the tail keeps the extension.
+    const shown = screen.getByTestId("chat-attachment-name");
+    expect(shown.textContent).toBe(name);
+    expect(shown.lastElementChild?.textContent).toBe("2026.pdf");
+    expect(screen.getByTestId("chat-attachment-ext").textContent).toBe("PDF");
   });
 });
