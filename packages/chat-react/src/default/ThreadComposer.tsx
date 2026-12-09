@@ -9,7 +9,7 @@
  * and posts the message the moment the uploads settle. Voice keeps its own
  * gesture flow: the release is the confirmation.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Button, Flex, Input, Typography } from "antd";
 import { STAPEL_UI_KEYS, useI18n, useT } from "@stapel/core";
@@ -59,6 +59,32 @@ export interface ImageEditorSlotProps {
 
 /** Renders the host's editor inside the picture preview. Absent: no Edit button. */
 export type ImageEditorSlot = (props: ImageEditorSlotProps) => ReactNode;
+
+/** `@stapel/image/editor`, fetched the first time Edit is pressed. */
+const LazyImageEditor = lazy(() =>
+  import("@stapel/image/editor").then((module) => ({ default: module.ImageEditor }))
+);
+
+/**
+ * The default skin's editor: `@stapel/image/editor`'s `<ImageEditor>`, loaded
+ * on demand so the chat bundle does not carry it until someone edits. An
+ * unchanged result hands back the source.
+ */
+export const defaultImageEditor: ImageEditorSlot = (props) => (
+  <Suspense fallback={<span data-testid="chat-preview-editor-loading" />}>
+    {/* The editor fills its box; the sheet gives it most of the screen. */}
+    <div style={{ height: "70vh", display: "flex", flexDirection: "column" }}>
+    <LazyImageEditor
+      source={props.source}
+      onDone={(result) => {
+        props.onDone({ blob: result.changed ? result.blob : props.source, edit: result.edit });
+      }}
+      onCancel={props.onCancel}
+      data-testid="chat-image-editor"
+    />
+    </div>
+  </Suspense>
+);
 
 /** Sharing a point. */
 export interface ChatLocationOptions {

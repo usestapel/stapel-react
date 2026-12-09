@@ -101,7 +101,7 @@ describe("the confirm preview", () => {
   function panel(options: {
     sent: unknown[];
     upload: AttachmentUpload;
-    editor?: boolean;
+    editor?: boolean | null;
   }): void {
     render(
       <TestHarness server={chatServer(options.sent)}>
@@ -109,6 +109,7 @@ describe("the confirm preview", () => {
         <ConversationThreadPanel
           conversationId={CONVERSATION_ID}
           upload={options.upload}
+          {...(options.editor === null ? { renderImageEditor: null } : {})}
           {...(options.editor === true
             ? {
                 renderImageEditor: (props: {
@@ -144,7 +145,6 @@ describe("the confirm preview", () => {
     fireEvent.change(input, { target: { files: [png()] } });
     expect(await screen.findByTestId("chat-preview")).toBeTruthy();
     expect(screen.getByTestId("chat-preview-caption")).toBeTruthy();
-    expect(screen.queryByTestId("chat-preview-edit")).toBeNull();
     fireEvent.click(screen.getByTestId("chat-preview-cancel"));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
@@ -183,7 +183,30 @@ describe("the confirm preview", () => {
     expect(screen.queryByTestId("chat-preview-caption")).toBeNull();
   });
 
-  it("the Edit button exists only when the host plugged an editor in, and its blob is what uploads", async () => {
+  it("the default skin offers Edit with @stapel/image's editor, loaded on the press", async () => {
+    panel({ sent: [], upload: () => Promise.resolve({ key: "image/x" }) });
+    fireEvent.change(await screen.findByTestId("chat-attach-media-input"), {
+      target: { files: [png()] },
+    });
+    fireEvent.click(await screen.findByTestId("chat-preview-edit"));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("chat-image-editor") ?? screen.queryByTestId("chat-preview-editor-loading")
+      ).toBeTruthy();
+    });
+    expect(screen.queryByTestId("chat-preview-send")).toBeNull();
+  });
+
+  it("`renderImageEditor={null}` takes the Edit button away", async () => {
+    panel({ sent: [], upload: () => Promise.resolve({ key: "image/x" }), editor: null });
+    fireEvent.change(await screen.findByTestId("chat-attach-media-input"), {
+      target: { files: [png()] },
+    });
+    expect(await screen.findByTestId("chat-preview-send")).toBeTruthy();
+    expect(screen.queryByTestId("chat-preview-edit")).toBeNull();
+  });
+
+  it("a host's editor replaces the default, and its blob is what uploads", async () => {
     const sent: unknown[] = [];
     const seen: AttachmentUploadRequest[] = [];
     const upload: AttachmentUpload = (request) => {

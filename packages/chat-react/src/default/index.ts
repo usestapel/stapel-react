@@ -131,6 +131,7 @@ export { recordingClock, useVoiceComposer } from "./VoiceComposer.js";
 export {
   AttachPreview,
   CHAT_LOCATION_SCENARIO,
+  defaultImageEditor,
   ThreadComposer,
   useSendWhenSettled,
 } from "./ThreadComposer.js";

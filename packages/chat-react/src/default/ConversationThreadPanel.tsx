@@ -30,7 +30,7 @@ import type {
 } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { DEFAULT_VOICE_MAX_MS } from "./ComposeAttachments.js";
-import { ThreadComposer } from "./ThreadComposer.js";
+import { defaultImageEditor, ThreadComposer } from "./ThreadComposer.js";
 import type { ChatLocationOptions, ImageEditorSlot } from "./ThreadComposer.js";
 import { ChatMapProvider } from "./LocationTile.js";
 import type { ChatMapOptions } from "../model/maps.js";
@@ -164,11 +164,12 @@ export interface ConversationThreadPanelProps {
   /** The static map behind a shared point (tiles, attribution, zoom, external link). */
   map?: ChatMapOptions;
   /**
-   * An image editor for the picture preview. Present: an Edit button opens it
-   * in place of the picture; it hands back the edited blob (and its own edit
-   * record). Absent: no Edit button.
+   * The image editor in the picture preview: an Edit button opens it in place
+   * of the picture and it hands back the edited blob (and its own edit
+   * record). Default: `@stapel/image/editor`, loaded when Edit is first
+   * pressed. `null`: no Edit button.
    */
-  renderImageEditor?: ImageEditorSlot;
+  renderImageEditor?: ImageEditorSlot | null;
 }
 
 /** What the header-actions slot is told. */
@@ -306,7 +307,7 @@ function Composer(props: {
   maxAttachments: number | undefined;
   voice: boolean | VoiceComposeOptions | undefined;
   location: boolean | ChatLocationOptions | undefined;
-  renderImageEditor: ImageEditorSlot | undefined;
+  renderImageEditor: ImageEditorSlot | null | undefined;
   replyTo: ChatMessage | null;
   replyName: string | null;
   editing: ChatMessage | null;
@@ -353,9 +354,9 @@ function Composer(props: {
                 ? {}
                 : props.location
           }
-          {...(props.renderImageEditor === undefined
+          {...(props.renderImageEditor === null
             ? {}
-            : { renderImageEditor: props.renderImageEditor })}
+            : { renderImageEditor: props.renderImageEditor ?? defaultImageEditor })}
         />
       )}
     </MessageComposer>

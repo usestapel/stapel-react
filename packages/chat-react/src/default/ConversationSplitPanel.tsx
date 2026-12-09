@@ -145,7 +145,7 @@ export interface ConversationSplitPanelProps {
   /** The static map's overrides — forwarded to `<ConversationThreadPanel map>`. */
   map?: ChatMapOptions;
   /** The picture preview's editor — forwarded to `<ConversationThreadPanel renderImageEditor>`. */
-  renderImageEditor?: ImageEditorSlot;
+  renderImageEditor?: ImageEditorSlot | null;
   /**
    * What the OPEN thread's composer already says — forwarded to
    * `<ConversationThreadPanel initialText>`, where the two rules are.
