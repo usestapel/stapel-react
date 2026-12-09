@@ -27,6 +27,7 @@ import {
   attachmentTypeForFile,
   attachmentUrl,
   isAnimated,
+  resolveAttachmentHref,
   isAttachmentOnly,
   readAttachments,
   registerChatI18n,
@@ -159,6 +160,66 @@ describe("reading the descriptors", () => {
     const voice = attachment({ key: "audio/x", type: "audio", variants: [] });
     expect(attachmentUrl(voice)).toBeNull();
     expect(attachmentToImage(voice).url).toBe("");
+  });
+});
+
+describe("the stable link — `href` before any signed URL", () => {
+  const HREF = "/chat/api/v1/conversations/c1/messages/m1/attachments/0";
+
+  it("a document opens at the module's own link, resolved against the API host", () => {
+    const doc = attachment({ key: "file/x", type: "file", variants: [], href: HREF });
+    expect(attachmentUrl(doc, "https://api.example/chat/api/v1")).toBe(
+      `https://api.example${HREF}`
+    );
+  });
+
+  it("a video plays from `href`, never from the short-lived ladder URL", () => {
+    const clip = attachment({
+      key: "video/x",
+      type: "video",
+      href: HREF,
+      variants: [{ tier: "original", url: "https://cdn.test/v.mp4?sig=short" }],
+    });
+    expect(attachmentUrl(clip, "https://api.example/chat/api/v1")).toBe(
+      `https://api.example${HREF}`
+    );
+  });
+
+  it("a relative API base leaves the path for the page to resolve", () => {
+    expect(resolveAttachmentHref(HREF, "/chat/api/v1")).toBe(HREF);
+    expect(resolveAttachmentHref(HREF, null)).toBe(HREF);
+    expect(resolveAttachmentHref("https://x.test/a", "https://api.example")).toBe(
+      "https://x.test/a"
+    );
+  });
+
+  it("without `href` the ladder is the fallback, and nothing is the honest answer", () => {
+    expect(attachmentUrl(attachment())).toBe("https://cdn.test/i/orig.jpg");
+    expect(attachmentUrl(attachment({ type: "file", variants: [], href: null }))).toBeNull();
+  });
+
+  it("the document row downloads through `href` inside a mounted runtime", () => {
+    render(
+      <TestHarness server={mockServer({})}>
+        <MessageAttachments
+          message={withAttachments(
+            attachment({
+              key: "file/x",
+              type: "file",
+              name: "invoice.pdf",
+              ext: ".pdf",
+              preview_b64: null,
+              preview_kind: null,
+              variants: [],
+              href: HREF,
+            } as Partial<Attachment>)
+          )}
+        />
+      </TestHarness>
+    );
+    const link = screen.getByTestId("chat-attachment-download");
+    expect(link.getAttribute("href")).toBe(`https://chat.test${HREF}`);
+    expect(screen.queryByTestId("chat-attachment-no-link")).toBeNull();
   });
 });
 

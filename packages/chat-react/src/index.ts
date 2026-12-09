@@ -379,6 +379,7 @@ export {
   attachmentToImage,
   attachmentUrl,
   isAnimated,
+  resolveAttachmentHref,
   isAttachmentOnly,
   readAttachments,
   reservedAspect,

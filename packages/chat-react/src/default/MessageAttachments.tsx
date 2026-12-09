@@ -39,7 +39,7 @@
  * where an eye skips it and a support agent finds it. Ten attachments with one
  * broken ref still render ten.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import type { CSSProperties, ReactElement } from "react";
 import { Button, Flex, Tag, Typography } from "antd";
 import { Image } from "@stapel/image";
@@ -64,6 +64,16 @@ import {
   reservedAspect,
 } from "../model/attachments.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
+import { ChatRuntimeContext } from "../model/context.js";
+
+/**
+ * The chat API base, when a runtime is mounted: `href` is a server path and is
+ * resolved against it. A skin rendered outside `<ChatProvider>` (a catalogue
+ * frame) resolves against the page instead.
+ */
+function useApiBase(): string | null {
+  return useContext(ChatRuntimeContext)?.client.baseUrl ?? null;
+}
 
 /** How wide an attachment draws before the bubble constrains it. */
 export const ATTACHMENT_MAX_WIDTH_PX = 320;
@@ -228,7 +238,7 @@ function Clip(props: {
   const t = useT();
   const { attachment } = props;
   const poster = attachment.poster_url ?? undefined;
-  const source = attachmentUrl(attachment);
+  const source = attachmentUrl(attachment, useApiBase());
   const aspect = reservedAspect(attachment) ?? 16 / 9;
 
   if (source === null) {
@@ -305,7 +315,7 @@ function Voice(props: {
   const [playing, setPlaying] = useState(false);
   const [positionMs, setPositionMs] = useState(0);
   const [decodedMs, setDecodedMs] = useState<number | null>(null);
-  const source = attachmentUrl(attachment);
+  const source = attachmentUrl(attachment, useApiBase());
   const measuredMs =
     typeof attachment.duration_ms === "number" && attachment.duration_ms > 0
       ? attachment.duration_ms
@@ -465,7 +475,7 @@ function Document(props: {
   const { attachment } = props;
   const ext = attachmentExtension(attachment);
   const size = sizeOf(attachment.bytes, locale);
-  const href = attachmentUrl(attachment);
+  const href = attachmentUrl(attachment, useApiBase());
   return (
     <Flex
       vertical
@@ -486,10 +496,8 @@ function Document(props: {
           </Typography.Text>
         )}
         {href === null ? (
-          /* NOT a link built out of the key. A describe snapshot carries no
-             canonical URL for a document, and inventing one out of an opaque
-             reference is the single thing the CDN seam refuses to do — so the
-             absence is stated instead. Recorded as an upstream gap. */
+          /* No `href` and no ladder: the absence is stated rather than a link
+             built out of the opaque key. */
           <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
             {t(CHAT_I18N_KEYS.attachmentNoLink)}
           </Typography.Text>

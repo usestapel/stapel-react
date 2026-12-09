@@ -231,16 +231,50 @@ export function attachmentToImage(attachment: Attachment): StapelImage {
 }
 
 /**
+ * The wire's stable link, made absolute against the API base when it can be.
+ *
+ * stapel-chat writes `href` as a server path (`/chat/api/v1/conversations/…/
+ * attachments/<index>`), so a root-relative value is resolved against the
+ * ORIGIN of the runtime's `baseUrl` — the host the API lives on, which is not
+ * necessarily the page's. With no absolute base the path is returned as-is and
+ * the browser resolves it against the page, which is the same-origin case.
+ */
+export function resolveAttachmentHref(
+  href: string,
+  base?: string | null
+): string {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return href;
+  if (base != null && /^[a-z][a-z0-9+.-]*:\/\//i.test(base)) {
+    try {
+      return new URL(href, base).toString();
+    } catch {
+      return href;
+    }
+  }
+  return href;
+}
+
+/**
  * The URL a medium can honestly be opened at, or `null`.
  *
- * A video reaches one through the ladder or its poster's sibling; a document
- * reaches NONE — a describe snapshot carries no canonical URL for a file and
- * there is no field on the wire that holds one. `null` is the honest answer,
- * and a skin draws the document without a download link rather than with a
- * link built out of the opaque key. Recorded as an upstream gap rather than
- * worked around.
+ * `href` first: it is the module's own link that does not expire — every
+ * request re-checks the reader's access and redirects to a freshly signed URL —
+ * so a download button and a `<video src>` keep working long after a signed
+ * ladder URL would have lapsed. The ladder is the fallback for a deployment
+ * that sends no `href` (no CDN metadata, or a non-media type), and `null` is
+ * the answer when neither exists: a link built out of the opaque key is the one
+ * thing this seam refuses to invent.
+ *
+ * `base` is the chat runtime's `baseUrl`; see {@link resolveAttachmentHref}.
  */
-export function attachmentUrl(attachment: Attachment): string | null {
+export function attachmentUrl(
+  attachment: Attachment,
+  base?: string | null
+): string | null {
+  const href = attachment.href;
+  if (typeof href === "string" && href !== "") {
+    return resolveAttachmentHref(href, base);
+  }
   const image = attachmentToImage(attachment);
   if (image.url !== "") return image.url;
   return null;
