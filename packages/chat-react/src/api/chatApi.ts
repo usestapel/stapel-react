@@ -198,6 +198,14 @@ export interface ChatApi {
     messageId: string,
     reason?: string
   ): Promise<ChatMessage>;
+  /** `PATCH …/messages/{id}` — the author changes the text. Answers the message. */
+  editMessage(
+    conversationId: string,
+    messageId: string,
+    body: string
+  ): Promise<ChatMessage>;
+  /** `DELETE …/messages/{id}` — the author deletes it. Answers the tombstone. */
+  deleteMessage(conversationId: string, messageId: string): Promise<ChatMessage>;
   /** `POST …/messages/{id}/unhide` — lift a hide; the message is re-delivered whole. */
   unhideMessage(conversationId: string, messageId: string): Promise<ChatMessage>;
   /**
@@ -281,6 +289,19 @@ export function createChatApi(client: StapelClient): ChatApi {
       client.post(
         messagePath(conversationId, messageId, "hide"),
         reason !== undefined && reason !== "" ? { reason } : {},
+        mutating()
+      ),
+
+    editMessage: (conversationId, messageId, body) =>
+      client.patch(
+        `${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+        { body },
+        mutating()
+      ),
+
+    deleteMessage: (conversationId, messageId) =>
+      client.delete(
+        `${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`,
         mutating()
       ),
 

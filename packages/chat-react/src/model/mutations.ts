@@ -8,6 +8,7 @@ import type {
 } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
 import type {
+  Attachment,
   ChatMessage,
   Conversation,
   ConversationPage,
@@ -67,6 +68,12 @@ export interface SendMessageVariables {
    * requests `mention` notifications tells them. Sent only when non-empty.
    */
   readonly mentionIds?: readonly string[];
+  /**
+   * What the attachments looked like when they were sent — the upload's own
+   * render snapshot. NEVER sent: it exists so a pending or failed line can be
+   * drawn with its pictures while the persisted row has not arrived.
+   */
+  readonly descriptors?: readonly Partial<Attachment>[];
 }
 
 /**
@@ -92,6 +99,7 @@ export function useSendMessage(
     StapelApiError,
     SendMessageVariables
   > = {
+    mutationKey: chatQueryKeys.send(conversationId),
     mutationFn: (vars) =>
       api.sendMessage(conversationId, {
         body: vars.body,

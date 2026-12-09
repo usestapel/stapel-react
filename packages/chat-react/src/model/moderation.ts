@@ -96,6 +96,30 @@ export function useUnhideMessage(): UseMutationResult<ChatMessage, StapelApiErro
   });
 }
 
+export interface EditMessageVariables extends MessageRefVariables {
+  readonly body: string;
+}
+
+/** `PATCH …/messages/{id}` — the author's edit, folded in place. */
+export function useEditMessage(): UseMutationResult<ChatMessage, StapelApiError, EditMessageVariables> {
+  const api = useChatApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars) => api.editMessage(vars.conversationId, vars.messageId, vars.body),
+    onSuccess: (message, vars) => settleMessage(queryClient, vars.conversationId, message),
+  });
+}
+
+/** `DELETE …/messages/{id}` — the author's delete; the tombstone replaces the row. */
+export function useDeleteMessage(): UseMutationResult<ChatMessage, StapelApiError, MessageRefVariables> {
+  const api = useChatApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars) => api.deleteMessage(vars.conversationId, vars.messageId),
+    onSuccess: (message, vars) => settleMessage(queryClient, vars.conversationId, message),
+  });
+}
+
 export interface MoveMessageVariables extends MessageRefVariables {
   /** A room of the same scope the caller may post in. */
   readonly targetConversationId: string;

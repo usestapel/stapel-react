@@ -1,0 +1,911 @@
+/**
+ * THE MESSAGES, AS A MESSENGER DRAWS THEM.
+ *
+ * Day chips (with a floating copy while scrolling), runs of one sender with
+ * 2 between lines and 6 between runs, bubbles whose corners and tail say where
+ * a line sits in its run, the time and the ticks inline at the end of the last
+ * text line, and the lines still in flight or failed drawn as outgoing bubbles
+ * from the send mutation's own state.
+ *
+ * Actions: right-click opens a menu at the pointer, a long press opens the
+ * same actions as a sheet, a double click / double tap and a swipe toward the
+ * start edge reply.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactElement,
+  ReactNode,
+  RefObject,
+} from "react";
+import { Dropdown, Flex } from "antd";
+import type { MenuProps } from "antd";
+import { useMutationState, useQueryClient } from "@tanstack/react-query";
+import { STAPEL_UI_KEYS, useT } from "@stapel/core";
+import { spacing } from "@stapel/tokens-antd";
+import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
+import type { Attachment, ChatMessage, Conversation } from "../api/types.js";
+import { readAttachments, attachmentMedium } from "../model/attachments.js";
+import { chatMessageNoticeKey } from "../model/messageState.js";
+import { useDeleteMessage } from "../model/moderation.js";
+import { useSendMessage } from "../model/mutations.js";
+import type { SendMessageVariables } from "../model/mutations.js";
+import { chatQueryKeys } from "../model/queryKeys.js";
+import type { ChatPeopleDirectory } from "../model/slots.js";
+import { systemLineText } from "../model/systemLines.js";
+import {
+  dayLabelKind,
+  messageReceipt,
+  threadLayout,
+} from "../model/threadLayout.js";
+import type {
+  BubblePosition,
+  MessageReceipt,
+  ThreadLayoutMessage,
+} from "../model/threadLayout.js";
+import { CHAT_I18N_KEYS } from "../i18n/keys.js";
+import { CHAT_GEOMETRY, CHAT_STYLE_HREF, chatClass, chatSkinCss } from "./chatSkin.js";
+import {
+  ClockIcon,
+  CopyIcon,
+  DeleteIcon,
+  DoubleCheckIcon,
+  CheckIcon,
+  EditIcon,
+  ErrorIcon,
+  ReplyIcon,
+  RetryIcon,
+} from "./icons.js";
+import { MessageAttachments } from "./MessageAttachments.js";
+
+/** The hoisted composition sheet. Rendered by every surface that uses it. */
+export function ChatSkinStyle(): ReactElement {
+  return (
+    <style href={CHAT_STYLE_HREF} precedence="default">
+      {chatSkinCss()}
+    </style>
+  );
+}
+
+/** A line's delivery state as the bubble draws it. */
+export type BubbleStatus = "persisted" | "pending" | "failed";
+
+/** What the reader can do to a line, decided by the panel. */
+export interface MessageActionHandlers {
+  /** Absent when this thread cannot be written in (closed room). */
+  readonly onReply?: (message: ChatMessage) => void;
+  /** Absent when this thread cannot be written in. */
+  readonly onEdit?: (message: ChatMessage) => void;
+}
+
+function timeOf(iso: string, locale: string): string {
+  const time = Date.parse(iso);
+  return Number.isNaN(time)
+    ? ""
+    : new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(time);
+}
+
+function dayLabel(date: Date, locale: string, t: (key: string) => string): string {
+  switch (dayLabelKind(date, new Date())) {
+    case "today":
+      return t(CHAT_I18N_KEYS.threadToday);
+    case "yesterday":
+      return t(CHAT_I18N_KEYS.threadYesterday);
+    case "this_year":
+      return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(date);
+    case "older":
+      return new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(date);
+  }
+}
+
+/** The time, the edited mark and the ticks; one copy draws, one reserves room. */
+function MetaContent(props: {
+  readonly time: string;
+  readonly edited: boolean;
+  readonly own: boolean;
+  readonly status: BubbleStatus;
+  readonly receipt: MessageReceipt | null;
+  /** The invisible copy that reserves room at the end of the text: no names, no ids. */
+  readonly ghost?: boolean;
+}): ReactElement {
+  const t = useT();
+  const ghost = props.ghost === true;
+  const tick = (() => {
+    if (!props.own) return null;
+    if (ghost) {
+      return props.status === "failed" ? null : <TickSvg>{null}</TickSvg>;
+    }
+    if (props.status === "pending") {
+      return (
+        <span role="img" aria-label={t(CHAT_I18N_KEYS.messageSending)} data-testid="chat-message-pending">
+          <TickSvg>
+            <ClockIcon />
+          </TickSvg>
+        </span>
+      );
+    }
+    if (props.status === "failed") return null;
+    const label =
+      props.receipt === "read"
+        ? CHAT_I18N_KEYS.messageRead
+        : props.receipt === "delivered"
+          ? CHAT_I18N_KEYS.messageDelivered
+          : CHAT_I18N_KEYS.messageSent;
+    return (
+      <span
+        role="img"
+        aria-label={t(label)}
+        data-testid="chat-message-receipt"
+        data-receipt={props.receipt ?? "sent"}
+        style={props.receipt === "read" ? { color: "var(--stapel-brand)" } : undefined}
+      >
+        <TickSvg>{props.receipt === "sent" ? <CheckIcon /> : <DoubleCheckIcon />}</TickSvg>
+      </span>
+    );
+  })();
+  return (
+    <>
+      {props.edited ? <span>{t(CHAT_I18N_KEYS.messageEdited)}</span> : null}
+      <time>{props.time}</time>
+      {tick}
+    </>
+  );
+}
+
+function TickSvg(props: { readonly children: ReactNode }): ReactElement {
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        width: CHAT_GEOMETRY.ticks,
+        height: CHAT_GEOMETRY.ticks,
+      }}
+    >
+      {props.children}
+    </span>
+  );
+}
+
+/**
+ * The bubble shrinks to its widest line once its text wraps, so a two-line
+ * message does not carry a strip of empty bubble at the end of its short
+ * line. The ROW is observed and the bubble is written, so the measurement
+ * never decides the size of the thing it measures.
+ */
+function useShrinkWrap(
+  bubble: RefObject<HTMLDivElement | null>,
+  text: RefObject<HTMLElement | null>,
+  content: string
+): void {
+  useLayoutEffect(() => {
+    const box = bubble.current;
+    const paragraph = text.current;
+    if (box === null || paragraph === null) return;
+    const fit = (): void => {
+      box.style.width = "";
+      if (typeof document.createRange !== "function") return;
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      if (typeof range.getClientRects !== "function") return;
+      const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+      const lines = new Set(rects.map((rect) => Math.round(rect.top)));
+      if (lines.size < 2) return;
+      const left = Math.min(...rects.map((rect) => rect.left));
+      const right = Math.max(...rects.map((rect) => rect.right));
+      const chrome =
+        box.getBoundingClientRect().width - paragraph.getBoundingClientRect().width;
+      box.style.width = `${String(Math.ceil(right - left + chrome))}px`;
+    };
+    fit();
+    const row = box.parentElement;
+    if (row === null || typeof ResizeObserver === "undefined") return;
+    let width = row.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const next = row.getBoundingClientRect().width;
+      if (next === width) return;
+      width = next;
+      fit();
+    });
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+    };
+  }, [bubble, text, content]);
+}
+
+/** Whether every attachment is a picture or a clip — a bubble drawn edge to edge. */
+function isMediaOnly(attachments: readonly Attachment[]): boolean {
+  return (
+    attachments.length > 0 &&
+    attachments.every((item) => {
+      const medium = attachmentMedium(item);
+      return medium === "image" || medium === "video";
+    })
+  );
+}
+
+interface BubbleProps {
+  readonly message: ChatMessage;
+  readonly own: boolean;
+  readonly position: BubblePosition;
+  readonly status: BubbleStatus;
+  readonly receipt: MessageReceipt | null;
+  readonly locale: string;
+  readonly quoted: ChatMessage | null | undefined;
+  readonly quotedName: string | null;
+  readonly onQuote?: (messageId: string) => void;
+  /** Attachments to draw when the row has none of its own yet (a pending send). */
+  readonly pendingAttachments?: readonly Partial<Attachment>[];
+}
+
+/** One bubble — surface, corners, tail, content and inline meta. */
+export function MessageBubble(props: BubbleProps): ReactElement {
+  const t = useT();
+  const { message, own, position } = props;
+  const bubble = useRef<HTMLDivElement | null>(null);
+  const text = useRef<HTMLParagraphElement | null>(null);
+  const notice = chatMessageNoticeKey(message);
+  const attachments = readAttachments(message);
+  const drawn =
+    attachments.length > 0
+      ? attachments
+      : ((props.pendingAttachments ?? []).filter(
+          (item) => typeof item.key === "string" && typeof item.type === "string"
+        ) as Attachment[]);
+  const media = notice === null && isMediaOnly(drawn);
+  const body = notice !== null ? t(notice) : message.body;
+  const hasText = body !== "";
+  useShrinkWrap(bubble, text, body);
+  const tail = position === "last" || position === "single";
+  const time = timeOf(message.created_at, props.locale);
+  const metaProps = {
+    time,
+    edited: message.edited === true && notice === null,
+    own,
+    status: props.status,
+    receipt: props.receipt,
+  };
+  const meta = <MetaContent {...metaProps} />;
+  const classes = [
+    chatClass.bubble,
+    own ? chatClass.own : chatClass.theirs,
+    chatClass.pos(position),
+    tail ? chatClass.tail : "",
+    media ? chatClass.media : "",
+  ]
+    .filter((name) => name !== "")
+    .join(" ");
+  return (
+    <div
+      ref={bubble}
+      className={classes}
+      data-testid="chat-bubble"
+      data-position={position}
+      data-own={String(own)}
+      data-status={props.status}
+    >
+      {message.reply_to != null && message.reply_to !== "" ? (
+        <button
+          type="button"
+          className={`${chatClass.quote} ${chatClass.focusable}`}
+          onClick={() => {
+            if (message.reply_to != null) props.onQuote?.(message.reply_to);
+          }}
+          data-testid="chat-bubble-quote"
+          data-analytics="none"
+          data-analytics-reason="navigation inside the thread to the quoted line; no business action"
+        >
+          <span style={{ display: "block", color: "var(--stapel-brand)", fontWeight: 600 }}>
+            {props.quotedName ?? t(CHAT_I18N_KEYS.messageQuoteMissing)}
+          </span>
+          <span
+            style={{
+              display: "block",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {props.quoted == null
+              ? t(CHAT_I18N_KEYS.messageQuoteMissing)
+              : props.quoted.body !== ""
+                ? props.quoted.body
+                : t(CHAT_I18N_KEYS.listPreviewAttachment)}
+          </span>
+        </button>
+      ) : null}
+      {drawn.length > 0 && notice === null ? (
+        <MessageAttachments
+          message={{ attachments: [...drawn] }}
+          {...(media ? { maxWidth: CHAT_GEOMETRY.pictureMaxWidth } : {})}
+        />
+      ) : null}
+      {hasText ? (
+        <p
+          ref={text}
+          className={chatClass.text}
+          style={notice !== null ? { fontStyle: "italic", opacity: 0.8 } : undefined}
+        >
+          <span data-testid={notice !== null ? "chat-message-notice" : "chat-message-body"}>
+            {body}
+          </span>
+          <span className={chatClass.metaSpacer} aria-hidden="true">
+            <MetaContent {...metaProps} ghost />
+          </span>
+        </p>
+      ) : null}
+      <span
+        className={media && !hasText ? `${chatClass.meta} ${chatClass.metaOnMedia}` : chatClass.meta}
+        data-testid="chat-message-meta"
+        style={!hasText && !media ? { position: "static", justifyContent: "flex-end" } : undefined}
+      >
+        {meta}
+      </span>
+    </div>
+  );
+}
+
+/** A pending or failed send, read from the mutation cache. */
+interface OutboxLine {
+  readonly id: number;
+  readonly status: "pending" | "error";
+  readonly variables: SendMessageVariables;
+  readonly submittedAt: number;
+}
+
+function useOutbox(conversationId: string): OutboxLine[] {
+  return useMutationState<OutboxLine | null>({
+    filters: { mutationKey: chatQueryKeys.send(conversationId) },
+    select: (mutation) => {
+      const state = mutation.state;
+      if (state.status !== "pending" && state.status !== "error") return null;
+      const variables = state.variables as SendMessageVariables | undefined;
+      if (variables === undefined) return null;
+      return {
+        id: mutation.mutationId,
+        status: state.status,
+        variables,
+        submittedAt: state.submittedAt,
+      };
+    },
+  }).filter((line): line is OutboxLine => line !== null);
+}
+
+function outboxMessage(
+  line: OutboxLine,
+  conversationId: string,
+  viewerId: string | null
+): ChatMessage {
+  return {
+    id: `outbox-${String(line.id)}`,
+    conversation_id: conversationId,
+    seq: Number.MAX_SAFE_INTEGER,
+    rev_seq: 0,
+    kind: "text",
+    body: line.variables.body,
+    created_at: new Date(line.submittedAt === 0 ? Date.now() : line.submittedAt).toISOString(),
+    sender_id: viewerId,
+    reply_to: line.variables.replyTo ?? null,
+    attachments: [],
+  };
+}
+
+interface RowGestures {
+  readonly onReply: (() => void) | null;
+  readonly onMenu: (() => void) | null;
+}
+
+/**
+ * Touch gestures on a row: long press opens the actions, a swipe toward the
+ * start edge past 56 replies, a double tap replies. The row follows the finger
+ * and springs back.
+ */
+function useRowGestures(gestures: RowGestures): {
+  readonly offset: number;
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  readonly onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  readonly onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  readonly onPointerCancel: () => void;
+} {
+  const [offset, setOffset] = useState(0);
+  const start = useRef<{ x: number; y: number; at: number; axis: "x" | "y" | null } | null>(null);
+  const press = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef(0);
+  const clearPress = (): void => {
+    if (press.current !== null) clearTimeout(press.current);
+    press.current = null;
+  };
+  useEffect(() => clearPress, []);
+  return {
+    offset,
+    onPointerDown: (event) => {
+      if (event.pointerType === "mouse") return;
+      start.current = { x: event.clientX, y: event.clientY, at: Date.now(), axis: null };
+      clearPress();
+      if (gestures.onMenu !== null) {
+        const open = gestures.onMenu;
+        press.current = setTimeout(() => {
+          press.current = null;
+          start.current = null;
+          setOffset(0);
+          open();
+        }, 500);
+      }
+    },
+    onPointerMove: (event) => {
+      const origin = start.current;
+      if (origin === null) return;
+      const dx = event.clientX - origin.x;
+      const dy = event.clientY - origin.y;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearPress();
+      if (origin.axis === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+        origin.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      }
+      if (origin.axis === "x" && gestures.onReply !== null) {
+        setOffset(Math.max(-CHAT_GEOMETRY.swipeReply * 1.3, Math.min(0, dx)));
+      }
+    },
+    onPointerUp: (event) => {
+      const origin = start.current;
+      clearPress();
+      start.current = null;
+      if (origin === null) return;
+      const dx = event.clientX - origin.x;
+      if (origin.axis === "x" && dx <= -CHAT_GEOMETRY.swipeReply) gestures.onReply?.();
+      setOffset(0);
+      if (origin.axis === null && Date.now() - origin.at < 250) {
+        const now = Date.now();
+        if (now - lastTap.current < 300) {
+          lastTap.current = 0;
+          gestures.onReply?.();
+        } else {
+          lastTap.current = now;
+        }
+      }
+    },
+    onPointerCancel: () => {
+      clearPress();
+      start.current = null;
+      setOffset(0);
+    },
+  };
+}
+
+interface MessageAction {
+  readonly key: string;
+  readonly label: string;
+  readonly icon: ReactElement;
+  readonly danger?: boolean;
+  readonly run: () => void;
+}
+
+function MessageRowView(props: {
+  readonly item: ThreadLayoutMessage;
+  readonly groupStart: boolean;
+  readonly bubble: ReactElement;
+  readonly actions: readonly MessageAction[];
+  readonly onReply: (() => void) | null;
+  readonly testId: string;
+}): ReactElement {
+  const t = useT();
+  const [sheet, setSheet] = useState(false);
+  const gestures = useRowGestures({
+    onReply: props.onReply,
+    onMenu: props.actions.length > 0 ? () => setSheet(true) : null,
+  });
+  const items: MenuProps["items"] = props.actions.map((action) => ({
+    key: action.key,
+    label: action.label,
+    icon: <span style={{ display: "inline-flex", width: spacing[4], height: spacing[4] }}>{action.icon}</span>,
+    danger: action.danger === true,
+  }));
+  const run = (key: string): void => {
+    props.actions.find((action) => action.key === key)?.run();
+  };
+  const row = (
+    <div
+      className={[
+        chatClass.row,
+        props.item.own ? chatClass.rowOwn : "",
+        props.groupStart ? chatClass.rowGroupStart : "",
+      ]
+        .filter((name) => name !== "")
+        .join(" ")}
+      style={gestures.offset === 0 ? undefined : { transform: `translateX(${String(gestures.offset)}px)`, transition: "none" }}
+      data-testid={props.testId}
+      data-message-id={props.item.message.id}
+      data-seq={props.item.message.seq}
+      onPointerDown={gestures.onPointerDown}
+      onPointerMove={gestures.onPointerMove}
+      onPointerUp={gestures.onPointerUp}
+      onPointerCancel={gestures.onPointerCancel}
+      onDoubleClick={(event: ReactMouseEvent) => {
+        if (props.onReply === null) return;
+        event.preventDefault();
+        window.getSelection()?.removeAllRanges();
+        props.onReply();
+      }}
+      data-analytics="none"
+      data-analytics-reason="message gestures open the reply or the actions menu; the actions themselves are business actions the host wraps"
+    >
+      {props.bubble}
+    </div>
+  );
+  if (props.actions.length === 0) return row;
+  return (
+    <>
+      <Dropdown
+        trigger={["contextMenu"]}
+        menu={{
+          items,
+          onClick: (info) => {
+            run(info.key);
+          },
+        }}
+        data-analytics="none"
+        data-analytics-reason="the message actions are business actions the host wraps"
+      >
+        {row}
+      </Dropdown>
+      <SkinDialog
+        open={sheet}
+        onClose={() => {
+          setSheet(false);
+        }}
+        surface="sheet"
+        title={t(CHAT_I18N_KEYS.messageMenu)}
+        dismissLabel={t(STAPEL_UI_KEYS.dismiss)}
+        data-testid="chat-message-sheet"
+      >
+        <Flex vertical gap={spacing[1]}>
+          {props.actions.map((action) => (
+            <button
+              key={action.key}
+              type="button"
+              className={`${chatClass.menuItem} ${chatClass.focusable}`}
+              style={action.danger === true ? { color: "var(--stapel-error)" } : undefined}
+              onClick={() => {
+                setSheet(false);
+                action.run();
+              }}
+              data-testid={`chat-message-action-${action.key}`}
+              data-analytics="none"
+              data-analytics-reason="the message actions are business actions the host wraps"
+            >
+              {action.icon}
+              {action.label}
+            </button>
+          ))}
+        </Flex>
+      </SkinDialog>
+    </>
+  );
+}
+
+export interface ThreadMessagesProps extends MessageActionHandlers {
+  readonly conversationId: string;
+  readonly messages: readonly ChatMessage[];
+  readonly conversation: Conversation | undefined;
+  readonly viewerId: string | null;
+  readonly locale: string;
+  readonly directory: ChatPeopleDirectory;
+  readonly renderSystemMessage: ((message: ChatMessage) => ReactNode) | undefined;
+}
+
+/** The thread's lines as a messenger draws them. */
+export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
+  const t = useT();
+  const { conversationId, viewerId, locale, directory } = props;
+  const list = useRef<HTMLDivElement | null>(null);
+  const outbox = useOutbox(conversationId);
+  const queryClient = useQueryClient();
+  const resend = useSendMessage(conversationId);
+  const deletion = useDeleteMessage();
+  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+  const floating = useFloatingDay(list);
+
+  const byId = new Map(props.messages.map((message) => [message.id, message]));
+  const nameOf = (message: ChatMessage | null | undefined): string | null => {
+    if (message == null) return null;
+    if (viewerId !== null && message.sender_id === viewerId) {
+      return t(CHAT_I18N_KEYS.messageYou);
+    }
+    if (message.sender_id == null) return null;
+    return directory.lookup(message.sender_id)?.displayName ?? t(CHAT_I18N_KEYS.personSomeone);
+  };
+  const jumpTo = useCallback((messageId: string): void => {
+    const target = list.current?.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(messageId)}"]`
+    );
+    target?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, []);
+
+  const removeMutation = (id: number): void => {
+    const cache = queryClient.getMutationCache();
+    const found = cache.getAll().find((mutation) => mutation.mutationId === id);
+    if (found !== undefined) cache.remove(found);
+  };
+
+  const actionsFor = (message: ChatMessage, own: boolean): MessageAction[] => {
+    const actions: MessageAction[] = [];
+    const live = chatMessageNoticeKey(message) === null;
+    if (!live) return actions;
+    if (props.onReply !== undefined) {
+      const reply = props.onReply;
+      actions.push({
+        key: "reply",
+        label: t(CHAT_I18N_KEYS.messageReply),
+        icon: <ReplyIcon />,
+        run: () => {
+          reply(message);
+        },
+      });
+    }
+    if (message.body !== "" && typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
+      actions.push({
+        key: "copy",
+        label: t(CHAT_I18N_KEYS.messageCopy),
+        icon: <CopyIcon />,
+        run: () => {
+          void navigator.clipboard.writeText(message.body).catch(() => undefined);
+        },
+      });
+    }
+    if (own && props.onEdit !== undefined && message.body !== "") {
+      const edit = props.onEdit;
+      actions.push({
+        key: "edit",
+        label: t(CHAT_I18N_KEYS.messageEdit),
+        icon: <EditIcon />,
+        run: () => {
+          edit(message);
+        },
+      });
+    }
+    if (own) {
+      actions.push({
+        key: "delete",
+        label: t(CHAT_I18N_KEYS.messageDelete),
+        icon: <DeleteIcon />,
+        danger: true,
+        run: () => {
+          setDeleting(message);
+        },
+      });
+    }
+    return actions;
+  };
+
+  const layout = threadLayout(props.messages, viewerId);
+  const rendered: ReactElement[] = [];
+  let previousOwn: boolean | null = null;
+  for (const item of layout) {
+    if (item.kind === "day") {
+      rendered.push(
+        <span
+          key={`day-${item.dayKey}`}
+          className={chatClass.day}
+          data-testid="chat-day"
+          data-day={item.dayKey}
+        >
+          {dayLabel(item.date, locale, t)}
+        </span>
+      );
+      previousOwn = null;
+      continue;
+    }
+    const { message } = item;
+    if (item.system) {
+      const said =
+        props.renderSystemMessage?.(message) ??
+        systemLineText(message.body, t, (userId) => directory.lookup(userId)?.displayName ?? null);
+      rendered.push(
+        <div
+          key={message.id}
+          className={chatClass.system}
+          data-testid="chat-message"
+          data-message-id={message.id}
+          data-seq={message.seq}
+        >
+          <span data-testid="chat-system-body">{said ?? message.body}</span>
+        </div>
+      );
+      previousOwn = null;
+      continue;
+    }
+    const groupStart = item.position === "first" || item.position === "single";
+    const quoted = message.reply_to != null ? byId.get(message.reply_to) : undefined;
+    const reply = props.onReply;
+    rendered.push(
+      <MessageRowView
+        key={message.id}
+        item={item}
+        groupStart={groupStart && previousOwn !== null}
+        testId="chat-message"
+        actions={actionsFor(message, item.own)}
+        onReply={
+          reply !== undefined && chatMessageNoticeKey(message) === null
+            ? () => {
+                reply(message);
+              }
+            : null
+        }
+        bubble={
+          <MessageBubble
+            message={message}
+            own={item.own}
+            position={item.position}
+            status="persisted"
+            receipt={item.own ? messageReceipt(message, props.conversation, viewerId) : null}
+            locale={locale}
+            quoted={quoted}
+            quotedName={nameOf(quoted)}
+            onQuote={jumpTo}
+          />
+        }
+      />
+    );
+    previousOwn = item.own;
+  }
+
+  outbox.forEach((line, index) => {
+    const message = outboxMessage(line, conversationId, viewerId);
+    const status: BubbleStatus = line.status === "pending" ? "pending" : "failed";
+    const quoted = message.reply_to != null ? byId.get(message.reply_to) : undefined;
+    rendered.push(
+      <Flex
+        key={message.id}
+        vertical
+        align="flex-end"
+        data-testid="chat-outbox"
+        data-status={status}
+        style={{ marginTop: index === 0 ? CHAT_GEOMETRY.gapBetweenGroups : CHAT_GEOMETRY.gapInGroup }}
+      >
+        <MessageBubble
+          message={message}
+          own
+          position="single"
+          status={status}
+          receipt={null}
+          locale={locale}
+          quoted={quoted}
+          quotedName={nameOf(quoted)}
+          pendingAttachments={line.variables.descriptors ?? []}
+        />
+        {status === "failed" ? (
+          <span className={chatClass.failed} data-testid="chat-outbox-failed">
+            <span
+              role="img"
+              aria-label={t(CHAT_I18N_KEYS.messageFailed)}
+              style={{ display: "inline-flex", width: CHAT_GEOMETRY.errorIcon, height: CHAT_GEOMETRY.errorIcon }}
+            >
+              <ErrorIcon />
+            </span>
+            <button
+              type="button"
+              className={`${chatClass.menuItem} ${chatClass.focusable}`}
+              style={{ width: "auto", minHeight: 0, padding: "2px 6px", color: "var(--stapel-error)" }}
+              onClick={() => {
+                removeMutation(line.id);
+                resend.mutate(line.variables);
+              }}
+              data-testid="chat-outbox-retry"
+              data-analytics="none"
+              data-analytics-reason="business action — host app wraps with its own tracked()"
+            >
+              <RetryIcon />
+              {t(CHAT_I18N_KEYS.messageRetry)}
+            </button>
+            <button
+              type="button"
+              className={`${chatClass.menuItem} ${chatClass.focusable}`}
+              style={{ width: "auto", minHeight: 0, padding: "2px 6px" }}
+              onClick={() => {
+                removeMutation(line.id);
+              }}
+              data-testid="chat-outbox-discard"
+              data-analytics="none"
+              data-analytics-reason="business action — host app wraps with its own tracked()"
+            >
+              {t(CHAT_I18N_KEYS.messageDiscard)}
+            </button>
+          </span>
+        ) : null}
+      </Flex>
+    );
+  });
+
+  return (
+    <div ref={list} className={chatClass.list} data-testid="chat-messages">
+      <ChatSkinStyle />
+      <div
+        className={`${chatClass.dayFloat}${floating.visible ? ` ${chatClass.dayFloatOn}` : ""}`}
+        aria-hidden="true"
+        data-testid="chat-day-float"
+      >
+        {floating.label === null ? null : <span className={chatClass.day}>{floating.label}</span>}
+      </div>
+      {rendered}
+      <SkinConfirm
+        open={deleting !== null}
+        danger
+        title={t(CHAT_I18N_KEYS.messageDeleteConfirm)}
+        confirmLabel={t(CHAT_I18N_KEYS.messageDelete)}
+        confirming={deletion.isPending}
+        onCancel={() => {
+          setDeleting(null);
+        }}
+        onConfirm={() => {
+          const target = deleting;
+          if (target === null) return;
+          deletion.mutate(
+            { conversationId, messageId: target.id },
+            {
+              onSettled: () => {
+                setDeleting(null);
+              },
+            }
+          );
+        }}
+        data-testid="chat-message-delete"
+      />
+    </div>
+  );
+}
+
+/**
+ * The floating day chip: while the list scrolls, the day of the topmost
+ * visible line is shown pinned at the top, and it fades about a second after
+ * scrolling stops. Hidden while that day's own chip is still in view.
+ */
+function useFloatingDay(list: RefObject<HTMLDivElement | null>): {
+  readonly visible: boolean;
+  readonly label: string | null;
+} {
+  const [state, setState] = useState<{ visible: boolean; label: string | null }>({
+    visible: false,
+    label: null,
+  });
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onScroll = (): void => {
+      const root = list.current;
+      if (root === null) return;
+      const top = root.getBoundingClientRect().top;
+      const scroller = scrollParentTop(root);
+      const edge = Math.max(top, scroller);
+      const chips = Array.from(root.querySelectorAll<HTMLElement>("[data-testid='chat-day']"));
+      let current: HTMLElement | null = null;
+      for (const chip of chips) {
+        if (chip.getBoundingClientRect().top <= edge + 4) current = chip;
+      }
+      if (current === null) return;
+      setState({ visible: true, label: current.textContent });
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        setState((previous) => ({ ...previous, visible: false }));
+      }, 1000);
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [list]);
+  return state;
+}
+
+/** The top edge of the nearest scrolling ancestor, or the viewport's. */
+function scrollParentTop(element: HTMLElement): number {
+  let node = element.parentElement;
+  while (node !== null) {
+    const overflow = getComputedStyle(node).overflowY;
+    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) {
+      return node.getBoundingClientRect().top;
+    }
+    node = node.parentElement;
+  }
+  return 0;
+}

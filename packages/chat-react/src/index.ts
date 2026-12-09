@@ -279,6 +279,8 @@ export {
   useHideMessage,
   useUnhideMessage,
   useMoveMessage,
+  useEditMessage,
+  useDeleteMessage,
   replaceThreadMessage,
 } from "./model/moderation.js";
 export type {
@@ -286,7 +288,25 @@ export type {
   HideMessageVariables,
   MessageRefVariables,
   MoveMessageVariables,
+  EditMessageVariables,
 } from "./model/moderation.js";
+// The messenger layout: day sections, runs of one sender, and the tick state
+// of the reader's own lines.
+export {
+  threadLayout,
+  messageReceipt,
+  dayKeyOf,
+  dayLabelKind,
+  DEFAULT_GROUP_GAP_MS,
+} from "./model/threadLayout.js";
+export type {
+  BubblePosition,
+  MessageReceipt,
+  ThreadLayoutDay,
+  ThreadLayoutItem,
+  ThreadLayoutMessage,
+  ThreadLayoutOptions,
+} from "./model/threadLayout.js";
 export { chatMessageState, chatMessageNoticeKey } from "./model/messageState.js";
 export type { ChatMessageState } from "./model/messageState.js";
 export { conversationWriteState, conversationWriteNoticeKey } from "./model/rooms.js";

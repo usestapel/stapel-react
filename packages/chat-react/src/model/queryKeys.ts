@@ -50,6 +50,7 @@ export const chatQueryKeys: {
   thread(conversationId: string): readonly ["chat", "thread", string];
   readMarker(conversationId: string): readonly ["chat", "read-marker", string];
   rejoinSupported(): readonly ["chat", "rejoin-supported"];
+  send(conversationId: string): readonly ["chat", "send", string];
 } = {
   all: [ROOT],
   // The infinite list shares one root key across pages (its pages live under
@@ -88,4 +89,7 @@ export const chatQueryKeys: {
   // at logout with everything else, and readable by every row at once instead
   // of once per row.
   rejoinSupported: () => [ROOT, "rejoin-supported"],
+  // A MUTATION key: the sends of one thread, so a skin can draw the ones still
+  // in flight and the ones that failed (`useMutationState`) as outgoing lines.
+  send: (conversationId) => [ROOT, "send", conversationId],
 };

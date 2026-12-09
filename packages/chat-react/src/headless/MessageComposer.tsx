@@ -89,6 +89,12 @@ export interface MessageComposerBag {
    * interaction, so the reason becomes visible.
    */
   send(): void;
+  /**
+   * Back to an untouched composer: no text, no attachments, pristine. What a
+   * skin calls after it used the text for something other than a send (an
+   * edit saved through `useEditMessage`).
+   */
+  reset(): void;
   readonly maxLength: number;
   /**
    * The length the SERVER counts. Python's `len()` over a `str` counts code
@@ -157,6 +163,18 @@ export function MessageComposer(props: {
   maxAttachments?: number;
   /** Called with the persisted message after a successful send. */
   onSent?: (seq: number) => void;
+  /** The message this one answers (its id), sent as `reply_to`. */
+  replyTo?: string | null;
+  /**
+   * Empty the box the moment the message is SUBMITTED rather than when the
+   * server answers. For a skin that draws the in-flight and failed sends as
+   * outgoing lines (`chatQueryKeys.send`): the text lives on in the mutation's
+   * variables, so a failure is retried from the line, not lost. Default
+   * `false` — the box keeps the text until the row is persisted.
+   */
+  clearOnSubmit?: boolean;
+  /** Called once a message is submitted (before the server answers). */
+  onSubmit?: () => void;
   children: (bag: MessageComposerBag) => ReactNode;
 }): ReactNode {
   // ONCE. `useState`'s initial argument is read on the first render and never
@@ -241,6 +259,7 @@ export function MessageComposer(props: {
 
   const { mutate, isPending, error } = send;
   const onSent = props.onSent;
+  const onSubmit = props.onSubmit;
   const doSend = useCallback((): void => {
     if (!availability.available) {
       // Pressing send with nothing in the box IS the person asking. The
@@ -248,28 +267,55 @@ export function MessageComposer(props: {
       setInteracted(true);
       return;
     }
-    if (isPending) return;
+    if (isPending && props.clearOnSubmit !== true) return;
     const keys = attachments?.payload ?? [];
+    const descriptors =
+      attachments?.items.map(
+        (item) => item.descriptor ?? { key: item.key ?? item.id, type: item.type }
+      ) ?? [];
+    const clearOnSubmit = props.clearOnSubmit === true;
+    const replyTo = props.replyTo ?? null;
+    const reset = (): void => {
+      setValue("");
+      // The keys are on a message now; keeping the chips would offer to send
+      // the same three photos again.
+      attachments?.clear();
+      // Back to pristine, not to "empty and therefore invalid": the message
+      // went, nothing failed, and the next one has not been written yet.
+      setInteracted(false);
+    };
     mutate(
       {
         body: trimmed,
-        ...(keys.length > 0 ? { attachments: keys } : {}),
+        ...(keys.length > 0 ? { attachments: keys, descriptors } : {}),
+        ...(replyTo !== null ? { replyTo } : {}),
       },
       {
         onSuccess: (message) => {
-          setValue("");
-          // The keys are on a persisted message now; keeping the chips would
-          // offer to send the same three photos again.
-          attachments?.clear();
-          // Back to pristine, not to "empty and therefore invalid": the
-          // message went, nothing failed, and the next one has not been
-          // written yet.
-          setInteracted(false);
+          if (!clearOnSubmit) reset();
           onSent?.(message.seq);
         },
       }
     );
-  }, [availability.available, isPending, mutate, trimmed, onSent, attachments]);
+    if (clearOnSubmit) reset();
+    onSubmit?.();
+  }, [
+    availability.available,
+    isPending,
+    mutate,
+    trimmed,
+    onSent,
+    onSubmit,
+    attachments,
+    props.clearOnSubmit,
+    props.replyTo,
+  ]);
+
+  const reset = useCallback((): void => {
+    setValue("");
+    attachments?.clear();
+    setInteracted(false);
+  }, [attachments]);
 
   return props.children({
     value,
@@ -286,6 +332,7 @@ export function MessageComposer(props: {
     error,
     attachments,
     send: doSend,
+    reset,
     maxLength,
     length,
   });

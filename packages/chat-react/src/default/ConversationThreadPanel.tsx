@@ -7,9 +7,9 @@
  * branches on it. That is the seam holding — the same component renders a
  * socket-fed thread and a polled one.
  */
-import { fontSize, spacing } from "@stapel/tokens-antd";
-import { useMemo } from "react";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { spacing } from "@stapel/tokens-antd";
+import { useMemo, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Button, Card, Empty, Flex, Input, Space, Spin, Typography } from "antd";
 import {
   isLoadReady,
@@ -24,19 +24,16 @@ import { ConversationThread } from "../headless/ConversationThread.js";
 import { MessageComposer } from "../headless/MessageComposer.js";
 import { useChatNotifications } from "../model/notifications.js";
 import { useConversation } from "../model/queries.js";
-import { systemLineText } from "../model/systemLines.js";
-import { chatMessageNoticeKey } from "../model/messageState.js";
 import { conversationWriteNoticeKey } from "../model/rooms.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import type {
   AttachmentDraftBag,
   AttachmentUpload,
 } from "../headless/useAttachmentDraft.js";
-import { readAttachments } from "../model/attachments.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { AttachButton, AttachmentChips, VoiceAttachButton } from "./ComposeAttachments.js";
 import type { VoiceComposeOptions } from "./ComposeAttachments.js";
-import { MessageAttachments } from "./MessageAttachments.js";
+import { ThreadMessages } from "./ThreadMessages.js";
 import { ErrorAlert } from "./ErrorAlert.js";
 import { TransportTag } from "./TransportTag.js";
 import { ChatSkinTheme } from "./theme.js";
@@ -281,91 +278,6 @@ function ThreadTitle(props: {
   return <>{label}</>;
 }
 
-function MessageRow(props: {
-  message: ChatMessage;
-  viewerId: string | null | undefined;
-  locale: string;
-  directory: ChatPeopleDirectory;
-  renderSystemMessage:
-    | ((message: ChatMessage) => ReactNode)
-    | undefined;
-}): ReactElement {
-  const t = useT();
-  const { message, viewerId, locale, directory } = props;
-  const isSystem = message.kind === "system";
-  // WHO SAYS WHAT A SYSTEM LINE MEANS — three answers, in this order.
-  //
-  // The HOST first: it knows which modules it installed, so its sentence wins
-  // over anything guessed here. `undefined` and `null` both mean "not mine".
-  //
-  // Then THIS PAIR's own table, for the markers stapel-chat itself writes
-  // (`chat.participant.left:<uuid>` — `model/systemLines.ts`). Those are the
-  // one vocabulary this package is entitled to translate: the module that
-  // emits them ships as its pair, and it deliberately owns no words for them.
-  //
-  // Then the body, the machine string this panel has always printed, which is
-  // still the honest answer for a marker nobody here can read.
-  const said =
-    (isSystem ? props.renderSystemMessage?.(message) : undefined) ??
-    (isSystem
-      ? systemLineText(message.body, t, (userId) =>
-          directory.lookup(userId)?.displayName ?? null
-        )
-      : undefined);
-  const isOwn =
-    !isSystem && viewerId != null && message.sender_id === viewerId;
-  const attachments = readAttachments(message);
-  // A deleted, hidden or moved row says so instead of drawing an empty
-  // bubble; a moderator still reading a hidden original sees it under the note.
-  const notice = isSystem ? null : chatMessageNoticeKey(message);
-  const bubble: CSSProperties = {
-    alignSelf: isOwn ? "flex-end" : "flex-start",
-    maxWidth: "42rem",
-  };
-  const stamp = Number.isNaN(Date.parse(message.created_at))
-    ? ""
-    : new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(
-        Date.parse(message.created_at)
-      );
-  return (
-    <div style={bubble} data-testid="chat-message" data-seq={message.seq}>
-      {isSystem ? (
-        <Typography.Text type="secondary">
-          {t(CHAT_I18N_KEYS.threadSystem)}
-        </Typography.Text>
-      ) : null}
-      {/* NO empty paragraph for an attachment-only message. The server's shape
-          for "a photo, with nothing said" is an empty `body` beside a
-          non-empty `attachments`, and a bubble that printed a blank line above
-          the picture would be drawing the absence of words as if it were
-          words. A TOMBSTONE keeps its paragraph: its emptiness is the point. */}
-      {notice !== null ? (
-        <Typography.Text type="secondary" italic data-testid="chat-message-notice">
-          {t(notice)}
-        </Typography.Text>
-      ) : null}
-      {notice !== null && message.body === "" ? null : said === undefined &&
-        message.body === "" &&
-        attachments.length > 0 ? null : (
-        <Typography.Paragraph
-          style={{ marginBottom: 0 }}
-          {...(isSystem ? { "data-testid": "chat-system-body" } : {})}
-        >
-          {said ?? message.body}
-        </Typography.Paragraph>
-      )}
-      {attachments.length === 0 ? null : (
-        <div style={{ marginTop: spacing[2] }}>
-          <MessageAttachments message={message} />
-        </div>
-      )}
-      <Typography.Text type="secondary" style={{ fontSize: fontSize.xs.fontSize }}>
-        {stamp}
-      </Typography.Text>
-    </div>
-  );
-}
-
 function Composer(props: {
   conversationId: string;
   maxLength: number | undefined;
@@ -373,12 +285,17 @@ function Composer(props: {
   upload: AttachmentUpload | undefined;
   maxAttachments: number | undefined;
   voice: boolean | VoiceComposeOptions | undefined;
+  replyTo: ChatMessage | null;
+  onSubmitted: () => void;
 }): ReactElement {
   const t = useT();
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   return (
     <MessageComposer
       conversationId={props.conversationId}
+      clearOnSubmit
+      replyTo={props.replyTo?.id ?? null}
+      onSubmit={props.onSubmitted}
       {...(props.maxLength !== undefined ? { maxLength: props.maxLength } : {})}
       {...(props.upload !== undefined ? { upload: props.upload } : {})}
       {...(props.maxAttachments !== undefined
@@ -542,6 +459,8 @@ export function ConversationThreadPanel(
   // sentence where the composer would be (stapel-chat 0.15.0).
   const writeNotice = conversationWriteNoticeKey(conversation);
   const viewerId = props.viewerId ?? null;
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [, setEditing] = useState<ChatMessage | null>(null);
   const subject = conversation?.subject ?? null;
   const notifications = props.notifications ?? true;
   // A stable list — a fresh `[]` (or a fresh `map`) per render would re-run a
@@ -676,18 +595,27 @@ export function ConversationThreadPanel(
                     {t(CHAT_I18N_KEYS.threadBeginning)}
                   </Typography.Text>
                 )}
-                <Flex vertical gap={spacing[2]} style={{ width: "100%" }}>
-                  {messages.map((message) => (
-                    <MessageRow
-                      key={message.id}
-                      message={message}
-                      viewerId={props.viewerId}
-                      locale={locale}
-                      directory={directory}
-                      renderSystemMessage={props.renderSystemMessage}
-                    />
-                  ))}
-                </Flex>
+                <ThreadMessages
+                  conversationId={props.conversationId}
+                  messages={messages}
+                  conversation={conversation}
+                  viewerId={viewerId}
+                  locale={locale}
+                  directory={directory}
+                  renderSystemMessage={props.renderSystemMessage}
+                  {...(writeNotice === null
+                    ? {
+                        onReply: (message: ChatMessage) => {
+                          setEditing(null);
+                          setReplyTo(message);
+                        },
+                        onEdit: (message: ChatMessage) => {
+                          setReplyTo(null);
+                          setEditing(message);
+                        },
+                      }
+                    : {})}
+                />
               </Space>
             ),
           })}
@@ -708,6 +636,10 @@ export function ConversationThreadPanel(
                 upload={props.upload}
                 maxAttachments={props.maxAttachments}
                 voice={props.voice}
+                replyTo={replyTo}
+                onSubmitted={() => {
+                  setReplyTo(null);
+                }}
               />
             )}
           </div>
