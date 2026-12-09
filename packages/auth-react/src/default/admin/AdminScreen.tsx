@@ -7,12 +7,13 @@
  * under `admin.root`), unlike the security widgets, which are cards inside
  * someone else's page and paint nothing of their own.
  */
+import { useEffect, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { Flex, Typography } from "antd";
+import { Flex, Skeleton, Typography } from "antd";
 import { EmptyState, SkinTheme } from "@stapel/tokens-antd/skin";
 import { spacing } from "@stapel/tokens";
 import { useT } from "@stapel/core";
-import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
+import { useAuthDoor } from "../../model/doors.js";
 import type { AuthDoor } from "../../model/doors.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 
@@ -70,23 +71,39 @@ export interface AdminDoorProps extends Omit<AdminScreenProps, "action"> {
 }
 
 /**
+ * How long a console screen waits for the capabilities answer before it opens
+ * as if the read had failed. The core client has no request timeout, so a read
+ * that hangs without an error would otherwise keep the screen empty forever.
+ */
+export const ADMIN_DOOR_WAIT_MS = 4000;
+
+/**
  * A console screen behind its server door (`../../model/doors.ts`): `children`
  * when the door is open (or the capabilities cannot say), the screen's frame
- * with "off on this server" when they say it is closed. Nothing is mounted
- * while the answer is pending, so a closed screen never sends its 404.
+ * with "off on this server" when they say it is closed. While the answer is
+ * pending the frame renders with a skeleton and nothing is requested; after
+ * `ADMIN_DOOR_WAIT_MS` without an answer the screen opens (unmeasured is not
+ * off). An answer that arrives later still wins.
  */
 export function AdminDoor(props: AdminDoorProps): ReactElement {
   const t = useT();
+  const state = useAuthDoor(props.door);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (state !== "pending") return undefined;
+    const timer = setTimeout(() => setWaited(true), ADMIN_DOOR_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+  if (state === "open" || (state === "pending" && waited)) return <>{props.children}</>;
   return (
-    <AuthDoorGate
-      door={props.door}
-      closed={
-        <AdminScreen testId={props.testId} title={props.title} subtitle={props.subtitle}>
-          <EmptyState title={t(AUTH_I18N_KEYS.adminOff)} testId={`${props.testId}-door-closed`} />
-        </AdminScreen>
-      }
-    >
-      {props.children}
-    </AuthDoorGate>
+    <AdminScreen testId={props.testId} title={props.title} subtitle={props.subtitle}>
+      {state === "closed" ? (
+        <EmptyState title={t(AUTH_I18N_KEYS.adminOff)} testId={`${props.testId}-door-closed`} />
+      ) : (
+        <div role="status" aria-busy="true" data-testid={`${props.testId}-door-pending`}>
+          <Skeleton active />
+        </div>
+      )}
+    </AdminScreen>
   );
 }

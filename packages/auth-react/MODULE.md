@@ -290,7 +290,10 @@ auto-submit, the reference responsive alt-method sheet):
   - `serviceKeys` = `admin.service_api_keys` (`AUTH_SERVICE_API_KEYS`) →
     `<ServiceKeysPanel/>`. Both console doors render the screen frame with
     "This console is off on this server" (`AdminDoor`,
-    `default/admin/AdminScreen.tsx`) instead of the live screen.
+    `default/admin/AdminScreen.tsx`) instead of the live screen. While the
+    answer is pending they render the frame with a skeleton, and open after
+    `ADMIN_DOOR_WAIT_MS` (4 s) without one: the core client has no request
+    timeout, so a hanging read must not leave the console empty.
 
   Keys without a door (stapel-auth 0.55.1): `step_up.*` predicts a
   `TOTP_REQUIRED` the flows already take from the answer; `openid.*` serves

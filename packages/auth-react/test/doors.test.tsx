@@ -6,7 +6,7 @@
  * not be mounted there (its request is never sent), and must stay mounted
  * whenever the capabilities read cannot say "off": failed, or key absent.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -33,6 +33,7 @@ import {
 } from "../src/default/admin/index.js";
 import { SecuritySettings } from "../src/default/SecuritySettings.js";
 import { AuthDoorGate } from "../src/headless/AuthDoorGate.js";
+import { ADMIN_DOOR_WAIT_MS } from "../src/default/admin/AdminScreen.js";
 import { PasswordReset } from "../src/headless/PasswordReset.js";
 import { BASE, capabilitiesDoc } from "./helpers.js";
 
@@ -353,6 +354,43 @@ describe.each(CONSOLE)("<$name/> behind its admin door", (c) => {
       if (c.route !== null) await waitFor(() => expect(reads()).toBe(1));
     }
   );
+});
+
+describe("a console screen while capabilities hang", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows its frame while pending, then opens without an answer", async () => {
+    // A read that never answers and never fails: the core client has no timeout.
+    let keyReads = 0;
+    server.use(
+      http.get(`${BASE}/capabilities/`, () => new Promise<never>(() => {})),
+      http.get(`${BASE}/service-keys`, () => {
+        keyReads += 1;
+        return HttpResponse.json([]);
+      })
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    render(wrap(<ServiceKeysPanel />));
+    expect(screen.getByTestId("admin-service-keys-door-pending")).toBeDefined();
+    expect(screen.getByText("Service keys")).toBeDefined();
+    expect(screen.queryByTestId("service-keys-issue")).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(ADMIN_DOOR_WAIT_MS - 1);
+    });
+    expect(screen.queryByTestId("service-keys-issue")).toBeNull();
+    expect(keyReads).toBe(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    vi.useRealTimers();
+    expect(screen.getByTestId("service-keys-issue")).toBeDefined();
+    expect(screen.queryByTestId("admin-service-keys-door-pending")).toBeNull();
+    await waitFor(() => expect(keyReads).toBe(1));
+  });
 });
 
 describe("a host's forgot-password entry behind the passwordReset door", () => {
