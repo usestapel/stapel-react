@@ -12,6 +12,8 @@
  * inline style cannot state: corner sets per group position, the tail mask,
  * `:hover` / `:focus-visible`, keyframes and the reduced-motion arm.
  */
+import { createElement } from "react";
+import type { ReactElement } from "react";
 
 /** Chat composition geometry, in CSS pixels. */
 export const CHAT_GEOMETRY = {
@@ -349,4 +351,9 @@ export function chatSkinCss(): string {
       `.${chatClass.send},.${chatClass.dayFloat}{transition:none;animation:none}` +
       `.${chatClass.recordDot}{animation:none}}`,
   ].join("");
+}
+
+/** The composition's stylesheet, hoisted once per document (React 19 dedupes by `href`). */
+export function ChatSkinStyle(): ReactElement {
+  return createElement("style", { href: CHAT_STYLE_HREF, precedence: "default" }, chatSkinCss());
 }

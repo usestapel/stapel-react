@@ -45,6 +45,8 @@ Paths are relative to `/chat/api/v1/`.
 
 ## Query hooks (server state; keys come only from the key factory)
 - useConversation (query) → conversation : UseQueryResult<Conversation, StapelApiError>
+- useDeleteMessage (mutation) → deleteMessage : UseMutationResult<ChatMessage, StapelApiError, MessageRefVariables>
+- useEditMessage (mutation) → editMessage : UseMutationResult<ChatMessage, StapelApiError, EditMessageVariables>
 - useHideMessage (mutation) → hideMessage : UseMutationResult<ChatMessage, StapelApiError, HideMessageVariables>
 - useLeaveConversation (mutation) → leaveConversation : UseMutationResult< void, StapelApiError, string >
 - useLoadOlderMessages (mutation) → messages : UseMutationResult<ChatThreadWindow | null, StapelApiError, void>
@@ -117,6 +119,7 @@ const { tracked } = useTracked();
 - chat.start-call-button → <StartCallButton> [default|busy|signed-out|no-thread|compact]  demo/StartCallButtonSkin.demo.tsx
 - chat.start-chat-button → <StartChatButton> [default|signed-out|own-listing|pooled-refusal|no-seller]  demo/StartChatButtonSkin.demo.tsx
 - chat.thread → <ConversationThread> [default]  demo/ConversationThread.demo.tsx
+- chat.thread-composition → <ConversationThreadPanel> [mixed|empty|typing|map-tile|attach-menu]  demo/ThreadComposition.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 
 ## Snippets

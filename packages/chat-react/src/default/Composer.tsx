@@ -19,6 +19,7 @@ import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { radii } from "@stapel/tokens-antd";
 import { CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
 import { AttachmentChips } from "./ComposeAttachments.js";
+import { ChatSkinStyle } from "./chatSkin.js";
 import { CloseIcon, EditIcon, ReplyIcon, SendIcon } from "./icons.js";
 
 /** The strip above the row: who is being answered, or what is being edited. */
@@ -159,6 +160,7 @@ export function PillComposer(props: PillComposerProps): ReactElement {
 
   return (
     <div className={chatClass.composer} data-testid="chat-composer">
+      <ChatSkinStyle />
       {props.errorNode}
       {editing !== null ? (
         <ContextStrip mode="edit" message={editing} name={null} onClose={() => {

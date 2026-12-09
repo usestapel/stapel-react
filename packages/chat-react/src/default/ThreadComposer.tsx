@@ -226,7 +226,16 @@ export function AttachPreview(props: {
     if (pending.kind === "location") {
       return (
         <Flex justify="center">
-          <span style={{ borderRadius: CHAT_GEOMETRY.bubbleRadius, overflow: "hidden", display: "block" }}>
+          <span
+            style={{
+              borderRadius: CHAT_GEOMETRY.bubbleRadius,
+              overflow: "hidden",
+              display: "block",
+              width: "100%",
+              maxWidth: CHAT_GEOMETRY.mapWidth * 1.4,
+            }}
+            data-testid="chat-preview-location"
+          >
             <StaticMap point={pending.point} width={CHAT_GEOMETRY.mapWidth * 1.4} height={CHAT_GEOMETRY.mapHeight * 1.4} />
           </span>
         </Flex>

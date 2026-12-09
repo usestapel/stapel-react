@@ -372,18 +372,21 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
           <span className={chatClass.recordDot} aria-hidden="true" />
           <span data-testid="chat-voice-timer">{recordingClock(recorder.elapsedMs)}</span>
           {mode === "held" ? (
-            <span
-              className={chatClass.recordHint}
-              style={{
-                transform: `translateX(${String(drag.dx / 2)}px)`,
-                opacity: String(1 - progress * 0.8),
-              }}
-              data-testid="chat-voice-slide"
-            >
-              <span style={{ display: "inline-flex", width: CHAT_GEOMETRY.ticks, height: CHAT_GEOMETRY.ticks }}>
-                <ChevronStartIcon />
+            <span className={chatClass.recordHint} data-testid="chat-voice-slide">
+              {/* The words slide inside a clipped lane, never over the timer. */}
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  transform: `translateX(${String(drag.dx / 2)}px)`,
+                  opacity: String(1 - progress * 0.8),
+                }}
+              >
+                <span style={{ display: "inline-flex", width: CHAT_GEOMETRY.ticks, height: CHAT_GEOMETRY.ticks }}>
+                  <ChevronStartIcon />
+                </span>
+                {t(CHAT_I18N_KEYS.composerSlideCancel)}
               </span>
-              {t(CHAT_I18N_KEYS.composerSlideCancel)}
             </span>
           ) : (
             <span className={chatClass.recordHint}>

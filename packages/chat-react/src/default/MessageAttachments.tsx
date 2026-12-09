@@ -92,8 +92,10 @@ const ALT_KEY: Readonly<Record<string, string>> = {
 
 function frameStyle(maxWidth: number | string, inBubble = false): CSSProperties {
   return {
-    width: "100%",
-    maxWidth,
+    // The frame states its width: a bubble sized to its content has none to
+    // lend a child that asks for 100%.
+    width: maxWidth,
+    maxWidth: "100%",
     // An element that declares its own width owns its own padding: measured
     // content-box, the document arm was wider than the column it sits in.
     boxSizing: "border-box",

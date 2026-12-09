@@ -26,6 +26,7 @@ import { spacing } from "@stapel/tokens-antd";
 import type { AttachmentDraftBag } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
+import { ChatSkinStyle } from "./chatSkin.js";
 import {
   CameraIcon,
   FileIcon,
@@ -168,6 +169,7 @@ export function AttachMenu(props: AttachMenuProps): ReactElement {
 
   return (
     <>
+      <ChatSkinStyle />
       {surface === "menu" ? (
         <Dropdown
           trigger={["click"]}

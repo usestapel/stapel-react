@@ -45,7 +45,7 @@ import type {
   ThreadLayoutMessage,
 } from "../model/threadLayout.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
-import { CHAT_GEOMETRY, CHAT_STYLE_HREF, chatClass, chatSkinCss } from "./chatSkin.js";
+import { ChatSkinStyle, CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
 import {
   ClockIcon,
   CopyIcon,
@@ -59,14 +59,7 @@ import {
 } from "./icons.js";
 import { isMediaAttachment, MessageAttachments } from "./MessageAttachments.js";
 
-/** The hoisted composition sheet. Rendered by every surface that uses it. */
-export function ChatSkinStyle(): ReactElement {
-  return (
-    <style href={CHAT_STYLE_HREF} precedence="default">
-      {chatSkinCss()}
-    </style>
-  );
-}
+export { ChatSkinStyle } from "./chatSkin.js";
 
 /** A line's delivery state as the bubble draws it. */
 export type BubbleStatus = "persisted" | "pending" | "failed";
