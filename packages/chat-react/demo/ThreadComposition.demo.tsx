@@ -106,11 +106,11 @@ const AUDIO_URL = "data:audio/webm;base64,GkXfo0AgQoaBAUL3gQFC8oEEQvOBCEKCQAR3ZW
 
 const MIXED: readonly ChatMessage[] = [
   line(1, VIEWER, "2026-08-20T09:58:00Z", "Hello! Is the bicycle still available?"),
-  line(2, SELLER, "2026-08-20T10:02:00Z", "It is. Here is how it looks today:"),
-  line(3, SELLER, "2026-08-20T10:02:30Z", "", [
+  line(2, SELLER, "2026-08-20T10:02:00Z", "It is. Here is how it looks today, the frame and the wheels:", [
     descriptor(1, {}),
     descriptor(2, { width: 1200, height: 1600, aspect: 0.75 }),
   ]),
+  line(3, SELLER, "2026-08-20T10:02:30Z", "Serviced in the spring."),
   line(4, SELLER, "2026-08-20T10:03:00Z", "The frame, close up", [
     descriptor(3, { width: 2000, height: 1000, aspect: 2 }),
   ]),

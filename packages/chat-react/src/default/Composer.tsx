@@ -178,7 +178,8 @@ export function PillComposer(props: PillComposerProps): ReactElement {
       {bag.attachments === null ? null : <AttachmentChips draft={bag.attachments} />}
       {props.hint}
       <div className={chatClass.composerRow}>
-        {props.attach}
+        {/* A recording owns the row: the bar runs from the start edge to the mic. */}
+        {props.recording == null ? props.attach : null}
         {props.recording ?? (
           <div className={chatClass.pill} data-testid="chat-composer-pill">
             <Input.TextArea

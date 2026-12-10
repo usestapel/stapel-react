@@ -35,6 +35,7 @@ export const CHAT_GEOMETRY = {
   errorIcon: 20,
   composerPaddingInline: 8,
   composerPaddingBlock: 10,
+  composerGap: 4,
   disc: 44,
   discIcon: 20,
   pillRadius: 26,
@@ -51,6 +52,10 @@ export const CHAT_GEOMETRY = {
   recordDot: 8,
   recordBarPadding: 14,
   recordGap: 10,
+  /** The slide hint fades out over this run before the held disc's edge. */
+  hintFade: 16,
+  /** Air between the hint lane's end and the held disc. */
+  hintClearance: 6,
   pictureInset: 1,
   pictureMaxWidth: 240,
   pictureMinAspect: 0.6,
@@ -103,6 +108,7 @@ export interface ChatClassNames {
   readonly meta: string;
   readonly metaSpacer: string;
   readonly metaOnMedia: string;
+  readonly metaInline: string;
   readonly mediaStack: string;
   readonly quote: string;
   readonly day: string;
@@ -151,6 +157,7 @@ export const chatClass: ChatClassNames = {
   meta: `${C}-meta`,
   metaSpacer: `${C}-meta-spacer`,
   metaOnMedia: `${C}-meta-media`,
+  metaInline: `${C}-meta-inline`,
   mediaStack: `${C}-media-stack`,
   quote: `${C}-quote`,
   day: `${C}-day`,
@@ -208,6 +215,10 @@ function tailMask(side: "end" | "start"): string {
 /** The whole composition's stylesheet. */
 export function chatSkinCss(): string {
   const r = px(G.bubbleRadius);
+  const opaque = v("text");
+  // A frame inset by the bubble's padding takes the bubble's corner less the inset.
+  const inset = (radius: string): string =>
+    radius === "0" ? "0" : `max(0px,calc(${radius} - ${px(G.pictureInset)}))`;
   const g = px(G.bubbleGroupedRadius);
   const own = chatClass.own;
   const theirs = chatClass.theirs;
@@ -219,9 +230,11 @@ export function chatSkinCss(): string {
   ): string => {
     const cls = side === "own" ? own : theirs;
     const near = side === "own" ? ["top-right", "bottom-right"] : ["top-left", "bottom-left"];
+    const selector = `.${chatClass.bubble}.${cls}.${chatClass.pos(position)}`;
     return (
-      `.${chatClass.bubble}.${cls}.${chatClass.pos(position)}{` +
-      `border-${near[0] ?? ""}-radius:${topNear};border-${near[1] ?? ""}-radius:${bottomNear}}`
+      `${selector}{border-${near[0] ?? ""}-radius:${topNear};border-${near[1] ?? ""}-radius:${bottomNear}}` +
+      `${selector} .${chatClass.mediaStack}{border-${near[0] ?? ""}-radius:${inset(topNear)};` +
+      `border-${near[1] ?? ""}-radius:${inset(bottomNear)}}`
     );
   };
   return [
@@ -236,10 +249,11 @@ export function chatSkinCss(): string {
       `padding:${px(G.bubblePaddingBlock)} ${px(G.bubblePaddingInline)};border-radius:${r};` +
       `color:${v("text")};overflow-wrap:anywhere;width:fit-content;user-select:none;-webkit-user-select:none}`,
     `@media (pointer:fine){.${chatClass.bubble}{user-select:text;-webkit-user-select:text}}`,
-    `.${chatClass.bubble}.${chatClass.media}{padding:${px(G.pictureInset)}}`,
-    `.${chatClass.bubble}.${chatClass.media} .${chatClass.mediaStack}{border-radius:inherit;overflow:hidden}`,
-    `.${chatClass.bubble}.${chatClass.media} .${chatClass.mediaStack}[data-captioned="true"]{` +
-      `border-bottom-left-radius:0;border-bottom-right-radius:0}`,
+    // One message, one bubble: the media sets the width, a caption wraps to it.
+    `.${chatClass.bubble}.${chatClass.media}{padding:${px(G.pictureInset)};width:min-content}`,
+    `.${chatClass.bubble}.${chatClass.media} .${chatClass.mediaStack}{border-radius:${inset(r)};overflow:hidden}`,
+    // A quote above the media never widens the bubble past it.
+    `.${chatClass.bubble}.${chatClass.media} .${chatClass.quote}{contain:inline-size}`,
     `.${chatClass.bubble}.${chatClass.media} .${chatClass.text}{padding:${px(G.bubbleMediaPadding)} ${px(
       G.bubblePaddingInline - G.pictureInset
     )} ${px(G.bubblePaddingBlock - G.pictureInset)}}`,
@@ -253,6 +267,8 @@ export function chatSkinCss(): string {
     corners("theirs", "middle", g, g),
     corners("theirs", "last", g, "0"),
     corners("theirs", "single", r, "0"),
+    `.${chatClass.bubble}.${chatClass.media} .${chatClass.mediaStack}.${chatClass.mediaStack}[data-captioned="true"]{` +
+      `border-bottom-left-radius:0;border-bottom-right-radius:0}`,
     `.${chatClass.tail}::after{content:"";position:absolute;bottom:0;width:${px(G.bubbleTail)};` +
       `height:13px;background:inherit;-webkit-mask:var(--${C}-tail) no-repeat;mask:var(--${C}-tail) no-repeat}`,
     `.${chatClass.tail}.${own}::after{right:-${px(G.bubbleTail)};--${C}-tail:${tailMask("end")}}`,
@@ -263,6 +279,8 @@ export function chatSkinCss(): string {
     `.${chatClass.meta}.${chatClass.meta}{position:absolute;right:${px(G.bubblePaddingInline - 2)};bottom:${px(5)};` +
       `display:inline-flex;align-items:center;gap:2px;font-size:${v("font-size-xs")};line-height:1;` +
       `color:${v("text-muted")};white-space:nowrap;pointer-events:none}`,
+    `.${chatClass.metaInline}.${chatClass.metaInline}{display:inline-flex;align-items:center;gap:2px;flex:none;` +
+      `margin-inline-start:auto;font-size:${v("font-size-xs")};line-height:1;color:${v("text-muted")};white-space:nowrap}`,
     `.${chatClass.metaOnMedia}.${chatClass.metaOnMedia}{right:${px(G.mediaBadgeOffset)};bottom:${px(G.mediaBadgeOffset)};` +
       `padding:2px 6px;border-radius:${px(G.mediaBadgeRadius)};color:${v("text")};` +
       `background:color-mix(in srgb,${v("surface-sunken")} 78%,transparent)}`,
@@ -285,7 +303,7 @@ export function chatSkinCss(): string {
     `.${chatClass.composer}{display:flex;flex-direction:column;gap:${px(6)};` +
       `padding:${px(G.composerPaddingBlock)} ${px(G.composerPaddingInline)};` +
       `padding-bottom:max(${px(G.composerPaddingBlock)},env(safe-area-inset-bottom))}`,
-    `.${chatClass.composerRow}{display:flex;align-items:flex-end;gap:${px(4)};position:relative}`,
+    `.${chatClass.composerRow}{display:flex;align-items:flex-end;gap:${px(G.composerGap)};position:relative}`,
     `.${chatClass.disc}{flex:none;display:inline-flex;align-items:center;justify-content:center;` +
       `width:${px(G.disc)};height:${px(G.disc)};border-radius:50%;padding:0;cursor:pointer;` +
       `border:1px solid ${v("border-subtle")};background:${v("surface-raised")};color:${v("text")};` +
@@ -327,9 +345,24 @@ export function chatSkinCss(): string {
     `@keyframes ${C}-blink{0%{opacity:1}50%{opacity:.15}}`,
     `.${chatClass.recordHint}{flex:1;min-width:0;display:flex;justify-content:center;align-items:center;` +
       `gap:${px(4)};color:${v("text-muted")};white-space:nowrap;overflow:hidden}`,
+    // A mask reads only alpha: any opaque token draws the visible part.
+    // The held hint: centred while it fits, start-aligned once it does not, and
+    // faded out at the lane's end so no word runs under the held disc.
+    `.${chatClass.recordHint}[data-testid="chat-voice-slide"]{justify-content:flex-start;` +
+      `-webkit-mask-image:linear-gradient(to left,transparent,${opaque} ${px(G.hintFade)});` +
+      `mask-image:linear-gradient(to left,transparent,${opaque} ${px(G.hintFade)})}`,
+    `.${chatClass.recordHint}[data-testid="chat-voice-slide"] > span{margin-inline:auto;min-width:0}`,
+    // Sliding, the words leave through the lane's start: they fade there too.
+    `.${chatClass.recordHint}[data-sliding="true"]{` +
+      `-webkit-mask-image:linear-gradient(to left,transparent,${opaque} ${px(G.hintFade)},${opaque} calc(100% - ${px(G.hintFade)}),transparent);` +
+      `mask-image:linear-gradient(to left,transparent,${opaque} ${px(G.hintFade)},${opaque} calc(100% - ${px(G.hintFade)}),transparent)}`,
+    `.${chatClass.recordHint}[data-testid="chat-voice-slide"]:dir(rtl){` +
+      `-webkit-mask-image:linear-gradient(to right,transparent,${opaque} ${px(G.hintFade)});` +
+      `mask-image:linear-gradient(to right,transparent,${opaque} ${px(G.hintFade)})}`,
     `.${chatClass.lock}{position:absolute;right:${px((G.disc - G.lockBadge) / 2)};bottom:${px(G.lockOffset + G.disc / 2)};` +
       `display:flex;align-items:center;justify-content:center;width:${px(G.lockBadge)};height:${px(G.lockBadge)};` +
-      `border-radius:${px(G.lockBadgeRadius)};background:${v("surface-raised")};color:${v("text-muted")};` +
+      `border-radius:${px(G.lockBadgeRadius)};border:1px solid ${v("border-subtle")};box-sizing:border-box;` +
+      `background:${v("surface-overlay")};color:${v("text-muted")};` +
       `box-shadow:${v("elevation-medium")};z-index:4}`,
     `.${chatClass.lock} svg{width:${px(G.lockIcon)};height:${px(G.lockIcon)}}`,
     `.${chatClass.lockOn}{color:${v("brand")}}`,

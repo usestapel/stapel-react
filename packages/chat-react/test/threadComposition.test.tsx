@@ -11,7 +11,7 @@ import {
   messageReceipt,
   threadLayout,
 } from "../src/index.js";
-import type { ChatMessage } from "../src/api/types.js";
+import type { Attachment, ChatMessage } from "../src/api/types.js";
 import { mockServer, TestHarness } from "./harness.js";
 import {
   BUYER,
@@ -195,6 +195,79 @@ describe("the default thread draws bubbles", () => {
     );
     const sent = server.calls.find((call) => call.method === "POST" && call.url.endsWith("/messages"));
     expect((sent?.body as { reply_to?: string }).reply_to).toBe("m-quoted");
+  });
+});
+
+function descriptor(overrides: Partial<Attachment>): Attachment {
+  return {
+    key: `product/${"b".repeat(64)}`,
+    type: "image",
+    mime: "image/jpeg",
+    bytes: 240_000,
+    name: null,
+    ext: ".jpg",
+    width: 1600,
+    height: 1200,
+    aspect: 1.333333,
+    square: false,
+    animated: false,
+    duration_ms: null,
+    preview_b64: null,
+    preview_kind: null,
+    poster_url: null,
+    meta_status: "ok",
+    meta_reason: null,
+    href: "/chat/api/v1/attachments/0",
+    variants: [{ tier: "original", branch: null, url: "https://cdn.test/i/orig.jpg", width: 1600, height: 1200 }],
+    ...overrides,
+  } as Attachment;
+}
+
+describe("one message, one bubble", () => {
+  it("text with pictures is a single media bubble: the stack first, the text as its caption", async () => {
+    const server = threadServer([
+      at(1, SELLER, "2026-08-20T10:00:00Z", {
+        body: "Here is how it looks today",
+        attachments: [descriptor({}), descriptor({ key: `product/${"c".repeat(64)}` })],
+      }),
+    ]);
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    await waitFor(() => expect(screen.getAllByTestId("chat-bubble")).toHaveLength(1));
+    const bubble = screen.getByTestId("chat-bubble");
+    expect(bubble.className).toContain("stapel-chat-media");
+    const stack = within(bubble).getByTestId("chat-attachments");
+    expect(stack.getAttribute("data-captioned")).toBe("true");
+    const body = within(bubble).getByTestId("chat-message-body");
+    // The stack comes before the caption in the one bubble.
+    expect(stack.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No shrink-wrap width is written over a media bubble: its media sets it.
+    expect(bubble.style.width).toBe("");
+  });
+
+  it("a lone file carries the time at the end of its size line", async () => {
+    const server = threadServer([
+      at(1, SELLER, "2026-08-20T10:00:00Z", {
+        body: "",
+        attachments: [
+          descriptor({ type: "file", mime: "application/pdf", ext: ".pdf", name: "report.pdf", variants: [] }),
+        ],
+      }),
+    ]);
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    await waitFor(() => expect(screen.getAllByTestId("chat-bubble")).toHaveLength(1));
+    const size = screen.getByTestId("chat-attachment-size");
+    const meta = screen.getByTestId("chat-message-meta");
+    expect(within(screen.getByTestId("chat-attachment-file")).getByTestId("chat-message-meta")).toBe(meta);
+    expect(size.parentElement).toBe(meta.parentElement);
+    expect(size.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

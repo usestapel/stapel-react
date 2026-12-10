@@ -169,12 +169,18 @@ function TickSvg(props: { readonly children: ReactNode }): ReactElement {
 function useShrinkWrap(
   bubble: RefObject<HTMLDivElement | null>,
   text: RefObject<HTMLElement | null>,
-  content: string
+  content: string,
+  enabled: boolean
 ): void {
   useLayoutEffect(() => {
     const box = bubble.current;
     const paragraph = text.current;
     if (box === null || paragraph === null) return;
+    if (!enabled) {
+      // A media bubble's width is its media's: the caption wraps to it.
+      box.style.width = "";
+      return;
+    }
     const fit = (): void => {
       box.style.width = "";
       if (typeof document.createRange !== "function") return;
@@ -204,12 +210,17 @@ function useShrinkWrap(
     return () => {
       observer.disconnect();
     };
-  }, [bubble, text, content]);
+  }, [bubble, text, content, enabled]);
 }
 
 /** Whether every attachment is a picture, a clip or a map — a bubble drawn edge to edge. */
 function isMediaOnly(attachments: readonly Attachment[]): boolean {
   return attachments.length > 0 && attachments.every(isMediaAttachment);
+}
+
+/** A single file: the bubble's time sits on the size line, at its end. */
+function isDocumentOnly(attachments: readonly Attachment[]): boolean {
+  return attachments.length === 1 && attachments.every((item) => attachmentMedium(item) === "file");
 }
 
 /** A voice note alone: the bubble's time sits on the length's line. */
@@ -246,7 +257,8 @@ export function MessageBubble(props: BubbleProps): ReactElement {
   const media = notice === null && isMediaOnly(drawn);
   const body = notice !== null ? t(notice) : message.body;
   const hasText = body !== "";
-  useShrinkWrap(bubble, text, body);
+  useShrinkWrap(bubble, text, body, !media);
+  const metaOnTile = notice === null && !hasText && isDocumentOnly(drawn);
   const tail = position === "last" || position === "single";
   const time = timeOf(message.created_at, props.locale);
   const metaProps = {
@@ -311,6 +323,15 @@ export function MessageBubble(props: BubbleProps): ReactElement {
           {...(media
             ? { maxWidth: CHAT_GEOMETRY.pictureMaxWidth, inBubble: true, captioned: hasText }
             : {})}
+          {...(metaOnTile
+            ? {
+                meta: (
+                  <span className={chatClass.metaInline} data-testid="chat-message-meta">
+                    {meta}
+                  </span>
+                ),
+              }
+            : {})}
         />
       ) : null}
       {hasText ? (
@@ -327,6 +348,7 @@ export function MessageBubble(props: BubbleProps): ReactElement {
           </span>
         </p>
       ) : null}
+      {metaOnTile ? null : (
       <span
         className={media && !hasText ? `${chatClass.meta} ${chatClass.metaOnMedia}` : chatClass.meta}
         data-testid="chat-message-meta"
@@ -338,6 +360,7 @@ export function MessageBubble(props: BubbleProps): ReactElement {
       >
         {meta}
       </span>
+      )}
     </div>
   );
 }

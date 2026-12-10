@@ -304,6 +304,18 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
     mode === "held"
       ? VOICE_GESTURE.heldScale - (VOICE_GESTURE.heldScale - VOICE_GESTURE.heldScaleAtCancel) * progress
       : 1;
+  // How far the held disc reaches into the bar: its grown radius past the
+  // slot, plus the slide; the hint lane ends that far plus some air before it.
+  const discReach =
+    mode === "held"
+      ? Math.max(
+          0,
+          (CHAT_GEOMETRY.disc * scale) / 2 -
+            CHAT_GEOMETRY.disc / 2 -
+            CHAT_GEOMETRY.composerGap -
+            Math.min(0, drag.dx) / 2
+        ) + CHAT_GEOMETRY.hintClearance
+      : null;
   const active = mode === "held" || mode === "locked";
   const sending = mode === "locked" || mode === "draft";
   const label = t(
@@ -368,11 +380,20 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
           aria-label={t(mode === "locked" ? CHAT_I18N_KEYS.composerVoiceLocked : CHAT_I18N_KEYS.composerVoiceTimer)}
           data-testid="chat-voice-bar"
           data-mode={mode}
+          style={
+            discReach === null
+              ? undefined
+              : { paddingInlineEnd: Math.max(CHAT_GEOMETRY.recordBarPadding, discReach) }
+          }
         >
           <span className={chatClass.recordDot} aria-hidden="true" />
           <span data-testid="chat-voice-timer">{recordingClock(recorder.elapsedMs)}</span>
           {mode === "held" ? (
-            <span className={chatClass.recordHint} data-testid="chat-voice-slide">
+            <span
+              className={chatClass.recordHint}
+              data-testid="chat-voice-slide"
+              data-sliding={String(drag.dx < 0)}
+            >
               {/* The words slide inside a clipped lane, never over the timer. */}
               <span
                 style={{

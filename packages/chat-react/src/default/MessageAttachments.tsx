@@ -40,7 +40,7 @@
  * broken ref still render ten.
  */
 import { useCallback, useContext, useRef, useState } from "react";
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Flex, Typography } from "antd";
 import { Image } from "@stapel/image";
 import {
@@ -509,7 +509,11 @@ function MiddleEllipsis(props: { readonly text: string; readonly testId: string 
 }
 
 /** file — a type disc, the name cut in the middle, the size; the row downloads. */
-function Document(props: { attachment: Attachment; maxWidth: number | string }): ReactElement {
+function Document(props: {
+  attachment: Attachment;
+  maxWidth: number | string;
+  meta?: ReactNode;
+}): ReactElement {
   const t = useT();
   const { locale } = useI18n();
   const { attachment } = props;
@@ -545,14 +549,20 @@ function Document(props: { attachment: Attachment; maxWidth: number | string }):
       </span>
       <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
         <MiddleEllipsis text={name} testId="chat-attachment-name" />
-        {size === null ? null : (
-          <Typography.Text
-            type="secondary"
-            style={{ fontSize: "var(--stapel-font-size-xs)" }}
-            data-testid="chat-attachment-size"
-          >
-            {size}
-          </Typography.Text>
+        {size === null && props.meta === undefined ? null : (
+          // The size line: the size at the start, the message's time at the end.
+          <span style={{ display: "flex", alignItems: "center", gap: spacing[2], minWidth: 0 }}>
+            {size === null ? null : (
+              <Typography.Text
+                type="secondary"
+                style={{ fontSize: "var(--stapel-font-size-xs)" }}
+                data-testid="chat-attachment-size"
+              >
+                {size}
+              </Typography.Text>
+            )}
+            {props.meta}
+          </span>
         )}
       </span>
     </Flex>
@@ -605,6 +615,11 @@ export interface MessageAttachmentsProps {
   readonly inBubble?: boolean;
   /** A caption follows the stack (its bottom corners square off). */
   readonly captioned?: boolean;
+  /**
+   * The message's time and ticks, drawn at the end of a lone document's size
+   * line. Ignored for any other shape.
+   */
+  readonly meta?: ReactNode;
 }
 
 /** Whether every attachment draws edge to edge: pictures, clips and map points. */
@@ -653,7 +668,14 @@ export function MessageAttachments(
             return point === null ? null : <LocationTile key={key} point={point} />;
           }
           case "file":
-            return <Document key={key} attachment={attachment} maxWidth={maxWidth} />;
+            return (
+              <Document
+                key={key}
+                attachment={attachment}
+                maxWidth={maxWidth}
+                {...(props.meta !== undefined && attachments.length === 1 ? { meta: props.meta } : {})}
+              />
+            );
         }
       })}
     </Flex>
