@@ -1,5 +1,15 @@
 # @stapel/permissions-react
 
+## 0.2.0
+
+### Minor Changes
+
+- a1fcad5: A surface can ask whether a rationale can be shown before it offers an action: `Permissions.hasPromptHost(target = "dialog")` says whether a host that draws that target's prompts is mounted, `subscribe` now also fires when a host attaches or detaches, and `usePromptHostAttached(target?)` reads it in React. Chat's attach menu offers "Location" only while it holds, so the geolocation ask always goes through the scenario's sheet instead of the browser cold.
+
+### Patch Changes
+
+- 6013ea6: Camera and microphone: a grant the page received holds for the page. After `getUserMedia` succeeds, the kind reads `granted` until the Permissions API reports `denied` (the in-page grant is then forgotten), so "allow this time" in Chrome, an unremembered grant in Firefox and Safari's missing answer no longer make a recorder ask on every start.
+
 ## 0.1.1
 
 ### Patch Changes
