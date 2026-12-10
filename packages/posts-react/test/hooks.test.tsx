@@ -397,12 +397,124 @@ describe("assignee candidates and create replay (stapel-posts 0.2.1)", () => {
     });
     let answer: { replayed: boolean } | undefined;
     await act(async () => {
-      answer = await result.current.mutateAsync({ kind: "request", body: "x", extra: { meter: 12 } });
+      answer = await result.current.mutateAsync({
+        kind: "request",
+        body: "Water on the floor",
+        extra: { meter: 12 },
+      });
     });
     expect(answer?.replayed).toBe(true);
     expect((calls[0]?.body as { extra: unknown }).extra).toEqual({ meter: 12 });
     const cached = queryClient.getQueryData<Post>(postsQueryKeys.post(42));
     expect(cached?.id).toBe(42);
     expect(cached !== undefined && "replayed" in cached).toBe(false);
+  });
+});
+
+describe("create replay convergence and in-flight slots", () => {
+  const first = makePost({ id: 42, title: "Leak", body: "old text" });
+  const replay = { ...first, replayed: true };
+
+  it("a replay with changed text sends one update and resolves with the new text", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor(
+        {
+          "POST posts/": replay,
+          "PATCH posts/42/": (call: Call) => makePost({ id: 42, ...(call.body as object) } as Partial<Post>),
+        },
+        calls,
+        { queryClient }
+      ),
+    });
+    let answer: { body: string; replayed: boolean; unconverged: readonly string[] } | undefined;
+    await act(async () => {
+      answer = await result.current.mutateAsync({ kind: "request", title: "Leak", body: "new text" });
+    });
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(patches[0]?.body).toEqual({ body: "new text" });
+    expect(answer?.body).toBe("new text");
+    expect(answer?.replayed).toBe(true);
+    expect(answer?.unconverged).toEqual([]);
+    expect(queryClient.getQueryData<Post>(postsQueryKeys.post(42))?.body).toBe("new text");
+  });
+
+  it("a replay with identical content sends no update", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor({ "POST posts/": replay }, calls),
+    });
+    let answer: { body: string; replayed: boolean } | undefined;
+    await act(async () => {
+      answer = await result.current.mutateAsync({ kind: "request", title: "Leak", body: "old text" });
+    });
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    expect(answer?.body).toBe("old text");
+    expect(answer?.replayed).toBe(true);
+  });
+
+  it("a failed update rejects instead of resolving with the stale post", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor({ "POST posts/": replay, "PATCH posts/42/": [503, { error: "down" }] }, calls),
+    });
+    let outcome: "resolved" | "rejected" = "resolved";
+    await act(async () => {
+      await result.current
+        .mutateAsync({ kind: "request", title: "Leak", body: "new text" })
+        .catch(() => {
+          outcome = "rejected";
+        });
+    });
+    expect(outcome).toBe("rejected");
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  });
+
+  it("a replay that cannot apply a create-only field says so", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor({ "POST posts/": { ...replay, status: "draft" } }, calls),
+    });
+    let answer: { unconverged: readonly string[] } | undefined;
+    await act(async () => {
+      answer = await result.current.mutateAsync({
+        kind: "request",
+        title: "Leak",
+        body: "old text",
+        status: "published",
+        extra: { meter: 1 },
+      });
+    });
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+    expect(answer?.unconverged).toEqual(["status", "extra"]);
+  });
+
+  it("a draft save and a publish of one form in flight are two requests; true duplicates still share", async () => {
+    const calls: Call[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { result } = renderHook(() => useCreatePost(), {
+      wrapper: wrapperFor({ "POST posts/": created }, calls, { gate }),
+    });
+    let all: Promise<unknown>[] = [];
+    act(() => {
+      const m = result.current.mutateAsync;
+      all = [
+        m({ kind: "request", body: "x", status: "draft" }),
+        m({ kind: "request", body: "x", status: "published" }),
+        m({ kind: "request", body: "x", status: "published" }),
+      ];
+    });
+    await waitFor(() => expect(calls).toHaveLength(2));
+    release();
+    await Promise.all(all);
+    const posts = calls.filter((c) => c.method === "POST");
+    expect(posts.map((c) => (c.body as { status: string }).status).sort()).toEqual(["draft", "published"]);
+    const keys = posts.map((c) => (c.body as { client_key: string }).client_key);
+    expect(new Set(keys).size).toBe(1);
   });
 });

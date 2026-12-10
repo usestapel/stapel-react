@@ -50,7 +50,7 @@
   },
   "size-limit": [
     {
-      "name": "index — client, hooks, model helpers, en bundle; no component library, no ru/es (6.87 KB measured)",
+      "name": "index — client, hooks, model helpers, en bundle; no component library, no ru/es (7.33 KB measured)",
       "path": "dist/index.js",
       "limit": "8 KB"
     },

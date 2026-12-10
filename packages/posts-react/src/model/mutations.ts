@@ -11,7 +11,7 @@ import type { PostsApi } from "../api/postsApi.js";
 import type {
   Post,
   PostCreateBody,
-  PostCreateResult,
+  PostCreateOutcome,
   PostDiscussion,
   PostPage,
   PostStatus,
@@ -28,6 +28,7 @@ import {
 import { usePostsApi } from "./context.js";
 import { PostStateConflictError, toPostsError } from "./errors.js";
 import { postsQueryKeys } from "./queryKeys.js";
+import { replayPatch, unconvergedFields } from "./replay.js";
 
 type ListData = InfiniteData<PostPage, number | undefined>;
 
@@ -53,23 +54,44 @@ function settlePost(queryClient: QueryClient, post: Post): void {
 
 // ── create ───────────────────────────────────────────────────────────────────
 
-/** In-flight creates per api and client key: a second submit while the
- * first is on the wire shares its promise instead of sending again. */
-const inflight = new WeakMap<PostsApi, Map<string, Promise<PostCreateResult>>>();
+/** In-flight creates per api and slot: a second submit of the same intent
+ * while the first is on the wire shares its promise instead of sending again.
+ * The slot is kind + client key + publication status, so a draft save and a
+ * publish of one form are two requests. */
+const inflight = new WeakMap<PostsApi, Map<string, Promise<PostCreateOutcome>>>();
+
+/**
+ * Create, and on a replay converge the post to what was submitted: the
+ * server answers a replay with the FIRST post, so differing content is sent
+ * with one update call. A failed update rejects; the stale post is never
+ * returned as if it were the submission.
+ */
+async function createAndConverge(
+  api: PostsApi,
+  body: PostCreateBody & { readonly client_key: string }
+): Promise<PostCreateOutcome> {
+  const created = await api.create(body);
+  if (!created.replayed) return { ...created, unconverged: [] };
+  const unconverged = unconvergedFields(body, created);
+  const patch = replayPatch(body, created);
+  if (Object.keys(patch).length === 0) return { ...created, unconverged };
+  const updated = await api.update(created.id, patch);
+  return { ...updated, replayed: true, unconverged };
+}
 
 function createOnce(
   api: PostsApi,
   body: PostCreateBody & { readonly client_key: string }
-): Promise<PostCreateResult> {
+): Promise<PostCreateOutcome> {
   let byKey = inflight.get(api);
   if (byKey === undefined) {
     byKey = new Map();
     inflight.set(api, byKey);
   }
-  const slot = `${body.kind}\u0000${body.client_key}`;
+  const slot = `${body.kind}\u0000${body.client_key}\u0000${body.status ?? "published"}`;
   const pending = byKey.get(slot);
   if (pending !== undefined) return pending;
-  const request = api.create(body).finally(() => {
+  const request = createAndConverge(api, body).finally(() => {
     byKey.delete(slot);
   });
   byKey.set(slot, request);
@@ -90,7 +112,7 @@ export interface UseCreatePostOptions {
 }
 
 export type UseCreatePostResult = UseMutationResult<
-  PostCreateResult,
+  PostCreateOutcome,
   StapelApiError,
   PostCreateBody
 > & {
@@ -111,9 +133,12 @@ export type UseCreatePostResult = UseMutationResult<
  * it, so submitting the same composer again still returns the same post —
  * call `startNewDraft()` (or mount with a new `draftId`) to write another.
  *
- * A replay answers the FIRST post as created, with `replayed: true` (HTTP
- * 200): edits made to the draft after a submit that reached the server are
- * not applied by the replay; send them with {@link useUpdatePost}. A kind
+ * A replay answers the FIRST post with `replayed: true` (HTTP 200). When the
+ * submitted `title`, `body`, `important`, `expires_at`, `audience`, `images`,
+ * `cover` or `category` differ from that post, the hook sends one update and
+ * resolves with the updated post (still `replayed: true`); if the update
+ * fails the mutation rejects. `status` and `extra` are create-only: a replay
+ * that cannot apply them lists them in `unconverged`. A kind
  * whose `extra` policy is not `none` takes an opaque `extra` object for the
  * host's create hook; the host's refusal arrives as its own error key.
  */
@@ -134,16 +159,15 @@ export function useCreatePost(options: UseCreatePostOptions = {}): UseCreatePost
     return key;
   }, [draftId, storage]);
 
-  const mutation = useMutation<PostCreateResult, StapelApiError, PostCreateBody>({
+  const mutation = useMutation<PostCreateOutcome, StapelApiError, PostCreateBody>({
     mutationFn: (body) => {
       const key = body.client_key !== undefined && body.client_key !== "" ? body.client_key : keyFor();
       return createOnce(api, { ...body, client_key: key });
     },
     onSuccess: (created) => {
       forgetClientKey(storage, draftId);
-      const { replayed: _replayed, ...post } = created;
-      queryClient.setQueryData<Post>(postsQueryKeys.post(post.id), post);
-      void queryClient.invalidateQueries({ queryKey: postsQueryKeys.lists });
+      const { replayed: _replayed, unconverged: _unconverged, ...post } = created;
+      settlePost(queryClient, post);
     },
   });
 

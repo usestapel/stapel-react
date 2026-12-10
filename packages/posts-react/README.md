@@ -46,7 +46,7 @@ the first copy.
 
 | Hook | Endpoint | Notes |
 |---|---|---|
-| `useCreatePost({ draftId? })` | `POST posts/` | One draft = one `client_key`: a double submit shares the request, a retry or an offline replay sends the same key, the server answers the same post. With `draftId` the key is persisted (default `localStorage`). `startNewDraft()` begins another post. |
+| `useCreatePost({ draftId? })` | `POST posts/` | One draft = one `client_key`: a double submit shares the request, a retry or an offline replay sends the same key, the server answers the same post. A replay (`replayed: true`) whose submitted content differs from that post is converged with one update call before the hook resolves (a failed update rejects); `unconverged` lists create-only fields (`status`, `extra`) a replay cannot apply. A draft save and a publish of one form are separate requests. With `draftId` the key is persisted (default `localStorage`). `startNewDraft()` begins another post. |
 | `useUpdatePost()` | `PATCH posts/{id}/` | `title`, `body`, `important`, `expires_at` show at once, rolled back on a refusal |
 | `useDeletePost()` | `DELETE posts/{id}/` | the row leaves loaded lists at once, restored on a refusal |
 | `useMovePublication()` | `POST posts/{id}/publication/` | `toStatus` is one of the post's `statuses` |

@@ -43,6 +43,18 @@ export type PostPresencePolicy = Schemas["PresencePolicyEnum"];
 /** `POST posts/` answer: the post plus `replayed` (true when the
  * `client_key` matched an earlier create and nothing new was made). */
 export type PostCreateResult = Schemas["PostCreateResponse"];
+/** Create-only fields: no update call carries them, so a replay cannot move
+ * the post to a different `status` or `extra`. */
+export type PostCreateOnlyField = "status" | "extra";
+/**
+ * What `useCreatePost` resolves. `replayed` is the server's flag (the
+ * `client_key` matched an earlier create). On a replay the post is already
+ * converged to the submitted content; `unconverged` lists the create-only
+ * fields that could not be (empty when nothing was lost).
+ */
+export type PostCreateOutcome = PostCreateResult & {
+  readonly unconverged: readonly PostCreateOnlyField[];
+};
 /** `GET posts/{id}/assignees/` — who this viewer may assign the post to. */
 export type AssigneeCandidates = Schemas["AssigneeCandidatesResponse"];
 

@@ -60,8 +60,18 @@ its graph (`pnpm check:headless` lists both entries as headless).
   `assignees/`; a deployment that cannot list members answers 503
   (`isAssigneesUnavailable`). Assigning an unpublished post is 409
   `posts_not_assignable`.
-- **Create replay.** `useCreatePost` resolves `PostCreateResult` with
-  `replayed`; the detail cache stores the plain post. A kind's `extra`
+- **Create replay.** `useCreatePost` resolves `PostCreateOutcome`
+  (`PostCreateResult` + `unconverged`) with `replayed` visible; the detail
+  cache stores the plain post. The server answers a replayed `client_key`
+  with the FIRST post, so when the submitted `title`, `body`, `important`,
+  `expires_at`, `audience`, `images`, `cover` or `category` differ from it the
+  hook issues one `PATCH` and resolves with the updated post; a failed
+  `PATCH` rejects (the key is kept, a retry replays and patches again).
+  Fields not submitted are not compared. `status` and `extra` are create-only
+  (a publication move is its own call; `extra` is never stored), so a replay
+  cannot apply them: they are listed in `unconverged`. In-flight sharing is
+  per kind + `client_key` + `status`, so a draft save and a publish do not
+  merge. `images` / `cover` / `category` are compared by `ref` / `name`. A kind's `extra`
   policy (`kindFieldPolicy(kind, "extra")`) says whether create takes the
   opaque `extra` object for the host's hook; `post.extra` is what the host's
   reader attached.

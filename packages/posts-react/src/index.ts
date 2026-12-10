@@ -40,6 +40,8 @@ export type {
   PostStatusReason,
   PostPresencePolicy,
   PostCreateResult,
+  PostCreateOutcome,
+  PostCreateOnlyField,
   AssigneeCandidates,
   PostCreateRequest,
   PostUpdateRequest,
