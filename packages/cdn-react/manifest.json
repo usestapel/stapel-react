@@ -4,7 +4,7 @@
   "version": "0.9.0",
   "backend": {
     "module": "stapel-cdn",
-    "contract": ">=0.31 <0.32"
+    "contract": ">=0.32 <0.33"
   },
   "layers": [
     "api",
@@ -306,6 +306,11 @@
       "status": 402,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -677,6 +682,7 @@
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.storage_quota_exceeded",

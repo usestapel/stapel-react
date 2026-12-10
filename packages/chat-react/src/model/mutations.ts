@@ -12,10 +12,9 @@ import type {
   ChatMessage,
   Conversation,
   ConversationPage,
-  SendMessageRequest,
+  SendAttachment,
   SubjectRef,
 } from "../api/types.js";
-import type { LocationDescriptor } from "./location.js";
 import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
 import { nextReadMarker } from "./readMarker.js";
@@ -58,16 +57,14 @@ export interface SendMessageVariables {
    * Stored attachments, as `{key, type}` — the key being the OPAQUE CDN ref
    * the bytes already live under. This pair never uploads from here: by the
    * time a send happens the bytes are stored and all that travels is the
-   * reference (`headless/useAttachmentDraft.ts` owns the waiting).
+   * reference (`headless/useAttachmentDraft.ts` owns the waiting). A map
+   * point (`locationDescriptor`) travels with no key at all.
    *
    * A message may carry attachments and NO body — that is the
    * attachment-only case the server spells as an empty `body`, and it is why
    * the composer's emptiness gate asks the draft as well as the text box.
    */
-  readonly attachments?: readonly (
-    | { readonly key: string; readonly type: string }
-    | LocationDescriptor
-  )[];
+  readonly attachments?: readonly Exclude<SendAttachment, string>[];
   /**
    * Users this message mentions (stapel-chat 0.15.0): a deployment that
    * requests `mention` notifications tells them. Sent only when non-empty.
@@ -115,11 +112,7 @@ export function useSendMessage(
         // an empty one would be this pair asking a question it has no answer
         // to use.
         ...(vars.attachments !== undefined && vars.attachments.length > 0
-          ? {
-              // A map point travels without a key (stapel-chat 0.16.0); the
-              // pinned request type predates it.
-              attachments: [...vars.attachments] as NonNullable<SendMessageRequest["attachments"]>,
-            }
+          ? { attachments: [...vars.attachments] }
           : {}),
         ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
           ? { mention_ids: [...vars.mentionIds] }

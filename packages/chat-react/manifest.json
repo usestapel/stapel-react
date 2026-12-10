@@ -4,7 +4,7 @@
   "version": "0.25.0",
   "backend": {
     "module": "stapel-chat",
-    "contract": ">=0.15 <0.16"
+    "contract": ">=0.16 <0.17"
   },
   "layers": [
     "api",
@@ -1626,6 +1626,7 @@
       "Remediation",
       "RoomState",
       "Schemas",
+      "SendAttachment",
       "SendMessageRequest",
       "SendMessageVariables",
       "StartCallBag",

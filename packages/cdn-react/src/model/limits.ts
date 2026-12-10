@@ -82,7 +82,7 @@ export const CDN_DEFAULT_LIMITS: CdnLimits = {
   },
   video: {
     maxBytes: 100 * MB,
-    extensions: [".mp4", ".webm", ".mov", ".avi", ".mkv"],
+    extensions: [".mp4", ".webm", ".mov", ".avi", ".mkv", ".3gp", ".m4v"],
   },
   audio: {
     maxBytes: 50 * MB,

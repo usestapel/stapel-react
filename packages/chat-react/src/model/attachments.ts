@@ -99,7 +99,7 @@ export function readAttachments(
     if (typeof type !== "string" || type === "") return false;
     if (typeof key === "string" && key !== "") return true;
     // A map point is not a CDN object: `key: null`, and the point is the content.
-    return (key === null || key === undefined) && readLocation(item as Attachment) !== null;
+    return (key === null || key === undefined) && readLocation(item) !== null;
   });
 }
 
@@ -108,8 +108,7 @@ export function readAttachments(
  * that is not a stored object (a map point) — its type and position.
  */
 export function attachmentIdentity(attachment: Attachment, index: number): string {
-  const key = (attachment as { readonly key: string | null }).key;
-  return key ?? `${attachment.type}:${String(index)}`;
+  return attachment.key ?? `${attachment.type}:${String(index)}`;
 }
 
 /**

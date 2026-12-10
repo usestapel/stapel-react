@@ -205,6 +205,10 @@ export interface paths {
          *     it may fetch until it expires (``SIGNED_MEDIA_TTL_SECONDS``): that is what
          *     lets a vision provider fetch the clean copy by URL. Expired, forged and
          *     unknown tokens all answer the same 404.
+         *
+         *     A generic file (a document, an archive) is served with
+         *     ``Content-Disposition: attachment`` and its original name; images, video
+         *     and voice notes are served ``inline``.
          */
         get: operations["cdn_signed_media"];
         put?: never;
@@ -855,7 +859,7 @@ export interface components {
         ImageUploadRequest: {
             /**
              * Format: binary
-             * @description The file to upload. Images: jpg, jpeg, png, gif, webp, avif, heic, heif. Videos: mp4, webm, mov, avi, mkv.
+             * @description The file to upload. Images: jpg, jpeg, png, gif, webp, avif, heic, heif. Videos: mp4, webm, mov, avi, mkv, 3gp, m4v.
              */
             file: string;
             /** @description Asset type, one of STAPEL_CDN['ASSET_TYPES']. Required when the deployment has several types and no DEFAULT_UPLOAD_TYPE. */
@@ -1672,7 +1676,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description Video file to upload (mp4, webm, mov, avi, mkv)
+                     * @description Video file to upload (mp4, webm, mov, avi, mkv, 3gp, m4v)
                      */
                     file: string;
                 };

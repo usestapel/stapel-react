@@ -4,21 +4,11 @@
  * On the wire a location is an attachment of `type: "location"` with
  * `key: null` and `href: null` — it is not a CDN object — carrying `lat`
  * (-90..90), `lon` (-180..180), and optionally `accuracy_radius_m` (metres,
- * >= 0) and `title` (<= 200 characters).
- *
- * The pinned generated contract predates those fields, so this module reads
- * them off the record by name and checks every one; the send descriptor is
- * the one shape the capability's gate accepts. {@link LOCATION_WIRE} stops
- * compiling once the pinned `Attachment` gains `lat`: that is the cue to read
- * the generated fields directly and drop {@link LocationDescriptor}.
+ * >= 0) and `title` (<= 200 characters). Both directions use the generated
+ * contract: the received fields are `Attachment`'s, the send shape is the
+ * location member of `SendMessageRequest["attachments"]`.
  */
-import type { Attachment } from "../api/types.js";
-
-/** Whether the pinned contract declares the location fields. */
-export type LocationWireStatus = "lat" extends keyof Attachment ? "generated" : "read-by-name";
-
-/** This build reads the fields by name; a re-pin onto stapel-chat >= 0.16 turns this into a type error. */
-export const LOCATION_WIRE: LocationWireStatus = "read-by-name";
+import type { Attachment, SendAttachment } from "../api/types.js";
 
 /** The registry type of a map point. */
 export const LOCATION_ATTACHMENT_TYPE = "location";
@@ -34,13 +24,7 @@ export interface LocationPoint {
 }
 
 /** What a message carries to share a point. */
-export interface LocationDescriptor {
-  readonly type: typeof LOCATION_ATTACHMENT_TYPE;
-  readonly lat: number;
-  readonly lon: number;
-  readonly accuracy_radius_m?: number;
-  readonly title?: string;
-}
+export type LocationDescriptor = Extract<SendAttachment, { type: typeof LOCATION_ATTACHMENT_TYPE }>;
 
 /** The longest title the server accepts. */
 export const LOCATION_TITLE_MAX = 200;
@@ -50,13 +34,12 @@ function finiteIn(value: unknown, min: number, max: number): value is number {
 }
 
 /** The point a `location` attachment carries, or null when it is not one or is malformed. */
-export function readLocation(attachment: Pick<Attachment, "type">): LocationPoint | null {
+export function readLocation(
+  attachment: Pick<Attachment, "type" | "lat" | "lon" | "accuracy_radius_m" | "title">
+): LocationPoint | null {
   if (attachment.type !== LOCATION_ATTACHMENT_TYPE) return null;
-  const record = attachment as Readonly<Record<string, unknown>>;
-  const { lat, lon } = record;
+  const { lat, lon, accuracy_radius_m: accuracy, title } = attachment;
   if (!finiteIn(lat, -90, 90) || !finiteIn(lon, -180, 180)) return null;
-  const accuracy = record["accuracy_radius_m"];
-  const title = record["title"];
   return {
     lat,
     lon,

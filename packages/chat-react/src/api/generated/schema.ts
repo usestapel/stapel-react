@@ -256,6 +256,15 @@ export interface paths {
          *     tombstone) before anything is resolved, and answers ``302`` to the fresh
          *     URL with ``Cache-Control: private, no-store``.
          *
+         *     The conversation is found by id, not through the request's scope: a
+         *     browser opens this link without the active-scope header, so a reader of a
+         *     conversation in any scope they belong to is admitted by the same read
+         *     gate as everywhere else. Outside the request's scope an explicit thread
+         *     also requires the caller to still be a member of its scope (the scope
+         *     provider's ``is_scope_member``), and every refusal there, a provider that
+         *     could not answer included, is ``404``, as for a conversation that does not
+         *     exist.
+         *
          *     **Permissions:** `IsAuthenticated`
          */
         get: operations["chat_api_v1_conversations_messages_attachments_retrieve"];
@@ -494,7 +503,7 @@ export interface components {
     schemas: {
         /** @description Announce what the caller is doing right now. */
         ActivityRequest: {
-            /** @description A name from the open activity registry — ``typing``, */
+            /** @description A name from the open activity registry — ``typing``, ``recording_audio``, ``sending_video``, ``uploading_file``, ``idle``, plus whatever the host registered (an open set, not an enum) */
             state: string;
         };
         /** @description The announced activity and how long a client shows it. */
@@ -518,9 +527,9 @@ export interface components {
          *     same things and two vocabularies for one thing is how a seam rots.
          */
         AttachmentResponse: {
-            /** @description Opaque CDN ref (``<type>/<hash>``). The only field this module */
-            key: string;
-            /** @description Registry type, and the CDN's media ``kind``: ``image`` / ``gif`` */
+            /** @description Opaque CDN ref (``<type>/<hash>``) — the only field this module stores by itself; the bytes are never here; ``null`` for a ``location``, which is not a CDN object */
+            key: string | null;
+            /** @description Registry type, and the CDN's media ``kind``: ``image`` / ``gif`` / ``video`` / ``audio`` / ``file`` out of the box, ``location`` when ``LOCATION_ATTACHMENTS`` is on, plus whatever the host registered (an open set, not an enum) */
             type: string;
             /** @description Content type */
             mime?: string | null;
@@ -536,31 +545,48 @@ export interface components {
             height?: number | null;
             /**
              * Format: double
-             * @description ``width / height`` — the number that reserves the box before
+             * @description ``width / height`` — the number that reserves the box before the image arrives, which is what stops the list jumping
              */
             aspect?: number | null;
             /** @description Whether the asset is square within a pixel */
             square?: boolean | null;
-            /** @description Whether it moves, so a UI offers a play affordance rather */
+            /** @description Whether it moves, so a UI offers a play affordance rather than treating it as a still */
             animated?: boolean | null;
-            /** @description Playback length (audio/video). ``null`` means */
+            /** @description Playback length (audio/video); ``null`` means **unmeasured**, never zero — a zero-length voice message and an unmeasured one are different facts */
             duration_ms?: number | null;
-            /** @description The inline placeholder as a ``data:image/webp;base64,…`` */
+            /** @description The inline placeholder as a ``data:image/webp;base64,…`` URI, bounded by the CDN's byte budget */
             preview_b64?: string | null;
-            /** @description What ``preview_b64`` depicts — ``blur`` (a 16px LQIP), */
+            /** @description What ``preview_b64`` depicts — ``blur`` (a 16px LQIP), ``poster`` (a video frame), ``waveform`` (a voice amplitude strip), or ``null`` (a document: nothing but an icon) */
             preview_kind?: string | null;
-            /** @description A video's full poster image, present only once the poster */
+            /** @description A video's full poster image, present only once the poster actually exists — never derived from the hash */
             poster_url?: string | null;
             /** @description ``ok`` / ``partial`` / ``missing`` */
             meta_status?: string;
-            /** @description Why, whenever the status is not ``ok`` */
+            /** @description Why the status is not ``ok`` (``ffmpeg_missing``, ``not_generated``, ``preview_over_budget``, ``unknown_ref``, …), or null when it is; a degraded attachment stays renderable */
             meta_reason?: string | null;
-            /** @description Per-tier CDN geometry ``[{tier, branch, url, width, */
+            /** @description Per-tier CDN geometry ``[{tier, branch, url, width, height}]`` for a responsive ``srcset``, resolved for each read and never stored */
             variants?: {
                 [key: string]: unknown;
             }[];
-            /** @description This module's stable link to the attachment */
+            /** @description This module's stable link to the attachment (``…/messages/<id>/attachments/<index>``), which does not expire: every request re-checks the caller's access and redirects to a freshly resolved URL; ``null`` for a non-media type or when no CDN metadata is configured */
             href?: string | null;
+            /**
+             * Format: double
+             * @description Latitude of a ``location`` in degrees, -90..90 (stapel-geo's name); ``null`` on every other type
+             */
+            lat?: number | null;
+            /**
+             * Format: double
+             * @description Longitude of a ``location`` in degrees, -180..180; ``null`` on every other type
+             */
+            lon?: number | null;
+            /**
+             * Format: double
+             * @description How far from the point the sender may be, in metres, as the device reported it; ``null`` when not reported or not a ``location``
+             */
+            accuracy_radius_m?: number | null;
+            /** @description A short label for the point (a place or address, at most 200 characters); ``null`` when none was given or not a ``location`` */
+            title?: string | null;
         };
         /** @description A conversation (thread). */
         ConversationResponse: {
@@ -570,11 +596,11 @@ export interface components {
             kind: string;
             /** @description Opaque host scope (workspace/org/tenant) */
             scope_key: string;
-            /** @description ``open`` / ``pending`` / ``resolved`` (empty for */
+            /** @description ``open`` / ``pending`` / ``resolved`` on a support thread, empty on direct and group threads */
             support_status: string;
             /** @description High-water mark of message seq in this conversation */
             last_seq: number;
-            /** @description Messages newer than the requesting user's read marker, */
+            /** @description Messages newer than the requesting user's read marker, authored by others */
             unread_count: number;
             /**
              * Format: date-time
@@ -586,58 +612,58 @@ export interface components {
              * @description Last-activity time
              */
             updated_at: string;
-            /** @description The realtime stream this conversation lives on */
+            /** @description The realtime stream this conversation lives on (``chat:conv:<id>``), present on every conversation */
             stream_key?: string;
-            /** @description Where to open it (``ws/chat/<id>``), relative to the */
+            /** @description Where to open the conversation socket (``ws/chat/<id>``), relative to the deployment's WebSocket prefix */
             socket_path?: string;
             /** @description Assigned support operator, if any */
             assigned_operator_id?: string | null;
-            /** @description What the thread is about, with its rendered card inlined — */
+            /** @description What the thread is about, with its rendered card inlined, or ``null`` for a thread about nothing in particular (every thread a generic chat opens) */
             subject?: components["schemas"]["SubjectResponse"] | null;
-            /** @description The line this row draws under the title, or ``null`` */
+            /** @description The line this row draws under the title (see :class:`LastMessageResponse`), or ``null`` for a thread nobody has written in yet */
             last_message?: components["schemas"]["LastMessageResponse"] | null;
             /** @description The conversation's participants */
             participants?: components["schemas"]["ParticipantResponse"][];
             /**
              * Format: date-time
-             * @description When the REQUESTING user left this thread — ``null`` while
+             * @description When the REQUESTING user left this thread, or ``null`` while they are in it: ``null`` on every row of the default list and never ``null`` on ``?left=true``, which orders by it, newest departure first
              */
             left_at?: string | null;
             /**
              * Format: date-time
-             * @description Where the REQUESTING user's history of this thread starts
+             * @description Where the REQUESTING user's history of this thread starts, or ``null`` until they clear it (``POST /conversations/{id}/clear``); everything created at or before it is gone from what this caller is served — the message list, ``unread_count``, ``last_message`` and ``?search=``
              */
             cleared_at?: string | null;
-            /** @description ``explicit`` (the participants are the membership) or */
+            /** @description ``explicit`` (the participants are the membership) or ``scope`` (a ROOM: every member of ``scope_key`` reads and writes, and ``participants`` lists only those who have opened it) */
             membership?: string;
-            /** @description The room's topic, blank when the header is the counterpart or */
+            /** @description The room's topic, blank when the header is the counterpart or the subject card */
             title?: string;
-            /** @description Who reads this ROOM — ``scope`` (every scope member), */
-            access_mode?: string;
-            /** @description Whether the REQUESTING user may post here now. False when a */
+            /** @description Who reads this ROOM: ``scope`` (every scope member), ``restricted`` (participants the host named plus holders of a capability) or ``staff`` (capability holders only); blank on an explicit thread */
+            access_mode?: "" | "scope" | "restricted" | "staff";
+            /** @description Whether the REQUESTING user may post here now — false in a closed room and where a room's ``write_capability`` is not theirs, so a client hides the compose box rather than learning it from a refused send */
             can_post?: boolean;
             /** @description What the room is for (rooms; blank elsewhere) */
             description?: string;
-            /** @description ``open`` or ``closed`` (read-only for everyone). Always */
-            state?: string;
-            /** @description Off the default list (``?hidden=true`` lists these) */
+            /** @description ``open`` or ``closed``; a closed room is read-only for everyone but stays readable, by id and in history, for its readers, and an explicit thread is always ``open`` */
+            state?: "open" | "closed";
+            /** @description Off the default list (``?hidden=true`` lists these); a hidden room stays readable by id for every reader it admits */
             hidden?: boolean;
             /** @description Pinned first (``?pinned=true`` lists these) */
             pinned?: boolean;
         };
         /** @description Create a conversation. */
         CreateConversationRequest: {
-            /** @description ``direct`` / ``group`` / ``support``. For ``direct`` supply */
+            /** @description ``direct`` / ``group`` / ``support``; ``direct`` takes exactly one other participant, and ``support`` opens a thread for the requesting user with no other participants */
             kind?: string;
-            /** @description Other participants to add (the requesting user is */
+            /** @description Other participants to add (the requesting user is always a participant) */
             participant_ids?: string[];
-            /** @description What this thread is about, by registered type. Supply */
+            /** @description What this thread is about, by registered type; supply both subject fields or neither, and note that for a direct thread the subject is part of the thread's identity (the same pair asking about a different subject get a different thread) */
             subject_type?: string;
             /** @description The opaque key within that type. Never parsed here */
             subject_key?: string;
-            /** @description Ignored — the scope is resolved server-side from the */
+            /** @description Ignored — the scope is resolved server-side from the SCOPE_PROVIDER seam; present for symmetry only */
             scope_key?: string;
-            /** @description ``explicit`` (default — the participants are the */
+            /** @description ``explicit`` (default — the participants are the membership) or ``scope`` (a ROOM every member of the caller's scope reads and writes: ``kind=group``, no ``participant_ids``, and the scope provider's ``can_manage_rooms`` to create it) */
             membership?: string;
             /** @description The room's topic (optional, ≤200 chars) */
             title?: string;
@@ -646,6 +672,7 @@ export interface components {
         };
         /** @description Hide a message (moderators). ``reason`` is shown to moderators only. */
         HideMessageRequest: {
+            /** @description Why the message is hidden, in the moderator's own words — optional, at most 500 characters, and shown back to moderators only (``hide_reason``; blank for everyone else) */
             reason?: string;
         };
         /**
@@ -660,7 +687,7 @@ export interface components {
          *     row — is fifty requests for a fifty-row inbox.
          */
         LastMessageResponse: {
-            /** @description That message's position in the thread — the newest one in it */
+            /** @description That message's position in the thread — the newest one in it — so a client can tell whether the line it holds is still the row's current one; it is NOT always equal to the conversation's ``last_seq`` */
             seq: number;
             /** @description ``text`` or ``system`` */
             kind: string;
@@ -671,20 +698,20 @@ export interface components {
             created_at: string;
             /** @description Author's user id, or null for a system line */
             sender_id?: string | null;
-            /** @description The text the row DRAWS for that line, or ``null`` */
+            /** @description The text the row DRAWS for that line (plain, single-line, at most 140 characters), or ``null`` for a tombstone, a hidden message, an attachment-only message, or a system line this deployment gave no words; ``preview_reason`` names the case */
             body_preview?: string | null;
-            /** @description Which of the ``null`` cases this is, or */
-            preview_reason?: string | null;
-            /** @description The DISTINCT attachment types the last message */
+            /** @description Why ``body_preview`` is ``null``: ``deleted`` (a tombstone), ``hidden`` (hidden by moderation, for every reader of the list including its author), ``attachment`` (a body-less message with attachments) or ``system`` (a system marker with no label); ``null`` when ``body_preview`` has words */
+            preview_reason?: ("deleted" | "hidden" | "attachment" | "system" | null) | null;
+            /** @description The DISTINCT attachment types the last message carries, **in order of appearance** (the first is the one the bubble leads with) — ``image`` / ``gif`` / ``video`` / ``audio`` / ``file``, or any type this deployment registered; empty for a message with no attachments and for a deleted or hidden message */
             attachment_types?: string[];
-            /** @description How many attachments that message carries — the */
+            /** @description How many attachments that message carries — the total, not the number of distinct types, because a ``+N`` drawn next to two icons is counting attachments; ``0`` for a text-only message and for a deleted or hidden message */
             attachment_count?: number;
         };
         /** @description Advance the requesting user's read/delivery markers. */
         MarkReadRequest: {
             /** @description seq of the newest message now considered read */
             upto_seq: number;
-            /** @description seq of the newest message the client holds. Omit */
+            /** @description seq of the newest message the client holds; omit it (or send 0) to leave the delivery marker alone. Both markers only ever move forward */
             delivered_upto_seq?: number;
         };
         /** @description Whether each marker moved (a marker never goes backwards). */
@@ -709,11 +736,11 @@ export interface components {
             conversation_id: string;
             /** @description Position in the thread. Immutable — sort by this */
             seq: number;
-            /** @description Position in the conversation's revision journal; changes on */
+            /** @description Position in the conversation's revision journal, changing on every edit, delete, hide and unhide — the realtime resume cursor, never a sort key */
             rev_seq: number;
             /** @description ``text`` or ``system`` */
             kind: string;
-            /** @description Message text (empty when only attachments are present, and */
+            /** @description Message text — empty when only attachments are present, and empty on a tombstone (deleted, or hidden from this reader; see ``hidden``) */
             body: string;
             /**
              * Format: date-time
@@ -724,9 +751,9 @@ export interface components {
             sender_id?: string | null;
             /** @description Quoted message id, if any */
             reply_to?: string | null;
-            /** @description Render descriptors (see :class:`AttachmentResponse`) */
+            /** @description Render descriptors (see :class:`AttachmentResponse`), empty on a tombstone */
             attachments?: components["schemas"]["AttachmentResponse"][];
-            /** @description The sender's own idempotency key, echoed back so an */
+            /** @description The sender's own idempotency key, echoed back so an optimistic bubble can be reconciled with the real row */
             client_msg_id?: string | null;
             /** @description Whether the body was changed after posting */
             edited?: boolean;
@@ -742,14 +769,14 @@ export interface components {
              * @description When it was deleted (null if live)
              */
             deleted_at?: string | null;
-            /** @description Hidden by moderation. Its author and the scope's moderators */
+            /** @description Hidden by moderation. Over REST, only its author and holders of the scope's moderation capability (``ScopeProvider.can_moderate``) receive its ``body`` and ``attachments``; every other reader receives a tombstone (empty ``body`` and ``attachments``, ``hidden: true``, ``deleted: false``). Every shared surface — socket frames and replay, the inbox's ``last_message``, search and unread — carries it as that tombstone for everyone, its author and moderators included */
             hidden?: boolean;
             /**
              * Format: date-time
              * @description When it was hidden (null if not)
              */
             hidden_at?: string | null;
-            /** @description The moderator who hid it — moderators only, else empty */
+            /** @description The moderator who hid it, shown to moderators only and empty for everyone else (empty too when a moderation verdict hid it) */
             hidden_by?: string;
             /** @description Why — moderators only, else blank */
             hide_reason?: string;
@@ -827,29 +854,29 @@ export interface components {
             role: string;
             /** @description seq of the newest message this participant has read */
             last_read_seq: number;
-            /** @description seq of the newest message their client */
+            /** @description seq of the newest message their client acknowledged receiving — a weaker fact than read, so a UI that draws one tick and two ticks needs both */
             last_delivered_seq?: number;
-            /** @description Whether THIS participant is connected right now — a */
+            /** @description Whether THIS participant is connected right now, derived on the server from their own sockets (:mod:`stapel_chat.presence`) and never from the reader's */
             online?: boolean;
             /**
              * Format: date-time
-             * @description When they were last connected or active. What a header
+             * @description When they were last connected or active — what a header renders when ``online`` is false ("last seen 5 minutes ago"); ``null`` means this deployment has never seen them connect, which is distinct from "seen long ago"
              */
             last_seen_at?: string | null;
             /**
              * Format: date-time
-             * @description When this ``online`` stops being believable — the lease
+             * @description The lease deadline of ``online`` (:mod:`stapel_chat.presence`): a reader must stop treating ``online`` as true at this instant, exactly as the server does; ``null`` when this deployment has never seen them connect
              */
             online_until?: string | null;
             /**
              * Format: date-time
-             * @description When this participant LEFT the thread, or ``null`` while
+             * @description When this participant LEFT the thread, or ``null`` while they are still in it; a UI renders it as "left", never as "removed", because leaving takes nothing away from anybody else and the marker clears the moment anyone writes
              */
             left_at?: string | null;
         };
         /** @description Replace a message's body. Author only. */
         PatchedEditMessageRequest: {
-            /** @description The new text. An edit cannot empty a message — deleting is the */
+            /** @description The new text, which cannot be empty — deleting is the verb for that, and it leaves a tombstone */
             body?: string;
         };
         /**
@@ -862,9 +889,9 @@ export interface components {
             title?: string | null;
             /** @description New description (≤2000 chars; blank clears it) */
             description?: string | null;
-            /** @description ``open`` or ``closed``. Closed is read-only for everyone — */
-            state?: string | null;
-            /** @description Take the room off the default conversation list (``true``) */
+            /** @description ``open`` or ``closed``; closing makes the room read-only for everyone (send, edit and delete answer ``error.403.chat_room_closed``) while its history stays readable, and posts the system line ``chat.room.closed:<actor id>`` (``chat.room.reopened:<actor id>`` on the way back) */
+            state?: ("open" | "closed" | null) | null;
+            /** @description ``true`` takes the room off the default conversation list, ``false`` puts it back; a hidden room stays readable by id for every reader it admits and is listed by ``GET /conversations?hidden=true`` */
             hidden?: boolean | null;
             /** @description Pin the room first (``GET /conversations?pinned=true``) */
             pinned?: boolean | null;
@@ -880,17 +907,31 @@ export interface components {
         SendMessageRequest: {
             /** @description Message text (required unless attachments are supplied) */
             body?: string;
+            /** @description Render descriptors, or bare CDN ref strings for the pre-0.3 form; a ``location`` carries ``lat``/``lon`` (and optionally ``accuracy_radius_m``, ``title``) and no ``key`` */
             attachments?: (({
+                /** @description Opaque CDN ref (<type>/<hash>). */
                 key: string;
                 /** @description Attachment type from the OPEN registry — image / gif / video / audio / file out of the box, plus whatever STAPEL_CHAT['ATTACHMENT_TYPES'] adds. */
                 type: string;
             } & {
                 [key: string]: unknown;
-            }) | string)[];
+            }) | {
+                /** @enum {string} */
+                type: "location";
+                /** @description Latitude in degrees (stapel-geo's name). */
+                lat: number;
+                /** @description Longitude in degrees (stapel-geo's name). */
+                lon: number;
+                /** @description Reported accuracy, metres. */
+                accuracy_radius_m?: number | null;
+                /** @description Short label (a place or address); trimmed. */
+                title?: string | null;
+            } | string)[];
             /** @description Message id being replied to (must be in this conversation) */
             reply_to?: string | null;
-            /** @description Sender-generated idempotency key. Retrying the same */
+            /** @description Sender-generated idempotency key: retrying the same send with the same id returns the first message instead of posting a second one */
             client_msg_id?: string;
+            /** @description User ids this message mentions (at most 50); the readers of the conversation among them are notified when the deployment enabled ``NOTIFICATION_TYPES["mention"]``, and the rest (and malformed entries) are ignored */
             mention_ids?: string[];
         };
         /**
@@ -906,13 +947,13 @@ export interface components {
             type: string;
             /** @description Opaque key within that type */
             key: string;
-            /** @description The provider's card, or ``null`` when there is none to show */
+            /** @description The provider's card, whose shape belongs to the provider, or ``null`` when the card could not be obtained (not that the subject is gone) */
             card?: {
                 [key: string]: unknown;
             } | null;
-            /** @description ``ok`` / ``partial`` / ``missing`` — the attachment */
+            /** @description ``ok`` / ``partial`` / ``missing`` — the attachment vocabulary, for the same reason: a degraded header stays renderable and says why */
             meta_status?: string;
-            /** @description ``subject_type_unregistered`` / */
+            /** @description ``subject_type_unregistered`` / ``card_function_unreachable`` / ``card_function_failed`` / ``card_missing``, or null when the status is ``ok`` */
             meta_reason?: string | null;
         };
     };
@@ -944,7 +985,7 @@ export interface operations {
                 /** @description Case-insensitive substring over the three things an inbox row draws: the COUNTERPART'S DISPLAY NAME (the user-model fields STAPEL_CHAT['SEARCH_NAME_FIELDS'] names — username, first name and last name out of the box), the SUBJECT CARD'S TITLE where the thread carries a subject (the fields that subject type's `search_fields` policy names, `title` by default), and the LAST MESSAGE'S body — the very text that row's `last_message.body_preview` ships, one rule for both. A tombstone is never matched (it draws as deleted), and neither is a system marker, unless this deployment gave that marker words in STAPEL_CHAT['SYSTEM_LINE_LABELS'] — then the row draws the label and those words find it. Filters BEFORE paging: anchor, direction and limit walk the filtered list and mean exactly what they mean without a search. Blank or whitespace-only is no search at all. Title matching covers the newest STAPEL_CHAT['SEARCH_SUBJECT_SCAN'] subject threads (500 by default); older ones are still matched by name and last line. */
                 search?: string;
                 /** @description `none`: only threads about no subject (general rooms); `any`: only threads about one. */
-                subject?: "any" | "none";
+                subject?: "none" | "any";
                 /** @description Only threads about a subject of this registered type. */
                 subject_type?: string;
                 /** @description `true` returns only conversations whose `unread_count` is above zero for the caller — the same rule that produces the number on each row (messages past your read marker, written by somebody else, tombstones and system lines excluded). Any other value is no filter. Composes with `search` (both narrow, then the page is taken). */
@@ -996,6 +1037,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1017,6 +1059,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1037,6 +1080,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1064,6 +1108,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1091,6 +1136,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1118,6 +1164,7 @@ export interface operations {
             };
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1139,6 +1186,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1166,7 +1214,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
                 message_id: string;
             };
             cookie?: never;
@@ -1188,7 +1238,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
                 message_id: string;
             };
             cookie?: never;
@@ -1216,8 +1268,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
+                /** @description Zero-based position of the attachment in the message's `attachments` list. */
                 index: number;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
                 message_id: string;
             };
             cookie?: never;
@@ -1238,7 +1293,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
                 message_id: string;
             };
             cookie?: never;
@@ -1266,7 +1323,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
                 message_id: string;
             };
             cookie?: never;
@@ -1294,7 +1353,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
                 message_id: string;
             };
             cookie?: never;
@@ -1316,6 +1377,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1343,6 +1405,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1363,6 +1426,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The support conversation's `id`, resolved inside the caller's scope. Only a support operator may act on it: anyone else gets 403 `error.403.chat_not_operator`. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1384,6 +1448,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The support conversation's `id`, resolved inside the caller's scope. Only a support operator may act on it: anyone else gets 403 `error.403.chat_not_operator`. */
                 conversation_id: string;
             };
             cookie?: never;
@@ -1405,6 +1470,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The support conversation's `id`, resolved inside the caller's scope. Only a support operator may act on it: anyone else gets 403 `error.403.chat_not_operator`. */
                 conversation_id: string;
             };
             cookie?: never;

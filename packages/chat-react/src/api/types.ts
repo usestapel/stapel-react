@@ -43,6 +43,8 @@ export type LastMessage = Schemas["LastMessageResponse"];
 export type CreateConversationRequest = Schemas["CreateConversationRequest"];
 /** POST /conversations/{id}/messages request body. */
 export type SendMessageRequest = Schemas["SendMessageRequest"];
+/** One item of a send request's `attachments`: a stored file's `{key, type}`, a map point, or a bare key. */
+export type SendAttachment = NonNullable<SendMessageRequest["attachments"]>[number];
 /** POST /conversations/{id}/read request body. */
 export type MarkReadRequest = Schemas["MarkReadRequest"];
 /**

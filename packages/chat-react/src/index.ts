@@ -39,6 +39,7 @@ export type {
   MessagePage,
   Participant,
   ParticipantRole,
+  SendAttachment,
   SendMessageRequest,
   Subject,
   SubjectRef,

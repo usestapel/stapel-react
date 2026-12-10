@@ -57,6 +57,14 @@ describe("the extension allowlist", () => {
       "error.400.invalid_format"
     );
   });
+
+  it("admits the phone-camera containers stapel-cdn 0.32 accepts as video", () => {
+    const video = CDN_DEFAULT_LIMITS.video;
+    for (const name of ["clip.3gp", "clip.M4V"]) {
+      const file = new File(["x"], name, { type: "video/3gpp" });
+      expect(validateFile(file, video)).toBeNull();
+    }
+  });
 });
 
 describe("MIME is only checked where the backend checks it", () => {
