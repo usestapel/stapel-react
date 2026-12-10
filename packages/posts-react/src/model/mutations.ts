@@ -167,7 +167,8 @@ export function useCreatePost(options: UseCreatePostOptions = {}): UseCreatePost
     onSuccess: (created) => {
       forgetClientKey(storage, draftId);
       const { replayed: _replayed, unconverged: _unconverged, ...post } = created;
-      settlePost(queryClient, post);
+      queryClient.setQueryData<Post>(postsQueryKeys.post(post.id), post);
+      void queryClient.invalidateQueries({ queryKey: postsQueryKeys.lists });
     },
   });
 

@@ -1110,6 +1110,8 @@
       "PostAuthorCard",
       "PostCategory",
       "PostCreateBody",
+      "PostCreateOnlyField",
+      "PostCreateOutcome",
       "PostCreateRequest",
       "PostCreateResult",
       "PostDiscussion",
