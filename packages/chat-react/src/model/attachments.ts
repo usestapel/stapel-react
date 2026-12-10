@@ -298,3 +298,19 @@ export function attachmentExtension(attachment: Attachment): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toUpperCase() : "";
 }
+
+/**
+ * The length of a clip, or the fact that nobody measured it.
+ *
+ * `null` is NOT zero and the two are drawn differently on purpose: the backend
+ * is explicit that "a zero-length voice message and an unmeasured one are
+ * different facts", and a `0:00` printed under a clip that plays for nine
+ * seconds is the client inventing the answer the server refused to invent.
+ */
+export function attachmentClock(durationMs: number | null | undefined): string | null {
+  if (typeof durationMs !== "number" || durationMs < 0) return null;
+  const total = Math.round(durationMs / 1000);
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${String(minutes)}:${seconds < 10 ? "0" : ""}${String(seconds)}`;
+}

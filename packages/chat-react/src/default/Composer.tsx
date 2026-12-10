@@ -14,15 +14,18 @@ import { useActionGate, useT } from "@stapel/core";
 import type { ChatMessage } from "../api/types.js";
 import type { MessageComposerBag } from "../headless/MessageComposer.js";
 import { useEditMessage } from "../model/moderation.js";
-import { readAttachments } from "../model/attachments.js";
+import { chatQuote } from "../model/quotes.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
-import { radii } from "@stapel/tokens-antd";
 import { CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
 import { AttachmentChips } from "./ComposeAttachments.js";
+import { QuoteContent } from "./Quote.js";
 import { ChatSkinStyle } from "./chatSkin.js";
 import { CloseIcon, EditIcon, ReplyIcon, SendIcon } from "./icons.js";
 
-/** The strip above the row: who is being answered, or what is being edited. */
+/**
+ * The strip above the row. Replying, it shows the quote exactly as the sent
+ * reply will (thumbnail, author, one line); editing, it says so over the text.
+ */
 function ContextStrip(props: {
   readonly mode: "reply" | "edit";
   readonly message: ChatMessage;
@@ -31,36 +34,34 @@ function ContextStrip(props: {
 }): ReactElement {
   const t = useT();
   const { message } = props;
-  const thumb = readAttachments(message).find((item) => item.preview_b64 != null);
-  const label =
-    props.mode === "edit"
-      ? t(CHAT_I18N_KEYS.composerEditing)
-      : t(CHAT_I18N_KEYS.composerReplyTo, { name: props.name ?? t(CHAT_I18N_KEYS.personSomeone) });
+  const author = props.name ?? t(CHAT_I18N_KEYS.personSomeone);
   return (
-    <div className={chatClass.strip} data-testid={`chat-composer-${props.mode}`}>
+    <div
+      className={chatClass.strip}
+      role="group"
+      aria-label={
+        props.mode === "edit"
+          ? t(CHAT_I18N_KEYS.composerEditing)
+          : t(CHAT_I18N_KEYS.composerReplyTo, { name: author })
+      }
+      data-testid={`chat-composer-${props.mode}`}
+    >
       <span style={{ display: "inline-flex", width: CHAT_GEOMETRY.discIcon, height: CHAT_GEOMETRY.discIcon, color: "var(--stapel-brand)" }}>
         {props.mode === "edit" ? <EditIcon /> : <ReplyIcon />}
       </span>
       <span className={chatClass.stripBar} aria-hidden="true" />
-      {thumb?.preview_b64 != null ? (
-        <img
-          src={thumb.preview_b64}
-          alt=""
-          style={{ width: CHAT_GEOMETRY.stripClose, height: CHAT_GEOMETRY.stripClose, objectFit: "cover", borderRadius: radii.sm, flex: "none" }}
-        />
-      ) : null}
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <Typography.Text strong style={{ color: "var(--stapel-brand)" }} ellipsis>
-          {label}
-        </Typography.Text>
-        <Typography.Text type="secondary" ellipsis>
-          {message.body !== "" ? message.body : t(CHAT_I18N_KEYS.listPreviewAttachment)}
-        </Typography.Text>
-      </span>
+      {props.mode === "edit" ? (
+        <span className={chatClass.quoteBody}>
+          <span className={chatClass.quoteAuthor}>{t(CHAT_I18N_KEYS.composerEditing)}</span>
+          <span className={chatClass.quoteLine}>{message.body}</span>
+        </span>
+      ) : (
+        <QuoteContent quote={chatQuote(message)} author={author} />
+      )}
       <button
         type="button"
         className={`${chatClass.menuItem} ${chatClass.focusable}`}
-        style={{ width: CHAT_GEOMETRY.stripClose, minHeight: CHAT_GEOMETRY.stripClose, height: CHAT_GEOMETRY.stripClose, padding: 0, justifyContent: "center", borderRadius: "50%" }}
+        style={{ width: CHAT_GEOMETRY.stripClose, minHeight: CHAT_GEOMETRY.stripClose, height: CHAT_GEOMETRY.stripClose, padding: 0, justifyContent: "center", borderRadius: "50%", flex: "none" }}
         aria-label={t(props.mode === "edit" ? CHAT_I18N_KEYS.composerCancelEdit : CHAT_I18N_KEYS.composerCancelReply)}
         onClick={props.onClose}
         data-testid={`chat-composer-${props.mode}-close`}

@@ -84,6 +84,9 @@ export const DEMO_BASE = "https://chat.demo.stapel.dev/chat/api/v1";
  * state).
  */
 export type DemoResponse = unknown | readonly [number, unknown];
+
+/** A response that never arrives — the state a slow page is photographed in. */
+export const DEMO_PENDING: { readonly pending: true } = { pending: true };
 export type DemoHandlers = Readonly<Record<string, DemoResponse>>;
 
 function statusAndBody(value: DemoResponse): [number, unknown] {
@@ -122,6 +125,7 @@ export function mockFetch(handlers: DemoHandlers): typeof globalThis.fetch {
         break;
       }
     }
+    if (matched === DEMO_PENDING) return new Promise<Response>(() => undefined);
     const [status, body] = statusAndBody(matched);
     return Promise.resolve(
       new Response(JSON.stringify(body), {

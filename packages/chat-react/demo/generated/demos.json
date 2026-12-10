@@ -361,6 +361,45 @@
       }
     },
     {
+      "id": "chat.replies",
+      "title": "Replies",
+      "description": "What a reply's quote says about its original — the text, or the kind with its detail and a thumbnail for a picture or a clip, or the original's state — and the jump to the original with its flash.",
+      "component": "ConversationThreadPanel",
+      "covers": [],
+      "tokens": [
+        "brand",
+        "surface-raised",
+        "surface-sunken",
+        "text",
+        "text-muted"
+      ],
+      "variants": [
+        {
+          "id": "quotes",
+          "description": "One original of each kind and a reply to each: text, photo, GIF, an album, a clip, a voice note, a document, a point, a mixed pair, a deleted and a hidden line, and a reply to a line older than the loaded window.",
+          "viewport": "phone",
+          "step": "quotes"
+        },
+        {
+          "id": "link",
+          "description": "Opened by a link to one message, in a thread with no subject: scrolled to it and flashed.",
+          "viewport": "phone",
+          "step": "link"
+        },
+        {
+          "id": "seeking",
+          "description": "A quote pressed whose original is older than the window: the history is paged and the thread says so.",
+          "viewport": "phone",
+          "step": "seeking",
+          "play": true
+        }
+      ],
+      "source": {
+        "file": "demo/Replies.demo.tsx",
+        "line": 195
+      }
+    },
+    {
       "id": "chat.sign-in-link",
       "title": "Sign-in door (default skin)",
       "description": "The link that turns a stated reason into an action a visitor can take. Renders core's `SignInCta` — `{href}` or `{onSignIn}`, never both — and renders NOTHING when the host has no sign-in route, so a reason with no door is exactly its own sentence and not a dead affordance.",

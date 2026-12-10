@@ -84,9 +84,13 @@ describe("every backend code resolves in every locale", () => {
   });
 });
 
+/** A key, or a plural family whose `.other` form is there. */
+const carries = (bundle: Readonly<Record<string, string>>, key: string): boolean =>
+  key in bundle || `${key}.other` in bundle;
+
 describe("the pair's own UI copy", () => {
   it("every declared key has English", () => {
-    const missing = UI_KEYS.filter((key) => !(key in chatI18nBundleEn));
+    const missing = UI_KEYS.filter((key) => !carries(chatI18nBundleEn, key));
     expect(missing).toEqual([]);
   });
 
@@ -94,8 +98,8 @@ describe("the pair's own UI copy", () => {
     // notifications-react deliberately leaves its es UI copy to the en floor;
     // a marketplace's buyer-to-seller chat is the surface where that shows
     // most, so both locales are complete here and the test says so.
-    expect(UI_KEYS.filter((key) => !(key in chatI18nBundleRu))).toEqual([]);
-    expect(UI_KEYS.filter((key) => !(key in chatI18nBundleEs))).toEqual([]);
+    expect(UI_KEYS.filter((key) => !carries(chatI18nBundleRu, key))).toEqual([]);
+    expect(UI_KEYS.filter((key) => !carries(chatI18nBundleEs, key))).toEqual([]);
   });
 
   it("the retired scope line is gone from ALL THREE, not one of them", async () => {

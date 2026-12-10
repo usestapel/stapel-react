@@ -147,6 +147,11 @@ export interface ConversationSplitPanelProps {
   /** The picture preview's editor — forwarded to `<ConversationThreadPanel renderImageEditor>`. */
   renderImageEditor?: ImageEditorSlot | null;
   /**
+   * Open the selected thread ON this message (a link to it) — forwarded to
+   * `<ConversationThreadPanel focusMessageId>`, where the rule is.
+   */
+  focusMessageId?: string | null;
+  /**
    * What the OPEN thread's composer already says — forwarded to
    * `<ConversationThreadPanel initialText>`, where the two rules are.
    *
@@ -428,6 +433,9 @@ function SplitBody(props: ConversationSplitPanelProps): ReactElement {
               : {})}
             {...(props.initialText !== undefined
               ? { initialText: props.initialText }
+              : {})}
+            {...(props.focusMessageId !== undefined
+              ? { focusMessageId: props.focusMessageId }
               : {})}
           />
         ) : (

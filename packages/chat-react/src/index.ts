@@ -371,6 +371,15 @@ export {
 export type { StartDirectChatBag } from "./headless/StartDirectChat.js";
 export { StartCall } from "./headless/StartCall.js";
 export type { StartCallBag } from "./headless/StartCall.js";
+// The jump to a message (from a quote or a link): pages history until the
+// message is loaded, bounded, with a named stop.
+export { MESSAGE_JUMP_MAX_PAGES, useMessageJump } from "./headless/useMessageJump.js";
+export type {
+  MessageJump,
+  MessageJumpPhase,
+  MessageJumpStop,
+  UseMessageJumpOptions,
+} from "./headless/useMessageJump.js";
 
 // ── nav ──────────────────────────────────────────────────────────────────────
 export { navEntries } from "./nav/manifest.js";
@@ -394,6 +403,7 @@ export type {
 
 // ── attachments ──────────────────────────────────────────────────────────────
 export {
+  attachmentClock,
   attachmentExtension,
   attachmentMedium,
   attachmentToImage,
@@ -406,6 +416,10 @@ export {
   reservedAspect,
 } from "./model/attachments.js";
 export type { AttachmentMedium } from "./model/attachments.js";
+// What a reply's quote says about its original: the text, or the kind with
+// its detail, a thumbnail for a picture or a clip, and the original's state.
+export { chatQuote, chatQuoteLine } from "./model/quotes.js";
+export type { ChatQuote, ChatQuoteKind, ChatQuoteLine, ChatQuoteState } from "./model/quotes.js";
 // A shared map point (stapel-chat 0.16.0, `LOCATION_ATTACHMENTS`) and the
 // static map behind it.
 export {

@@ -66,6 +66,7 @@ Paths are relative to `/chat/api/v1/`.
 - useSettledInboxFilter(filter: ChatInboxFilter | undefined) → { readonly search: string; readonly unreadOnly: boolean; re…
 - useRejoinSupported() → boolean
 - useChatNotifications(options: UseChatNotificationsOptions — required { viewerId: string | null; enabled: boolean; copy: (signal: ChatSignal & { kind: "message" }) => ChatNotificat… }, 1 optional) → (signal: ChatSignal) => void
+- useMessageJump(conversationId: string, options?: UseMessageJumpOptions — 2 optional) → MessageJump
 - useAttachmentDraft(options: UseAttachmentDraftOptions — required { upload: AttachmentUpload }, 1 optional) → AttachmentDraftBag
 
 ## Errors (render t(code, params); UX from remediation)
@@ -114,6 +115,7 @@ const { tracked } = useTracked();
 - chat.leave → <LeaveConversationDialog> [default|in-the-menu]  demo/LeaveConversation.demo.tsx
 - chat.presence → <PresenceLine> [default|last-seen|never-seen|my-connection-is-the-problem|notifications-ask]  demo/PresenceSkin.demo.tsx
 - chat.rejoin → <RejoinConversationButton> [default|refused]  demo/RejoinConversation.demo.tsx
+- chat.replies → <ConversationThreadPanel> [quotes|link|seeking]  demo/Replies.demo.tsx
 - chat.sign-in-link → <SignInLink> [default|host-routed|no-route]  demo/SignInLinkSkin.demo.tsx
 - chat.start → <StartDirectChat> [default|no-seller|own-listing]  demo/StartDirectChat.demo.tsx
 - chat.start-call-button → <StartCallButton> [default|busy|signed-out|no-thread|compact]  demo/StartCallButtonSkin.demo.tsx

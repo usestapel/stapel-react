@@ -8,7 +8,7 @@
  * socket-fed thread and a polled one.
  */
 import { spacing } from "@stapel/tokens-antd";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Button, Card, Empty, Flex, Space, Spin, Typography } from "antd";
 import {
@@ -21,6 +21,7 @@ import {
 import type { ChatMessage, Conversation } from "../api/types.js";
 import { ConversationThread } from "../headless/ConversationThread.js";
 import { MessageComposer } from "../headless/MessageComposer.js";
+import { useMessageJump } from "../headless/useMessageJump.js";
 import { useChatNotifications } from "../model/notifications.js";
 import { useConversation } from "../model/queries.js";
 import { conversationWriteNoticeKey } from "../model/rooms.js";
@@ -170,6 +171,14 @@ export interface ConversationThreadPanelProps {
    * pressed. `null`: no Edit button.
    */
   renderImageEditor?: ImageEditorSlot | null;
+  /**
+   * Open the thread ON this message — the target of a link to it. Once the
+   * thread loads, older pages are loaded until the message is there (bounded;
+   * a stop is stated, not silent), then it is scrolled to the middle and
+   * flashed. The same in every conversation kind, with or without a subject.
+   * A new value jumps again.
+   */
+  focusMessageId?: string | null;
 }
 
 /** What the header-actions slot is told. */
@@ -378,6 +387,15 @@ export function ConversationThreadPanel(
   const viewerId = props.viewerId ?? null;
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  // One jump for the screen: a quote press and a link land on the same path.
+  const jump = useMessageJump(props.conversationId, {
+    ...(props.limit !== undefined ? { limit: props.limit } : {}),
+  });
+  const focusMessageId = props.focusMessageId ?? null;
+  const jumpTo = jump.jump;
+  useEffect(() => {
+    if (focusMessageId !== null && focusMessageId !== "") jumpTo(focusMessageId);
+  }, [focusMessageId, props.conversationId, jumpTo]);
   const subject = conversation?.subject ?? null;
   const notifications = props.notifications ?? true;
   // A stable list — a fresh `[]` (or a fresh `map`) per render would re-run a
@@ -521,6 +539,7 @@ export function ConversationThreadPanel(
                   locale={locale}
                   directory={directory}
                   renderSystemMessage={props.renderSystemMessage}
+                  jump={jump}
                   {...(writeNotice === null
                     ? {
                         onReply: (message: ChatMessage) => {

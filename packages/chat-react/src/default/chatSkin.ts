@@ -69,6 +69,12 @@ export const CHAT_GEOMETRY = {
   mapWidth: 240,
   mapHeight: 140,
   swipeReply: 56,
+  /** The square thumbnail of a quoted picture or clip. */
+  quoteThumb: 36,
+  /** How long a jumped-to message stays lit, fading out over the second half. */
+  flashMs: 1500,
+  /** How long the "no longer here" note of a failed jump stays up. */
+  jumpNoteMs: 3000,
 } as const;
 
 /** Voice gesture thresholds and timings. */
@@ -111,6 +117,13 @@ export interface ChatClassNames {
   readonly metaInline: string;
   readonly mediaStack: string;
   readonly quote: string;
+  readonly quoteThumb: string;
+  readonly quoteBody: string;
+  readonly quoteAuthor: string;
+  readonly quoteLine: string;
+  readonly quoteDetail: string;
+  readonly flash: string;
+  readonly jump: string;
   readonly day: string;
   readonly dayFloat: string;
   readonly dayFloatOn: string;
@@ -160,6 +173,13 @@ export const chatClass: ChatClassNames = {
   metaInline: `${C}-meta-inline`,
   mediaStack: `${C}-media-stack`,
   quote: `${C}-quote`,
+  quoteThumb: `${C}-quote-thumb`,
+  quoteBody: `${C}-quote-body`,
+  quoteAuthor: `${C}-quote-author`,
+  quoteLine: `${C}-quote-line`,
+  quoteDetail: `${C}-quote-detail`,
+  flash: `${C}-flash`,
+  jump: `${C}-jump`,
   day: `${C}-day`,
   dayFloat: `${C}-day-float`,
   dayFloatOn: `${C}-day-float-on`,
@@ -284,10 +304,35 @@ export function chatSkinCss(): string {
     `.${chatClass.metaOnMedia}.${chatClass.metaOnMedia}{right:${px(G.mediaBadgeOffset)};bottom:${px(G.mediaBadgeOffset)};` +
       `padding:2px 6px;border-radius:${px(G.mediaBadgeRadius)};color:${v("text")};` +
       `background:color-mix(in srgb,${v("surface-sunken")} 78%,transparent)}`,
-    `.${chatClass.quote}.${chatClass.quote}{display:block;width:100%;box-sizing:border-box;margin-bottom:${px(4)};` +
-      `padding:${px(2)} ${px(8)};border:0;border-inline-start:${px(G.stripBar)} solid ${v("brand")};` +
+    // A percentage width makes a button contribute nothing to the bubble's
+    // intrinsic width; `stretch` fills the bubble and still lets the quote size it.
+    `.${chatClass.quote}.${chatClass.quote}{display:flex;align-items:center;gap:${px(6)};` +
+      `width:-moz-available;width:-webkit-fill-available;width:stretch;box-sizing:border-box;` +
+      `margin-bottom:${px(4)};padding:${px(3)} ${px(8)};border:0;border-inline-start:${px(G.stripBar)} solid ${v("brand")};` +
       `border-radius:${px(4)};background:color-mix(in srgb,${v("brand")} 10%,transparent);` +
       `text-align:start;color:inherit;font:inherit;cursor:pointer}`,
+    `.${chatClass.quote}[data-clickable="false"]{cursor:default}`,
+    `.${chatClass.quoteThumb}{flex:none;display:block;width:${px(G.quoteThumb)};height:${px(G.quoteThumb)};` +
+      `border-radius:${px(4)};overflow:hidden;background:${v("surface-sunken")}}`,
+    `.${chatClass.quoteBody}{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}`,
+    `.${chatClass.quoteAuthor}.${chatClass.quoteAuthor},.${chatClass.quoteLine}.${chatClass.quoteLine}{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
+      `font-size:${v("font-size-sm")};line-height:${v("line-height-sm")}}`,
+    `.${chatClass.quoteAuthor}.${chatClass.quoteAuthor}{color:${v("brand")};font-weight:600}`,
+    `.${chatClass.quoteLine}.${chatClass.quoteLine}{color:${v("text-muted")}}`,
+    `.${chatClass.quoteDetail}{margin-inline-start:${px(4)};font-variant-numeric:tabular-nums}`,
+    // A jumped-to message: the row and the bubble lit, holding, then fading.
+    `.${chatClass.flash}.${chatClass.flash}{border-radius:${v("radius-md")};` +
+      `background-color:color-mix(in srgb,${v("brand")} 16%,transparent);` +
+      `animation:${C}-flash-row ${String(G.flashMs)}ms ease-out both}`,
+    `.${chatClass.flash} .${chatClass.bubble}::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;` +
+      `background:color-mix(in srgb,${v("brand")} 28%,transparent);pointer-events:none;` +
+      `animation:${C}-flash-bubble ${String(G.flashMs)}ms ease-out both}`,
+    `@keyframes ${C}-flash-row{0%,45%{background-color:color-mix(in srgb,${v("brand")} 16%,transparent)}` +
+      `100%{background-color:transparent}}`,
+    `@keyframes ${C}-flash-bubble{0%,45%{opacity:1}100%{opacity:0}}`,
+    `.${chatClass.jump}{position:sticky;top:${px(G.dayChipMargin)};z-index:3;height:0;display:flex;` +
+      `justify-content:center;overflow:visible;pointer-events:none}`,
+    `.${chatClass.jump} > span{display:inline-flex;align-items:center;gap:${px(6)};margin-top:${px(G.dayChipMargin)}}`,
     `.${chatClass.day}.${chatClass.day}{align-self:center;margin:${px(G.dayChipMargin)} 0;` +
       `padding:${px(G.dayChipPaddingBlock)} ${px(G.dayChipPaddingInline)};border-radius:${v("radius-full")};` +
       `background:${v("surface-raised")};color:${v("text-muted")};font-size:${v("font-size-xs")};` +
@@ -381,7 +426,7 @@ export function chatSkinCss(): string {
       `font-size:${v("font-size-xs")};line-height:${v("line-height-xs")};color:${v("text")};` +
       `background:color-mix(in srgb,${v("surface-sunken")} 78%,transparent)}`,
     `@media (prefers-reduced-motion:reduce){.${chatClass.row},.${chatClass.micSlot},.${chatClass.mic},` +
-      `.${chatClass.send},.${chatClass.dayFloat}{transition:none;animation:none}` +
+      `.${chatClass.send},.${chatClass.dayFloat},.${chatClass.flash},.${chatClass.flash} .${chatClass.bubble}::before{transition:none;animation:none}` +
       `.${chatClass.recordDot}{animation:none}}`,
   ].join("");
 }

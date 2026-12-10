@@ -11,7 +11,7 @@
  * same actions as a sheet, a double click / double tap and a swipe toward the
  * start edge reply.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -19,17 +19,19 @@ import type {
   ReactNode,
   RefObject,
 } from "react";
-import { Dropdown, Flex } from "antd";
+import { Dropdown, Flex, Spin } from "antd";
 import type { MenuProps } from "antd";
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { STAPEL_UI_KEYS, useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens-antd";
 import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
 import type { Attachment, ChatMessage, Conversation } from "../api/types.js";
+import type { MessageJump } from "../headless/useMessageJump.js";
 import { readAttachments, attachmentMedium } from "../model/attachments.js";
 import { chatMessageNoticeKey } from "../model/messageState.js";
 import { useDeleteMessage } from "../model/moderation.js";
 import { useSendMessage } from "../model/mutations.js";
+import { chatQuote } from "../model/quotes.js";
 import type { SendMessageVariables } from "../model/mutations.js";
 import { chatQueryKeys } from "../model/queryKeys.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
@@ -58,6 +60,7 @@ import {
   RetryIcon,
 } from "./icons.js";
 import { isMediaAttachment, MessageAttachments } from "./MessageAttachments.js";
+import { QuoteContent } from "./Quote.js";
 
 export { ChatSkinStyle } from "./chatSkin.js";
 
@@ -194,7 +197,7 @@ function useShrinkWrap(
       const right = Math.max(...rects.map((rect) => rect.right));
       const chrome =
         box.getBoundingClientRect().width - paragraph.getBoundingClientRect().width;
-      box.style.width = `${String(Math.ceil(right - left + chrome))}px`;
+      box.style.width = `${String(Math.ceil(Math.max(right - left + chrome, quoteNeed(box))))}px`;
     };
     fit();
     const row = box.parentElement;
@@ -211,6 +214,33 @@ function useShrinkWrap(
       observer.disconnect();
     };
   }, [bubble, text, content, enabled]);
+}
+
+/**
+ * The width a quote at the top of `box` needs to show its author and line in
+ * full (the bubble's max-width still caps it), so shrinking a wrapped reply
+ * never cuts its quote short. 0 when there is no quote.
+ */
+function quoteNeed(box: HTMLElement): number {
+  const quote = box.querySelector<HTMLElement>(`.${chatClass.quote}`);
+  const body = quote?.querySelector<HTMLElement>(`.${chatClass.quoteBody}`);
+  if (quote == null || body == null) return 0;
+  const px = (value: string): number => Number.parseFloat(value) || 0;
+  const text = Math.max(0, ...Array.from(body.children).map((line) => line.scrollWidth));
+  const thumb = quote.querySelector<HTMLElement>(`.${chatClass.quoteThumb}`);
+  const quoteStyle = getComputedStyle(quote);
+  const boxStyle = getComputedStyle(box);
+  return (
+    text +
+    1 +
+    (thumb === null ? 0 : thumb.getBoundingClientRect().width + px(quoteStyle.columnGap)) +
+    px(quoteStyle.paddingLeft) +
+    px(quoteStyle.paddingRight) +
+    px(quoteStyle.borderLeftWidth) +
+    px(quoteStyle.borderRightWidth) +
+    px(boxStyle.paddingLeft) +
+    px(boxStyle.paddingRight)
+  );
 }
 
 /** Whether every attachment is a picture, a clip or a map — a bubble drawn edge to edge. */
@@ -237,6 +267,10 @@ interface BubbleProps {
   readonly locale: string;
   readonly quoted: ChatMessage | null | undefined;
   readonly quotedName: string | null;
+  /** The original was paged for to the start of the history and is not there. */
+  readonly quoteGone?: boolean;
+  /** A jump to the original is in progress. */
+  readonly quoteBusy?: boolean;
   readonly onQuote?: (messageId: string) => void;
   /** Attachments to draw when the row has none of its own yet (a pending send). */
   readonly pendingAttachments?: readonly Partial<Attachment>[];
@@ -288,34 +322,14 @@ export function MessageBubble(props: BubbleProps): ReactElement {
       data-status={props.status}
     >
       {message.reply_to != null && message.reply_to !== "" ? (
-        <button
-          type="button"
-          className={`${chatClass.quote} ${chatClass.focusable}`}
-          onClick={() => {
-            if (message.reply_to != null) props.onQuote?.(message.reply_to);
-          }}
-          data-testid="chat-bubble-quote"
-          data-analytics="none"
-          data-analytics-reason="navigation inside the thread to the quoted line; no business action"
-        >
-          <span style={{ display: "block", color: "var(--stapel-brand)", fontWeight: 600 }}>
-            {props.quotedName ?? t(CHAT_I18N_KEYS.messageQuoteMissing)}
-          </span>
-          <span
-            style={{
-              display: "block",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {props.quoted == null
-              ? t(CHAT_I18N_KEYS.messageQuoteMissing)
-              : props.quoted.body !== ""
-                ? props.quoted.body
-                : t(CHAT_I18N_KEYS.listPreviewAttachment)}
-          </span>
-        </button>
+        <BubbleQuote
+          replyTo={message.reply_to}
+          quoted={props.quoted}
+          name={props.quotedName}
+          gone={props.quoteGone === true}
+          busy={props.quoteBusy === true}
+          {...(props.onQuote !== undefined ? { onQuote: props.onQuote } : {})}
+        />
       ) : null}
       {drawn.length > 0 && notice === null ? (
         <MessageAttachments
@@ -362,6 +376,50 @@ export function MessageBubble(props: BubbleProps): ReactElement {
       </span>
       )}
     </div>
+  );
+}
+
+/**
+ * The quote at the top of a reply: a control that jumps to the original,
+ * unless the original is proven gone — then there is nowhere to go.
+ */
+function BubbleQuote(props: {
+  readonly replyTo: string;
+  readonly quoted: ChatMessage | null | undefined;
+  readonly name: string | null;
+  readonly gone: boolean;
+  readonly busy: boolean;
+  readonly onQuote?: (messageId: string) => void;
+}): ReactElement {
+  const quote = chatQuote(props.quoted, { gone: props.gone });
+  const author = props.quoted == null ? null : props.name;
+  const content = <QuoteContent quote={quote} author={author} />;
+  if (quote.state === "gone" || props.onQuote === undefined) {
+    return (
+      <div className={chatClass.quote} data-clickable="false" data-testid="chat-bubble-quote">
+        {content}
+      </div>
+    );
+  }
+  const onQuote = props.onQuote;
+  return (
+    <button
+      type="button"
+      className={`${chatClass.quote} ${chatClass.focusable}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onQuote(props.replyTo);
+      }}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+      }}
+      aria-busy={props.busy}
+      data-testid="chat-bubble-quote"
+      data-analytics="none"
+      data-analytics-reason="navigation inside the thread to the quoted line; no business action"
+    >
+      {content}
+    </button>
   );
 }
 
@@ -506,6 +564,8 @@ function MessageRowView(props: {
   readonly actions: readonly MessageAction[];
   readonly onReply: (() => void) | null;
   readonly testId: string;
+  /** Lit as the target of a jump. */
+  readonly flash: boolean;
 }): ReactElement {
   const t = useT();
   const [sheet, setSheet] = useState(false);
@@ -528,6 +588,7 @@ function MessageRowView(props: {
         chatClass.row,
         props.item.own ? chatClass.rowOwn : "",
         props.groupStart ? chatClass.rowGroupStart : "",
+        props.flash ? chatClass.flash : "",
       ]
         .filter((name) => name !== "")
         .join(" ")}
@@ -535,6 +596,7 @@ function MessageRowView(props: {
       data-testid={props.testId}
       data-message-id={props.item.message.id}
       data-seq={props.item.message.seq}
+      data-flash={props.flash ? "true" : undefined}
       onPointerDown={gestures.onPointerDown}
       onPointerMove={gestures.onPointerMove}
       onPointerUp={gestures.onPointerUp}
@@ -610,6 +672,8 @@ export interface ThreadMessagesProps extends MessageActionHandlers {
   readonly locale: string;
   readonly directory: ChatPeopleDirectory;
   readonly renderSystemMessage: ((message: ChatMessage) => ReactNode) | undefined;
+  /** The jump to a message (from a quote or a link), owned by the panel. */
+  readonly jump: MessageJump;
 }
 
 /** The thread's lines as a messenger draws them. */
@@ -633,12 +697,9 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
     if (message.sender_id == null) return null;
     return directory.lookup(message.sender_id)?.displayName ?? t(CHAT_I18N_KEYS.personSomeone);
   };
-  const jumpTo = useCallback((messageId: string): void => {
-    const target = list.current?.querySelector<HTMLElement>(
-      `[data-message-id="${CSS.escape(messageId)}"]`
-    );
-    target?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, []);
+  const { jump } = props;
+  const flash = useJumpArrival(list, jump, props.messages);
+  const jumpTo = jump.jump;
 
   const removeMutation = (id: number): void => {
     const cache = queryClient.getMutationCache();
@@ -722,10 +783,11 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
       rendered.push(
         <div
           key={message.id}
-          className={chatClass.system}
+          className={flash === message.id ? `${chatClass.system} ${chatClass.flash}` : chatClass.system}
           data-testid="chat-message"
           data-message-id={message.id}
           data-seq={message.seq}
+          data-flash={flash === message.id ? "true" : undefined}
         >
           <span data-testid="chat-system-body">{said ?? message.body}</span>
         </div>
@@ -742,6 +804,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
         item={item}
         groupStart={groupStart && previousOwn !== null}
         testId="chat-message"
+        flash={flash === message.id}
         actions={actionsFor(message, item.own)}
         onReply={
           reply !== undefined && chatMessageNoticeKey(message) === null
@@ -760,6 +823,8 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
             locale={locale}
             quoted={quoted}
             quotedName={nameOf(quoted)}
+            quoteGone={message.reply_to != null && jump.gone.has(message.reply_to)}
+            quoteBusy={jump.phase === "seeking" && jump.target === message.reply_to}
             onQuote={jumpTo}
           />
         }
@@ -790,6 +855,9 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
           locale={locale}
           quoted={quoted}
           quotedName={nameOf(quoted)}
+          quoteGone={message.reply_to != null && jump.gone.has(message.reply_to)}
+          quoteBusy={jump.phase === "seeking" && jump.target === message.reply_to}
+          onQuote={jumpTo}
           pendingAttachments={
             line.variables.descriptors ?? ((line.variables.attachments ?? []) as readonly Partial<Attachment>[])
           }
@@ -847,6 +915,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
       >
         {floating.label === null ? null : <span className={chatClass.day}>{floating.label}</span>}
       </div>
+      <JumpNote jump={jump} />
       {rendered}
       <SkinConfirm
         open={deleting !== null}
@@ -871,6 +940,74 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
         }}
         data-testid="chat-message-delete"
       />
+    </div>
+  );
+}
+
+/**
+ * The arrival of a jump: once the target row is on screen, scroll it to the
+ * middle and light it for {@link CHAT_GEOMETRY.flashMs}. A stop is shown by
+ * {@link JumpNote} and cleared after {@link CHAT_GEOMETRY.jumpNoteMs}.
+ * Returns the id currently lit.
+ */
+function useJumpArrival(
+  list: RefObject<HTMLDivElement | null>,
+  jump: MessageJump,
+  messages: readonly ChatMessage[]
+): string | null {
+  const [lit, setLit] = useState<{ readonly id: string; readonly token: number } | null>(null);
+  const { phase, target, token, settle } = jump;
+  useEffect(() => {
+    if (phase !== "found" || target === null) return;
+    const row = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-message-id]") ?? []).find(
+      (node) => node.getAttribute("data-message-id") === target
+    );
+    if (row === undefined) return;
+    if (typeof row.scrollIntoView === "function") {
+      const still =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      row.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    }
+    setLit({ id: target, token });
+    settle();
+  }, [list, phase, target, token, settle, messages]);
+  useEffect(() => {
+    if (lit === null) return;
+    const timer = setTimeout(() => {
+      setLit(null);
+    }, CHAT_GEOMETRY.flashMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [lit]);
+  useEffect(() => {
+    if (phase !== "missing") return;
+    const timer = setTimeout(settle, CHAT_GEOMETRY.jumpNoteMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [phase, token, settle]);
+  return lit?.id ?? null;
+}
+
+/** "Finding the message…" while history is paged, or why the jump stopped. */
+function JumpNote(props: { readonly jump: MessageJump }): ReactElement | null {
+  const t = useT();
+  const { phase, reason } = props.jump;
+  if (phase !== "seeking" && phase !== "missing") return null;
+  return (
+    <div className={chatClass.jump} role="status" aria-live="polite" data-testid="chat-jump" data-phase={phase}>
+      <span className={chatClass.day}>
+        {phase === "seeking" ? (
+          <>
+            <Spin size="small" />
+            {t(CHAT_I18N_KEYS.jumpSeeking)}
+          </>
+        ) : (
+          t(reason === "gone" ? CHAT_I18N_KEYS.jumpGone : CHAT_I18N_KEYS.jumpFailed)
+        )}
+      </span>
     </div>
   );
 }

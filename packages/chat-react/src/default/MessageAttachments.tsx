@@ -58,6 +58,7 @@ import {
   attachmentExtension,
   attachmentIdentity,
   attachmentMedium,
+  attachmentClock,
   attachmentToImage,
   attachmentUrl,
   isAnimated,
@@ -104,22 +105,6 @@ function frameStyle(maxWidth: number | string, inBubble = false): CSSProperties 
     overflow: "hidden",
     background: cssVar("surface-sunken"),
   };
-}
-
-/**
- * The length of a clip, or the fact that nobody measured it.
- *
- * `null` is NOT zero and the two are drawn differently on purpose: the backend
- * is explicit that "a zero-length voice message and an unmeasured one are
- * different facts", and a `0:00` printed under a clip that plays for nine
- * seconds is the client inventing the answer the server refused to invent.
- */
-function clockOf(durationMs: number | null | undefined): string | null {
-  if (typeof durationMs !== "number" || durationMs < 0) return null;
-  const total = Math.round(durationMs / 1000);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${String(minutes)}:${seconds < 10 ? "0" : ""}${String(seconds)}`;
 }
 
 /** Bytes, with the unit formatted for the locale the reader is in. */
@@ -256,7 +241,7 @@ function Clip(props: {
   const poster = attachment.poster_url ?? undefined;
   const source = attachmentUrl(attachment, useApiBase());
   const aspect = tileAspect(attachment, 16 / 9) ?? 16 / 9;
-  const clock = clockOf(attachment.duration_ms);
+  const clock = attachmentClock(attachment.duration_ms);
   const frame: CSSProperties = {
     ...frameStyle(props.maxWidth, props.inBubble),
     position: "relative",
@@ -356,7 +341,7 @@ function Voice(props: { attachment: Attachment }): ReactElement {
       ? attachment.duration_ms
       : null;
   const totalMs = measuredMs ?? decodedMs;
-  const clock = clockOf(measuredMs ?? attachment.duration_ms);
+  const clock = attachmentClock(measuredMs ?? attachment.duration_ms);
   const strip = attachment.preview_b64;
   const fraction =
     totalMs === null || totalMs <= 0 ? 0 : Math.min(1, Math.max(0, positionMs / totalMs));
@@ -380,7 +365,7 @@ function Voice(props: { attachment: Attachment }): ReactElement {
     }
   }, []);
 
-  const elapsed = clockOf(positionMs) ?? "0:00";
+  const elapsed = attachmentClock(positionMs) ?? "0:00";
 
   return (
     <Flex vertical gap={spacing[1]} data-testid="chat-attachment-audio">
