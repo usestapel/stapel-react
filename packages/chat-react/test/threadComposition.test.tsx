@@ -336,7 +336,6 @@ describe("the pill composer", () => {
     const row = await screen.findByTestId("chat-message");
     // The touch long-press opens the actions as a sheet.
     fireEvent.pointerDown(row, { pointerType: "touch", clientX: 10, clientY: 10 });
-    await new Promise((resolve) => setTimeout(resolve, 600));
     fireEvent.click(await screen.findByTestId("chat-message-action-edit"));
     const input = (await screen.findByTestId("chat-composer-input")) as HTMLTextAreaElement;
     await waitFor(() => expect(input.value).toBe("helo"));

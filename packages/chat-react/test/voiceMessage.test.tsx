@@ -288,7 +288,31 @@ function removeEngine(): void {
 }
 
 beforeEach(installEngine);
-afterEach(removeEngine);
+afterEach(() => {
+  removeEngine();
+  vi.useRealTimers();
+});
+
+/**
+ * The take's length is read off `Date.now()` and checked on a real interval.
+ * Freezing only the clock lets a test say how long a take lasted without
+ * waiting for it, on any machine; the interval still runs for real.
+ */
+function freezeClock(): void {
+  vi.useFakeTimers({ toFake: ["Date"] });
+}
+
+function advanceClock(ms: number): void {
+  vi.setSystemTime(Date.now() + ms);
+}
+
+/** Wait until the take is recording: its timer moves once the clock does. */
+async function untilRecording(): Promise<void> {
+  await waitFor(() => {
+    advanceClock(10);
+    expect(screen.getByTestId("chat-voice-timer").textContent).not.toBe("0:00.00");
+  });
+}
 
 /** Two presses of the record control. */
 async function record(): Promise<void> {
@@ -356,6 +380,7 @@ describe("VoiceAttachButton", () => {
   });
 
   it("the take goes through the REAL uploader to /upload/audio/ and the message carries audio/<hash>", async () => {
+    freezeClock();
     const cdn = cdnServer();
     const sent: unknown[] = [];
     const chat = mockServer({
@@ -389,11 +414,11 @@ describe("VoiceAttachButton", () => {
     await waitFor(() => {
       expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
     });
+    await untilRecording();
+    advanceClock(350);
+    const micNow = await screen.findByTestId("chat-voice-mic");
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    });
-    await act(async () => {
-      screen.getByTestId("chat-voice-mic").click();
+      micNow.click();
     });
 
     // A VOICE NOTE IS A MESSAGE: no words, one attachment, posted the moment
@@ -672,6 +697,7 @@ describe("the voice gestures on the composer mic", () => {
       await new Promise((resolve) => setTimeout(resolve, ms));
     });
   const touch = { pointerType: "touch", pointerId: 7 };
+  beforeEach(freezeClock);
 
   it("hold records, release sends — straight to the thread, no second press", async () => {
     const { sent } = mount();
@@ -682,7 +708,8 @@ describe("the voice gestures on the composer mic", () => {
     });
     expect(screen.getByTestId("chat-voice-lock")).toBeTruthy();
     expect(screen.getByTestId("chat-voice-slide")).toBeTruthy();
-    await pause(350);
+    await untilRecording();
+    advanceClock(350);
     fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
     await waitFor(() => {
       expect(sent).toHaveLength(1);
@@ -695,7 +722,8 @@ describe("the voice gestures on the composer mic", () => {
     const { sent } = mount();
     const mic = await screen.findByTestId("chat-voice-mic");
     fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
-    await pause(350);
+    await untilRecording();
+    advanceClock(350);
     fireEvent.pointerMove(mic, { ...touch, clientX: 200, clientY: 600 });
     fireEvent.pointerUp(mic, { ...touch, clientX: 200, clientY: 600 });
     await waitFor(() => {
@@ -710,14 +738,16 @@ describe("the voice gestures on the composer mic", () => {
     const { sent } = mount();
     const mic = await screen.findByTestId("chat-voice-mic");
     fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
-    await pause(50);
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("held");
+    });
     fireEvent.pointerMove(mic, { ...touch, clientX: 300, clientY: 510 });
     await waitFor(() => {
       expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
     });
     fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 510 });
     expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
-    fireEvent.click(screen.getByTestId("chat-voice-cancel"));
+    fireEvent.click(await screen.findByTestId("chat-voice-cancel"));
     await waitFor(() => {
       expect(screen.queryByTestId("chat-voice-bar")).toBeNull();
     });
@@ -725,27 +755,20 @@ describe("the voice gestures on the composer mic", () => {
   });
 
   it("a touch shorter than 300 ms is dropped and teaches the gesture", async () => {
-    // The gesture's length is read off the clock; freeze it so a loaded
-    // machine cannot stretch a 20 ms touch into a hold. Timers stay real.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      const { sent } = mount();
-      const mic = await screen.findByTestId("chat-voice-mic");
-      fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
-      await waitFor(() => {
-        expect(screen.getByTestId("chat-voice-bar")).toBeTruthy();
-      });
-      vi.setSystemTime(Date.now() + 20);
-      fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
-      await waitFor(() => {
-        expect(screen.getByTestId("chat-voice-hint")).toBeTruthy();
-      });
-      await pause(50);
-      expect(sent).toHaveLength(0);
-      expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    const { sent } = mount();
+    const mic = await screen.findByTestId("chat-voice-mic");
+    fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-bar")).toBeTruthy();
+    });
+    advanceClock(20);
+    fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-voice-hint")).toBeTruthy();
+    });
+    await pause(50);
+    expect(sent).toHaveLength(0);
+    expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
   });
 
   it("the keyboard toggles a locked take: Enter starts, Enter sends", async () => {
@@ -755,7 +778,8 @@ describe("the voice gestures on the composer mic", () => {
     await waitFor(() => {
       expect(screen.getByTestId("chat-voice-bar").getAttribute("data-mode")).toBe("locked");
     });
-    await pause(350);
+    await untilRecording();
+    advanceClock(350);
     fireEvent.keyDown(screen.getByTestId("chat-voice-mic"), { key: "Enter" });
     await waitFor(() => {
       expect(sent).toHaveLength(1);
@@ -766,12 +790,14 @@ describe("the voice gestures on the composer mic", () => {
     const { sent } = mount({ maxMs: 400 });
     const mic = await screen.findByTestId("chat-voice-mic");
     fireEvent.keyDown(mic, { key: " " });
+    await untilRecording();
+    advanceClock(400);
     await waitFor(() => {
       expect(screen.getByTestId("chat-voice-draft")).toBeTruthy();
     });
     expect(sent).toHaveLength(0);
     expect(screen.getByTestId("chat-voice-draft-play")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("chat-voice-mic"));
+    fireEvent.click(await screen.findByTestId("chat-voice-mic"));
     await waitFor(() => {
       expect(sent).toHaveLength(1);
     });
@@ -783,4 +809,3 @@ describe("the voice gestures on the composer mic", () => {
   });
 });
 
-vi.setConfig({ testTimeout: 10_000 });

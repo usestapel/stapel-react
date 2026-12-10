@@ -7,12 +7,14 @@
  * way core's `AnchorPagination` serves them (newest first, `next_anchor` on the
  * oldest seq), so the paging the jump does is the paging production does.
  */
-import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "@stapel/core";
 import { ConversationThreadPanel } from "../src/default/index.js";
 import {
   MESSAGE_JUMP_MAX_PAGES,
+  chatQueryKeys,
   chatQuote,
   chatQuoteLine,
   registerChatI18n,
@@ -116,10 +118,16 @@ function thread(count: number, extra: Record<number, Partial<ChatMessage>> = {})
   });
 }
 
-function rowOf(id: string): HTMLElement {
+/** The row as it is NOW; throws when absent. Only inside `waitFor`. */
+function rowNow(id: string): HTMLElement {
   const row = document.querySelector<HTMLElement>(`[data-testid="chat-message"][data-message-id="${id}"]`);
   if (row === null) throw new Error(`no row ${id}`);
   return row;
+}
+
+/** The row once it is rendered. */
+function findRow(id: string): Promise<HTMLElement> {
+  return waitFor(() => rowNow(id));
 }
 
 describe("reported: a reply to a single-attachment message", () => {
@@ -161,7 +169,7 @@ describe("reported: a link to a message in a thread with no subject", () => {
         />
       </TestHarness>
     );
-    await waitFor(() => expect(rowOf("m-3").getAttribute("data-flash")).toBe("true"));
+    await waitFor(() => expect(rowNow("m-3").getAttribute("data-flash")).toBe("true"));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 });
@@ -315,8 +323,14 @@ function renderThread(
   );
 }
 
-function quoteIn(id: string): HTMLElement {
-  return within(rowOf(id)).getByTestId("chat-bubble-quote");
+/** The quote in a row as it is NOW. Only inside `waitFor`. */
+function quoteNow(id: string): HTMLElement {
+  return within(rowNow(id)).getByTestId("chat-bubble-quote");
+}
+
+/** The quote in a row once it is rendered. */
+function findQuote(id: string): Promise<HTMLElement> {
+  return waitFor(() => quoteNow(id));
 }
 
 describe("the quote in a bubble", () => {
@@ -332,10 +346,12 @@ describe("the quote in a bubble", () => {
       )
     );
     await waitFor(() => expect(screen.getAllByTestId("chat-bubble-quote")).toHaveLength(2));
-    expect(within(quoteIn("m-r1")).getByTestId("chat-quote-author").textContent).toBe("Marta");
-    expect(within(quoteIn("m-r1")).getByTestId("chat-quote-line").textContent).toBe("how much?");
-    expect(within(quoteIn("m-r2")).getByTestId("chat-quote-author").textContent).toBe("You");
-    expect(within(quoteIn("m-r2")).getByTestId("chat-quote-detail").textContent).toBe("0:14");
+    const first = await findQuote("m-r1");
+    const second = await findQuote("m-r2");
+    expect(within(first).getByTestId("chat-quote-author").textContent).toBe("Marta");
+    expect(within(first).getByTestId("chat-quote-line").textContent).toBe("how much?");
+    expect(within(second).getByTestId("chat-quote-author").textContent).toBe("You");
+    expect(within(second).getByTestId("chat-quote-detail").textContent).toBe("0:14");
   });
 
   it("9. a deleted original keeps its author and says it was deleted, with no thumbnail", async () => {
@@ -347,7 +363,7 @@ describe("the quote in a bubble", () => {
         })
       )
     );
-    const quote = await waitFor(() => quoteIn("m-r"));
+    const quote = await findQuote("m-r");
     expect(within(quote).getByTestId("chat-quote-author").textContent).toBe("Marta");
     expect(within(quote).getByTestId("chat-quote-line").textContent).toBe("Message deleted");
     expect(within(quote).queryByTestId("chat-quote-thumb")).toBeNull();
@@ -364,7 +380,7 @@ describe("the quote in a bubble", () => {
       "GET /conversations/": { body: conversation({ subject: null }) },
     });
     renderThread(server);
-    fireEvent.doubleClick(await waitFor(() => rowOf("m-photo")));
+    fireEvent.doubleClick(await findRow("m-photo"));
     const strip = await screen.findByTestId("chat-composer-reply");
     expect(within(strip).getByTestId("chat-quote-author").textContent).toBe("Marta");
     expect(within(strip).getByTestId("chat-quote-line").textContent).toBe("Photo");
@@ -373,7 +389,7 @@ describe("the quote in a bubble", () => {
     fireEvent.click(screen.getByTestId("chat-composer-reply-close"));
     expect(screen.queryByTestId("chat-composer-reply")).toBeNull();
 
-    fireEvent.doubleClick(rowOf("m-photo"));
+    fireEvent.doubleClick(await findRow("m-photo"));
     await screen.findByTestId("chat-composer-reply");
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "nice" } });
@@ -394,21 +410,21 @@ describe("the jump to the original", () => {
 
   it("11. a quote whose original is loaded scrolls to it and flashes it for about 1.5 s", async () => {
     renderThread(historyServer(thread(3, { 3: { body: "re", reply_to: "m-1" } })));
-    fireEvent.click(await waitFor(() => quoteIn("m-3")));
-    await waitFor(() => expect(rowOf("m-1").getAttribute("data-flash")).toBe("true"));
+    fireEvent.click(await findQuote("m-3"));
+    await waitFor(() => expect(rowNow("m-1").getAttribute("data-flash")).toBe("true"));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "center" }));
-    await waitFor(() => expect(rowOf("m-1").getAttribute("data-flash")).toBeNull());
+    await waitFor(() => expect(rowNow("m-1").getAttribute("data-flash")).toBeNull());
   });
 
   it("12. an original older than the window: pages are loaded until it is, with a visible state", async () => {
     const server = historyServer(thread(130, { 130: { body: "re", reply_to: "m-2" } }));
     renderThread(server, { limit: 50 });
-    const quote = await waitFor(() => quoteIn("m-130"));
+    const quote = await findQuote("m-130");
     expect(within(quote).getByTestId("chat-quote-line").textContent).toBe("Earlier message");
     expect(within(quote).queryByTestId("chat-quote-author")).toBeNull();
     fireEvent.click(quote);
     expect((await screen.findByTestId("chat-jump")).getAttribute("data-phase")).toBe("seeking");
-    await waitFor(() => expect(rowOf("m-2").getAttribute("data-flash")).toBe("true"));
+    await waitFor(() => expect(rowNow("m-2").getAttribute("data-flash")).toBe("true"));
     // Older pages only: the thread's own refetch asks for the tail
     // (`direction=prev`) and may land at any moment the seam polls.
     const pages = server.calls.filter(
@@ -416,17 +432,22 @@ describe("the jump to the original", () => {
     );
     expect(pages).toHaveLength(2);
     // Loaded now, the quote says what the original is.
-    expect(within(quoteIn("m-130")).getByTestId("chat-quote-line").textContent).toBe("message 2");
-    expect(screen.queryByTestId("chat-jump")).toBeNull();
+    await waitFor(() =>
+      expect(within(quoteNow("m-130")).getByTestId("chat-quote-line").textContent).toBe("message 2")
+    );
+    await waitFor(() => expect(screen.queryByTestId("chat-jump")).toBeNull());
   });
 
   it("13. an original absent from the whole history: a stated stop, and the quote stops being a control", async () => {
     renderThread(historyServer(thread(60, { 60: { body: "re", reply_to: "m-nowhere" } })), { limit: 50 });
-    fireEvent.click(await waitFor(() => quoteIn("m-60")));
+    fireEvent.click(await findQuote("m-60"));
     const note = await screen.findByText("This message is no longer in the conversation");
     expect(note.closest("[data-testid='chat-jump']")?.getAttribute("data-phase")).toBe("missing");
-    const quote = quoteIn("m-60");
-    expect(quote.tagName).toBe("DIV");
+    const quote = await waitFor(() => {
+      const current = quoteNow("m-60");
+      expect(current.tagName).toBe("DIV");
+      return current;
+    });
     expect(within(quote).getByTestId("chat-quote-line").textContent).toBe("Message unavailable");
     await waitFor(() => expect(screen.queryByTestId("chat-jump")).toBeNull());
   });
@@ -435,10 +456,34 @@ describe("the jump to the original", () => {
     renderThread(historyServer(thread(60, { 60: { body: "re", reply_to: "m-1" } }), { failOlder: true }), {
       limit: 50,
     });
-    fireEvent.click(await waitFor(() => quoteIn("m-60")));
+    fireEvent.click(await findQuote("m-60"));
     await screen.findByText("Couldn't reach that message");
     // Not proven absent: the quote stays a control.
-    expect(quoteIn("m-60").tagName).toBe("BUTTON");
+    expect((await findQuote("m-60")).tagName).toBe("BUTTON");
+  });
+
+  it("14a. a failed refresh keeps the loaded thread on screen", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <TestHarness
+        server={historyServer(thread(3), { failOlder: true })}
+        realtime={{ socketUrl: null }}
+        queryClient={queryClient}
+      >
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    await findRow("m-3");
+    // The tail read (`anchor=<tip>`) is what a poll tick sends; it fails here.
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: chatQueryKeys.thread(CONVERSATION_ID) });
+      // The query cache notifies on its own zero-delay tick; let it render.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(queryClient.getQueryState(chatQueryKeys.thread(CONVERSATION_ID))?.status).toBe("error");
+    expect(screen.getAllByTestId("chat-message")).toHaveLength(3);
   });
 
   it("15. the walk is bounded: the page budget runs out before an unbounded history does", async () => {
@@ -460,6 +505,6 @@ describe("the jump to the original", () => {
 
   it("16. a link to a message works the same in a thread WITH a subject", async () => {
     renderThread(historyServer(thread(80), { subject: true }), { focusMessageId: "m-5", limit: 50 });
-    await waitFor(() => expect(rowOf("m-5").getAttribute("data-flash")).toBe("true"));
+    await waitFor(() => expect(rowNow("m-5").getAttribute("data-flash")).toBe("true"));
   });
 });

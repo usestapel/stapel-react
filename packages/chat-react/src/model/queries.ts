@@ -4,8 +4,8 @@ import type {
   UseInfiniteQueryResult,
   UseQueryResult,
 } from "@tanstack/react-query";
-import { useActiveSessionReady } from "@stapel/core";
-import type { StapelApiError } from "@stapel/core";
+import { loadReady, loadStateFromQuery, useActiveSessionReady } from "@stapel/core";
+import type { LoadState, StapelApiError } from "@stapel/core";
 import type { Conversation, ConversationPage } from "../api/types.js";
 import { useChatApi } from "./context.js";
 import { useSettledInboxFilter } from "./inboxQuery.js";
@@ -163,4 +163,16 @@ export function useThread(
     },
     enabled: sessionReady && conversationId.length > 0,
   });
+}
+
+/**
+ * The thread's load state. A window that loaded stays on screen when a later
+ * read fails: that read is the poll, the next tick asks again, and a
+ * transient error must not take a conversation off the screen.
+ */
+export function threadLoadState(
+  query: UseQueryResult<ChatThreadWindow, StapelApiError>
+): LoadState<ChatThreadWindow> {
+  if (query.status === "error" && query.data !== undefined) return loadReady(query.data);
+  return loadStateFromQuery(query);
 }

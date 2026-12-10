@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
-import { isLoadReady, loadStateFromQuery, mapLoad } from "@stapel/core";
+import { isLoadReady, mapLoad } from "@stapel/core";
 import type { LoadState } from "@stapel/core";
 import type { RealtimeStreamStatus } from "@stapel/realtime";
 import type { NoProviderStatus } from "@stapel/realtime/react";
 import type { ChatMessage, Conversation } from "../api/types.js";
-import { useThread } from "../model/queries.js";
+import { threadLoadState, useThread } from "../model/queries.js";
 import { useLoadOlderMessages, useMarkRead } from "../model/mutations.js";
 import { chatQueryKeys } from "../model/queryKeys.js";
 import { threadLastSeq } from "../model/threadWindow.js";
@@ -118,7 +118,7 @@ export function ConversationThread(props: {
           ],
     [conversationId]
   );
-  const windowState = loadStateFromQuery(query);
+  const windowState = threadLoadState(query);
   const loaded = isLoadReady(windowState);
   const stream =
     conversation !== undefined

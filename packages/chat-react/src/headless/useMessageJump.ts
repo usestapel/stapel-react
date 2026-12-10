@@ -16,9 +16,9 @@
  * the "finding…" chip) is a skin's.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isLoadReady, loadStateFromQuery } from "@stapel/core";
+import { isLoadReady } from "@stapel/core";
 import { useLoadOlderMessages } from "../model/mutations.js";
-import { useThread } from "../model/queries.js";
+import { threadLoadState, useThread } from "../model/queries.js";
 
 /** Where a jump stands. */
 export type MessageJumpPhase =
@@ -93,7 +93,7 @@ export function useMessageJump(
   });
   const inFlight = useRef(false);
 
-  const window = isLoadReady(loadStateFromQuery(query)) ? query.data : undefined;
+  const window = isLoadReady(threadLoadState(query)) ? query.data : undefined;
   const present =
     state.target !== null && window !== undefined && window.messages.some((row) => row.id === state.target);
 

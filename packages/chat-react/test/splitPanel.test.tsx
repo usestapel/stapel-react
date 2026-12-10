@@ -72,7 +72,7 @@ describe("<ConversationSplitPanel/>", () => {
       )
     ).toBe(true);
     expect(screen.queryByTestId("chat-composer-count")).toBeNull();
-    fireEvent.change(screen.getByTestId("chat-composer-input"), {
+    fireEvent.change(await screen.findByTestId("chat-composer-input"), {
       target: { value: "x".repeat(450) },
     });
     expect(screen.getByTestId("chat-composer-count").textContent).toBe("450/500");
