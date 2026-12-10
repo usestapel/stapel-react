@@ -419,8 +419,7 @@ describe("finding one of them", () => {
       () =>
         expect(
           lists("left").some((call) => call.url.includes("search=Marta"))
-        ).toBe(true),
-      { timeout: 3000 }
+        ).toBe(true)
     );
     // The search travels on the LEFT list's own read; the inbox is not
     // re-queried behind the tab a person is not looking at.

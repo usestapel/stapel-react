@@ -725,17 +725,27 @@ describe("the voice gestures on the composer mic", () => {
   });
 
   it("a touch shorter than 300 ms is dropped and teaches the gesture", async () => {
-    const { sent } = mount();
-    const mic = await screen.findByTestId("chat-voice-mic");
-    fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
-    await pause(20);
-    fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
-    await waitFor(() => {
-      expect(screen.getByTestId("chat-voice-hint")).toBeTruthy();
-    });
-    await pause(50);
-    expect(sent).toHaveLength(0);
-    expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
+    // The gesture's length is read off the clock; freeze it so a loaded
+    // machine cannot stretch a 20 ms touch into a hold. Timers stay real.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { sent } = mount();
+      const mic = await screen.findByTestId("chat-voice-mic");
+      fireEvent.pointerDown(mic, { ...touch, clientX: 300, clientY: 600 });
+      await waitFor(() => {
+        expect(screen.getByTestId("chat-voice-bar")).toBeTruthy();
+      });
+      vi.setSystemTime(Date.now() + 20);
+      fireEvent.pointerUp(mic, { ...touch, clientX: 300, clientY: 600 });
+      await waitFor(() => {
+        expect(screen.getByTestId("chat-voice-hint")).toBeTruthy();
+      });
+      await pause(50);
+      expect(sent).toHaveLength(0);
+      expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the keyboard toggles a locked take: Enter starts, Enter sends", async () => {
@@ -758,7 +768,7 @@ describe("the voice gestures on the composer mic", () => {
     fireEvent.keyDown(mic, { key: " " });
     await waitFor(() => {
       expect(screen.getByTestId("chat-voice-draft")).toBeTruthy();
-    }, { timeout: 3000 });
+    });
     expect(sent).toHaveLength(0);
     expect(screen.getByTestId("chat-voice-draft-play")).toBeTruthy();
     fireEvent.click(screen.getByTestId("chat-voice-mic"));

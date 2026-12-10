@@ -397,7 +397,7 @@ describe("the jump to the original", () => {
     fireEvent.click(await waitFor(() => quoteIn("m-3")));
     await waitFor(() => expect(rowOf("m-1").getAttribute("data-flash")).toBe("true"));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "center" }));
-    await waitFor(() => expect(rowOf("m-1").getAttribute("data-flash")).toBeNull(), { timeout: 2500 });
+    await waitFor(() => expect(rowOf("m-1").getAttribute("data-flash")).toBeNull());
   });
 
   it("12. an original older than the window: pages are loaded until it is, with a visible state", async () => {
@@ -409,7 +409,11 @@ describe("the jump to the original", () => {
     fireEvent.click(quote);
     expect((await screen.findByTestId("chat-jump")).getAttribute("data-phase")).toBe("seeking");
     await waitFor(() => expect(rowOf("m-2").getAttribute("data-flash")).toBe("true"));
-    const pages = server.calls.filter((call) => call.url.includes("/messages") && call.url.includes("anchor="));
+    // Older pages only: the thread's own refetch asks for the tail
+    // (`direction=prev`) and may land at any moment the seam polls.
+    const pages = server.calls.filter(
+      (call) => call.url.includes("/messages") && call.url.includes("direction=next")
+    );
     expect(pages).toHaveLength(2);
     // Loaded now, the quote says what the original is.
     expect(within(quoteIn("m-130")).getByTestId("chat-quote-line").textContent).toBe("message 2");
@@ -424,7 +428,7 @@ describe("the jump to the original", () => {
     const quote = quoteIn("m-60");
     expect(quote.tagName).toBe("DIV");
     expect(within(quote).getByTestId("chat-quote-line").textContent).toBe("Message unavailable");
-    await waitFor(() => expect(screen.queryByTestId("chat-jump")).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(screen.queryByTestId("chat-jump")).toBeNull());
   });
 
   it("14. a page that fails stops the walk and says so", async () => {

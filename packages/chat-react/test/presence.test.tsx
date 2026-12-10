@@ -15,7 +15,7 @@
  * old header got backwards.
  */
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { ConversationThreadPanel } from "../src/default/index.js";
 import {
@@ -302,37 +302,39 @@ describe("an online that expires on its own clock", () => {
 
 describe("the header flips itself without any frame arriving", () => {
   it("goes from online to last-seen when the lease runs out", async () => {
-    // A real, very short lease rather than fake timers: the thread mounts antd
-    // and a query client, and freezing their clocks tests the harness instead
-    // of the mechanism. 400ms is the same code path a 90-second one takes.
-    const lease = new Date(Date.now() + 400).toISOString();
-    const seen = new Date(Date.now() - 5_000).toISOString();
-    renderThread(
-      conversation({
-        participants: [
-          { user_id: BUYER, role: "member", last_read_seq: 1 },
-          {
-            user_id: SELLER,
-            role: "member",
-            last_read_seq: 3,
-            online: true,
-            last_seen_at: seen,
-            online_until: lease,
-          },
-        ],
-      })
-    );
-    const line = await screen.findByTestId("chat-presence");
-    expect(line.getAttribute("data-online")).toBe("true");
+    // Only the clock is frozen; timers stay real, so the component's own
+    // wake-up timer is what flips the line. Frozen, a loaded machine cannot
+    // spend the lease while the thread mounts.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const lease = new Date(Date.now() + 400).toISOString();
+      const seen = new Date(Date.now() - 5_000).toISOString();
+      renderThread(
+        conversation({
+          participants: [
+            { user_id: BUYER, role: "member", last_read_seq: 1 },
+            {
+              user_id: SELLER,
+              role: "member",
+              last_read_seq: 3,
+              online: true,
+              last_seen_at: seen,
+              online_until: lease,
+            },
+          ],
+        })
+      );
+      const line = await screen.findByTestId("chat-presence");
+      expect(line.getAttribute("data-online")).toBe("true");
 
-    // No disconnect, no frame, no refetch — only time passing, which is
-    // precisely the transition the server cannot announce.
-    await waitFor(
-      () =>
-        expect(
-          screen.getByTestId("chat-presence").getAttribute("data-online")
-        ).toBe("false"),
-      { timeout: 4000 }
-    );
+      // No disconnect, no frame, no refetch — only time passing, which is
+      // precisely the transition the server cannot announce.
+      vi.setSystemTime(Date.parse(lease) + 1);
+      await waitFor(() =>
+        expect(screen.getByTestId("chat-presence").getAttribute("data-online")).toBe("false")
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

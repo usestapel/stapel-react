@@ -146,6 +146,7 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
       if (short && outcome === "send") {
         recorder.cancel();
         reset();
+        setHintOn(true);
         return;
       }
       stopping.current = true;
@@ -256,6 +257,7 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
     if (recorder.state === "requesting" || recorder.state === "idle") {
       releasedEarly.current = true;
       reset();
+      setHintOn(true);
       return;
     }
     void finish("send");
@@ -454,13 +456,6 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
         {t(CHAT_I18N_KEYS.composerVoiceHint)}
       </Typography.Text>
     ) : null;
-
-  // A touch too short to be a take teaches the gesture once.
-  useEffect(() => {
-    if (mode !== "idle" || recorder.state !== "idle") return;
-    if (startedAt.current === 0) return;
-    if (Date.now() - startedAt.current < VOICE_GESTURE.minDurationMs) setHintOn(true);
-  }, [mode, recorder.state]);
 
   return { mode, mic, bar, hint };
 }
