@@ -101,7 +101,8 @@
     "image.editor.tool.rect",
     "image.editor.tool.text",
     "image.editor.tools",
-    "image.editor.undo"
+    "image.editor.undo",
+    "image.editor.zoom"
   ],
   "exports": {
     "runtime": [

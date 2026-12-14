@@ -34,6 +34,7 @@ export const imageEditorI18nBundleEs: I18nDictionary = {
   "image.editor.thickness.medium": "Medio",
   "image.editor.thickness.bold": "Grueso",
   "image.editor.aspect": "Proporción",
+  "image.editor.zoom": "Zoom",
   "image.editor.aspect.free": "Libre",
   "image.editor.aspect.ratio": "{width}:{height}",
   "image.editor.rotate.left": "Girar a la izquierda",

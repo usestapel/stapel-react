@@ -34,6 +34,7 @@ export const imageEditorI18nBundleRu: I18nDictionary = {
   "image.editor.thickness.medium": "Средняя",
   "image.editor.thickness.bold": "Толстая",
   "image.editor.aspect": "Пропорции",
+  "image.editor.zoom": "Масштаб",
   "image.editor.aspect.free": "Свободно",
   "image.editor.aspect.ratio": "{width}:{height}",
   "image.editor.rotate.left": "Повернуть влево",

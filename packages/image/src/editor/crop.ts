@@ -151,3 +151,30 @@ export function centeredAspectCrop(frame: PixelSize, aspect: number): EditRect {
   }
   return { x: (frame.width - w) / 2, y: (frame.height - h) / 2, width: w, height: h };
 }
+
+/** How far a fixed-aspect crop zooms in: 6 means a sixth of the largest centred crop's side. */
+export const MAX_CROP_ZOOM = 6;
+
+/**
+ * Zoom of `crop` for a locked `aspect`: 1 is the largest centred crop of that
+ * aspect in `frame`, 2 is half its width (and height), and so on.
+ */
+export function cropZoom(crop: EditRect, frame: PixelSize, aspect: number): number {
+  const base = centeredAspectCrop(frame, aspect).width;
+  return crop.width > 0 ? base / crop.width : 1;
+}
+
+/**
+ * `crop` at `zoom`, keeping its centre, held inside `frame` (zoom is bounded
+ * to 1 .. {@link MAX_CROP_ZOOM}). The aspect is exact: height = width / aspect.
+ */
+export function cropAtZoom(crop: EditRect, frame: PixelSize, aspect: number, zoom: number): EditRect {
+  const base = centeredAspectCrop(frame, aspect);
+  const width = base.width / Math.min(MAX_CROP_ZOOM, Math.max(1, zoom));
+  const height = width / aspect;
+  const cx = crop.x + crop.width / 2;
+  const cy = crop.y + crop.height / 2;
+  const x = clamp(cx - width / 2, 0, frame.width - width);
+  const y = clamp(cy - height / 2, 0, frame.height - height);
+  return { x, y, width, height };
+}

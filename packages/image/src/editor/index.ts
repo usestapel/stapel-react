@@ -65,8 +65,13 @@ export {
   resizeCropLocked,
   moveCrop,
   centeredAspectCrop,
+  MAX_CROP_ZOOM,
+  cropAtZoom,
+  cropZoom,
 } from "./crop.js";
 export type { CropHandle } from "./crop.js";
+export { DEFAULT_AVATAR_SIZE, avatarEditorOptions, avatarPolicy, renderAvatar } from "./avatar.js";
+export type { AvatarOptions } from "./avatar.js";
 export {
   IDENTITY,
   thenMatrix,
@@ -120,6 +125,7 @@ export {
   currentFontSize,
 } from "./state.js";
 export type {
+  CropShape,
   EditorMode,
   ImageEditorOptions,
   ImageEditorState,

@@ -54,6 +54,7 @@ const PRIOR_EDIT = decodeImageEdit(
 function EditorFrame(props: {
   readonly options?: ImageEditorOptions;
   readonly initialEdit?: ImageEdit;
+  readonly avatar?: boolean;
 }): ReactElement {
   const source = useMemo(() => new Blob([SCENE], { type: "image/svg+xml" }), []);
   return (
@@ -62,6 +63,7 @@ function EditorFrame(props: {
         source={source}
         {...(props.options !== undefined ? { options: props.options } : {})}
         {...(props.initialEdit !== undefined ? { initialEdit: props.initialEdit } : {})}
+        {...(props.avatar === true ? { avatar: true } : {})}
         onDone={() => undefined}
         onCancel={() => undefined}
       />
@@ -116,11 +118,11 @@ export default defineDemo({
       play: waitFor("image-editor-canvas"),
     },
     avatar: {
-      description: "An avatar: a fixed square crop and no drawing tools.",
+      description: "Avatar mode: a square crop drawn as a circle, a zoom slider, turns and flips, no drawing tools; the result is a 512 px square JPEG.",
       viewport: "phone",
       step: "avatar",
-      render: () => <EditorFrame options={{ aspect: 1, tools: [] }} />,
-      play: waitFor("image-editor-rotate-left"),
+      render: () => <EditorFrame avatar />,
+      play: waitFor("image-editor-zoom"),
     },
   },
 });

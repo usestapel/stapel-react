@@ -4,12 +4,12 @@
  * drives it with `useReducer(imageEditorReducer, …, initImageEditorState)`;
  * every action that changes the picture is one undoable step.
  */
-import { centeredAspectCrop } from "./crop.js";
+import { centeredAspectCrop, cropAtZoom } from "./crop.js";
 import { EDIT_PALETTE, fontSizeFor, lineWidthFor } from "./geometry.js";
 import type { EditThickness } from "./geometry.js";
 import { canRedo, canUndo, createHistory, DEFAULT_HISTORY_LIMIT, pushHistory, redoHistory, undoHistory } from "./history.js";
 import type { EditHistory } from "./history.js";
-import { emptyEdit, frameOf, isFullFrame, sameEdit } from "./model.js";
+import { emptyEdit, frameOf, isFullFrame, regionOf, sameEdit } from "./model.js";
 import { EDIT_TOOLS } from "./model.js";
 import type { EditColor, EditRect, EditShape, EditTool, ImageEdit, PixelSize } from "./model.js";
 import {
@@ -36,7 +36,15 @@ export interface ImageEditorOptions {
   readonly tools?: readonly EditTool[];
   /** The most undo steps kept. Default 50. */
   readonly historyLimit?: number;
+  /**
+   * How the crop frame is drawn: `"rect"` (default) or `"circle"` for an
+   * avatar. Only the drawing differs; the edit keeps the square crop.
+   */
+  readonly shape?: CropShape;
 }
+
+/** The outline a crop frame is drawn with. */
+export type CropShape = "rect" | "circle";
 
 /** The editor's whole state. Treat as immutable. */
 export interface ImageEditorState {
@@ -54,6 +62,8 @@ export interface ImageEditorState {
   readonly aspect: number | null;
   /** Whether the aspect is fixed by the options (no choice offered). */
   readonly aspectFixed: boolean;
+  /** The crop frame's outline. */
+  readonly shape: CropShape;
 }
 
 /** Everything the state machine does. */
@@ -72,7 +82,9 @@ export type ImageEditorAction =
   | { readonly type: "setTool"; readonly tool: EditTool }
   | { readonly type: "setColor"; readonly color: EditColor }
   | { readonly type: "setThickness"; readonly thickness: EditThickness }
-  | { readonly type: "setAspect"; readonly aspect: number | null };
+  | { readonly type: "setAspect"; readonly aspect: number | null }
+  /** With a locked aspect: the crop at this zoom (1 = the largest centred crop), around its own centre. */
+  | { readonly type: "setZoom"; readonly zoom: number };
 
 /** The input of {@link initImageEditorState}. */
 export interface ImageEditorInit {
@@ -110,6 +122,7 @@ export function initImageEditorState(init: ImageEditorInit): ImageEditorState {
     thickness: "medium",
     aspect,
     aspectFixed: aspect !== null,
+    shape: options.shape ?? "rect",
   };
 }
 
@@ -167,6 +180,11 @@ export function imageEditorReducer(state: ImageEditorState, action: ImageEditorA
       return state.color === action.color ? state : { ...state, color: action.color };
     case "setThickness":
       return state.thickness === action.thickness ? state : { ...state, thickness: action.thickness };
+    case "setZoom": {
+      if (state.aspect === null || !Number.isFinite(action.zoom)) return state;
+      const crop = cropAtZoom(regionOf(edit), frameOf(edit), state.aspect, action.zoom);
+      return step(state, { ...edit, crop: isFullFrame(crop, frameOf(edit)) ? null : crop });
+    }
     case "setAspect": {
       if (state.aspectFixed) return state;
       const aspect = action.aspect !== null && action.aspect > 0 ? action.aspect : null;

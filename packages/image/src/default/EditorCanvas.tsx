@@ -75,7 +75,7 @@ function strokeRect(ctx: Canvas2D, r: EditRect): void {
   ctx.strokeRect(r.x, r.y, r.width, r.height);
 }
 
-function paintCropOverlay(ctx: Canvas2D, view: EditorView, crop: EditRect, colors: StageColors, base: Matrix): void {
+function paintCropOverlay(ctx: Canvas2D, view: EditorView, crop: EditRect, colors: StageColors, base: Matrix, circle: boolean): void {
   const s = view.scale;
   const r: EditRect = {
     x: (crop.x - view.region.x) * s,
@@ -87,9 +87,19 @@ function paintCropOverlay(ctx: Canvas2D, view: EditorView, crop: EditRect, color
   ctx.setTransform(base.a, base.b, base.c, base.d, base.tx, base.ty);
   ctx.beginPath();
   ctx.rect(0, 0, view.size.width, view.size.height);
-  ctx.rect(r.x, r.y, r.width, r.height);
+  if (circle) ctx.ellipse(r.x + r.width / 2, r.y + r.height / 2, r.width / 2, r.height / 2, 0, 0, Math.PI * 2);
+  else ctx.rect(r.x, r.y, r.width, r.height);
   ctx.fillStyle = colors.mask;
   ctx.fill("evenodd");
+  if (circle) {
+    ctx.strokeStyle = colors.frame;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(r.x + r.width / 2, r.y + r.height / 2, r.width / 2, r.height / 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.strokeStyle = colors.frame;
   ctx.globalAlpha = 0.5;
   ctx.lineWidth = 1;
@@ -194,7 +204,7 @@ export function EditorCanvas(props: EditorCanvasProps): ReactElement {
     ctx.restore();
     if (state.mode === "crop") {
       const shown = g !== null && g.kind === "crop" ? g.draft : (crop ?? fullCrop(frame));
-      paintCropOverlay(ctx, view, shown, colors, base);
+      paintCropOverlay(ctx, view, shown, colors, base, state.shape === "circle");
     }
   }, [colors, crop, edit, frame, picture, stage, state, view]);
 

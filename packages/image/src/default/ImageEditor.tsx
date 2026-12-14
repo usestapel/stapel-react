@@ -12,7 +12,7 @@
  */
 import { useEffect, useReducer, useState } from "react";
 import type { ReactElement } from "react";
-import { Alert, Button, Segmented, Spin, theme as antdTheme } from "antd";
+import { Alert, Button, Segmented, Slider, Spin, theme as antdTheme } from "antd";
 import { spacing } from "@stapel/tokens-antd";
 import type { ThemeMode } from "@stapel/tokens-antd";
 import { SkinConfirm, SkinTheme } from "@stapel/tokens-antd/skin";
@@ -20,6 +20,9 @@ import { EDIT_PALETTE, EDIT_THICKNESSES, shapesOutside } from "../editor/geometr
 import type { EditPaletteName, EditThickness } from "../editor/geometry.js";
 import { frameOf, fullCrop, isEmptyEdit } from "../editor/model.js";
 import type { EditTool, ImageEdit, PixelSize } from "../editor/model.js";
+import { avatarEditorOptions, renderAvatar } from "../editor/avatar.js";
+import type { AvatarOptions } from "../editor/avatar.js";
+import { MAX_CROP_ZOOM, cropZoom } from "../editor/crop.js";
 import { decodePicture, renderEdit, workingCopy } from "../editor/render.js";
 import type { DecodedPicture, DownscalePolicy } from "../editor/render.js";
 import {
@@ -71,8 +74,13 @@ export interface ImageEditorProps {
   readonly initialEdit?: ImageEdit | null;
   /** Fixed aspect, tools offered, opening mode, history depth. */
   readonly options?: ImageEditorOptions;
-  /** How the result is sized and encoded. Default: 1920 x 1080 box, JPEG 0.8, under 1 MiB. */
+  /** How the result is sized and encoded. Default: 1920 x 1080 box, JPEG 0.8, under 1 MiB. Ignored in avatar mode. */
   readonly policy?: DownscalePolicy;
+  /**
+   * Avatar mode: a locked square crop drawn as a circle, zoom slider and wheel, turns and flips, no drawing marks;
+   * the result is a square JPEG of `size` px (default 512). `true` takes the defaults.
+   */
+  readonly avatar?: boolean | AvatarOptions;
   /** The edit was accepted and rendered. */
   readonly onDone: (result: ImageEditorResult) => void;
   /** The editor was left without a result (after confirming when there were changes). */
@@ -223,7 +231,7 @@ function LoadedEditor(props: LoadedProps): ReactElement {
     {
       source: props.initialEdit?.source ?? props.decoded,
       initial: props.initialEdit ?? null,
-      ...(props.options !== undefined ? { options: props.options } : {}),
+      ...(props.avatar ? { options: avatarEditorOptions(props.options) } : props.options !== undefined ? { options: props.options } : {}),
     },
     initImageEditorState
   );
@@ -236,6 +244,7 @@ function LoadedEditor(props: LoadedProps): ReactElement {
   const canRedo = canRedoEdit(state);
   const canReset = canResetEdit(state);
   const changed = hasChanges(state);
+  const zoom = state.aspect !== null && state.aspectFixed ? cropZoom(edit.crop ?? fullCrop(frameOf(edit)), frameOf(edit), state.aspect) : 1;
   const marksOutside =
     state.mode === "crop" && edit.crop !== null && shapesOutside(edit.shapes, edit.crop ?? fullCrop(frameOf(edit)));
 
@@ -259,12 +268,14 @@ function LoadedEditor(props: LoadedProps): ReactElement {
     setBusy(true);
     setExportFailed(false);
     try {
-      const blob = await renderEdit(props.source, edit, {
-        picture,
-        ...(props.policy !== undefined ? { policy: props.policy } : {}),
-      });
+      const blob = props.avatar
+        ? await renderAvatar(props.source, edit, { ...(props.avatar === true ? {} : props.avatar), picture })
+        : await renderEdit(props.source, edit, {
+            picture,
+            ...(props.policy !== undefined ? { policy: props.policy } : {}),
+          });
       setBusy(false);
-      onDone({ edit, blob, changed: !isEmptyEdit(edit) });
+      onDone({ edit, blob, changed: props.avatar ? true : !isEmptyEdit(edit) });
     } catch {
       setBusy(false);
       setExportFailed(true);
@@ -468,6 +479,19 @@ function LoadedEditor(props: LoadedProps): ReactElement {
                   }
                 )}
               />
+            ) : null}
+            {state.aspectFixed ? (
+              <div data-testid="image-editor-zoom" style={{ width: "min(100%, 320px)", padding: `0 ${String(spacing[2])}px` }}>
+                <Slider
+                  aria-label={t(K.zoom)}
+                  min={1}
+                  max={MAX_CROP_ZOOM}
+                  step={0.01}
+                  tooltip={{ open: false }}
+                  value={zoom}
+                  onChange={(value: number) => dispatch({ type: "setZoom", zoom: value })}
+                />
+              </div>
             ) : null}
             <div style={{ display: "flex", gap: spacing[1] }}>
               <Button
