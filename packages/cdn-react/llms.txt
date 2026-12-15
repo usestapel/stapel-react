@@ -46,7 +46,7 @@ Paths are relative to `/cdn/api/v1/`.
 - useUploadQueue(options: UseUploadQueueOptions — required { max: number; target: CdnUploadTarget }, 3 optional) → UploadQueueBag
 - useDescribe(refs: readonly CdnRef[] | null | undefined) → DescribeBag
 - useDescribeRef(ref: CdnRef | null | undefined) → DescribeBag
-- useUploadPreview(item: UploadItem) → UploadPreview
+- useUploadPreview(item: UploadItem, options?: UploadPreviewOptions — 2 optional) → UploadPreview
 
 ## Errors (render t(code, params); UX from remediation)
 58 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 16 · verify 5 · wait_and_retry 5 · contact_support 3 · bug 1 · reauthenticate 1.

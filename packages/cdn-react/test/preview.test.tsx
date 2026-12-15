@@ -10,8 +10,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { useUploadImage, useUploadPreview, useUploadQueue } from "../src/index.js";
-import type { UploadItem } from "../src/index.js";
+import { useUploadImage, useUploadPreview, useUploadQueue, variantForTile } from "../src/index.js";
+import type { UploadItem, UploadPreviewOptions } from "../src/index.js";
 import { TestHarness, mockServer } from "./harness.js";
 import type { MockServer } from "./harness.js";
 import { imageFile, imageRow, MISS, uploaded } from "./fixtures.js";
@@ -164,5 +164,67 @@ describe("queue tile preview", () => {
     const view = render(<Tile item={restored} />);
     expect(view.getByTestId("url").textContent).toContain("/120/");
     expect(created).toEqual([]);
+  });
+});
+
+describe("the CDN picture is sized to the tile, not the lowest rung", () => {
+  const restored = (): UploadItem => ({
+    id: "x",
+    file: null,
+    phase: "done",
+    ref: `product/${"a".repeat(64)}`,
+    row: imageRow({ hash: "a".repeat(64) }) as never,
+    kind: "image",
+    restoredLookup: "done",
+    deduped: false,
+    dedupSkipped: undefined,
+    variantsReady: true,
+    error: null,
+  });
+
+  function Probe(props: { item: UploadItem; options?: UploadPreviewOptions }): ReactNode {
+    const preview = useUploadPreview(props.item, props.options);
+    return (
+      <>
+        <span data-testid="url">{preview.url ?? ""}</span>
+        <span data-testid="variants">{String(preview.image?.variants.length ?? -1)}</span>
+      </>
+    );
+  }
+
+  it("a 96px tile on a 2x screen needs 192×192 device px: the 480 rung, not 120", () => {
+    const view = render(<Probe item={restored()} options={{ dpr: 2 }} />);
+    expect(view.getByTestId("url").textContent).toContain("/480/");
+  });
+
+  it("a tile passed as a size picks for that size", () => {
+    const view = render(<Probe item={restored()} options={{ tile: { width: 200, height: 150 }, dpr: 1 }} />);
+    expect(view.getByTestId("url").textContent).toContain("/480/");
+  });
+
+  it("exposes the row as a StapelImage for <Image>, the original rung included", () => {
+    const view = render(<Probe item={restored()} />);
+    expect(view.getByTestId("variants").textContent).toBe("3");
+  });
+
+  it("variantForTile: past every rung → the original; no dimensions → judged by tier", () => {
+    const image = {
+      source: "cdn" as const,
+      url: "o",
+      mime: null,
+      width: 1600,
+      height: 1200,
+      aspect: 4 / 3,
+      square: false,
+      preview_b64: null,
+      variants: [
+        { tier: "120", branch: null, url: "120", width: null, height: null },
+        { tier: "480", branch: "w" as const, url: "480", width: null, height: null },
+        { tier: "original", branch: null, url: "o", width: null, height: null },
+      ],
+    };
+    expect(variantForTile(image, 96, 96)?.url).toBe("120");
+    expect(variantForTile(image, 400, 300)?.url).toBe("480");
+    expect(variantForTile(image, 2000, 1500)?.url).toBe("o");
   });
 });

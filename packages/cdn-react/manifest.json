@@ -777,6 +777,7 @@
       "useUploadQueue",
       "useVoiceUpload",
       "validateFile",
+      "variantForTile",
       "variantsReadyAtOf",
       "variantsStatusOf",
       "voiceFileName"
@@ -838,6 +839,7 @@
       "UploadOutcome",
       "UploadPhase",
       "UploadPreview",
+      "UploadPreviewOptions",
       "UploadQueueBag",
       "UseMediaRecorderOptions",
       "UseMediaUploadOptions",

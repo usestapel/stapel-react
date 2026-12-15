@@ -192,8 +192,8 @@ export type {
   UploadQueueBag,
   UseUploadQueueOptions,
 } from "./headless/useUploadQueue.js";
-export { smallestVariantUrl, useUploadPreview } from "./headless/useUploadPreview.js";
-export type { UploadPreview } from "./headless/useUploadPreview.js";
+export { smallestVariantUrl, useUploadPreview, variantForTile } from "./headless/useUploadPreview.js";
+export type { UploadPreview, UploadPreviewOptions } from "./headless/useUploadPreview.js";
 
 // ── flows (zero-flow shim — stapel-cdn annotates none) ───────────────────────
 export { CDN_FLOWS, flowEndpoints } from "./flows/registry.js";
