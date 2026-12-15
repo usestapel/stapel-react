@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, FormEvent, PointerEvent as ReactPointerEvent, ReactElement } from "react";
-import { cropHandleAt, moveCrop, resizeCrop, resizeCropLocked } from "../editor/crop.js";
+import { MAX_CROP_ZOOM, cropHandleAt, cropZoom, moveCrop, resizeCrop, resizeCropLocked } from "../editor/crop.js";
 import type { CropHandle } from "../editor/crop.js";
 import { outlineColorFor, shapeFor, textFont } from "../editor/geometry.js";
 import { frameOf, fullCrop } from "../editor/model.js";
@@ -49,6 +49,10 @@ const GRAB_TOUCH = 44;
 const GRAB_MOUSE = 20;
 /** The smallest pointer step that adds a pencil point, in CSS pixels. */
 const MIN_STEP = 1.5;
+/** Wheel zoom: a delta of this many pixels multiplies the zoom by e. */
+const WHEEL_ZOOM_PIXELS = 400;
+/** A wheel burst ends after this long without an event; the next one is a new undo step. */
+const WHEEL_IDLE_MS = 300;
 /** Crop handle arm length and width, in CSS pixels. */
 const HANDLE_ARM = 18;
 const HANDLE_WIDTH = 4;
@@ -234,6 +238,40 @@ export function EditorCanvas(props: EditorCanvasProps): ReactElement {
   useEffect(() => {
     if (text !== null) textRef.current?.focus();
   }, [text]);
+
+  // Wheel zoom on a zoomable fixed-aspect crop: a native listener (React's is passive), one undo step per burst,
+  // and the page scrolls on as usual whenever the wheel would not change the zoom.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const wheelFresh = useRef(true);
+  const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) return undefined;
+    const onWheel = (e: WheelEvent): void => {
+      const current = stateRef.current;
+      if (!current.zoomable || current.aspect === null || e.deltaY === 0) return;
+      const e1 = currentEdit(current);
+      const f = frameOf(e1);
+      const zoom = cropZoom(e1.crop ?? fullCrop(f), f, current.aspect);
+      const pixels = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      const next = Math.min(MAX_CROP_ZOOM, Math.max(1, zoom * Math.exp(-pixels / WHEEL_ZOOM_PIXELS)));
+      if (Math.abs(next - zoom) < 1e-6) return;
+      e.preventDefault();
+      dispatch({ type: "setZoom", zoom: next, newStep: wheelFresh.current });
+      wheelFresh.current = false;
+      if (wheelTimer.current !== null) clearTimeout(wheelTimer.current);
+      wheelTimer.current = setTimeout(() => {
+        wheelFresh.current = true;
+        wheelTimer.current = null;
+      }, WHEEL_IDLE_MS);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener("wheel", onWheel);
+      if (wheelTimer.current !== null) clearTimeout(wheelTimer.current);
+    };
+  }, [dispatch]);
 
   const commitText = useCallback(() => {
     const draft = textDraftRef.current;

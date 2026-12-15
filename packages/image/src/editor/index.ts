@@ -70,7 +70,7 @@ export {
   cropZoom,
 } from "./crop.js";
 export type { CropHandle } from "./crop.js";
-export { DEFAULT_AVATAR_SIZE, avatarEditorOptions, avatarPolicy, renderAvatar } from "./avatar.js";
+export { DEFAULT_AVATAR_SIZE, MIN_AVATAR_SIZE, avatarEditorOptions, avatarPolicy, renderAvatar } from "./avatar.js";
 export type { AvatarOptions } from "./avatar.js";
 export {
   IDENTITY,

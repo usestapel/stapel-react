@@ -14,29 +14,43 @@ import type { ImageEditorOptions } from "./state.js";
 export interface AvatarOptions {
   /** The side of the output square in pixels. Default {@link DEFAULT_AVATAR_SIZE}. */
   readonly size?: number;
-  /** JPEG quality of the result, (0, 1]. Default 0.85. */
+  /** JPEG quality of the result, in (0, 1]; anything else throws a `RangeError`. Default 0.85. */
   readonly quality?: number;
-  /** The result steps its quality down to stay under this many bytes (to 0.5). Default 300 KiB. */
+  /**
+   * The result stays under this many bytes (a positive number, else `RangeError`): quality steps down to 0.5,
+   * then the picture shrinks by a fifth per step down to {@link MIN_AVATAR_SIZE}. Default 300 KiB. Only a cap
+   * that even a 16 px picture at quality 0.5 exceeds (a few hundred bytes) can be missed; the smallest try is
+   * returned then.
+   */
   readonly maxBytes?: number;
 }
 
 /** 512 px covers a 96 px avatar on a 5x screen. */
 export const DEFAULT_AVATAR_SIZE = 512;
 
+/** The smallest side of an avatar: the floor of `size` and of the shrinking that enforces `maxBytes`. */
+export const MIN_AVATAR_SIZE = 16;
+
+/** The shrink factor of one size step when quality alone cannot meet `maxBytes`. */
+const SHRINK = 0.8;
+
 /** The editor options of an avatar: a locked 1:1 crop drawn as a circle, framing only. */
 export function avatarEditorOptions(base: ImageEditorOptions = {}): ImageEditorOptions {
-  return { ...base, aspect: 1, tools: [], initialMode: "crop", shape: "circle" };
+  return { ...base, aspect: 1, tools: [], initialMode: "crop", shape: "circle", zoom: true };
 }
 
 /** The output box of an avatar: a square of `size` (never upscaled), JPEG. */
 export function avatarPolicy(options: AvatarOptions = {}): DownscalePolicy {
-  const size = Math.max(16, Math.round(options.size ?? DEFAULT_AVATAR_SIZE));
-  return {
-    maxLongEdge: size,
-    maxShortEdge: size,
-    jpegQuality: options.quality ?? 0.85,
-    keepUnderBytes: options.maxBytes ?? 300 * 1024,
-  };
+  const rawSize = options.size ?? DEFAULT_AVATAR_SIZE;
+  if (!Number.isFinite(rawSize) || rawSize <= 0) throw new RangeError(`avatar: size must be a positive number, got ${String(rawSize)}`);
+  const quality = options.quality ?? 0.85;
+  if (!Number.isFinite(quality) || quality <= 0 || quality > 1) {
+    throw new RangeError(`avatar: quality must be in (0, 1], got ${String(quality)}`);
+  }
+  const maxBytes = options.maxBytes ?? 300 * 1024;
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) throw new RangeError(`avatar: maxBytes must be a positive number, got ${String(maxBytes)}`);
+  const size = Math.max(MIN_AVATAR_SIZE, Math.round(rawSize));
+  return { maxLongEdge: size, maxShortEdge: size, jpegQuality: quality, keepUnderBytes: maxBytes };
 }
 
 function encode(canvas: HTMLCanvasElement | OffscreenCanvas, quality: number): Promise<Blob> {
@@ -58,7 +72,9 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement | Offscree
  * The avatar of `edit` over the pristine `source`: the crop drawn into a
  * square of at most `size` px on white (transparency is flattened), encoded as
  * JPEG without metadata. Unlike `renderEdit` it never hands back the source
- * untouched: a square 8 MB photo is still downscaled and re-encoded.
+ * untouched: a square 8 MB photo is still downscaled and re-encoded. The
+ * result is under `maxBytes` (quality first, then smaller sides, see
+ * {@link AvatarOptions.maxBytes}); bad `size`, `quality` or `maxBytes` throw a `RangeError`.
  */
 export async function renderAvatar(
   source: Blob,
@@ -69,20 +85,27 @@ export async function renderAvatar(
   const owned = options.picture === undefined;
   const picture = options.picture ?? workingCopy(await decodePicture(source));
   try {
-    const plan = exportPlan({ ...edit, shapes: [] }, policy);
-    const canvas = makeCanvas(plan.output.width, plan.output.height);
-    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-    if (ctx === null) throw new Error("avatar: no 2D canvas context");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, plan.output.width, plan.output.height);
-    drawPicture(ctx, picture, edit.source, plan);
-    let quality = policy.jpegQuality;
-    let blob = await encode(canvas, quality);
-    while (blob.size > policy.keepUnderBytes && quality > MIN_JPEG_QUALITY + 1e-6) {
-      quality = Math.max(MIN_JPEG_QUALITY, Math.round((quality - 0.1) * 10) / 10);
-      blob = await encode(canvas, quality);
+    const flat = { ...edit, shapes: [] };
+    let target = policy;
+    for (;;) {
+      const plan = exportPlan(flat, target);
+      const canvas = makeCanvas(plan.output.width, plan.output.height);
+      const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+      if (ctx === null) throw new Error("avatar: no 2D canvas context");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, plan.output.width, plan.output.height);
+      drawPicture(ctx, picture, edit.source, plan);
+      let quality = policy.jpegQuality;
+      let blob = await encode(canvas, quality);
+      while (blob.size > policy.keepUnderBytes && quality > MIN_JPEG_QUALITY + 1e-6) {
+        quality = Math.max(MIN_JPEG_QUALITY, Math.round((quality - 0.1) * 10) / 10);
+        blob = await encode(canvas, quality);
+      }
+      const side = Math.max(plan.output.width, plan.output.height);
+      if (blob.size <= policy.keepUnderBytes || side <= MIN_AVATAR_SIZE) return blob;
+      const smaller = Math.max(MIN_AVATAR_SIZE, Math.floor(side * SHRINK));
+      target = { ...policy, maxLongEdge: smaller, maxShortEdge: smaller };
     }
-    return blob;
   } finally {
     if (owned) picture.close();
   }

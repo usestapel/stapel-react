@@ -10,7 +10,7 @@
  * and Ctrl+Y redo, Escape leaves (asking first when there are changes). It
  * fills its parent: give it a sized box (a full-screen sheet on a phone).
  */
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Alert, Button, Segmented, Slider, Spin, theme as antdTheme } from "antd";
 import { spacing } from "@stapel/tokens-antd";
@@ -235,6 +235,8 @@ function LoadedEditor(props: LoadedProps): ReactElement {
     },
     initImageEditorState
   );
+  // A slider drag or key press is one undo step: the first change after it starts a new one.
+  const zoomFresh = useRef(true);
   const [busy, setBusy] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -244,7 +246,7 @@ function LoadedEditor(props: LoadedProps): ReactElement {
   const canRedo = canRedoEdit(state);
   const canReset = canResetEdit(state);
   const changed = hasChanges(state);
-  const zoom = state.aspect !== null && state.aspectFixed ? cropZoom(edit.crop ?? fullCrop(frameOf(edit)), frameOf(edit), state.aspect) : 1;
+  const zoom = state.aspect !== null && state.zoomable ? cropZoom(edit.crop ?? fullCrop(frameOf(edit)), frameOf(edit), state.aspect) : 1;
   const marksOutside =
     state.mode === "crop" && edit.crop !== null && shapesOutside(edit.shapes, edit.crop ?? fullCrop(frameOf(edit)));
 
@@ -480,8 +482,16 @@ function LoadedEditor(props: LoadedProps): ReactElement {
                 )}
               />
             ) : null}
-            {state.aspectFixed ? (
-              <div data-testid="image-editor-zoom" style={{ width: "min(100%, 320px)", padding: `0 ${String(spacing[2])}px` }}>
+            {state.zoomable ? (
+              <div
+                data-testid="image-editor-zoom"
+                data-analytics="none"
+                data-analytics-reason="bookkeeping for undo grouping; the slider change is the interaction"
+                style={{ width: "min(100%, 320px)", padding: `0 ${String(spacing[2])}px` }}
+                onPointerDownCapture={() => (zoomFresh.current = true)}
+                onKeyUpCapture={() => (zoomFresh.current = true)}
+                onBlurCapture={() => (zoomFresh.current = true)}
+              >
                 <Slider
                   aria-label={t(K.zoom)}
                   min={1}
@@ -489,7 +499,10 @@ function LoadedEditor(props: LoadedProps): ReactElement {
                   step={0.01}
                   tooltip={{ open: false }}
                   value={zoom}
-                  onChange={(value: number) => dispatch({ type: "setZoom", zoom: value })}
+                  onChange={(value: number) => {
+                    dispatch({ type: "setZoom", zoom: value, newStep: zoomFresh.current });
+                    zoomFresh.current = false;
+                  }}
                 />
               </div>
             ) : null}

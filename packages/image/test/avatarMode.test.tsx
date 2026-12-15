@@ -14,8 +14,10 @@ import {
   cropAtZoom,
   cropZoom,
   currentEdit,
+  emptyEdit,
   imageEditorReducer,
   initImageEditorState,
+  renderAvatar,
 } from "../src/editor/index.js";
 import { ImageEditor } from "../src/default/ImageEditor.js";
 
@@ -77,6 +79,75 @@ describe("zoom", () => {
   });
 });
 
+describe("zoom coalescing", () => {
+  const zoomTo = (state: ReturnType<typeof avatarState>, zoom: number, newStep = false) =>
+    imageEditorReducer(state, { type: "setZoom", zoom, newStep });
+
+  it("a drag of many ticks is one undo step, and never flushes the history", () => {
+    let state = imageEditorReducer(avatarState(), { type: "rotateRight" });
+    const before = state.history.past.length;
+    state = zoomTo(state, 1.01, true);
+    for (let i = 2; i <= 200; i++) state = zoomTo(state, 1 + i * 0.02);
+    expect(state.history.past.length).toBe(before + 1);
+    expect(cropZoom(currentEdit(state).crop ?? centeredAspectCrop(SOURCE, 1), { width: 600, height: 800 }, 1)).toBeCloseTo(5, 0);
+    const undone = imageEditorReducer(state, { type: "undo" });
+    expect(undone.history.past.length).toBe(before);
+    expect(currentEdit(undone).quarterTurns).toBe(1);
+    expect(undone.history.future.length).toBe(1);
+  });
+
+  it("a new step, another action, undo and redo each end the run", () => {
+    let state = zoomTo(avatarState(), 2, true);
+    state = zoomTo(state, 3);
+    expect(state.history.past.length).toBe(1);
+    expect(zoomTo(state, 4, true).history.past.length).toBe(2);
+    const turned = imageEditorReducer(state, { type: "rotateLeft" });
+    expect(zoomTo(turned, 5).history.past.length).toBe(3);
+    const redone = imageEditorReducer(imageEditorReducer(state, { type: "undo" }), { type: "redo" });
+    expect(zoomTo(redone, 5).history.past.length).toBe(2);
+  });
+});
+
+describe("zoom is offered by avatar mode, not by every fixed aspect", () => {
+  it("a host with only an aspect keeps its controls; avatar options turn zoom on", () => {
+    expect(initImageEditorState({ source: SOURCE, options: { aspect: 1 } }).zoomable).toBe(false);
+    expect(initImageEditorState({ source: SOURCE, options: { aspect: 1, zoom: true } }).zoomable).toBe(true);
+    expect(initImageEditorState({ source: SOURCE, options: { zoom: true } }).zoomable).toBe(false);
+    expect(avatarState().zoomable).toBe(true);
+  });
+});
+
+describe("renderAvatar size guarantee", () => {
+  const picture = { image: {} as CanvasImageSource, width: 800, height: 600, close: () => undefined };
+  beforeEach(() => {
+    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => ctx as unknown as CanvasRenderingContext2D);
+    // A stand-in encoder: bytes grow with the pixels and with the quality, never below 100.
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb, _type, quality) {
+      cb(new Blob([new Uint8Array(Math.max(100, Math.round(this.width * this.height * (quality ?? 1) * 0.5)))]));
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const edit = { ...emptyEdit(SOURCE), crop: centeredAspectCrop(SOURCE, 1) };
+
+  it("shrinks the picture when quality 0.5 is still over maxBytes", async () => {
+    const blob = await renderAvatar(new Blob(["x"]), edit, { picture, size: 512, maxBytes: 20_000 });
+    expect(blob.size).toBeLessThanOrEqual(20_000);
+  });
+
+  it("returns the smallest try when even the floor is over the cap", async () => {
+    const blob = await renderAvatar(new Blob(["x"]), edit, { picture, maxBytes: 1 });
+    expect(blob.size).toBe(100);
+  });
+
+  it("rejects an unusable size, quality or cap instead of looping or producing NaN", async () => {
+    for (const bad of [{ size: Number.NaN }, { size: 0 }, { quality: 5 }, { quality: 0 }, { quality: Number.NaN }, { maxBytes: 0 }, { maxBytes: Number.NaN }]) {
+      expect(() => avatarPolicy(bad)).toThrow(RangeError);
+      await expect(renderAvatar(new Blob(["x"]), edit, { picture, ...bad })).rejects.toThrow(RangeError);
+    }
+  });
+});
+
 describe("avatar policy", () => {
   it("is a square box of 512 px by default, never below 16, JPEG under 300 KiB", () => {
     expect(avatarPolicy()).toMatchObject({ maxLongEdge: DEFAULT_AVATAR_SIZE, maxShortEdge: DEFAULT_AVATAR_SIZE, keepUnderBytes: 300 * 1024 });
@@ -111,5 +182,33 @@ describe("<ImageEditor avatar>", () => {
     expect(result.blob).not.toBe(source);
     expect(result.blob.type).toBe("image/jpeg");
     expect(result.changed).toBe(true);
+  });
+
+  it("zoom slider with a drag is one undo step; Undo returns to the opening crop", async () => {
+    render(<ImageEditor source={new Blob(["p"], { type: "image/jpeg" })} avatar onDone={() => undefined} onCancel={() => undefined} />);
+    const slider = (await screen.findByTestId("image-editor-zoom")).querySelector('[role="slider"]') as HTMLElement;
+    fireEvent.pointerDown(slider);
+    for (const key of ["ArrowRight", "ArrowRight", "ArrowRight"]) fireEvent.keyDown(slider, { key, keyCode: 39, which: 39 });
+    fireEvent.keyUp(slider, { key: "ArrowRight", keyCode: 39, which: 39 });
+    const undo = screen.getByTestId("image-editor-undo") as HTMLButtonElement;
+    expect(undo.disabled).toBe(false);
+    fireEvent.click(undo);
+    await waitFor(() => expect((screen.getByTestId("image-editor-undo") as HTMLButtonElement).disabled).toBe(true));
+  });
+
+  it("the wheel on the stage zooms in one undo step per burst and only prevents the scroll when it zooms", async () => {
+    render(<ImageEditor source={new Blob(["p"], { type: "image/jpeg" })} avatar onDone={() => undefined} onCancel={() => undefined} />);
+    const canvas = await screen.findByTestId("image-editor-canvas");
+    const wheel = (deltaY: number) => {
+      const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+      canvas.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(wheel(100)).toBe(false); // already fully zoomed out: the page may scroll
+    expect(wheel(-100)).toBe(true);
+    expect(wheel(-100)).toBe(true);
+    expect(wheel(-100)).toBe(true);
+    fireEvent.click(screen.getByTestId("image-editor-undo"));
+    await waitFor(() => expect((screen.getByTestId("image-editor-undo") as HTMLButtonElement).disabled).toBe(true));
   });
 });

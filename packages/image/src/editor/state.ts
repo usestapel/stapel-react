@@ -41,6 +41,11 @@ export interface ImageEditorOptions {
    * avatar. Only the drawing differs; the edit keeps the square crop.
    */
   readonly shape?: CropShape;
+  /**
+   * Offer zoom (a slider, the wheel) on a fixed-aspect crop. Default false, so a
+   * host that only sets `aspect` keeps its controls; `avatarEditorOptions` turns it on.
+   */
+  readonly zoom?: boolean;
 }
 
 /** The outline a crop frame is drawn with. */
@@ -64,6 +69,10 @@ export interface ImageEditorState {
   readonly aspectFixed: boolean;
   /** The crop frame's outline. */
   readonly shape: CropShape;
+  /** Whether zoom is offered (needs a fixed aspect). */
+  readonly zoomable: boolean;
+  /** The present edit came from `setZoom`: the next `setZoom` joins its undo step. Any other action ends the run. */
+  readonly zoomRun: boolean;
 }
 
 /** Everything the state machine does. */
@@ -83,8 +92,11 @@ export type ImageEditorAction =
   | { readonly type: "setColor"; readonly color: EditColor }
   | { readonly type: "setThickness"; readonly thickness: EditThickness }
   | { readonly type: "setAspect"; readonly aspect: number | null }
-  /** With a locked aspect: the crop at this zoom (1 = the largest centred crop), around its own centre. */
-  | { readonly type: "setZoom"; readonly zoom: number };
+  /**
+   * With a locked aspect: the crop at this zoom (1 = the largest centred crop), around its own centre.
+   * Consecutive `setZoom` actions are one undo step (a slider drag, a wheel burst); `newStep` starts a new one.
+   */
+  | { readonly type: "setZoom"; readonly zoom: number; readonly newStep?: boolean };
 
 /** The input of {@link initImageEditorState}. */
 export interface ImageEditorInit {
@@ -123,6 +135,8 @@ export function initImageEditorState(init: ImageEditorInit): ImageEditorState {
     aspect,
     aspectFixed: aspect !== null,
     shape: options.shape ?? "rect",
+    zoomable: options.zoom === true && aspect !== null,
+    zoomRun: false,
   };
 }
 
@@ -137,7 +151,18 @@ function keepAspect(edit: ImageEdit, aspect: number | null): ImageEdit {
 
 function step(state: ImageEditorState, next: ImageEdit): ImageEditorState {
   const history = pushHistory(state.history, next, sameEdit);
-  return history === state.history ? state : { ...state, history };
+  return history === state.history ? state : { ...state, history, zoomRun: false };
+}
+
+/** A zoom step: joins the previous zoom step's undo entry while the run lasts. */
+function stepZoom(state: ImageEditorState, next: ImageEdit, newStep: boolean): ImageEditorState {
+  const h = state.history;
+  if (!newStep && state.zoomRun && h.past.length > 0) {
+    if (sameEdit(next, h.present)) return state;
+    return { ...state, history: { ...h, present: next, future: [] } };
+  }
+  const history = pushHistory(h, next, sameEdit);
+  return history === h ? state : { ...state, history, zoomRun: true };
 }
 
 /** The pure transition function. */
@@ -154,11 +179,11 @@ export function imageEditorReducer(state: ImageEditorState, action: ImageEditorA
     }
     case "undo": {
       const history = undoHistory(state.history);
-      return history === state.history ? state : { ...state, history };
+      return history === state.history ? state : { ...state, history, zoomRun: false };
     }
     case "redo": {
       const history = redoHistory(state.history);
-      return history === state.history ? state : { ...state, history };
+      return history === state.history ? state : { ...state, history, zoomRun: false };
     }
     case "reset": {
       const next = step(state, state.start);
@@ -183,12 +208,12 @@ export function imageEditorReducer(state: ImageEditorState, action: ImageEditorA
     case "setZoom": {
       if (state.aspect === null || !Number.isFinite(action.zoom)) return state;
       const crop = cropAtZoom(regionOf(edit), frameOf(edit), state.aspect, action.zoom);
-      return step(state, { ...edit, crop: isFullFrame(crop, frameOf(edit)) ? null : crop });
+      return stepZoom(state, { ...edit, crop: isFullFrame(crop, frameOf(edit)) ? null : crop }, action.newStep === true);
     }
     case "setAspect": {
       if (state.aspectFixed) return state;
       const aspect = action.aspect !== null && action.aspect > 0 ? action.aspect : null;
-      const withLock = { ...state, aspect };
+      const withLock = { ...state, aspect, zoomRun: false };
       return aspect === null ? withLock : step(withLock, keepAspect(edit, aspect));
     }
   }
