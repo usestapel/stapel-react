@@ -149,9 +149,10 @@ describe("<Image>", () => {
     act(() => {
       ro.trigger(300, 200);
     });
-    // 300 ≤ 560×1.1? 160×1.1=176<300, 240×1.1=264<300, 480×1.1=528 ≥ 300 → 480w
+    // Needs 300×200 device px; the smallest variant cover draws at ≤ ×1.1 is
+    // 480h (360×480) — 480w (480×640) would be 1.8× the pixels.
     await waitFor(() => {
-      expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/480w.webp");
+      expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/480h.webp");
     });
     act(() => {
       ro.trigger(700, 400);
@@ -190,8 +191,9 @@ describe("<Image>", () => {
       lastObserver().trigger(96, 128);
     });
     const img = await screen.findByAltText("photo");
-    // 96 x 3 = 288 device px on the limiting axis -> 480w (240x1.1 = 264 < 288).
-    expect(img.getAttribute("src")).toBe("cdn://img/480w.webp");
+    // 96×128 at 3x = 288×384 device px -> 480h (360×480); 240w (240×320) is
+    // short by more than ×1.1.
+    expect(img.getAttribute("src")).toBe("cdn://img/480h.webp");
   });
 
   it("re-picks on a resize, and only after the slot holds still", async () => {
@@ -200,8 +202,9 @@ describe("<Image>", () => {
     act(() => {
       ro.trigger(300, 400);
     });
+    // A slot of the image's own aspect: 480h (360×480) fills it, not 480w.
     await waitFor(() => {
-      expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/480w.webp");
+      expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/480h.webp");
     });
     // A drag across the whole range: every intermediate width would otherwise
     // be its own tier decision, and its own fetch.
@@ -234,6 +237,24 @@ describe("<Image>", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
     });
     expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/720w.webp");
+  });
+
+  it("never swaps to a variant with no more pixels on either side, whatever its branch", async () => {
+    render(<Image meta={portraitMeta()} alt="photo" />);
+    const ro = lastObserver();
+    act(() => {
+      ro.trigger(500, 300);
+    });
+    await waitFor(() => {
+      expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/480w.webp");
+    });
+    act(() => {
+      ro.trigger(300, 400); // alone this slot picks 480h (360×480), inside 480×640
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(screen.getByAltText("photo").getAttribute("src")).toBe("cdn://img/480w.webp");
   });
 
   // The bug this pins: a host resolver is documented as
@@ -422,7 +443,7 @@ describe("<Image> when the variant will not load", () => {
     });
     await waitFor(() => {
       expect(screen.getByAltText("photo").getAttribute("src")).toBe(
-        "cdn://img/480w.webp"
+        "cdn://img/480h.webp"
       );
     });
 
@@ -435,7 +456,7 @@ describe("<Image> when the variant will not load", () => {
     });
     // The bigger tier never arrived; the person keeps looking at the one that did.
     expect(screen.getByAltText("photo").getAttribute("src")).toBe(
-      "cdn://img/480w.webp"
+      "cdn://img/480h.webp"
     );
     expect(screen.queryByTestId("stapel-image-error")).toBeNull();
   });

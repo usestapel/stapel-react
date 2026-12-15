@@ -5,7 +5,7 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
-import { chooseVariant, numericTier, PREVIEW_KIND_ASPECT } from "./tiers.js";
+import { chooseVariant, numericTier, PREVIEW_KIND_ASPECT, variantArea } from "./tiers.js";
 import type { Fit, PreviewKind, StapelImage, VariantMeta } from "./tiers.js";
 import { useDevicePixelRatio, useImageSlot } from "./useImageSlot.js";
 
@@ -47,16 +47,11 @@ export interface ImageProps
 }
 
 /**
- * How big a variant is, as ONE comparable number: its ladder tier, with
- * `"original"` at the top.
- *
- * The upgrade-only rule needs to compare two picks, and the file's pixel
- * dimensions are the wrong instrument for it: `width`/`height` are `null` on
- * every variant of a ladder whose resolver could not read them (the honest
- * shape for a CDN-reference resolver), which is how an area comparison of
- * `0 <= 0` once refused every upgrade for the life of the component. The tier
- * is on the wire for every variant, always, and it is what the ladder is
- * ordered by.
+ * The upgrade-only rule's FALLBACK rank, for variants without real
+ * dimensions: the ladder tier, with `"original"` at the top. `width`/`height`
+ * are `null` on every variant of a ladder whose resolver could not read them
+ * (the honest shape for a CDN-reference resolver); the tier is on the wire for
+ * every variant, always. Where dimensions are known, area decides instead.
  */
 function tierRank(variant: VariantMeta): number {
   if (variant.tier === "original") {
@@ -416,19 +411,32 @@ export function Image({
     // painted, a re-measure is free to pick smaller, which is the whole point:
     // a small element gets a small file.
     //
-    // The comparison is by TIER, the one field every variant carries. It used
-    // to be by pixel AREA, which is `null` on every variant of an unmeasured
-    // ladder — `0 <= 0` then refused every upgrade for the life of the
-    // component. Area survives only as the tiebreaker for a non-ladder tier
-    // string nothing can rank.
-    const area = (v: VariantMeta): number => (v.width ?? 0) * (v.height ?? 0);
+    // The comparison is by real pixel AREA when both variants carry their
+    // dimensions — the tier is a nominal size (a `1080h` rung of a 1200×900
+    // image IS 1200×900, the same picture as the original), and selection
+    // ranks by area too, so the two must agree. A ladder whose resolver could
+    // not read dimensions falls back to the TIER, the one field every variant
+    // carries: an area of `0 <= 0` once refused every upgrade for the life of
+    // the component.
     if (current !== undefined) {
       if (current.url === pick.url) {
         return;
       }
+      const currentArea = variantArea(current);
+      const pickArea = variantArea(pick);
       const currentRank = tierRank(current);
       const pickRank = tierRank(pick);
-      if (!Number.isNaN(currentRank) && !Number.isNaN(pickRank)) {
+      if (currentArea > 0 && pickArea > 0) {
+        if (pickArea < currentArea) {
+          return; // a strict downgrade: never.
+        }
+        if (
+          (pick.width as number) <= (current.width as number) &&
+          (pick.height as number) <= (current.height as number)
+        ) {
+          return; // no more pixels on either side: the same picture or less.
+        }
+      } else if (!Number.isNaN(currentRank) && !Number.isNaN(pickRank)) {
         if (pickRank < currentRank) {
           return; // a strict downgrade: never.
         }
@@ -439,8 +447,6 @@ export function Image({
         // limiting axis having changed (a portrait card became landscape), and
         // the variant that served the old axis is short on the new one. Let it
         // through, or the image stays soft on the axis that now matters.
-      } else if (area(current) > 0 && area(pick) > 0 && area(pick) <= area(current)) {
-        return;
       }
     }
     let cancelled = false;

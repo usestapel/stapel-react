@@ -125,12 +125,12 @@ describe("chooseVariant — axis + DPR + ladder over metadata (§3.5, §4)", () 
     expect(v).toMatchObject({ tier: "720", branch: "w" }); // 640 > 560×1.1=616 → 720
   });
 
-  it("DPR is part of the budget: 400css × dpr2 = 800 → 1080 (720×1.1=792 < 800)", () => {
+  it("DPR is part of the budget: 400×225 css × dpr2 = 800×450 → 1080h (810×1080; 720w is 720 wide)", () => {
     const v = chooseVariant(
       { slotWidthCss: 400, slotHeightCss: 225, dpr: 2, imgAspect: 0.75, fit: "cover" },
       portraitMeta()
     );
-    expect(v).toMatchObject({ tier: "1080", branch: "w" });
+    expect(v).toMatchObject({ tier: "1080", branch: "h" });
   });
 
   it("contain flips the axis: portrait in a wide slot → h-branch", () => {
@@ -213,5 +213,89 @@ describe("chooseVariant — axis + DPR + ladder over metadata (§3.5, §4)", () 
     expect(() =>
       chooseVariant({ slotWidthCss: 10, slotHeightCss: 10, dpr: 1, imgAspect: 1, fit: "cover" }, meta)
     ).toThrow(TypeError);
+  });
+});
+
+/**
+ * A ladder as stapel-cdn writes it: w/h branches resized so that side == tier,
+ * capped at the native size (no upscale — a `1080h` rung of a 1200×900 image is
+ * 1200×900), plus min-side thumbnails. `dims: false` drops every width/height,
+ * the shape a resolver that cannot read them hands over.
+ */
+function ladder(imgW: number, imgH: number, dims = true): { variants: VariantMeta[] } {
+  const d = (w: number, h: number): { width: number | null; height: number | null } =>
+    dims ? { width: w, height: h } : { width: null, height: null };
+  const variants: VariantMeta[] = [];
+  for (const t of [32, 64, 120]) {
+    const s = t / Math.min(imgW, imgH);
+    variants.push({ tier: String(t), branch: null, url: `${String(t)}`, ...d(Math.round(imgW * s), Math.round(imgH * s)) });
+  }
+  for (const t of PREVIEW_TIERS) {
+    const w = Math.min(t, imgW);
+    const h = Math.min(t, imgH);
+    variants.push(
+      { tier: String(t), branch: "w", url: `${String(t)}w`, ...d(w, Math.round((w * imgH) / imgW)) },
+      { tier: String(t), branch: "h", url: `${String(t)}h`, ...d(Math.round((h * imgW) / imgH), h) }
+    );
+  }
+  variants.push({ tier: "original", branch: null, url: "original", ...d(imgW, imgH) });
+  return { variants };
+}
+
+const pick = (
+  slot: [number, number],
+  dpr: number,
+  img: [number, number],
+  fit: "cover" | "contain",
+  dims = true
+): string =>
+  chooseVariant(
+    { slotWidthCss: slot[0], slotHeightCss: slot[1], dpr, imgAspect: img[0] / img[1], fit },
+    ladder(img[0], img[1], dims)
+  ).url;
+
+describe("chooseVariant — real dimensions, smallest covering area across branches", () => {
+  it("a 4:3 photo in a 320×240 box loads 240h (320×240), not 480w (2.25× the pixels)", () => {
+    expect(pick([320, 240], 1, [1200, 900], "cover")).toBe("240h");
+  });
+
+  it("the same box at dpr 2 needs 640×480 → 480h (640×480), not 720w", () => {
+    expect(pick([320, 240], 2, [1200, 900], "cover")).toBe("480h");
+  });
+
+  it("a portrait photo in a box of its own aspect uses the h branch", () => {
+    expect(pick([300, 400], 1, [900, 1200], "cover")).toBe("480h");
+  });
+
+  it("contain needs one side to reach: a landscape photo in a tall box → 240h (320×240)", () => {
+    expect(pick([320, 400], 1, [1200, 900], "contain")).toBe("240h");
+  });
+
+  it("cover needs both sides: a landscape photo in a tall box is sized by its height", () => {
+    // 480w (480×360) is short on the height by more than ×1.1; 560w (560×420)
+    // reaches both sides with fewer pixels than 480h (640×480).
+    expect(pick([320, 400], 1, [1200, 900], "cover")).toBe("560w");
+  });
+
+  it("a capped rung is judged by its real size: 1080h of a 1200×900 photo is 1200×900", () => {
+    // 1300×975 is within ×1.1 of 1200×900; the rung beats the original at equal pixels.
+    expect(pick([1300, 975], 1, [1200, 900], "cover")).toBe("1080h");
+    // Past every real size → the original, never an upscaled guess.
+    expect(pick([1400, 1050], 1, [1200, 900], "cover")).toBe("original");
+  });
+
+  it("variants without dimensions keep the tier math", () => {
+    // Tie → axis w, needed 320 → tier 480 on the w branch.
+    expect(pick([320, 240], 1, [1200, 900], "cover", false)).toBe("480w");
+    expect(pick([1400, 1050], 1, [1200, 900], "cover", false)).toBe("original");
+  });
+
+  it("one rung without dimensions sends the whole ladder to the tier math", () => {
+    const meta = ladder(1200, 900);
+    const v240h = meta.variants.find((v) => v.url === "240h") as VariantMeta;
+    v240h.width = null;
+    expect(
+      chooseVariant({ slotWidthCss: 320, slotHeightCss: 240, dpr: 1, imgAspect: 4 / 3, fit: "cover" }, meta).url
+    ).toBe("480w");
   });
 });
