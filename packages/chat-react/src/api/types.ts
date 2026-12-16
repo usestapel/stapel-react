@@ -21,6 +21,17 @@ export type Conversation = Schemas["ConversationResponse"];
 export type Participant = Schemas["ParticipantResponse"];
 /** A single message. `seq` is the total order — never sort by `created_at`. */
 export type ChatMessage = Schemas["MessageResponse"];
+/** `MessageResponse.reply_preview` (stapel-chat 0.17): what a reply quotes,
+ * computed by the server at every read, enough to draw the quote without
+ * loading the original; its `seq` opens the history around it. */
+export type ReplyPreview = Schemas["ReplyPreviewResponse"];
+/** GET /capabilities 200 body (stapel-chat 0.17): the axes of this deployment
+ * a client shapes its UI by, and the limits a composer enforces. */
+export type ChatCapabilities = Schemas["ChatCapabilitiesResponse"];
+/** One attachment type of {@link ChatCapabilities.attachment_types}. */
+export type ChatAttachmentTypeInfo = Schemas["AttachmentTypeInfo"];
+/** One activity state of {@link ChatCapabilities.activity_states}. */
+export type ChatActivityStateInfo = Schemas["ActivityStateInfo"];
 /**
  * THE LINE AN INBOX ROW DRAWS — a projection, not a message (stapel-chat
  * 0.8.3).

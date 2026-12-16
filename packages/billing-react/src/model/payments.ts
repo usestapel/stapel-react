@@ -68,6 +68,75 @@ export const isPaymentAmountChanged: (error: unknown) => boolean = errorCodePred
   "error.409.payment_amount_changed"
 );
 
+/** `Payment.status_reason` of a payment a person recorded as "not paid"
+ * because nothing could measure it (it ends `failed` / `cancelled`). */
+export const PAYMENT_RECORDED_BY_OPERATOR = "recorded_by_operator";
+
+/** `error.409.reference_not_payable` — a reference cannot be paid now. */
+export const isReferenceNotPayable: (error: unknown) => boolean = errorCodePredicate(
+  "error.409.reference_not_payable"
+);
+
+/** One item a host's quote refused (`params.items[]`). `reason` is the
+ * host's own word, `""` when it gave none. */
+export interface RefusedItem {
+  readonly referenceType: string;
+  readonly referenceKey: string;
+  readonly reason: string;
+}
+
+/**
+ * The two shapes of `error.409.reference_not_payable`, told apart by
+ * `params` (stapel-billing 0.29):
+ *
+ * - `items` — the host's quote refused one or more items at quote or create;
+ *   there is no `reason` key.
+ * - `claim` — another payment holds the reference: `payment_in_progress`
+ *   (the holder is open) or `paid` (succeeded, not refunded in full), with
+ *   the `reference_type` / `reference_key` it holds. A `reason` this release
+ *   does not know stays in `reason` and reads as the generic refusal.
+ */
+export type ReferenceNotPayable =
+  | { readonly kind: "items"; readonly items: readonly RefusedItem[] }
+  | {
+      readonly kind: "claim";
+      readonly reason: "payment_in_progress" | "paid" | (string & {});
+      readonly referenceType: string;
+      readonly referenceKey: string;
+    };
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** Read a thrown value as a {@link ReferenceNotPayable}, or `null` when it is
+ * not that refusal. A refusal with neither shape in `params` is the empty
+ * `items` form: still a refusal, with nothing to list. */
+export function referenceNotPayable(error: unknown): ReferenceNotPayable | null {
+  if (!isReferenceNotPayable(error)) return null;
+  const params = (error as { readonly params?: Readonly<Record<string, unknown>> }).params ?? {};
+  if (typeof params["reason"] === "string" && params["reason"] !== "") {
+    return {
+      kind: "claim",
+      reason: params["reason"],
+      referenceType: text(params["reference_type"]),
+      referenceKey: text(params["reference_key"]),
+    };
+  }
+  const raw = Array.isArray(params["items"]) ? (params["items"] as readonly unknown[]) : [];
+  const items: RefusedItem[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const row = entry as Readonly<Record<string, unknown>>;
+    items.push({
+      referenceType: text(row["reference_type"]),
+      referenceKey: text(row["reference_key"]),
+      reason: text(row["reason"]),
+    });
+  }
+  return { kind: "items", items };
+}
+
 /** How often an unfinished payment is re-read while a page watches it. */
 export const PAYMENT_POLL_MS = 3000;
 

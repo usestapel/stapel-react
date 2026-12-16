@@ -15,6 +15,7 @@ const ROOT = "billing" as const;
 
 export const billingQueryKeys: {
   readonly all: readonly ["billing"];
+  capabilities(): readonly ["billing", "capabilities"];
   wallet(): readonly ["billing", "wallet"];
   transactions(cursor?: string): readonly ["billing", "transactions", string];
   catalog(): readonly ["billing", "catalog"];
@@ -34,6 +35,7 @@ export const billingQueryKeys: {
   ): readonly ["billing", "payments", "scope", string, ScopePaymentListParams];
 } = {
   all: [ROOT],
+  capabilities: () => [ROOT, "capabilities"],
   wallet: () => [ROOT, "wallet"],
   transactions: (cursor = "") => [ROOT, "transactions", cursor],
   catalog: () => [ROOT, "catalog"],

@@ -2,6 +2,28 @@
 // Source: the backend module's own docs/schema.json (§17-native per-module contract).
 // Regenerate: pnpm gen:api   ·   Drift gate: pnpm gen:api:check
 export interface paths {
+    "/billing/api/v1/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which billing screens exist here
+         * @description One boolean per route block: the wallet, credit purchases, the Stripe webhook, the internal API, reference payments — and whether the mock payment driver answers. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Read it before rendering a wallet, a top-up or a payment screen.
+         *
+         *     **Permissions:** `AllowAny`
+         */
+        get: operations["billing_api_v1_capabilities_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/api/v1/checkout": {
         parameters: {
             query?: never;
@@ -451,6 +473,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Which billing surfaces this deployment serves. Every key is always present. */
+        BillingCapabilities: {
+            /** @description Wallet and credit purchases */
+            credits: components["schemas"]["CreditsCapabilities"];
+            /** @description Provider webhooks */
+            webhooks: components["schemas"]["WebhooksCapabilities"];
+            /** @description internal/debit is mounted (BILLING_INTERNAL_API) */
+            internal_api: boolean;
+            /** @description payments/... is mounted (BILLING_REFERENCE_PAYMENTS) */
+            reference_payments: boolean;
+            /** @description The mock payment driver answers here: reference payments */
+            mock_driver: boolean;
+        };
         /** @description CatalogResponse(packages: List[stapel_billing.dto.PackageResponse] = <factory>, plans: List[stapel_billing.dto.PlanResponse] = <factory>) */
         CatalogResponse: {
             packages?: components["schemas"]["PackageResponse"][];
@@ -565,6 +600,13 @@ export interface components {
             /** Format: uuid */
             transaction_id: string;
             balance_after: number;
+        };
+        /** @description The credit surfaces this deployment serves. */
+        CreditsCapabilities: {
+            /** @description wallet and wallet/transactions are mounted (BILLING_CREDITS) */
+            wallet: boolean;
+            /** @description checkout and checkout/simulate are mounted */
+            purchases: boolean;
         };
         /** @description CustomerPortalResponse(portal_url: str) */
         CustomerPortalResponse: {
@@ -784,7 +826,8 @@ export interface components {
          *     ``needs_review`` marks a provider answer that contradicted the record
          *     (``review_reason``: late_success, amount_mismatch, currency_mismatch,
          *     recipient_mismatch, status_after_success, repeat_reference_payment,
-         *     held_amount_mismatch).
+         *     held_amount_mismatch, desk_unreachable, poll_gave_up, resubmit_rejected,
+         *     late_submit, desk_changed).
          */
         PaymentResponse: {
             /**
@@ -826,6 +869,12 @@ export interface components {
             test: boolean;
             /** @description Mock provider; no money moved */
             simulated: boolean;
+            /** @description Who was paid, frozen at creation (payments/options and quotes show the live name). Empty = not recorded */
+            recipient_name: string;
+            /** @description The recipient's cash desk the payment went through, frozen at creation; the host's opaque id. Empty = not recorded */
+            desk_ref: string;
+            /** @description The provider was measured taking the money (also while in review: the reference is occupied by money). Held for capture is not captured; refunds are in refunded_minor */
+            funds_captured: boolean;
             /** @description ISO 8601 */
             created_at: string;
             /** @description ISO 8601 */
@@ -970,6 +1019,11 @@ export interface components {
             /** @description Total credits owed. The next credits into this */
             debt_outstanding?: number;
         };
+        /** @description The provider webhooks this deployment receives. */
+        WebhooksCapabilities: {
+            /** @description webhooks/stripe is mounted (BILLING_STRIPE_WEBHOOK) */
+            stripe: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -979,6 +1033,25 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    billing_api_v1_capabilities_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingCapabilities"];
+                };
+            };
+        };
+    };
     billing_api_v1_checkout_create: {
         parameters: {
             query?: never;

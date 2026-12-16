@@ -98,6 +98,10 @@ export type ScopePaymentListParams = Omit<
 
 // ── documented corrections (drf-spectacular under-describes) ──────────────────
 
+/** GET /capabilities 200 body (stapel-billing 0.29): which route blocks this
+ * deployment serves; every key is always present. */
+export type BillingCapabilities = Schemas["BillingCapabilities"];
+
 /** `Payment.status` — the provider's verdict; a bare string on the wire. */
 export type PaymentStatus =
   | "created"
@@ -106,6 +110,27 @@ export type PaymentStatus =
   | "failed"
   | "cancelled"
   | "expired";
+
+/**
+ * `Payment.review_reason` — why a payment waits for a person (`needs_review`
+ * is true). A bare `string` on the wire: a host's own reason is possible and
+ * never replaced, so the payment type itself is not re-declared with this
+ * union.
+ */
+export type PaymentReviewReason =
+  | "amount_mismatch"
+  | "currency_mismatch"
+  | "recipient_mismatch"
+  | "held_amount_mismatch"
+  | "refund_amount_mismatch"
+  | "repeat_reference_payment"
+  | "status_after_success"
+  | "desk_unreachable"
+  | "poll_gave_up"
+  | "resubmit_rejected"
+  | "late_success"
+  | "late_submit"
+  | "desk_changed";
 
 /** `Payment.settlement_status` — what the reference owner did with the money. */
 export type PaymentSettlementStatus = "pending" | "settled" | "needs_review";

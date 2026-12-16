@@ -273,6 +273,26 @@ export type AdminCapabilities = Schemas["AdminCapabilities"];
 /** Token-verification surfaces for neighbouring services (stapel-auth ≥0.55.1).
  *  No screen in this pair reads them; a pass-through for hosts. */
 export type OpenIDCapabilities = Schemas["OpenIDCapabilities"];
+/** `Capabilities.oauth_server` (stapel-auth ≥0.57): `connections` is true when
+ * the deployment serves third-party applications as an OAuth authorization
+ * server and mounts the connections API. Gates no panel in this pair yet. */
+export type OAuthServerCapabilities = Schemas["OAuthServerCapabilities"];
+
+// ── Connected applications (stapel-auth ≥0.57) ──────────────────────────────
+// Wire types of `GET connections/`, `DELETE connections/{id}/` and
+// `GET connections/activity/`: the applications a user consented to, and what
+// they did. Typed here for a host's own screen; this pair ships no client
+// method or panel for them. First-party sessions only — a connected
+// application is refused with `error.403.first_party_session_required`.
+
+/** One application the user connected to the account (one consent). */
+export type ConnectedApplication = Schemas["ConnectedApplication"];
+/** `GET connections/` 200 body. */
+export type ConnectedApplicationList = Schemas["ConnectedApplicationList"];
+/** One activity record of a connection. */
+export type ConnectionActivityItem = Schemas["ConnectionActivityItem"];
+/** `GET connections/activity/` 200 body (a page of activity). */
+export type ConnectionActivityPage = Schemas["ConnectionActivityPage"];
 
 /**
  * Where a sign-in method's control renders in the default skin, and how it is
@@ -351,7 +371,8 @@ export type PostureInfo = Schemas["PostureInfo"];
  * `posture` (stapel-auth ≥0.36.0) rides through untouched — see
  * {@link PostureInfo}.
  *
- * `password`/`step_up`/`admin`/`openid` (stapel-auth ≥0.55.1) are required on
+ * `password`/`step_up`/`admin`/`openid` (stapel-auth ≥0.55.1) and `oauth_server`
+ * (≥0.57) are required on
  * the wire, but the door reads in `../model/doors.ts` treat a missing key as
  * "open": a body from an older server is still accepted at runtime.
  */

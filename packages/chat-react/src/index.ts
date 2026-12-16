@@ -26,6 +26,10 @@ export type {
   AnchorDirection,
   Attachment,
   ChatMessage,
+  ReplyPreview,
+  ChatCapabilities,
+  ChatAttachmentTypeInfo,
+  ChatActivityStateInfo,
   Conversation,
   ConversationKind,
   ConversationListParams,
@@ -185,7 +189,14 @@ export {
 } from "./model/context.js";
 export { chatQueryKeys } from "./model/queryKeys.js";
 export type { ChatConversationsKeyFilter } from "./model/queryKeys.js";
-export { THREAD_PAGE, useConversation, useConversations, useThread } from "./model/queries.js";
+export {
+  THREAD_PAGE,
+  useChatCapabilities,
+  useChatMessage,
+  useConversation,
+  useConversations,
+  useThread,
+} from "./model/queries.js";
 // FINDING ONE CONVERSATION. The inbox toolbar's rules, as the QUERY sees them
 // — what goes in the key, what goes on the wire, and when a keystroke becomes
 // a request. Exported so a host that draws its own thread list narrows it the

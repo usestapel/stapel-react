@@ -43,7 +43,9 @@
  *
  * The other 0.55.1 keys gate no panel in this pair: `step_up.*` predicts a
  * `TOTP_REQUIRED` the flows already handle from the answer itself,
- * `openid.*` serves neighbouring services, and `login.grant*`,
+ * `openid.*` serves neighbouring services, `oauth_server.connections`
+ * (stapel-auth 0.57) says whether the connected-applications API is mounted
+ * and has no panel here yet, and `login.grant*`,
  * `login.legacy_token`, `registration.{password_deanonymizes,
  * closed_behavior, attribution}` are typed on `Capabilities` for host code.
  *

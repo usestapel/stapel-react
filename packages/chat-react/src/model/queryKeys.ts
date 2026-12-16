@@ -48,6 +48,8 @@ export const chatQueryKeys: {
   ): readonly ["chat", "conversations", ChatConversationsKeyFilter];
   conversation(conversationId: string): readonly ["chat", "conversation", string];
   thread(conversationId: string): readonly ["chat", "thread", string];
+  capabilities(): readonly ["chat", "capabilities"];
+  message(conversationId: string, messageId: string): readonly ["chat", "message", string, string];
   readMarker(conversationId: string): readonly ["chat", "read-marker", string];
   rejoinSupported(): readonly ["chat", "rejoin-supported"];
   send(conversationId: string): readonly ["chat", "send", string];
@@ -70,6 +72,8 @@ export const chatQueryKeys: {
   // whitespace arrangement.
   conversationList: (filter) => [ROOT, "conversations", filter],
   conversation: (conversationId) => [ROOT, "conversation", conversationId],
+  capabilities: () => [ROOT, "capabilities"],
+  message: (conversationId, messageId) => [ROOT, "message", conversationId, messageId],
   // The thread is ONE cache entry holding a merged, seq-ordered window — not
   // a page list. Its query function reads this entry to decide what to ask
   // for next (a tail by seq, not a blind re-read), which is what makes a

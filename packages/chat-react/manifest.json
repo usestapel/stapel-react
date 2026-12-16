@@ -4,7 +4,7 @@
   "version": "0.26.1",
   "backend": {
     "module": "stapel-chat",
-    "contract": ">=0.16 <0.17"
+    "contract": ">=0.18 <0.19"
   },
   "layers": [
     "api",
@@ -16,6 +16,13 @@
   "flows": {},
   "machines": [],
   "operations": {
+    "chat_api_v1_capabilities_retrieve": {
+      "method": "GET",
+      "path": "/chat/api/v1/capabilities",
+      "tag": "Chat",
+      "request": null,
+      "response": "ChatCapabilitiesResponse"
+    },
     "chat_api_v1_conversations_activity_create": {
       "method": "POST",
       "path": "/chat/api/v1/conversations/{conversation_id}/activity",
@@ -100,6 +107,13 @@
       "request": "PatchedEditMessageRequest",
       "response": "MessageResponse"
     },
+    "chat_api_v1_conversations_messages_retrieve": {
+      "method": "GET",
+      "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}",
+      "tag": "Chat",
+      "request": null,
+      "response": "MessageResponse"
+    },
     "chat_api_v1_conversations_messages_unhide_create": {
       "method": "POST",
       "path": "/chat/api/v1/conversations/{conversation_id}/messages/{message_id}/unhide",
@@ -165,6 +179,24 @@
     }
   },
   "hooks": {
+    "useChatCapabilities": {
+      "kind": "query",
+      "operation": "capabilities",
+      "queryKey": [
+        "chat",
+        "capabilities"
+      ]
+    },
+    "useChatMessage": {
+      "kind": "query",
+      "operation": "message",
+      "queryKey": [
+        "chat",
+        "message",
+        "{conversationId}",
+        "{messageId}"
+      ]
+    },
     "useConversation": {
       "kind": "query",
       "operation": "conversation",
@@ -1494,7 +1526,9 @@
       "useAttachmentDraft",
       "useChatAnalytics",
       "useChatApi",
+      "useChatCapabilities",
       "useChatFreshness",
+      "useChatMessage",
       "useChatNotifications",
       "useChatRuntime",
       "useConversation",
@@ -1528,7 +1562,10 @@
       "ChatActivityFramePayload",
       "ChatActivityPayload",
       "ChatActivityState",
+      "ChatActivityStateInfo",
       "ChatApi",
+      "ChatAttachmentTypeInfo",
+      "ChatCapabilities",
       "ChatConversationsKeyFilter",
       "ChatDegraded",
       "ChatDegradedReason",
@@ -1624,6 +1661,7 @@
       "ParticipantRole",
       "PlacedTile",
       "Remediation",
+      "ReplyPreview",
       "RoomState",
       "Schemas",
       "SendAttachment",

@@ -4,7 +4,7 @@
   "version": "0.32.0",
   "backend": {
     "module": "stapel-auth",
-    "contract": ">=0.55 <0.56"
+    "contract": ">=0.57 <0.58"
   },
   "layers": [
     "api",
@@ -247,6 +247,27 @@
       "tag": "Auth",
       "request": null,
       "response": "AuthCapabilities"
+    },
+    "auth_api_v1_connections_activity_retrieve": {
+      "method": "GET",
+      "path": "/auth/api/v1/connections/activity/",
+      "tag": "Connected applications",
+      "request": null,
+      "response": "ConnectionActivityPage"
+    },
+    "auth_api_v1_connections_destroy": {
+      "method": "DELETE",
+      "path": "/auth/api/v1/connections/{connection_id}/",
+      "tag": "Connected applications",
+      "request": null,
+      "response": null
+    },
+    "auth_api_v1_connections_retrieve": {
+      "method": "GET",
+      "path": "/auth/api/v1/connections/",
+      "tag": "Connected applications",
+      "request": null,
+      "response": "ConnectedApplicationList"
     },
     "auth_api_v1_dsar_create": {
       "method": "POST",
@@ -1982,6 +2003,11 @@
       "params": [],
       "remediation": "bug"
     },
+    "error.403.first_party_session_required": {
+      "status": 403,
+      "params": [],
+      "remediation": "reauthenticate"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -3111,6 +3137,7 @@
     "error.402.payment_required",
     "error.403.change_requires_current",
     "error.403.delegation_scope",
+    "error.403.first_party_session_required",
     "error.403.forbidden",
     "error.403.gdpr.account_closed",
     "error.403.gdpr.closure_token_scope",
@@ -3372,6 +3399,10 @@
       "ChannelInteraction",
       "ChannelPlacement",
       "ClickIdType",
+      "ConnectedApplication",
+      "ConnectedApplicationList",
+      "ConnectionActivityItem",
+      "ConnectionActivityPage",
       "CreateAuthRuntimeOptions",
       "DelayedChangeInitiatedResponse",
       "DelayedChangeStatus",
@@ -3405,6 +3436,7 @@
       "OAuthFlow",
       "OAuthFlowDeps",
       "OAuthProviderInfo",
+      "OAuthServerCapabilities",
       "OAuthState",
       "OauthAuthorizeTarget",
       "OpenIDCapabilities",

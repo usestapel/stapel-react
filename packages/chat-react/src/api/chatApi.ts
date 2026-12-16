@@ -1,5 +1,6 @@
 import type { StapelClient, StapelRequestOptions } from "@stapel/core";
 import type {
+  ChatCapabilities,
   ChatMessage,
   Conversation,
   ConversationKind,
@@ -106,6 +107,14 @@ export interface ChatApi {
   conversations(params?: ConversationListParams): Promise<ConversationPage>;
   /** One conversation (participant-only; 403 otherwise). */
   conversation(conversationId: string): Promise<Conversation>;
+  /** What this deployment's chat accepts (stapel-chat 0.17); read at request time. */
+  capabilities(): Promise<ChatCapabilities>;
+  /**
+   * One message by id (stapel-chat 0.17) — exactly what the history would list
+   * for it, to the callers the history admits (a message before the caller's
+   * `cleared_at` is 404). Its `seq` opens the history around it.
+   */
+  message(conversationId: string, messageId: string): Promise<ChatMessage>;
   /**
    * Get-or-create a conversation. For `direct`, `participantIds` must name
    * exactly one OTHER user: the thread is keyed by the (order-independent)
@@ -233,6 +242,11 @@ export function createChatApi(client: StapelClient): ChatApi {
       client.get("/conversations", { query: conversationQuery(params) }),
 
     conversation: (conversationId) => client.get(conversationPath(conversationId)),
+
+    capabilities: () => client.get("/capabilities"),
+
+    message: (conversationId, messageId) =>
+      client.get(`${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`),
 
     createConversation: (kind, participantIds, subject) =>
       client.post(

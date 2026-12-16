@@ -1,6 +1,6 @@
 # @stapel/billing-react 0.14.0
 
-Headless React flow pair for stapel-billing (contract >=0.26 <0.27) — business + state, zero visual opinion.
+Headless React flow pair for stapel-billing (contract >=0.29 <0.30) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -21,6 +21,7 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 ## Operations (typed; use the named op, never a path string)
 Request/response schema names are in manifest.json + the generated types.
 Paths are relative to `/billing/api/v1/`.
+- billing_api_v1_capabilities_retrieve: GET /capabilities
 - billing_api_v1_checkout_create: POST /checkout
 - billing_api_v1_checkout_simulate_create: POST /checkout/simulate
 - billing_api_v1_internal_debit_create: POST /internal/debit
@@ -43,6 +44,7 @@ Paths are relative to `/billing/api/v1/`.
 - billing_api_v1_webhooks_stripe_create: POST /webhooks/stripe
 
 ## Query hooks (server state; keys come only from the key factory)
+- useBillingCapabilities (query) → getCapabilities : UseQueryResult< BillingCapabilities, StapelApiError >
 - useCancelSubscription (mutation) → cancelSubscription : UseMutationResult< Subscription, StapelApiError, void >
 - useCatalog (query) → getCatalog : UseQueryResult<Catalog, StapelApiError>
 - useCreateCheckout (mutation) → createCheckout : UseMutationResult< CheckoutSession, StapelApiError, CheckoutRequest >
@@ -98,6 +100,8 @@ const { tracked } = useTracked();
 
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)
 - billing.buy-options → <BuyOptions> [default|subscribed|settling-a-debt]  demo/BuyOptionsSkin.demo.tsx
+- billing.payment-notice → <PaymentNotice> [in-progress|paid|items]  demo/PaymentNoticeSkin.demo.tsx
+- billing.payment-receipt → <PaymentReceipt> [default|in-review|operator-closed|not-recorded]  demo/PaymentReceiptSkin.demo.tsx
 - billing.subscription-card → <SubscriptionCard> [active|free|past-due|cancelled]  demo/SubscriptionCardSkin.demo.tsx
 - billing.transaction-history → <TransactionHistory> [default|empty]  demo/TransactionHistorySkin.demo.tsx
 - billing.wallet-panel → <WalletPanel> [default|in-debt|empty|shop-down]  demo/WalletPanelSkin.demo.tsx

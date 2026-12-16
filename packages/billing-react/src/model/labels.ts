@@ -118,3 +118,57 @@ export function titleCaseSlug(slug: string): string {
   if (words.length === 0) return slug;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+// ── Reference payments (stapel-billing 0.28 / 0.29) ──────────────────────────
+
+/** `Payment.status` → the label key. An unknown status reads "Unknown
+ * status", never the raw token. */
+const PAYMENT_STATUS_KEYS: Readonly<Record<string, BillingI18nKey>> = {
+  created: BILLING_I18N_KEYS.paymentStatusCreated,
+  pending: BILLING_I18N_KEYS.paymentStatusPending,
+  succeeded: BILLING_I18N_KEYS.paymentStatusSucceeded,
+  failed: BILLING_I18N_KEYS.paymentStatusFailed,
+  cancelled: BILLING_I18N_KEYS.paymentStatusCancelled,
+  expired: BILLING_I18N_KEYS.paymentStatusExpired,
+};
+
+export function paymentStatusKey(status: string): BillingI18nKey {
+  return PAYMENT_STATUS_KEYS[status] ?? BILLING_I18N_KEYS.paymentStatusUnknown;
+}
+
+/** `Payment.status` → tone. Open states are warnings (nothing is lost, the
+ * person can still finish), failures are errors, an unknown one is neutral. */
+const PAYMENT_STATUS_TONES: Readonly<Record<string, StatusTone>> = {
+  created: "warning",
+  pending: "warning",
+  succeeded: "success",
+  failed: "error",
+  cancelled: "neutral",
+  expired: "neutral",
+};
+
+export function paymentStatusTone(status: string): StatusTone {
+  return PAYMENT_STATUS_TONES[status] ?? "neutral";
+}
+
+/** `Payment.review_reason` → the sentence key. A reason this release has no
+ * word for (a host's own) gets the generic "needs a person's attention". */
+const PAYMENT_REVIEW_REASON_KEYS: Readonly<Record<string, BillingI18nKey>> = {
+  amount_mismatch: BILLING_I18N_KEYS.paymentReviewAmountMismatch,
+  currency_mismatch: BILLING_I18N_KEYS.paymentReviewCurrencyMismatch,
+  recipient_mismatch: BILLING_I18N_KEYS.paymentReviewRecipientMismatch,
+  held_amount_mismatch: BILLING_I18N_KEYS.paymentReviewHeldAmountMismatch,
+  refund_amount_mismatch: BILLING_I18N_KEYS.paymentReviewRefundAmountMismatch,
+  repeat_reference_payment: BILLING_I18N_KEYS.paymentReviewRepeatReference,
+  status_after_success: BILLING_I18N_KEYS.paymentReviewStatusAfterSuccess,
+  desk_unreachable: BILLING_I18N_KEYS.paymentReviewDeskUnreachable,
+  poll_gave_up: BILLING_I18N_KEYS.paymentReviewPollGaveUp,
+  resubmit_rejected: BILLING_I18N_KEYS.paymentReviewResubmitRejected,
+  late_success: BILLING_I18N_KEYS.paymentReviewLateSuccess,
+  late_submit: BILLING_I18N_KEYS.paymentReviewLateSubmit,
+  desk_changed: BILLING_I18N_KEYS.paymentReviewDeskChanged,
+};
+
+export function paymentReviewReasonKey(reason: string): BillingI18nKey {
+  return PAYMENT_REVIEW_REASON_KEYS[reason] ?? BILLING_I18N_KEYS.paymentReviewOther;
+}

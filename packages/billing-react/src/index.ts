@@ -52,6 +52,7 @@ export {
   useTransactions,
   useCatalog,
   useSubscription,
+  useBillingCapabilities,
 } from "./model/queries.js";
 export type { WalletCredits } from "./model/queries.js";
 
@@ -123,6 +124,8 @@ export type {
   SubscriptionStatus,
   Payment,
   PaymentCreate,
+  PaymentReviewReason,
+  BillingCapabilities,
   PaymentItemRef,
   PaymentList,
   PaymentListParams,
@@ -144,6 +147,9 @@ export {
   isPaymentTerminal,
   isCreditPurchasesDisabled,
   isPaymentAmountChanged,
+  isReferenceNotPayable,
+  referenceNotPayable,
+  PAYMENT_RECORDED_BY_OPERATOR,
   usePaymentOptions,
   usePaymentQuote,
   usePayment,
@@ -153,7 +159,11 @@ export {
   useRefundPayment,
   useMockPayment,
 } from "./model/payments.js";
-export type { RefundPaymentVariables } from "./model/payments.js";
+export type {
+  RefundPaymentVariables,
+  ReferenceNotPayable,
+  RefusedItem,
+} from "./model/payments.js";
 
 // ── headless (renderless components) ─────────────────────────────────────────
 export { BillingProvider } from "./headless/BillingProvider.js";
@@ -193,6 +203,9 @@ export type {
 // status and its tone), shared by every skin.
 export {
   debtReasonKey,
+  paymentReviewReasonKey,
+  paymentStatusKey,
+  paymentStatusTone,
   subscriptionStatusKey,
   subscriptionStatusTone,
   titleCaseSlug,

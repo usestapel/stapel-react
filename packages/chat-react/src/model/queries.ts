@@ -6,7 +6,7 @@ import type {
 } from "@tanstack/react-query";
 import { loadReady, loadStateFromQuery, useActiveSessionReady } from "@stapel/core";
 import type { LoadState, StapelApiError } from "@stapel/core";
-import type { Conversation, ConversationPage } from "../api/types.js";
+import type { ChatCapabilities, ChatMessage, Conversation, ConversationPage } from "../api/types.js";
 import { useChatApi } from "./context.js";
 import { useSettledInboxFilter } from "./inboxQuery.js";
 import type { ChatInboxFilter } from "./inboxQuery.js";
@@ -45,6 +45,41 @@ export function useConversation(
     queryKey: chatQueryKeys.conversation(conversationId),
     queryFn: () => api.conversation(conversationId),
     enabled: sessionReady && conversationId.length > 0,
+  });
+}
+
+/**
+ * What this deployment's chat accepts (`GET capabilities`, stapel-chat 0.17):
+ * the conversation kinds, the attachment switches and the attachment-type and
+ * activity-state registries, and the limits a composer enforces (body length,
+ * attachments per message, the edit window). Member surface, so gated on the
+ * session like every read here.
+ */
+export function useChatCapabilities(): UseQueryResult<ChatCapabilities, StapelApiError> {
+  const api = useChatApi();
+  const sessionReady = useActiveSessionReady();
+  return useQuery({
+    queryKey: chatQueryKeys.capabilities(),
+    queryFn: () => api.capabilities(),
+    enabled: sessionReady,
+  });
+}
+
+/**
+ * One message by id (`GET …/messages/{id}`, stapel-chat 0.17): the answer for
+ * a reply target or a link that names a message this client has not loaded.
+ * A 404 is an answer (gone, cleared for this reader, or another thread's).
+ */
+export function useChatMessage(
+  conversationId: string,
+  messageId: string | null
+): UseQueryResult<ChatMessage, StapelApiError> {
+  const api = useChatApi();
+  const sessionReady = useActiveSessionReady();
+  return useQuery({
+    queryKey: chatQueryKeys.message(conversationId, messageId ?? ""),
+    queryFn: () => api.message(conversationId, messageId as string),
+    enabled: sessionReady && conversationId.length > 0 && messageId !== null && messageId !== "",
   });
 }
 

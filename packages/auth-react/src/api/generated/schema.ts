@@ -85,6 +85,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/api/v1/connections/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the applications connected to the account
+         * @description Active connections of the signed-in user. include=ended adds the ended ones still kept (RETENTION_DAYS, 30 by default). Refused (403) to a connected application itself.
+         *
+         *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser, FirstPartyPrincipalOnly`
+         */
+        get: operations["auth_api_v1_connections_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/v1/connections/{connection_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect an application
+         * @description Ends the connection at once: its refresh token, access tokens and every delegated token minted for it stop working. 204 also when it had already ended; 404 for an id the user does not hold. A delegated token the revocation store could not take yet may work for the rest of its lifetime (at most 300 s); the list says revocation_pending.
+         *
+         *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser, FirstPartyPrincipalOnly`
+         */
+        delete: operations["auth_api_v1_connections_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/v1/connections/activity/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent activity of connected applications
+         * @description What connected applications read with the account's delegated access, newest first, counted per minute, service, route, object and outcome. Recent activity, not an audit trail: a record a service could not deliver is missing, distinct reads past a per-minute limit are counted in one overflow row, the oldest rows of a connection past its row limit are removed (trimmed says how many), and nothing older than RETENTION_DAYS is listed. connection= narrows it to one connection the user holds (404 otherwise). Refused (403) to a connected application itself.
+         *
+         *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser, FirstPartyPrincipalOnly`
+         */
+        get: operations["auth_api_v1_connections_activity_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/api/v1/dsar": {
         parameters: {
             query?: never;
@@ -363,6 +429,9 @@ export interface paths {
          *
          *     - `400 error.400.invalid_code_attempts` (`params.attempts_remaining`) — the
          *       code in the user's hands still has budget. Keep the input open.
+         *       `attempts_remaining` is the smaller of that code's budget and the failures
+         *       left before the next cross-code lockout tier, so it never promises guesses
+         *       a 423 would cut short.
          *     - `422 error.422.blocked` (`params.retry_after_minutes`) — that ONE code's own
          *       budget is spent: the `OTP_MAX_ATTEMPTS`-th wrong guess (default 5) against a
          *       single code destroys it and blocks the identifier for `OTP_BLOCK_DURATION`
@@ -370,8 +439,9 @@ export interface paths {
          *       correct code included. Requesting a new code is refused too, as 429 while
          *       the 30-second resend cooldown is still running and as 422 after it.
          *     - `423 error.423.account_locked` (`params.retry_after_minutes`) — the
-         *       CROSS-code failure counter crossed a tier: 5, 10 or 20 failures in a rolling
-         *       hour lock the identifier for 15 minutes, 1 hour and 24 hours. Only wrong
+         *       CROSS-code failure counter crossed a tier: by default 5, 10 or 20 failures
+         *       within an hour lock the identifier for 15 minutes, 1 hour and 24 hours
+         *       (`LOCKOUT_THRESHOLDS`, `LOCKOUT_WINDOW`; empty thresholds disable it). Only wrong
          *       codes that were actually checked advance it, so this tier is reached by
          *       spreading guesses over RE-REQUESTED codes; emptying one code's budget meets
          *       422 first (the counter stops one short). The lock is consulted before the
@@ -1528,6 +1598,9 @@ export interface paths {
          *
          *     - `400 error.400.invalid_code_attempts` (`params.attempts_remaining`) — the
          *       code in the user's hands still has budget. Keep the input open.
+         *       `attempts_remaining` is the smaller of that code's budget and the failures
+         *       left before the next cross-code lockout tier, so it never promises guesses
+         *       a 423 would cut short.
          *     - `422 error.422.blocked` (`params.retry_after_minutes`) — that ONE code's own
          *       budget is spent: the `OTP_MAX_ATTEMPTS`-th wrong guess (default 5) against a
          *       single code destroys it and blocks the identifier for `OTP_BLOCK_DURATION`
@@ -1535,8 +1608,9 @@ export interface paths {
          *       correct code included. Requesting a new code is refused too, as 429 while
          *       the 30-second resend cooldown is still running and as 422 after it.
          *     - `423 error.423.account_locked` (`params.retry_after_minutes`) — the
-         *       CROSS-code failure counter crossed a tier: 5, 10 or 20 failures in a rolling
-         *       hour lock the identifier for 15 minutes, 1 hour and 24 hours. Only wrong
+         *       CROSS-code failure counter crossed a tier: by default 5, 10 or 20 failures
+         *       within an hour lock the identifier for 15 minutes, 1 hour and 24 hours
+         *       (`LOCKOUT_THRESHOLDS`, `LOCKOUT_WINDOW`; empty thresholds disable it). Only wrong
          *       codes that were actually checked advance it, so this tier is reached by
          *       spreading guesses over RE-REQUESTED codes; emptying one code's budget meets
          *       422 first (the counter stops one short). The lock is consulted before the
@@ -2684,6 +2758,8 @@ export interface components {
             admin: components["schemas"]["AdminCapabilities"];
             /** @description Which token-verification surfaces are mounted (OpenIDCapabilities) */
             openid: components["schemas"]["OpenIDCapabilities"];
+            /** @description Whether this deployment serves third-party applications as an OAuth authorization server (OAuthServerCapabilities) */
+            oauth_server: components["schemas"]["OAuthServerCapabilities"];
         };
         /**
          * @description Per-method display descriptor for the sign-in panel (owner directive:
@@ -2811,6 +2887,220 @@ export interface components {
              * @example eyJjaWQiOjQyfQ:1uL9Wq:0S3n...
              */
             closure_token?: string | null;
+        };
+        /** @description One application the user connected to the account (one consent). */
+        ConnectedApplication: {
+            /**
+             * @description Connection UUID; the path parameter of the disconnect call
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
+            id: string;
+            /**
+             * @description The application's own name, as the consent page showed it; verified only when client_verified is true
+             * @example Example assistant
+             */
+            client_name: string;
+            /**
+             * @description Verified host of the application (its client metadata document), empty for a registered application
+             * @example assistant.example.com
+             */
+            client_host: string;
+            /**
+             * @description Whether the name is vouched for by the operator
+             * @example false
+             */
+            client_verified: boolean;
+            /**
+             * @description Host the consent answer was sent to, empty when that is an application on this device
+             * @example app.example.org
+             */
+            redirect_host?: string;
+            /**
+             * @description Whether the answer went to a loopback address (an application on the user's own device)
+             * @example false
+             */
+            on_this_device?: boolean;
+            /** @description Granted scopes with their descriptions */
+            scopes?: components["schemas"]["ConnectionScope"][];
+            /** @description Resources the connection may be used at */
+            resources?: components["schemas"]["ConnectionResource"][];
+            /**
+             * @description Whether every granted scope only reads
+             * @example true
+             */
+            read_only?: boolean;
+            /**
+             * @description When the user allowed it
+             * @example 2026-12-01T10:00:00Z
+             */
+            consented_at?: string;
+            /**
+             * @description Last refresh or token exchange
+             * @example 2026-12-02T08:30:00Z
+             */
+            last_used_at?: string | null;
+            /**
+             * @description Absolute end, never moved
+             * @example 2027-03-01T10:00:00Z
+             */
+            expires_at?: string;
+            /**
+             * @description When it ends unless used again (never past expires_at)
+             * @example 2027-01-01T08:30:00Z
+             */
+            idle_expires_at?: string | null;
+            /**
+             * @description Address of the browser that allowed it; null once ended
+             * @example 203.0.113.7
+             */
+            approved_ip?: string | null;
+            /**
+             * @description Browser that allowed it; empty once ended
+             * @example Mozilla/5.0
+             */
+            approved_user_agent?: string;
+            /**
+             * @description active or ended
+             * @example active
+             */
+            status?: string;
+            /** @description When it ended; null while active */
+            ended_at?: string | null;
+            /**
+             * @description Why it ended (user_revoked, revoke_all, session_compromised, account_deactivated, token_replay, client_revoked, absolute_expired, idle_expired, principal_refused); empty while active
+             * @example
+             */
+            end_reason?: string;
+            /**
+             * @description Ended, but a delegated token minted for it could not yet be revoked everywhere (the revocation store refused); retried until written or expired, at most 300 seconds
+             * @example false
+             */
+            revocation_pending?: boolean;
+        };
+        /** @description The signed-in user's connected applications. */
+        ConnectedApplicationList: {
+            /** @description Active connections, newest first; with include=ended, then the ended ones still kept (RETENTION_DAYS, 30 by default), newest end first */
+            connections?: components["schemas"]["ConnectedApplication"][];
+            /**
+             * @description True when more ended connections are kept than the list carries
+             * @example false
+             */
+            ended_truncated?: boolean;
+        };
+        /** @description Reads of one connected application in one minute, counted: one service, route, object and outcome. */
+        ConnectionActivityItem: {
+            /**
+             * @description The connection that read
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
+            connection_id: string;
+            /**
+             * @description The service that answered (its service name); empty for an overflow row
+             * @example recordings
+             */
+            service: string;
+            /**
+             * @description The service's name for what was read (a route name, never a path or a query); the screen maps it to a label, an unknown one reads as "read data"; empty for an overflow row
+             * @example recording-transcript
+             */
+            route: string;
+            /**
+             * @description The object read (the first identifier of the request's path), null for a list and for an overflow row
+             * @example 7d1f3c2e-8a4b-4c6d-9e0f-1a2b3c4d5e6f
+             */
+            object_id?: string | null;
+            /** @description The workspace the request named, null when it named none */
+            workspace_id?: string | null;
+            /**
+             * @description ok (answered), refused (outside the granted access), error, or overflow (more distinct reads in this minute than are kept one by one, counted together)
+             * @example ok
+             */
+            outcome?: string;
+            /**
+             * @description Reads of this kind in this minute
+             * @example 3
+             */
+            count?: number;
+            /**
+             * @description The first of them
+             * @example 2026-12-02T08:30:04Z
+             */
+            first_at?: string;
+            /**
+             * @description The last of them
+             * @example 2026-12-02T08:30:41Z
+             */
+            last_at?: string;
+        };
+        /** @description One page of the activity log, newest first. */
+        ConnectionActivityPage: {
+            /** @description Activity rows of this page */
+            items?: components["schemas"]["ConnectionActivityItem"][];
+            /** @description Pass back as anchor for the next (older) page; null on the last one */
+            next_anchor?: string | null;
+            /** @description Pass back as anchor with direction=prev for the previous (newer) page; null on the first one */
+            prev_anchor?: string | null;
+            /**
+             * @description Whether older rows exist
+             * @example false
+             */
+            has_next?: boolean;
+            /**
+             * @description Whether newer rows exist
+             * @example false
+             */
+            has_prev?: boolean;
+            /**
+             * @description Rows in this page
+             * @example 1
+             */
+            count?: number;
+            /** @description For each connection in scope that reached its row limit, how many older rows were removed and the latest time they recorded; empty when none was, or when that time is past RETENTION_DAYS */
+            trimmed?: components["schemas"]["ConnectionActivityTrimmed"][];
+        };
+        /** @description Activity of one connection that is no longer kept because the connection reached its row limit. */
+        ConnectionActivityTrimmed: {
+            /**
+             * @description The connection
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
+            connection_id: string;
+            /**
+             * @description Rows removed, oldest written first
+             * @example 12
+             */
+            rows: number;
+            /**
+             * @description The latest time any removed row recorded
+             * @example 2026-12-02T08:30:41Z
+             */
+            last_at?: string | null;
+        };
+        /** @description One resource the connection may be used at. */
+        ConnectionResource: {
+            /**
+             * @description Resource indicator (RFC 8707) as granted
+             * @example https://mcp.example.com/mcp
+             */
+            uri: string;
+            /**
+             * @description Human label for it (the operator's, else its host)
+             * @example mcp.example.com
+             */
+            label: string;
+        };
+        /** @description One granted scope. */
+        ConnectionScope: {
+            /**
+             * @description Scope name as granted
+             * @example read
+             */
+            name: string;
+            /**
+             * @description What the scope allows, in the request's language
+             * @example Read your data
+             */
+            description: string;
         };
         /** @description Whether a declared data owner is answering probes. */
         DataOwnerHealthDTO: {
@@ -3611,6 +3901,17 @@ export interface components {
              * @example Google
              */
             name: string;
+        };
+        /**
+         * @description This deployment as an OAuth authorization server for third-party
+         *     applications.
+         */
+        OAuthServerCapabilities: {
+            /**
+             * @description The authorization server's axis is on (AUTH_OAUTH_SERVER) and its apps are installed, which is when this library's URL factory mounts connections/ and connections/activity/ (get_oauth_connections_urls()); it does not probe the host's URLconf
+             * @example false
+             */
+            connections: boolean;
         };
         /** @description Token verification surfaces for neighbouring services. */
         OpenIDCapabilities: {
@@ -5026,6 +5327,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthCapabilities"];
+                };
+            };
+        };
+    };
+    auth_api_v1_connections_retrieve: {
+        parameters: {
+            query?: {
+                /**
+                 * @description ended: also list the ended connections still kept (RETENTION_DAYS, 30 by default).
+                 *
+                 *     * `ended` - ended
+                 */
+                include?: "ended";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedApplicationList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    auth_api_v1_connections_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    auth_api_v1_connections_activity_retrieve: {
+        parameters: {
+            query?: {
+                /** @description next_anchor or prev_anchor of a previous page, unchanged. */
+                anchor?: string;
+                /** @description Only this connection's activity (one the user holds; 404 otherwise). */
+                connection?: string;
+                /**
+                 * @description next (older, the default) or prev (newer).
+                 *
+                 *     * `next` - next
+                 *     * `prev` - prev
+                 */
+                direction?: "next" | "prev";
+                /** @description Rows per page (50 by default). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionActivityPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
                 };
             };
         };

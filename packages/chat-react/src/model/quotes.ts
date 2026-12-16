@@ -18,13 +18,15 @@
  *
  * ── What the wire gives, and what it does not ──────────────────────────────
  *
- * `MessageResponse.reply_to` is the original's id and nothing else: no
- * author, no text, no attachment kind. Everything here is read off the
- * ORIGINAL ROW when this client holds it, which is why "not loaded" is a
- * state of its own rather than a guess.
+ * `MessageResponse.reply_to` is the original's id. Since stapel-chat 0.17 the
+ * reply also carries `reply_preview` (author, one line, attachment types and
+ * count, a thumbnail, the state as of this read), so a quote of an original
+ * this client has not loaded is drawn from the preview; "not loaded" without a
+ * preview stays a state of its own rather than a guess. When the original row
+ * IS loaded it wins: it is the freshest thing this client holds.
  */
 import type { PluralTranslateFn, TranslateFn } from "@stapel/core";
-import type { Attachment, ChatMessage } from "../api/types.js";
+import type { Attachment, ChatMessage, ReplyPreview } from "../api/types.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { attachmentClock, attachmentMedium, isAnimated, readAttachments } from "./attachments.js";
 import { readLocation } from "./location.js";
@@ -111,9 +113,50 @@ function singleKind(attachment: Attachment): ChatQuoteKind {
  * `original` is the loaded row, or `undefined`/`null` when this client does
  * not hold it; `gone` marks an id the history was paged to its start for.
  */
+const PREVIEW_STATE: Readonly<Record<string, ChatQuoteState>> = {
+  live: "visible",
+  deleted: "deleted",
+  hidden: "hidden",
+  moved: "moved",
+};
+
+/** The quote a server-computed {@link ReplyPreview} says. */
+function previewQuote(preview: ReplyPreview): ChatQuote {
+  const empty = {
+    senderId: preview.sender_id ?? null,
+    text: "",
+    kind: null,
+    count: 0,
+    durationMs: null,
+    name: null,
+    thumbnail: null,
+  };
+  const state = PREVIEW_STATE[preview.state] ?? "unloaded";
+  if (state !== "visible") return { ...empty, state };
+  const text = (preview.text ?? "").replace(/\s+/g, " ").trim();
+  const types = preview.attachment_types ?? [];
+  const count = preview.attachment_count ?? 0;
+  const thumbnail = preview.thumbnail ?? null;
+  if (types.length === 0 || count === 0) return { ...empty, state, text };
+  const media = types.map((type) => attachmentMedium({ type } as Attachment));
+  let kind: ChatQuoteKind;
+  if (count === 1) {
+    const first = thumbnail ?? ({ type: types[0] } as Attachment);
+    kind = singleKind({ ...first, type: types[0] ?? first.type } as Attachment);
+  } else {
+    const same = media.every((medium) => medium === media[0]);
+    kind = (same ? PLURAL_KIND[media[0] ?? ""] : undefined) ?? "attachments";
+  }
+  const durationMs =
+    kind === "video" && thumbnail !== null && typeof thumbnail.duration_ms === "number"
+      ? thumbnail.duration_ms
+      : null;
+  return { ...empty, state, text, kind, count, durationMs, thumbnail };
+}
+
 export function chatQuote(
   original: ChatMessage | null | undefined,
-  options: { readonly gone?: boolean } = {}
+  options: { readonly gone?: boolean; readonly preview?: ReplyPreview | null } = {}
 ): ChatQuote {
   const empty = {
     senderId: null,
@@ -125,6 +168,9 @@ export function chatQuote(
     thumbnail: null,
   };
   if (original === null || original === undefined) {
+    if (options.preview !== null && options.preview !== undefined) {
+      return previewQuote(options.preview);
+    }
     return { ...empty, state: options.gone === true ? "gone" : "unloaded" };
   }
   const senderId = original.sender_id ?? null;

@@ -4,7 +4,7 @@
   "version": "0.14.0",
   "backend": {
     "module": "stapel-billing",
-    "contract": ">=0.26 <0.27"
+    "contract": ">=0.29 <0.30"
   },
   "layers": [
     "api",
@@ -16,6 +16,13 @@
   "flows": {},
   "machines": [],
   "operations": {
+    "billing_api_v1_capabilities_retrieve": {
+      "method": "GET",
+      "path": "/billing/api/v1/capabilities",
+      "tag": "Capabilities",
+      "request": null,
+      "response": "BillingCapabilities"
+    },
     "billing_api_v1_checkout_create": {
       "method": "POST",
       "path": "/billing/api/v1/checkout",
@@ -158,6 +165,14 @@
     }
   },
   "hooks": {
+    "useBillingCapabilities": {
+      "kind": "query",
+      "operation": "getCapabilities",
+      "queryKey": [
+        "billing",
+        "capabilities"
+      ]
+    },
     "useCancelSubscription": {
       "kind": "mutation",
       "operation": "cancelSubscription",
@@ -765,6 +780,31 @@
       "source": "demo/BuyOptionsSkin.demo.tsx"
     },
     {
+      "id": "billing.payment-notice",
+      "title": "Payment refusal (default skin)",
+      "description": "The 409 a payment create answers when a reference cannot be paid: another payment already holds it (in progress, or paid) or the host's quote refused an item.",
+      "component": "PaymentNotice",
+      "variants": [
+        "in-progress",
+        "paid",
+        "items"
+      ],
+      "source": "demo/PaymentNoticeSkin.demo.tsx"
+    },
+    {
+      "id": "billing.payment-receipt",
+      "title": "Payment receipt (default skin)",
+      "description": "One reference payment: the amount, who was paid and through which cash desk (frozen when the payment was created), what it was for, and the states a person must be told about — a payment waiting for review and one an operator closed as unpaid.",
+      "component": "PaymentReceipt",
+      "variants": [
+        "default",
+        "in-review",
+        "operator-closed",
+        "not-recorded"
+      ],
+      "source": "demo/PaymentReceiptSkin.demo.tsx"
+    },
+    {
       "id": "billing.subscription-card",
       "title": "Subscription (default skin)",
       "description": "Plan, status and the next date, with 'Manage billing' as the primary and 'Cancel subscription' last, quiet, and behind a confirmation that says what cancelling keeps.",
@@ -825,6 +865,49 @@
   ],
   "i18nKeys": [
     "billing.error.unknown",
+    "billing.payment.amount",
+    "billing.payment.created_at",
+    "billing.payment.desk",
+    "billing.payment.funds_captured",
+    "billing.payment.heading",
+    "billing.payment.items",
+    "billing.payment.not_payable.items",
+    "billing.payment.not_payable.other",
+    "billing.payment.not_payable.paid",
+    "billing.payment.not_payable.paid_hint",
+    "billing.payment.not_payable.payment_in_progress",
+    "billing.payment.not_payable.payment_in_progress_hint",
+    "billing.payment.operator_closed",
+    "billing.payment.recipient",
+    "billing.payment.recipient_unknown",
+    "billing.payment.refunded",
+    "billing.payment.review.heading",
+    "billing.payment.review.hint",
+    "billing.payment.review.reason.amount_mismatch",
+    "billing.payment.review.reason.currency_mismatch",
+    "billing.payment.review.reason.desk_changed",
+    "billing.payment.review.reason.desk_unreachable",
+    "billing.payment.review.reason.held_amount_mismatch",
+    "billing.payment.review.reason.late_submit",
+    "billing.payment.review.reason.late_success",
+    "billing.payment.review.reason.other",
+    "billing.payment.review.reason.poll_gave_up",
+    "billing.payment.review.reason.recipient_mismatch",
+    "billing.payment.review.reason.refund_amount_mismatch",
+    "billing.payment.review.reason.repeat_reference_payment",
+    "billing.payment.review.reason.resubmit_rejected",
+    "billing.payment.review.reason.status_after_success",
+    "billing.payment.settlement.pending",
+    "billing.payment.settlement.settled",
+    "billing.payment.simulated",
+    "billing.payment.status.cancelled",
+    "billing.payment.status.created",
+    "billing.payment.status.expired",
+    "billing.payment.status.failed",
+    "billing.payment.status.pending",
+    "billing.payment.status.succeeded",
+    "billing.payment.status.unknown",
+    "billing.payment.test",
     "billing.pricing.best_value",
     "billing.pricing.blocked_current_plan",
     "billing.pricing.buy",
@@ -1018,6 +1101,7 @@
       "BillingProvider",
       "BillingRuntimeContext",
       "PAYMENT_POLL_MS",
+      "PAYMENT_RECORDED_BY_OPERATOR",
       "PAYMENT_TERMINAL_STATUSES",
       "PricingTable",
       "Subscription",
@@ -1049,10 +1133,15 @@
       "isErrorCode",
       "isPaymentAmountChanged",
       "isPaymentTerminal",
+      "isReferenceNotPayable",
       "openDebts",
       "packageOffer",
+      "paymentReviewReasonKey",
+      "paymentStatusKey",
+      "paymentStatusTone",
       "perCreditSavingsPercent",
       "planOffer",
+      "referenceNotPayable",
       "registerBillingI18n",
       "subscriptionStatusKey",
       "subscriptionStatusTone",
@@ -1061,6 +1150,7 @@
       "transactionTypeKey",
       "useBillingAnalytics",
       "useBillingApi",
+      "useBillingCapabilities",
       "useBillingRuntime",
       "useCancelSubscription",
       "useCatalog",
@@ -1082,6 +1172,7 @@
     ],
     "types": [
       "BillingApi",
+      "BillingCapabilities",
       "BillingErrorCode",
       "BillingErrorSpec",
       "BillingFlowId",
@@ -1123,12 +1214,15 @@
       "PaymentQuote",
       "PaymentRefund",
       "PaymentRefundRequest",
+      "PaymentReviewReason",
       "PaymentSettlementStatus",
       "PaymentStatus",
       "Plan",
       "PricingCatalog",
       "PricingTableBag",
+      "ReferenceNotPayable",
       "RefundPaymentVariables",
+      "RefusedItem",
       "Remediation",
       "Schemas",
       "ScopePaymentListParams",

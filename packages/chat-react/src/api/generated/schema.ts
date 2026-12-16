@@ -2,6 +2,27 @@
 // Source: the backend module's own docs/schema.json (§17-native per-module contract).
 // Regenerate: pnpm gen:api   ·   Drift gate: pnpm gen:api:check
 export interface paths {
+    "/chat/api/v1/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The client-facing axes of this deployment: conversation kinds, attachment switches, the attachment-type and activity-state registries, and the limits a composer enforces before sending.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["chat_api_v1_capabilities_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -199,13 +220,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description Read one message by id; edit or delete it (author only).
+         *
+         *     ``GET`` answers exactly what the history would list for this message, to
+         *     exactly the callers the history admits: the conversation's read gate
+         *     (participant; scope membership and the access policy for a room; hidden
+         *     and closed rooms stay readable), the caller's own ``cleared_at`` (a
+         *     cleared message is ``404``, as the history does not list it), a hidden
+         *     message whole only for its author and the scope's moderators, a tombstone
+         *     as a tombstone. An id from another conversation is ``404
+         *     chat_message_not_found``, the answer for one that does not exist. Its
+         *     ``seq`` opens the history around it:
+         *     ``GET …/messages?anchor=<seq>&direction=center``.
+         *
+         *     ``PATCH`` / ``DELETE`` are the HTTP twin of the socket's ``edit`` / ``delete`` frames — same service
+         *     calls, same emits, same fan-out. It exists so a client that has just
+         *     rehydrated over REST is not obliged to open a socket to correct a typo,
+         *     not because REST is the intended path: the socket is.
+         *
+         *     ``DELETE`` leaves a **tombstone** and answers ``200`` with the stripped
+         *     message, not ``204``. The body is the point — the caller (and every other
+         *     subscriber, over the socket) is handed the exact row shape that says "this
+         *     id is now empty", which is what a local cache purges against.
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        get: operations["chat_api_v1_conversations_messages_retrieve"];
         put?: never;
         post?: never;
         /**
-         * @description Edit or delete one message. Author only.
+         * @description Read one message by id; edit or delete it (author only).
          *
-         *     The HTTP twin of the socket's ``edit`` / ``delete`` frames — same service
+         *     ``GET`` answers exactly what the history would list for this message, to
+         *     exactly the callers the history admits: the conversation's read gate
+         *     (participant; scope membership and the access policy for a room; hidden
+         *     and closed rooms stay readable), the caller's own ``cleared_at`` (a
+         *     cleared message is ``404``, as the history does not list it), a hidden
+         *     message whole only for its author and the scope's moderators, a tombstone
+         *     as a tombstone. An id from another conversation is ``404
+         *     chat_message_not_found``, the answer for one that does not exist. Its
+         *     ``seq`` opens the history around it:
+         *     ``GET …/messages?anchor=<seq>&direction=center``.
+         *
+         *     ``PATCH`` / ``DELETE`` are the HTTP twin of the socket's ``edit`` / ``delete`` frames — same service
          *     calls, same emits, same fan-out. It exists so a client that has just
          *     rehydrated over REST is not obliged to open a socket to correct a typo,
          *     not because REST is the intended path: the socket is.
@@ -221,9 +279,20 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * @description Edit or delete one message. Author only.
+         * @description Read one message by id; edit or delete it (author only).
          *
-         *     The HTTP twin of the socket's ``edit`` / ``delete`` frames — same service
+         *     ``GET`` answers exactly what the history would list for this message, to
+         *     exactly the callers the history admits: the conversation's read gate
+         *     (participant; scope membership and the access policy for a room; hidden
+         *     and closed rooms stay readable), the caller's own ``cleared_at`` (a
+         *     cleared message is ``404``, as the history does not list it), a hidden
+         *     message whole only for its author and the scope's moderators, a tombstone
+         *     as a tombstone. An id from another conversation is ``404
+         *     chat_message_not_found``, the answer for one that does not exist. Its
+         *     ``seq`` opens the history around it:
+         *     ``GET …/messages?anchor=<seq>&direction=center``.
+         *
+         *     ``PATCH`` / ``DELETE`` are the HTTP twin of the socket's ``edit`` / ``delete`` frames — same service
          *     calls, same emits, same fan-out. It exists so a client that has just
          *     rehydrated over REST is not obliged to open a socket to correct a typo,
          *     not because REST is the intended path: the socket is.
@@ -513,6 +582,13 @@ export interface components {
             /** @description Seconds the state stays shown without a refresh. */
             ttl_s: number;
         };
+        /** @description One activity state a client may announce (the open registry). */
+        ActivityStateInfo: {
+            /** @description The state, as ``POST …/activity`` and the socket's ``activity`` frame take it */
+            name: string;
+            /** @description The receiver's expiry hint in seconds; re-announce no faster than this */
+            ttl_s: number;
+        };
         /**
          * @description One attachment, carrying everything a bubble needs to paint on first
          *     frame — no second round trip, and no reflow when the asset lands.
@@ -587,6 +663,53 @@ export interface components {
             accuracy_radius_m?: number | null;
             /** @description A short label for the point (a place or address, at most 200 characters); ``null`` when none was given or not a ``location`` */
             title?: string | null;
+        };
+        /** @description One attachment type this deployment accepts (the open registry). */
+        AttachmentTypeInfo: {
+            /** @description The type, as ``AttachmentResponse.type`` and a send's ``attachments[].type`` spell it */
+            name: string;
+            /** @description What its ``preview_b64`` depicts (``blur`` / ``poster`` / ``waveform``), or null for none — known from the type, so a client reserves the right placeholder before any preview exists */
+            preview_kind?: string | null;
+            /** @description Whether it is a CDN object (sent with a ``key``) */
+            media?: boolean;
+            /** @description Whether it is a map point (``lat`` / ``lon``, no ``key``) */
+            point?: boolean;
+            /** @description The fields a client may expect populated for it — a rendering contract, not a validation rule */
+            fields?: string[];
+        };
+        /**
+         * @description What this deployment's chat accepts, read at request time.
+         *
+         *     The runtime half of ``docs/capabilities.json``: the axes a client shapes
+         *     its UI by (a location button, an attachment picker, a length counter, an
+         *     edit affordance), with this deployment's values. Server-only settings —
+         *     providers, timeouts, caches, function names — are not here.
+         */
+        ChatCapabilitiesResponse: {
+            /** @description Every type a send may name (``ATTACHMENT_TYPES`` merged over the builtins), in registry order */
+            attachment_types: components["schemas"]["AttachmentTypeInfo"][];
+            /** @description Every activity state a client may announce (``ACTIVITY_STATES`` merged over the builtins), by name */
+            activity_states: components["schemas"]["ActivityStateInfo"][];
+            /** @description Conversation kinds that may be created (``CHAT_KINDS``) */
+            chat_kinds: string[];
+            /** @description Whether a message may carry attachments at all (``ATTACHMENTS``); when false every type below is refused */
+            attachments: boolean;
+            /** @description Whether the builtin ``location`` type is on (``LOCATION_ATTACHMENTS``) */
+            location_attachments: boolean;
+            /** @description ``cdn`` (the server describes every media attachment) or ``client`` (the server stores what the client sends: send ``aspect``, ``preview_b64`` and the rest yourself) (``ATTACHMENT_METADATA``) */
+            attachment_metadata: "cdn" | "client";
+            /** @description Attachments per message (``MAX_ATTACHMENTS``) */
+            max_attachments: number;
+            /** @description Ceiling on an inline ``preview_b64`` data URI a client sends (``MAX_PREVIEW_B64_BYTES``) */
+            max_preview_b64_bytes: number;
+            /** @description Characters in one message body (``MAX_BODY_LENGTH``) */
+            max_body_length: number;
+            /** @description Seconds after posting an author may still edit; ``0`` = no deadline (``EDIT_WINDOW_S``) */
+            edit_window_s: number;
+            /** @description Subject types a conversation may be about (``SUBJECT_TYPES``), names only */
+            subject_types: string[];
+            /** @description The stapel-moderation target type a report about a message names (``MODERATION_TARGET_TYPE``); empty when messages are not reportable here */
+            moderation_target_type: string;
         };
         /** @description A conversation (thread). */
         ConversationResponse: {
@@ -751,6 +874,8 @@ export interface components {
             sender_id?: string | null;
             /** @description Quoted message id, if any */
             reply_to?: string | null;
+            /** @description What the reply quotes, as it is now (see :class:`ReplyPreviewResponse`); null when ``reply_to`` is null, when this message is itself a tombstone or hidden from this reader, and, over REST and on a socket replay, when the original is at or before this reader's ``cleared_at`` (a live frame is shared by every subscriber and carries the thread's view) */
+            reply_preview?: components["schemas"]["ReplyPreviewResponse"] | null;
             /** @description Render descriptors (see :class:`AttachmentResponse`), empty on a tombstone */
             attachments?: components["schemas"]["AttachmentResponse"][];
             /** @description The sender's own idempotency key, echoed back so an optimistic bubble can be reconciled with the real row */
@@ -897,6 +1022,34 @@ export interface components {
             pinned?: boolean | null;
         };
         /**
+         * @description What a reply quotes: enough to draw the quote without loading the
+         *     original, and its ``seq`` to open the history around it.
+         *
+         *     Computed from the original's row at every read, so a quote of a message
+         *     deleted, hidden or moved since says so. Identical over REST, on the socket
+         *     and in the ``chat.message`` / ``chat.message.edited`` Actions.
+         */
+        ReplyPreviewResponse: {
+            /** @description The original's id (the same value as the reply's ``reply_to``) */
+            id: string;
+            /** @description The original's place in the thread: ``GET …/messages?anchor=<seq>&direction=center`` opens the history around it */
+            seq: number;
+            /** @description The original's kind, ``text`` or ``system`` */
+            kind: "text" | "system";
+            /** @description ``live``, ``deleted``, ``hidden`` or ``moved``. Only ``live`` carries text, attachment marks and a thumbnail */
+            state: "live" | "deleted" | "hidden" | "moved";
+            /** @description The text the quote draws: plain, one line, at most 140 characters; empty for every state but ``live``, for an attachment-only original and for a system line without a label */
+            text?: string;
+            /** @description The original's author; null for a system line and for an erased author */
+            sender_id?: string | null;
+            /** @description The original's DISTINCT attachment types in order of appearance (an open set, as on the inbox row's ``last_message``); empty unless ``live`` */
+            attachment_types?: string[];
+            /** @description How many attachments the original carries; ``0`` unless ``live`` */
+            attachment_count?: number;
+            /** @description The original's first visual attachment (an image, GIF or video by its ``preview_kind``) in the ``AttachmentResponse`` shape, reference form: ``preview_b64``, ``aspect`` and ``href`` are set, ``variants`` is empty and ``poster_url`` null (no signed URL is issued for a quote); null when there is none or the original is not ``live`` */
+            thumbnail?: components["schemas"]["AttachmentResponse"] | null;
+        };
+        /**
          * @description Post a message.
          *
          *     There is deliberately **no draft**. A compose box is client state; the
@@ -965,6 +1118,25 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    chat_api_v1_capabilities_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatCapabilitiesResponse"];
+                };
+            };
+        };
+    };
     chat_api_v1_conversations_list: {
         parameters: {
             query?: {
@@ -1155,9 +1327,9 @@ export interface operations {
     chat_api_v1_conversations_messages_list: {
         parameters: {
             query?: {
-                /** @description Anchor value to paginate from (exclusive) */
+                /** @description A message `seq` (exclusive for `next`/`prev`). To open the history around one message, pass its `seq` with `direction=center`: the page holds that message (when this reader may see it) and up to `limit/2` on each side. The `seq` of any message id comes from `GET …/messages/{message_id}`, and a reply carries its original's in `reply_preview.seq`. */
                 anchor?: string;
-                /** @description Pagination direction */
+                /** @description `next` (default) walks older messages, `prev` newer, `center` a window around `anchor`. */
                 direction?: "next" | "prev" | "center";
                 /** @description Number of items (default 50, max 200) */
                 limit?: number;
@@ -1200,6 +1372,30 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    chat_api_v1_conversations_messages_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The conversation's `id`. Resolved inside the caller's scope and through the same read gate as the conversation itself: a conversation the caller may not read answers 404 `error.404.chat_conversation_not_found` or 403 `error.403.chat_not_participant`, never its content. A hidden or closed room stays readable by id for its readers. */
+                conversation_id: string;
+                /** @description The message's `id`. Looked up inside `conversation_id` only, after that conversation's read gate; an id from another conversation answers 404 `error.404.chat_message_not_found`, and so does a message the caller cleared from their own history (the moderation routes excepted). */
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

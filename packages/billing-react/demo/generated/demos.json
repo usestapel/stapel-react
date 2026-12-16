@@ -35,6 +35,71 @@
       }
     },
     {
+      "id": "billing.payment-notice",
+      "title": "Payment refusal (default skin)",
+      "description": "The 409 a payment create answers when a reference cannot be paid: another payment already holds it (in progress, or paid) or the host's quote refused an item.",
+      "component": "PaymentNotice",
+      "covers": [],
+      "tokens": [],
+      "variants": [
+        {
+          "id": "in-progress",
+          "description": "Another payment for the same reference is open: wait for it.",
+          "viewport": "phone",
+          "step": "in-progress"
+        },
+        {
+          "id": "paid",
+          "description": "The reference is already paid and not refunded in full.",
+          "step": "paid"
+        },
+        {
+          "id": "items",
+          "description": "The host's quote refused items, each with the host's own reason.",
+          "step": "items"
+        }
+      ],
+      "source": {
+        "file": "demo/PaymentNoticeSkin.demo.tsx",
+        "line": 45
+      }
+    },
+    {
+      "id": "billing.payment-receipt",
+      "title": "Payment receipt (default skin)",
+      "description": "One reference payment: the amount, who was paid and through which cash desk (frozen when the payment was created), what it was for, and the states a person must be told about — a payment waiting for review and one an operator closed as unpaid.",
+      "component": "PaymentReceipt",
+      "covers": [],
+      "tokens": [],
+      "variants": [
+        {
+          "id": "default",
+          "description": "A paid invoice: the amount, the recipient and the desk it went through, confirmed by the recipient.",
+          "viewport": "phone",
+          "step": "ready"
+        },
+        {
+          "id": "in-review",
+          "description": "billing stopped asking the provider for the result: the payment waits for a person, the reason is in words, and the provider is known to hold the money.",
+          "step": "review"
+        },
+        {
+          "id": "operator-closed",
+          "description": "An operator recorded 'not paid' where nothing could be measured: the payment ends and says so.",
+          "step": "closed"
+        },
+        {
+          "id": "not-recorded",
+          "description": "A payment written before the recipient was recorded: the receipt says so instead of leaving a blank.",
+          "step": "pending"
+        }
+      ],
+      "source": {
+        "file": "demo/PaymentReceiptSkin.demo.tsx",
+        "line": 85
+      }
+    },
+    {
       "id": "billing.subscription-card",
       "title": "Subscription (default skin)",
       "description": "Plan, status and the next date, with 'Manage billing' as the primary and 'Cancel subscription' last, quiet, and behind a confirmation that says what cancelling keeps.",

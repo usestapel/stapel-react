@@ -1,6 +1,6 @@
 # @stapel/chat-react 0.26.1
 
-Headless React flow pair for stapel-chat (contract >=0.16 <0.17) — business + state, zero visual opinion.
+Headless React flow pair for stapel-chat (contract >=0.18 <0.19) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -21,6 +21,7 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 ## Operations (typed; use the named op, never a path string)
 Request/response schema names are in manifest.json + the generated types.
 Paths are relative to `/chat/api/v1/`.
+- chat_api_v1_capabilities_retrieve: GET /capabilities
 - chat_api_v1_conversations_activity_create: POST /conversations/{conversation_id}/activity
 - chat_api_v1_conversations_clear_create: POST /conversations/{conversation_id}/clear
 - chat_api_v1_conversations_create: POST /conversations
@@ -33,6 +34,7 @@ Paths are relative to `/chat/api/v1/`.
 - chat_api_v1_conversations_messages_list: GET /conversations/{conversation_id}/messages
 - chat_api_v1_conversations_messages_move_create: POST /conversations/{conversation_id}/messages/{message_id}/move
 - chat_api_v1_conversations_messages_partial_update: PATCH /conversations/{conversation_id}/messages/{message_id}
+- chat_api_v1_conversations_messages_retrieve: GET /conversations/{conversation_id}/messages/{message_id}
 - chat_api_v1_conversations_messages_unhide_create: POST /conversations/{conversation_id}/messages/{message_id}/unhide
 - chat_api_v1_conversations_partial_update: PATCH /conversations/{conversation_id}
 - chat_api_v1_conversations_read_create: POST /conversations/{conversation_id}/read
@@ -44,6 +46,8 @@ Paths are relative to `/chat/api/v1/`.
 - chat_api_v1_support_queue_list: GET /support/queue
 
 ## Query hooks (server state; keys come only from the key factory)
+- useChatCapabilities (query) → capabilities : UseQueryResult<ChatCapabilities, StapelApiError>
+- useChatMessage (query) → message : UseQueryResult<ChatMessage, StapelApiError>
 - useConversation (query) → conversation : UseQueryResult<Conversation, StapelApiError>
 - useDeleteMessage (mutation) → deleteMessage : UseMutationResult<ChatMessage, StapelApiError, MessageRefVariables>
 - useEditMessage (mutation) → editMessage : UseMutationResult<ChatMessage, StapelApiError, EditMessageVariables>

@@ -25,7 +25,7 @@ import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { STAPEL_UI_KEYS, useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens-antd";
 import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
-import type { Attachment, ChatMessage, Conversation } from "../api/types.js";
+import type { Attachment, ChatMessage, Conversation, ReplyPreview } from "../api/types.js";
 import type { MessageJump } from "../headless/useMessageJump.js";
 import { readAttachments, attachmentMedium } from "../model/attachments.js";
 import { chatMessageNoticeKey } from "../model/messageState.js";
@@ -267,6 +267,8 @@ interface BubbleProps {
   readonly locale: string;
   readonly quoted: ChatMessage | null | undefined;
   readonly quotedName: string | null;
+  /** What the reply quotes as the server computed it (`reply_preview`). */
+  readonly quotePreview?: ReplyPreview | null;
   /** The original was paged for to the start of the history and is not there. */
   readonly quoteGone?: boolean;
   /** A jump to the original is in progress. */
@@ -327,6 +329,7 @@ export function MessageBubble(props: BubbleProps): ReactElement {
           quoted={props.quoted}
           name={props.quotedName}
           gone={props.quoteGone === true}
+          preview={props.quotePreview ?? null}
           busy={props.quoteBusy === true}
           {...(props.onQuote !== undefined ? { onQuote: props.onQuote } : {})}
         />
@@ -389,10 +392,11 @@ function BubbleQuote(props: {
   readonly name: string | null;
   readonly gone: boolean;
   readonly busy: boolean;
+  readonly preview?: ReplyPreview | null;
   readonly onQuote?: (messageId: string) => void;
 }): ReactElement {
-  const quote = chatQuote(props.quoted, { gone: props.gone });
-  const author = props.quoted == null ? null : props.name;
+  const quote = chatQuote(props.quoted, { gone: props.gone, preview: props.preview ?? null });
+  const author = quote.state === "unloaded" || quote.state === "gone" ? null : props.name;
   const content = <QuoteContent quote={quote} author={author} />;
   if (quote.state === "gone" || props.onQuote === undefined) {
     return (
@@ -689,13 +693,17 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
   const floating = useFloatingDay(list);
 
   const byId = new Map(props.messages.map((message) => [message.id, message]));
-  const nameOf = (message: ChatMessage | null | undefined): string | null => {
-    if (message == null) return null;
-    if (viewerId !== null && message.sender_id === viewerId) {
+  const nameOf = (
+    message: ChatMessage | null | undefined,
+    preview?: ReplyPreview | null
+  ): string | null => {
+    const senderId = message != null ? message.sender_id : (preview?.sender_id ?? null);
+    if (message == null && preview == null) return null;
+    if (viewerId !== null && senderId === viewerId) {
       return t(CHAT_I18N_KEYS.messageYou);
     }
-    if (message.sender_id == null) return null;
-    return directory.lookup(message.sender_id)?.displayName ?? t(CHAT_I18N_KEYS.personSomeone);
+    if (senderId == null) return null;
+    return directory.lookup(senderId)?.displayName ?? t(CHAT_I18N_KEYS.personSomeone);
   };
   const { jump } = props;
   const flash = useJumpArrival(list, jump, props.messages);
@@ -822,7 +830,8 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
             receipt={item.own ? messageReceipt(message, props.conversation, viewerId) : null}
             locale={locale}
             quoted={quoted}
-            quotedName={nameOf(quoted)}
+            quotedName={nameOf(quoted, message.reply_preview)}
+            quotePreview={message.reply_preview ?? null}
             quoteGone={message.reply_to != null && jump.gone.has(message.reply_to)}
             quoteBusy={jump.phase === "seeking" && jump.target === message.reply_to}
             onQuote={jumpTo}
@@ -854,7 +863,8 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
           receipt={null}
           locale={locale}
           quoted={quoted}
-          quotedName={nameOf(quoted)}
+          quotedName={nameOf(quoted, message.reply_preview)}
+          quotePreview={message.reply_preview ?? null}
           quoteGone={message.reply_to != null && jump.gone.has(message.reply_to)}
           quoteBusy={jump.phase === "seeking" && jump.target === message.reply_to}
           onQuote={jumpTo}

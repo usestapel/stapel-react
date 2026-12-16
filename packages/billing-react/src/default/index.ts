@@ -38,4 +38,7 @@ export { WalletSettings } from "./WalletSettings.js";
 export type { WalletSettingsProps } from "./WalletSettings.js";
 export { TransactionHistory } from "./TransactionHistory.js";
 export type { TransactionHistoryProps } from "./TransactionHistory.js";
+export { PaymentReceipt } from "./PaymentReceipt.js";
+export type { PaymentReceiptProps } from "./PaymentReceipt.js";
+export { PaymentNotice } from "./PaymentNotice.js";
 export type { ThemeModeProp } from "./types.js";

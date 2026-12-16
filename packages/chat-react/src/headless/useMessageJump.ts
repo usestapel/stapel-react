@@ -8,9 +8,10 @@
  * pages have been spent — a jump to the wrong place is worse than a short
  * wait, and an unbounded walk is worse than a stated stop.
  *
- * The wire has no read by message id and no window around one: an id is all
- * a link or a `reply_to` carries, so walking back page by page is the only
- * path the contract offers.
+ * Since stapel-chat 0.17 the wire can read one message by id
+ * (`useChatMessage`) and open the history around its `seq`, but a link or a
+ * `reply_to` still carries only an id and this walk loads nothing it does not
+ * have to: it pages back until the message is in the window.
  *
  * This hook decides WHERE the jump stands; drawing it (the scroll, the flash,
  * the "finding…" chip) is a skin's.

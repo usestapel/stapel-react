@@ -3,6 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { loadStateFromQuery, mapLoad, useActiveSessionReady } from "@stapel/core";
 import type { LoadState, StapelApiError } from "@stapel/core";
 import type {
+  BillingCapabilities,
   Catalog,
   CreditDebt,
   CreditHold,
@@ -141,6 +142,25 @@ export function useCatalog(): UseQueryResult<Catalog, StapelApiError> {
   return useQuery({
     queryKey: billingQueryKeys.catalog(),
     queryFn: () => api.getCatalog(),
+  });
+}
+
+/**
+ * Which billing surfaces this deployment serves (`GET capabilities`,
+ * stapel-billing 0.29): the wallet, credit purchases, the Stripe webhook, the
+ * internal API, reference payments, and whether the mock driver answers.
+ * Public and unauthenticated, so it is not gated on the session: a screen
+ * reads it before it can show a sign-in. A block whose axis is off answers
+ * 404, so a screen asks here instead of probing the route.
+ */
+export function useBillingCapabilities(): UseQueryResult<
+  BillingCapabilities,
+  StapelApiError
+> {
+  const api = useBillingApi();
+  return useQuery({
+    queryKey: billingQueryKeys.capabilities(),
+    queryFn: () => api.getCapabilities(),
   });
 }
 

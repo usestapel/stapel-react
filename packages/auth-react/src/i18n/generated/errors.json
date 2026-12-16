@@ -607,6 +607,13 @@
     "en": "This delegated access does not cover this request"
   },
   {
+    "code": "error.403.first_party_session_required",
+    "status": 403,
+    "params": [],
+    "remediation": "reauthenticate",
+    "en": "Connected applications can be managed only from your own signed-in session, not by a connected application."
+  },
+  {
     "code": "error.403.forbidden",
     "status": 403,
     "params": [],

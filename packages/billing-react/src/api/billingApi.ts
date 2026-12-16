@@ -1,5 +1,6 @@
 import type { StapelClient, StapelRequestOptions } from "@stapel/core";
 import type {
+  BillingCapabilities,
   Catalog,
   CheckoutRequest,
   CheckoutSession,
@@ -59,6 +60,8 @@ function mutating(
 export interface BillingApi {
   readonly client: StapelClient;
 
+  /** Which route blocks this deployment serves (public, no session needed). */
+  getCapabilities(): Promise<BillingCapabilities>;
   /** The caller's wallet — balance, currency, auto-recharge settings. */
   getWallet(): Promise<Wallet>;
   /** Partially update the caller's auto-recharge / alert settings. */
@@ -96,6 +99,8 @@ export interface BillingApi {
 export function createBillingApi(client: StapelClient): BillingApi {
   return {
     client,
+
+    getCapabilities: () => client.get("/capabilities"),
 
     getWallet: () => client.get("/wallet"),
 
