@@ -31,6 +31,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - StapelConfigProvider
 - StapelProvider
 - TRANSPORT_ERROR_CODE
+- TestIdsContext
 - VERIFICATION_TOKEN_HEADER
 - actionAvailable
 - actionBlocked
@@ -138,6 +139,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - useStapelConfig
 - useT
 - useTPlural
+- useTestIds
 
 ### types
 - ActionAvailability
@@ -149,6 +151,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - AnalyticsEventKind
 - AnalyticsOptions
 - AnalyticsProvider
+- AnalyticsRateLimit
 - AnyEventDef
 - AuthSeam
 - Breakpoint
@@ -174,6 +177,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - I18nDictionary
 - I18nEngine
 - Instant
+- InteractionKind
 - KeepPreviousOption
 - LinkComponent
 - LinkComponentProps
@@ -190,6 +194,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - MandateState
 - MandateUnavailable
 - MandateUnresolvedReason
+- MarkDef
 - MeCachePersister
 - MeCachePersisterOptions
 - ModuleContextKit
@@ -266,6 +271,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - useTPlural() → PluralTranslateFn
 - useFormat() → Format
 - useAnalytics() → Analytics
+- useTestIds() → boolean
 - useRecents(scope: string, options?: UseRecentsOptions — 2 optional) → RecentsBag
 - useSessionReady(manager: SessionManager) → boolean
 - useActiveSessionReady() → boolean
@@ -292,16 +298,16 @@ signatures/JSDoc in the package README and src/index.ts.
 ## Flow funnels (auto-instrumented: flow.<id>.<step> {phase})
 
 ```tsx
-// Typed event + tracked() click (the one right way; §3.1).
+// Declared identity + the interaction seam (the one right way).
 const planSelected = defineEvent({
   name: "pricing.plan.selected",
   description: "User picked a plan",
   props: { plan: prop.oneOf(["free", "pro", "team"], "Plan code") },
 });
-const { tracked } = useTracked();
-<Button onClick={tracked(planSelected, { plan }, startCheckout)} />
-// A click that STEPS a flow machine is already instrumented — mark it
-// data-analytics="flow" instead; tracked() on top double-counts (§3.2).
+const ix = useInteraction();
+<Button {...ix(planSelected, { onClick: startCheckout }, { key: plan, props: { plan } })} />
+// A click that STEPS a flow machine is already instrumented: tag it with
+// ix.flow(mark, { onClick }) instead; ix(…) on top double-counts.
 ```
 
 ## Snippets
