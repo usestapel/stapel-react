@@ -60,9 +60,9 @@
   },
   "size-limit": [
     {
-      "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS)",
+      "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS). Raised 25.75 -> 25.8 KB for error.403.first_party_session_required (stapel-auth 0.57). Measured 25.76 KB.",
       "path": "dist/index.js",
-      "limit": "25.75 KB"
+      "limit": "25.8 KB"
     },
     {
       "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI)",
@@ -70,9 +70,9 @@
       "limit": "19 KB"
     },
     {
-      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI)",
+      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI). Raised 16.1 -> 16.15 KB for error.403.first_party_session_required. Measured 16.11 KB.",
       "path": "dist/i18n/es.js",
-      "limit": "16.1 KB"
+      "limit": "16.15 KB"
     }
   ],
   "peerDependencies": {

@@ -21,7 +21,7 @@ import type {
   UseMutationResult,
   UseQueryResult,
 } from "@tanstack/react-query";
-import { errorCodePredicate, useActiveSessionReady } from "@stapel/core";
+import { errorCodePredicate, isStapelApiError, useActiveSessionReady } from "@stapel/core";
 import type { StapelApiError } from "@stapel/core";
 import type {
   Payment,
@@ -114,7 +114,7 @@ function text(value: unknown): string {
  * `items` form: still a refusal, with nothing to list. */
 export function referenceNotPayable(error: unknown): ReferenceNotPayable | null {
   if (!isReferenceNotPayable(error)) return null;
-  const params = (error as { readonly params?: Readonly<Record<string, unknown>> }).params ?? {};
+  const params: Readonly<Record<string, unknown>> = isStapelApiError(error) ? error.params : {};
   if (typeof params["reason"] === "string" && params["reason"] !== "") {
     return {
       kind: "claim",
