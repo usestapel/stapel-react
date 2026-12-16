@@ -44,6 +44,12 @@ export interface AnalyticsProvider {
   ): void | Promise<void>;
   page?(name: string, props?: Record<string, unknown>): void | Promise<void>;
   flush?(): void | Promise<void>;
+  /**
+   * Called synchronously for every event the facade accepts (after consent,
+   * rate cap and the prop guards), before batching. For in-process
+   * observers such as a test recorder; delivery still goes through `track`.
+   */
+  capture?(event: AnalyticsEvent): void;
 }
 
 export interface AnalyticsBatchOptions {
@@ -55,6 +61,13 @@ export interface AnalyticsBatchOptions {
   readonly maxAttempts?: number;
   /** Base of the exponential retry backoff, ms. Default 500. */
   readonly backoffBaseMs?: number;
+}
+
+export interface AnalyticsRateLimit {
+  /** Events per name accepted within one window. Default 20. */
+  readonly max?: number;
+  /** Window length, ms. Default 10000. */
+  readonly windowMs?: number;
 }
 
 export interface AnalyticsOptions {
@@ -73,6 +86,20 @@ export interface AnalyticsOptions {
   readonly consent?: ConsentState;
   /** PII guard mode for prop/trait values. Default `"strip"`. */
   readonly piiGuard?: PiiGuardMode;
+  /**
+   * Free-text guard for `track` props: a string value longer than 64
+   * characters or holding whitespace is not a declared fact but user text,
+   * and is rejected with `stapel.analytics pii rejected <name> <prop>`.
+   * `"drop"` removes the prop; `"throw"` throws from `track`. Default:
+   * `"throw"` when `NODE_ENV` is `"test"`, else `"drop"`.
+   */
+  readonly freeText?: "drop" | "throw";
+  /**
+   * Per-name rate cap for `track`: at most `max` events per `windowMs`
+   * (default 20 per 10 000 ms). Drops are counted and logged once per window
+   * as `stapel.analytics throttled <name> <n>`. `false` disables the cap.
+   */
+  readonly rateLimit?: AnalyticsRateLimit | false;
   readonly batch?: AnalyticsBatchOptions;
   /** Storage key prefix for the offline queue + consent. Default `"stapel-analytics"`. */
   readonly persistKey?: string;

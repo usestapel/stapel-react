@@ -68,6 +68,33 @@ export interface EventDef<
   readonly __props?: Props;
 }
 
+/**
+ * A mark: a declared identity that tags an element but records nothing — a
+ * landmark a test reads (a status chip, a total), a control that steps a flow
+ * machine (the machine records), or an element under a closed opt-out.
+ * Declared by `defineMark` in `@stapel/analytics`; projected into
+ * `events.json` with `kind: "mark"` by the same static extractor as events.
+ */
+export interface MarkDef<Name extends string = string> {
+  readonly name: Name;
+  readonly description: string;
+  readonly kind: "mark";
+}
+
+/** What a recorded interaction was, set by the seam from the handler it wrapped. */
+export type InteractionKind =
+  | "click"
+  | "long_press"
+  | "toggle"
+  | "select"
+  | "submit"
+  | "edit"
+  | "drag"
+  | "swipe"
+  | "scroll"
+  | "refresh"
+  | "key";
+
 /** Any event definition, regardless of its name or prop shape. */
 export type AnyEventDef = EventDef<string, Record<string, unknown>>;
 

@@ -48,6 +48,13 @@ export interface StapelProviderProps {
   /** Analytics facade (`@stapel/analytics` or your own impl of the seam). */
   readonly analytics?: Analytics;
   /**
+   * Emit `data-testid` from the interaction seam (`useInteraction()` in
+   * `@stapel/analytics`). Default false. The scaffold passes
+   * `testIds={import.meta.env.VITE_STAPEL_TEST_IDS === "1"}`: dev and e2e
+   * builds set the variable, production does not.
+   */
+  readonly testIds?: boolean;
+  /**
    * Escape hatch: bring your own TanStack `QueryClient`; it is still wrapped
    * with Stapel persistence (per-user namespaces, purge).
    */
@@ -140,6 +147,7 @@ export function StapelProvider(props: StapelProviderProps): ReactElement {
     <StapelConfigProvider
       config={config}
       {...(props.analytics !== undefined ? { analytics: props.analytics } : {})}
+      {...(props.testIds !== undefined ? { testIds: props.testIds } : {})}
     >
       <QueryClientProvider client={defaults.query.queryClient}>
         <I18nProvider i18n={defaults.i18n}>{props.children}</I18nProvider>
