@@ -49,7 +49,7 @@
     },
     {
       "package": "@stapel/auth-react",
-      "version": "0.32.0",
+      "version": "0.33.0",
       "entries": [
         {
           "id": "auth.login",
@@ -224,7 +224,7 @@
     },
     {
       "package": "@stapel/billing-react",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "entries": [
         {
           "id": "account.billing",
@@ -339,7 +339,7 @@
     },
     {
       "package": "@stapel/chat-react",
-      "version": "0.26.1",
+      "version": "0.27.0",
       "entries": [
         {
           "id": "chat.conversations",
