@@ -1,17 +1,15 @@
-// Pure library behind gen-events.mjs (frontend-guardrails §3.1). Two sources
-// feed a package's event registry, and both are STATIC — no app code runs:
+// The static extractor behind `stapel-events` (this package's bin) and the
+// monorepo's gen-events.mjs. Two sources feed a registry, both STATIC — no
+// app code runs:
 //
-//   1. defineEvent() call sites            → the `defined` catalog (app/lib
-//      events with literal name/description/per-prop meta). Extracted via the
-//      TypeScript AST; the `stapel/event-literal-meta` lint (G4) keeps the
-//      arguments literal so this extraction stays possible.
-//   2. flows.json (already drift-gated)    → the `flows` catalog: the
-//      auto-instrumented funnels a pair's machines emit as `flow.<id>.<step>`
-//      with a `phase` prop (analytics-standard §1.2). Library events are NOT
-//      redeclared with defineEvent — their source is flows.json, so they are
-//      projected from there (§3.1).
+//   1. defineEvent() / defineMark() call sites → declarations with literal
+//      name / description / per-prop meta and `kind: "event" | "mark"`,
+//      read from the TypeScript AST. A declaration the AST cannot read is a
+//      problem, never silently skipped by `stapel-events`.
+//   2. flows.json (monorepo pairs only)        → the auto-instrumented
+//      `flow.<id>.<step>` funnels a pair's machines emit with a `phase` prop.
 //
-// Everything is deterministic and byte-stable for the drift gate.
+// Everything is deterministic and byte-stable for the drift gates.
 import ts from "typescript";
 
 /** FlowStepPhase in @stapel/core — the closed set a funnel step reports. */
@@ -89,13 +87,31 @@ function parseProps(propsNode) {
   return out;
 }
 
+const DECLARERS = { defineEvent: "event", defineMark: "mark" };
+
+/** A prop spec is literal when its builder and every argument are literals. */
+function literalPropSpec(node) {
+  const spec = parsePropSpec(node);
+  if (spec === null) return null;
+  const args = node.arguments;
+  const literal =
+    spec.options !== undefined
+      ? ts.isArrayLiteralExpression(args[0]) &&
+        args[0].elements.every((e) => ts.isStringLiteralLike(e)) &&
+        literalText(args[1]) !== null
+      : literalText(args[0]) !== null;
+  return literal ? spec : null;
+}
+
 /**
- * Extract every `defineEvent({ ... })` declaration from one source file.
- * Returns [{ name, description, props, flow?, source:{file,line} }], sorted by
- * name. `fileName` is recorded verbatim (pass a repo-relative path for stable
- * output).
+ * Extract every `defineEvent({ ... })` and `defineMark({ ... })` declaration
+ * from one source file, and every declaration the extractor cannot read
+ * statically. Returns `{ declarations, problems }`: declarations are
+ * `{ name, description, props, kind: "event" | "mark", flow?, source:{file,line} }`
+ * sorted by name; problems are `{ file, line, message }`. `fileName` is
+ * recorded verbatim (pass a repo-relative path for stable output).
  */
-export function extractDefinedEvents(sourceText, fileName) {
+export function extractDeclarations(sourceText, fileName) {
   const sf = ts.createSourceFile(
     fileName,
     sourceText,
@@ -103,34 +119,119 @@ export function extractDefinedEvents(sourceText, fileName) {
     true,
     fileName.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
-  const events = [];
+  const declarations = [];
+  const problems = [];
   const visit = (node) => {
     if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === "defineEvent" &&
-      node.arguments.length === 1 &&
-      ts.isObjectLiteralExpression(node.arguments[0])
+      Object.hasOwn(DECLARERS, node.expression.text)
     ) {
+      const callee = node.expression.text;
+      const kind = DECLARERS[callee];
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+      const fail = (message) =>
+        problems.push({ file: fileName, line: line + 1, message: `${callee}: ${message}` });
       const arg = node.arguments[0];
-      const name = stringProp(arg, "name");
-      const description = stringProp(arg, "description");
-      if (name !== null && description !== null) {
+      if (node.arguments.length !== 1 || !ts.isObjectLiteralExpression(arg)) {
+        fail("the argument must be one object literal");
+      } else if (arg.properties.some((p) => !ts.isPropertyAssignment(p))) {
+        fail("spread, shorthand and method members are not literal");
+      } else {
+        const name = stringProp(arg, "name");
+        const description = stringProp(arg, "description");
+        const flowNode = propInitializer(arg, "flow");
         const flow = stringProp(arg, "flow");
-        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-        events.push({
-          name,
-          description,
-          props: parseProps(propInitializer(arg, "props")),
-          ...(flow !== null ? { flow } : {}),
-          source: { file: fileName, line: line + 1 },
-        });
+        const propsNode = propInitializer(arg, "props");
+        if (name === null) fail("`name` must be a string literal");
+        else if (description === null) fail(`"${name}": \`description\` must be a string literal`);
+        else if (flowNode !== null && flow === null) fail(`"${name}": \`flow\` must be a string literal`);
+        else if (kind === "mark" && propsNode !== null) fail(`"${name}": a mark declares no props`);
+        else if (propsNode !== null && !ts.isObjectLiteralExpression(propsNode)) {
+          fail(`"${name}": \`props\` must be an object literal`);
+        } else {
+          const bad = propsNode
+            ? propsNode.properties.filter(
+                (p) => !ts.isPropertyAssignment(p) || literalPropSpec(p.initializer) === null
+              )
+            : [];
+          if (bad.length > 0) {
+            fail(`"${name}": every prop must be prop.<type>("literal description")`);
+          } else {
+            declarations.push({
+              name,
+              description,
+              props: parseProps(propsNode),
+              kind,
+              ...(flow !== null ? { flow } : {}),
+              source: { file: fileName, line: line + 1 },
+            });
+          }
+        }
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return events.sort((a, b) => a.name.localeCompare(b.name));
+  declarations.sort((a, b) => a.name.localeCompare(b.name));
+  return { declarations, problems };
+}
+
+/**
+ * The declarations of one source file (events and marks), sorted by name; a
+ * declaration that is not statically readable is skipped (see
+ * {@link extractDeclarations} for the problems).
+ */
+export function extractDefinedEvents(sourceText, fileName) {
+  return extractDeclarations(sourceText, fileName).declarations;
+}
+
+/** The grammar of event and mark names (interaction canon §2.1). */
+export const NAME_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,5}$/;
+
+/**
+ * Name problems across all declarations of an app: grammar, a name declared
+ * twice, a mark and an event sharing a name.
+ */
+export function nameProblems(declarations) {
+  const problems = [];
+  const seen = new Map();
+  for (const d of declarations) {
+    const at = { file: d.source.file, line: d.source.line };
+    if (!NAME_RE.test(d.name)) {
+      problems.push({ ...at, message: `"${d.name}" does not match ${NAME_RE.source}` });
+    }
+    const first = seen.get(d.name);
+    if (first !== undefined) {
+      problems.push({
+        ...at,
+        message: `"${d.name}" is already declared at ${first.source.file}:${first.source.line}`,
+      });
+    } else {
+      seen.set(d.name, d);
+    }
+  }
+  return problems;
+}
+
+/**
+ * The app projection `stapel-events` writes, the schema stapel-tools and
+ * stapel-kmp share: `{ events: [{ name, description, props, kind, flow?, file, line }] }`
+ * sorted by name.
+ */
+export function appEventsJson(declarations) {
+  const events = [...declarations]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((d) => ({
+      name: d.name,
+      description: d.description,
+      props: d.props,
+      kind: d.kind,
+      ...(d.flow !== undefined ? { flow: d.flow } : {}),
+      file: d.source.file,
+      line: d.source.line,
+    }));
+  return { events };
 }
 
 // ── flow funnel projection (flows.json) ─────────────────────────────────────
@@ -191,6 +292,7 @@ export function manifestEvents(eventsJson) {
           s.options ? `${s.type}(${s.options.join("|")})` : s.type,
         ])
       ),
+      kind: e.kind ?? "event",
       ...(e.flow ? { flow: e.flow } : {}),
     })),
     flows: eventsJson.flows.map((f) => ({
@@ -208,7 +310,8 @@ export function renderLlmsEvents(eventsJson) {
   if (eventsJson.defined.length > 0) {
     for (const e of eventsJson.defined) {
       const props = Object.keys(e.props).join(", ");
-      L.push(`- ${e.name}: ${e.description}${props ? ` {${props}}` : ""}`);
+      const mark = e.kind === "mark" ? " (mark)" : "";
+      L.push(`- ${e.name}${mark}: ${e.description}${props ? ` {${props}}` : ""}`);
     }
   } else {
     L.push(
@@ -223,16 +326,16 @@ export function renderLlmsEvents(eventsJson) {
   }
   L.push("");
   L.push("```tsx");
-  L.push("// Typed event + tracked() click (the one right way; §3.1).");
+  L.push("// Declared identity + the interaction seam (the one right way).");
   L.push("const planSelected = defineEvent({");
   L.push('  name: "pricing.plan.selected",');
   L.push('  description: "User picked a plan",');
   L.push('  props: { plan: prop.oneOf(["free", "pro", "team"], "Plan code") },');
   L.push("});");
-  L.push("const { tracked } = useTracked();");
-  L.push("<Button onClick={tracked(planSelected, { plan }, startCheckout)} />");
-  L.push("// A click that STEPS a flow machine is already instrumented — mark it");
-  L.push('// data-analytics="flow" instead; tracked() on top double-counts (§3.2).');
+  L.push("const ix = useInteraction();");
+  L.push("<Button {...ix(planSelected, { onClick: startCheckout }, { key: plan, props: { plan } })} />");
+  L.push("// A click that STEPS a flow machine is already instrumented: tag it with");
+  L.push("// ix.flow(mark, { onClick }) instead; ix(…) on top double-counts.");
   L.push("```");
   return L;
 }

@@ -105,3 +105,53 @@ export function stapelCollectorProvider(
     },
   };
 }
+
+/** One recorded interaction as the test helpers read it. */
+export interface RecordedInteraction {
+  readonly name: string;
+  readonly props: Record<string, unknown>;
+  readonly ts: number;
+}
+
+/** The in-memory log of {@link recordingProvider}. */
+export interface RecordingProvider extends AnalyticsProvider {
+  /** Every `track` event accepted by the facade, in order. */
+  readonly events: readonly RecordedInteraction[];
+  /** Forget what was recorded. */
+  clear(): void;
+}
+
+export interface RecordingProviderOptions {
+  /**
+   * Expose the log as `window.__stapelInteractions` for e2e helpers
+   * (`@stapel/analytics/testing`). Pass the same flag as the provider's
+   * `testIds`; a production build leaves it off.
+   */
+  readonly expose?: boolean;
+}
+
+/**
+ * Keeps every accepted `track` event in memory at capture time (no batching,
+ * no consent wait), so a test can assert "recorded exactly once" right after
+ * the act. Delivery to other providers is unaffected.
+ */
+export function recordingProvider(
+  options: RecordingProviderOptions = {}
+): RecordingProvider {
+  const events: RecordedInteraction[] = [];
+  if (options.expose === true && typeof window !== "undefined") {
+    (window as unknown as { __stapelInteractions?: RecordedInteraction[] }).__stapelInteractions =
+      events;
+  }
+  return {
+    events,
+    clear: () => {
+      events.length = 0;
+    },
+    capture: (event) => {
+      if (event.kind !== "track") return;
+      events.push({ name: event.name, props: event.props, ts: event.ts });
+    },
+    track: () => undefined,
+  };
+}

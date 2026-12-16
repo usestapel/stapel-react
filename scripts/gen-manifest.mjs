@@ -28,7 +28,7 @@
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { manifestEvents, renderLlmsEvents } from "./events-lib.mjs";
+import { manifestEvents, renderLlmsEvents } from "../packages/analytics/bin/events-lib.mjs";
 import { manifestDemos, renderLlmsDemos } from "./demos-lib.mjs";
 import {
   parseKeyFactory,

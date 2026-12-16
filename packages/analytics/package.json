@@ -1,7 +1,7 @@
 {
   "name": "@stapel/analytics",
   "version": "0.2.0",
-  "description": "Stapel analytics facade implementation: consent gate, PII guard, offline queue, provider fan-out (console + Stapel collector), typed defineEvent/tracked. The type seam it implements lives in @stapel/core.",
+  "description": "Stapel analytics facade implementation: consent gate, PII guard, rate cap, offline queue, provider fan-out (console + Stapel collector), typed defineEvent/tracked, the interaction seam (useInteraction, defineMark, test ids) and the stapel-events extractor. The type seam it implements lives in @stapel/core.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -17,11 +17,16 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src",
+    "bin",
     "tsconfig.json",
     "README.md"
   ],
@@ -33,13 +38,25 @@
   },
   "size-limit": [
     {
+      "name": "index -- facade + interaction seam. Measured 2.73 KB at 0.2.0 and 4.79 KB with useInteraction, the scroll sampler, the rate cap and the free-text guard; the 6 KB line holds.",
       "path": "dist/index.js",
       "limit": "6 KB"
+    },
+    {
+      "name": "testing -- e2e helpers over the seam (act/see/scenario/coverage), Node-side, never in an app bundle. Measured 842 B.",
+      "path": "dist/testing.js",
+      "limit": "1 KB"
     }
   ],
   "peerDependencies": {
-    "@stapel/core": ">=0.5.0 <1.0.0",
-    "react": ">=19"
+    "@stapel/core": ">=0.35.0 <1.0.0",
+    "react": ">=19",
+    "typescript": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@size-limit/preset-small-lib": "^11.2.0",
@@ -48,6 +65,7 @@
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "antd": "^6.5.0",
     "jsdom": "^26.1.0",
     "msw": "^2.10.2",
     "react": "^19.1.0",
@@ -61,5 +79,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "bin": {
+    "stapel-events": "./bin/stapel-events.mjs"
   }
 }

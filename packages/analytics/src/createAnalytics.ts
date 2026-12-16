@@ -1,7 +1,8 @@
 import { defaultPersistStorage } from "@stapel/core";
 import type { PersistStorage } from "@stapel/core";
-import { guardPii } from "./pii.js";
+import { guardFreeText, guardPii } from "./pii.js";
 import { sha256Hex } from "./hash.js";
+import { devEnabled, nodeEnv } from "./env.js";
 import type { AnyEventDef } from "@stapel/core";
 import type {
   Analytics,
@@ -15,19 +16,6 @@ import type {
 /** Exponential backoff delay for a batch delivery attempt (1-based). */
 export function backoffDelay(attempt: number, baseMs: number): number {
   return Math.min(30_000, baseMs * 2 ** Math.max(0, attempt - 1));
-}
-
-/** Whether dev-only diagnostics run — off in production bundles. */
-function devEnabled(): boolean {
-  // Read process.env via globalThis so core needs no @types/node; bundlers
-  // (Vite/webpack) statically replace `process.env.NODE_ENV`, so this
-  // dead-code-eliminates to `false` in production builds.
-  const env = (
-    globalThis as {
-      process?: { env?: Record<string, string | undefined> };
-    }
-  ).process?.env;
-  return !env || env["NODE_ENV"] !== "production";
 }
 
 interface InflightBatch {
@@ -71,6 +59,14 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   const flushIntervalMs = options.batch?.flushIntervalMs ?? 10_000;
   const maxAttempts = options.batch?.maxAttempts ?? 5;
   const backoffBaseMs = options.batch?.backoffBaseMs ?? 500;
+  const freeTextMode =
+    options.freeText ?? (nodeEnv() === "test" ? "throw" : "drop");
+  const rateMax =
+    options.rateLimit === false ? Infinity : (options.rateLimit?.max ?? 20);
+  const rateWindowMs =
+    options.rateLimit === false ? 0 : (options.rateLimit?.windowMs ?? 10_000);
+  /** Per-name rate window: start, accepted count, dropped count. */
+  const windows = new Map<string, { start: number; count: number; dropped: number }>();
 
   const eventsKey = `${persistKey}:events`;
   const consentKey = `${persistKey}:consent`;
@@ -84,6 +80,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   const warnedPii = new Set<string>();
   const warnedRegistry = new Set<string>();
   const warnedDouble = new Set<string>();
+  const warnedFreeText = new Set<string>();
   /** Dev-only: the tracked() event name whose handler is currently running. */
   let trackedScopeName: string | null = null;
   /** In-flight async work (identify hashing, persist writes) awaited by flush. */
@@ -160,6 +157,13 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       ts: Date.now(),
     };
     queue.push(event);
+    for (const provider of providers.values()) {
+      try {
+        provider.capture?.(event);
+      } catch {
+        // An observer never breaks the facade.
+      }
+    }
     schedulePersist();
     if (consent === "granted" && queue.length >= maxSize) {
       void flush();
@@ -203,7 +207,40 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     return false;
   }
 
+  function reportThrottled(): void {
+    for (const [name, window] of windows) {
+      if (window.dropped > 0) {
+        console.warn(`stapel.analytics throttled ${name} ${String(window.dropped)}`);
+        window.dropped = 0;
+      }
+    }
+  }
+
+  /** Rate cap: true when `name` may record now (counts the admission). */
+  function admit(name: string): boolean {
+    if (rateMax === Infinity) return true;
+    const now = Date.now();
+    let window = windows.get(name);
+    if (window !== undefined && now - window.start >= rateWindowMs) {
+      if (window.dropped > 0) {
+        console.warn(`stapel.analytics throttled ${name} ${String(window.dropped)}`);
+      }
+      window = undefined;
+    }
+    if (window === undefined) {
+      window = { start: now, count: 0, dropped: 0 };
+      windows.set(name, window);
+    }
+    if (window.count < rateMax) {
+      window.count += 1;
+      return true;
+    }
+    window.dropped += 1;
+    return false;
+  }
+
   async function flush(): Promise<void> {
+    reportThrottled();
     await ready;
     const ops = pendingOps;
     pendingOps = [];
@@ -271,10 +308,10 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       if (!warnedDouble.has(key)) {
         warnedDouble.add(key);
         console.warn(
-          `[stapel analytics] double-count: tracked("${trackedScopeName}") wraps a ` +
-            `handler that also steps flow "${name}". A flow-stepping click is already ` +
-            `instrumented — drop the tracked() wrapper and mark the element ` +
-            `data-analytics="flow" (frontend-guardrails §3.2).`
+          `[stapel analytics] double-count: "${trackedScopeName}" is recorded by a ` +
+            `wrapper (ix(…) / tracked()) around a handler that also steps flow "${name}". ` +
+            `A flow-stepping control is already instrumented: tag it with ` +
+            `ix.flow(mark, handlers) instead (interaction canon §2.3).`
         );
       }
     }
@@ -285,7 +322,14 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
           "(analytics-standard §1.1) — delivered anyway; declare it in events.json."
       );
     }
-    enqueue("track", name, guardPii(name, props ?? {}, piiMode, warnedPii));
+    const guarded = guardFreeText(
+      name,
+      guardPii(name, props ?? {}, piiMode, warnedPii),
+      freeTextMode,
+      warnedFreeText
+    );
+    if (!admit(name)) return;
+    enqueue("track", name, guarded);
   }
 
   function page(name: string, props?: Record<string, unknown>): void {

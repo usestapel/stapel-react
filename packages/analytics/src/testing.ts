@@ -1,0 +1,187 @@
+// @stapel/analytics/testing: e2e helpers over the interaction seam (canon
+// §5.2). No Playwright dependency: `page` is taken structurally, so the same
+// helpers serve any driver with `getByTestId` and `evaluate`.
+import { testId } from "./marks.js";
+import type { TestIdKey } from "./marks.js";
+
+/** The part of a locator `act` performs on by default. */
+export interface ActLocator {
+  click(): Promise<unknown>;
+}
+
+/** The part of a page the helpers use (a Playwright `Page` fits). */
+export interface TestPage<L = ActLocator> {
+  getByTestId(id: string): L;
+  evaluate(fn: () => unknown): Promise<unknown>;
+}
+
+/** A declaration the helpers locate by: an event or a mark. */
+export interface Declared {
+  readonly name: string;
+  readonly kind?: "mark";
+}
+
+/** The test id of a declaration (`name` or `name#key`). */
+export function tid(def: Declared, key?: TestIdKey): string {
+  return testId(def, key);
+}
+
+/** One line of `coverage.jsonl`. */
+export interface CoverageLine {
+  readonly scenario: string;
+  readonly variant: string;
+  readonly id: string;
+  readonly kind: "event" | "mark";
+}
+
+/** The scenario a page is running, set by {@link bindScenario}. */
+export interface ScenarioBinding {
+  readonly scenario: string;
+  readonly variant: string;
+}
+
+const bindings = new WeakMap<object, ScenarioBinding>();
+
+/** Attribute every following `act` / `see` on `page` to a scenario variant. */
+export function bindScenario(page: object, binding: ScenarioBinding): void {
+  bindings.set(page, binding);
+}
+
+function processEnv(): Record<string, string | undefined> {
+  return (
+    (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}
+  );
+}
+
+/** Where coverage lines go: `$STAPEL_UICANON_COVERAGE` or `build/ui-canon/coverage.jsonl`. */
+export function coveragePath(): string {
+  return processEnv()["STAPEL_UICANON_COVERAGE"] ?? "build/ui-canon/coverage.jsonl";
+}
+
+interface NodeFs {
+  mkdir(path: string, options: { recursive: boolean }): Promise<unknown>;
+  appendFile(path: string, data: string): Promise<void>;
+}
+
+/** Append one line to the coverage file (Node only). */
+export async function writeCoverage(line: CoverageLine): Promise<void> {
+  const fsModule = "node:fs/promises";
+  const fs = (await import(/* @vite-ignore */ fsModule)) as NodeFs;
+  const path = coveragePath();
+  const slash = path.lastIndexOf("/");
+  if (slash > 0) await fs.mkdir(path.slice(0, slash), { recursive: true });
+  await fs.appendFile(path, `${JSON.stringify(line)}\n`);
+}
+
+async function cover(page: object, def: Declared): Promise<void> {
+  const binding = bindings.get(page);
+  if (binding === undefined) return;
+  await writeCoverage({
+    scenario: binding.scenario,
+    variant: binding.variant,
+    id: def.name,
+    kind: def.kind === "mark" ? "mark" : "event",
+  });
+}
+
+/** Names recorded so far, from `window.__stapelInteractions`. */
+async function recordedNames(page: TestPage<unknown>): Promise<readonly string[]> {
+  const names = await page.evaluate(() => {
+    const log = (window as unknown as { __stapelInteractions?: { name: string }[] })
+      .__stapelInteractions;
+    return log === undefined ? null : log.map((entry) => entry.name);
+  });
+  if (!Array.isArray(names)) {
+    throw new Error(
+      "stapel act: window.__stapelInteractions is absent; the app needs " +
+        "recordingProvider({ expose: true }) and <StapelProvider testIds>"
+    );
+  }
+  return names as string[];
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+export interface ActOptions<L> {
+  /** Instance key of the element. */
+  readonly key?: TestIdKey;
+  /** What to do with the located element. Default: `click()`. */
+  readonly perform?: (locator: L) => Promise<unknown>;
+  /** How long to wait for the record, ms. Default 5000. */
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Locate the element of `event` by test id, perform (default: click), and
+ * assert the event was recorded exactly once. Returns the locator.
+ */
+export async function act<L = ActLocator>(
+  page: TestPage<L>,
+  event: Declared,
+  opts: ActOptions<L> = {}
+): Promise<L> {
+  const id = testId(event, opts.key);
+  const count = (names: readonly string[]): number =>
+    names.filter((name) => name === event.name).length;
+  const before = count(await recordedNames(page));
+  const locator = page.getByTestId(id);
+  if (opts.perform !== undefined) {
+    await opts.perform(locator);
+  } else {
+    await (locator as unknown as ActLocator).click();
+  }
+  const deadline = Date.now() + (opts.timeoutMs ?? 5000);
+  let now = count(await recordedNames(page));
+  while (now === before && Date.now() < deadline) {
+    await sleep(50);
+    now = count(await recordedNames(page));
+  }
+  if (now - before !== 1) {
+    throw new Error(
+      `stapel act ${id}: expected exactly one new "${event.name}" record, got ${String(now - before)}`
+    );
+  }
+  await cover(page, event);
+  return locator;
+}
+
+/** Locate a mark (or an event's element) by test id. */
+export async function see<L>(page: TestPage<L>, mark: Declared, key?: TestIdKey): Promise<L> {
+  await cover(page, mark);
+  return page.getByTestId(testId(mark, key));
+}
+
+/** A parsed scenario entry (canon §5.1), the fields the title needs. */
+export interface ScenarioEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly tags?: readonly string[];
+  readonly variants?: readonly string[];
+}
+
+/** Playwright's `test(title, details, body)` details. */
+export interface ScenarioDetails {
+  readonly tag: string[];
+  readonly annotation: { type: string; description: string }[];
+}
+
+/**
+ * The `[title, details]` pair of one scenario variant: the title starts with
+ * the id (`KEY-17-S04`, or `KEY-17-S04.phone` for a variant after the first).
+ */
+export function scenario(def: ScenarioEntry, variant?: string): [string, ScenarioDetails] {
+  const suffixed =
+    variant !== undefined && variant !== (def.variants?.[0] ?? variant)
+      ? `${def.id}.${variant}`
+      : def.id;
+  return [
+    `${suffixed} ${def.title}`,
+    {
+      tag: (def.tags ?? []).map((tagName) => `@${tagName}`),
+      annotation: [{ type: "scenario", description: suffixed }],
+    },
+  ];
+}

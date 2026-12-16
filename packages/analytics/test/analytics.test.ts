@@ -332,6 +332,7 @@ describe("PII guard", () => {
       providers: { provider },
       consent: "granted",
       storage: memoryStorage(),
+      freeText: "drop",
     });
     analytics.track("signup.completed", {
       email: "ada@example.com",
@@ -342,10 +343,10 @@ describe("PII guard", () => {
     analytics.track("signup.completed", { email: "second@example.com" });
     await analytics.flush();
 
+    // `note` holds whitespace: free text, dropped by the free-text guard.
     expect(provider.tracked[0]?.props).toEqual({
       email: "[redacted]",
       phone: "[redacted]",
-      note: "hello world",
       nested: { contact: "[redacted]" },
     });
     const piiWarnings = warnSpy.mock.calls.filter((call) =>

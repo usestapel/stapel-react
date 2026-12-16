@@ -64,3 +64,38 @@ export function guardPii(
   }
   return guarded;
 }
+
+/** The longest string prop value that can still be a declared fact. */
+export const FREE_TEXT_MAX = 64;
+
+/** True for a string prop value that reads as user text rather than a fact. */
+export function isFreeText(value: string): boolean {
+  return value.length > FREE_TEXT_MAX || /\s/.test(value);
+}
+
+/**
+ * Free-text guard for `track` props (interaction canon §2.4): a top-level
+ * string value longer than {@link FREE_TEXT_MAX} characters or holding
+ * whitespace is dropped (`"drop"`) or refused (`"throw"`), with the marker
+ * `stapel.analytics pii rejected <event> <prop>` once per event and prop.
+ */
+export function guardFreeText(
+  eventName: string,
+  props: Record<string, unknown>,
+  mode: "drop" | "throw",
+  warned: Set<string>
+): Record<string, unknown> {
+  const rejected = new Set<string>();
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value !== "string" || !isFreeText(value)) continue;
+    const marker = `stapel.analytics pii rejected ${eventName} ${key}`;
+    if (mode === "throw") throw new Error(marker);
+    if (!warned.has(marker)) {
+      warned.add(marker);
+      console.warn(marker);
+    }
+    rejected.add(key);
+  }
+  if (rejected.size === 0) return props;
+  return Object.fromEntries(Object.entries(props).filter(([key]) => !rejected.has(key)));
+}

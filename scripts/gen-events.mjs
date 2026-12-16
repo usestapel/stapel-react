@@ -25,10 +25,10 @@ import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { resolve, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  extractDefinedEvents,
+  extractDeclarations,
   flowFunnels,
   buildEventsJson,
-} from "./events-lib.mjs";
+} from "../packages/analytics/bin/events-lib.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -79,11 +79,18 @@ async function main() {
 
   const files = (await collectSources(SRC_DIR)).sort();
   const defined = [];
+  const problems = [];
   for (const file of files) {
     const src = await readFile(file, "utf8");
-    if (!src.includes("defineEvent")) continue;
+    if (!src.includes("defineEvent") && !src.includes("defineMark")) continue;
     const rel = relative(PKG_DIR, file);
-    defined.push(...extractDefinedEvents(src, rel));
+    const found = extractDeclarations(src, rel);
+    defined.push(...found.declarations);
+    problems.push(...found.problems);
+  }
+  if (problems.length > 0) {
+    for (const p of problems) console.error(`${PKG_DIR}/${p.file}:${p.line}: ${p.message}`);
+    throw new Error(`gen:events: ${problems.length} non-literal declaration(s)`);
   }
   defined.sort((a, b) => a.name.localeCompare(b.name));
 

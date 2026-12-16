@@ -1,14 +1,25 @@
-import { describe, expect, it } from "vitest";
-// The gen:events extractor lib is repo tooling (scripts/), tested here so the
-// static defineEvent extraction and flows.json projection have unit coverage
-// beyond the drift gate.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+// The extractor behind the `stapel-events` bin and the monorepo's gen:events,
+// tested here so the static extraction, the flows.json projection and the
+// app projection have unit coverage beyond the drift gates.
 import {
+  appEventsJson,
+  extractDeclarations,
+  nameProblems,
+  NAME_RE,
   extractDefinedEvents,
   flowFunnels,
   manifestEvents,
   buildEventsJson,
   FLOW_PHASES,
-} from "../../../scripts/events-lib.mjs";
+} from "../bin/events-lib.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 const SRC = `
 import { defineEvent, prop } from "@stapel/analytics";
@@ -108,5 +119,153 @@ describe("manifestEvents (compact manifest section)", () => {
     expect(plan?.props.seats).toBe("number");
     expect(plan?.flow).toBe("billing.checkout");
     expect(m.flows[0]).toEqual({ flow: "f", event: "flow.f.<step>", steps: 1 });
+  });
+});
+
+describe("marks and non-literal declarations", () => {
+  const MARKS = `
+import { defineEvent, defineMark, prop } from "@stapel/analytics";
+export const status = defineMark({ name: "appeals.detail.status", description: "Status chip" });
+export const opened = defineEvent({
+  name: "appeals.list.item.opened",
+  description: "Opened",
+  props: { state: prop.oneOf(["new", "done"], "State") },
+});
+`;
+
+  it("extracts marks with kind mark and events with kind event", () => {
+    const { declarations, problems } = extractDeclarations(MARKS, "src/events.ts");
+    expect(problems).toEqual([]);
+    expect(declarations.map((d) => [d.name, d.kind])).toEqual([
+      ["appeals.detail.status", "mark"],
+      ["appeals.list.item.opened", "event"],
+    ]);
+    expect(declarations[0]?.props).toEqual({});
+  });
+
+  it.each([
+    ["a variable argument", "const spec = {}; defineEvent(spec);"],
+    ["a computed name", 'const n = "a.b.c"; defineEvent({ name: n, description: "d" });'],
+    ["a template with substitutions", 'const x = "b"; defineMark({ name: `a.${x}.c`, description: "d" });'],
+    ["a spread", 'const base = {}; defineEvent({ ...base, name: "a.b.c", description: "d" });'],
+    ["a non-literal prop description", 'const d = "x"; defineEvent({ name: "a.b.c", description: "d", props: { p: prop.string(d) } });'],
+    ["props on a mark", 'defineMark({ name: "a.b.c", description: "d", props: {} });'],
+  ])("reports %s as a problem", (_label, src) => {
+    const { declarations, problems } = extractDeclarations(src, "src/x.ts");
+    expect(declarations).toEqual([]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.file).toBe("src/x.ts");
+  });
+
+  it("names: grammar, duplicates, and mark/event collisions", () => {
+    const src = `
+defineEvent({ name: "app.opened", description: "two segments" });
+defineEvent({ name: "a.b.c", description: "d" });
+defineMark({ name: "a.b.c", description: "same name as an event" });
+`;
+    const problems = nameProblems(extractDeclarations(src, "src/x.ts").declarations);
+    expect(problems.map((p) => p.message)).toEqual([
+      expect.stringContaining("is already declared"),
+      expect.stringContaining('"app.opened" does not match'),
+    ]);
+    expect(NAME_RE.test("appeals.list.item.opened")).toBe(true);
+    expect(NAME_RE.test("a.b.c.d.e.f.g")).toBe(false);
+  });
+
+  it("manifest entries carry kind", () => {
+    const m = manifestEvents(
+      buildEventsJson({
+        pkg: { name: "@stapel/x", version: "1.0.0" },
+        defined: extractDefinedEvents(MARKS, "src/events.ts"),
+        funnels: [],
+      })
+    );
+    expect(m.defined.map((e: { kind: string }) => e.kind)).toEqual(["mark", "event"]);
+  });
+
+  it("app projection: { events: [{ name, description, props, kind, flow?, file, line }] } sorted by name", () => {
+    const json = appEventsJson(extractDeclarations(MARKS, "src/events.ts").declarations);
+    expect(json).toEqual({
+      events: [
+        { name: "appeals.detail.status", description: "Status chip", props: {}, kind: "mark", file: "src/events.ts", line: 3 },
+        {
+          name: "appeals.list.item.opened",
+          description: "Opened",
+          props: { state: { type: "string", description: "State", options: ["new", "done"] } },
+          kind: "event",
+          file: "src/events.ts",
+          line: 4,
+        },
+      ],
+    });
+  });
+});
+
+describe("(g) stapel-events bin", () => {
+  const bin = resolve(here, "../bin/stapel-events.mjs");
+  let dir = "";
+  const runBin = (...args: string[]): { code: number; err: string } => {
+    try {
+      execFileSync(process.execPath, [bin, ...args], { cwd: dir, stdio: "pipe" });
+      return { code: 0, err: "" };
+    } catch (error) {
+      const e = error as { status: number; stderr: Buffer };
+      return { code: e.status, err: String(e.stderr) };
+    }
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "stapel-events-"));
+    mkdirSync(join(dir, "src", "feature"), { recursive: true });
+    writeFileSync(
+      join(dir, "src", "feature", "events.ts"),
+      `import { defineEvent, defineMark } from "@stapel/analytics";
+export const opened = defineEvent({ name: "appeals.list.item.opened", description: "Opened" });
+export const status = defineMark({ name: "appeals.detail.status", description: "Status" });
+`
+    );
+    writeFileSync(join(dir, "src", "feature", "events.test.ts"), `defineEvent(notLiteral);`);
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("gen writes the projection; --check passes on it", () => {
+    expect(runBin("gen").code).toBe(0);
+    const json = JSON.parse(readFileSync(join(dir, "events.json"), "utf8")) as {
+      events: { name: string; kind: string; file: string }[];
+    };
+    expect(json.events.map((e) => [e.name, e.kind, e.file])).toEqual([
+      ["appeals.detail.status", "mark", "src/feature/events.ts"],
+      ["appeals.list.item.opened", "event", "src/feature/events.ts"],
+    ]);
+    expect(runBin("--check").code).toBe(0);
+  });
+
+  it("--check fails on a hand-edited events.json", () => {
+    runBin("gen");
+    const path = join(dir, "events.json");
+    writeFileSync(path, readFileSync(path, "utf8").replace('"Opened"', '"Opened by hand"'));
+    const result = runBin("--check");
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("is not the projection");
+  });
+
+  it("--check (and gen) fail on a non-literal declaration", () => {
+    runBin("gen");
+    writeFileSync(
+      join(dir, "src", "feature", "dynamic.ts"),
+      `const name = "appeals.list.row.swiped";\nexport const swiped = defineEvent({ name, description: "Swiped" });\n`
+    );
+    const check = runBin("--check");
+    expect(check.code).toBe(1);
+    expect(check.err).toContain("src/feature/dynamic.ts:2: defineEvent:");
+    expect(runBin("gen").code).toBe(1);
+  });
+
+  it("zero files checked is a usage failure, not a pass", () => {
+    const result = runBin("--check", "--src", "nowhere");
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("checked 0 files");
   });
 });
