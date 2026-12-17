@@ -21,8 +21,16 @@
 // there is a plain `eslint-disable`/`eslint-enable` pair (or a single
 // `eslint-disable` line) placed before the whole block; both work as long as
 // the reported location is accurate, which is what this rule guarantees.
-const CYRILLIC = /[\u0400-\u04FF]/;
-const CYRILLIC_RUN = /[\u0400-\u04FF]+/g;
+//
+// Option `scripts`: "cyrillic" (default) or "non-latin" — every letter that is
+// not of the Latin script (Greek, Cyrillic, Han, Arabic, …); Latin with
+// diacritics passes. `canon` sets "non-latin" (owner rule 3: English only).
+const SCRIPTS = {
+  cyrillic: { one: /[\u0400-\u04FF]/, run: /[\u0400-\u04FF]+/g },
+  "non-latin": { one: /(?!\p{Script=Latin})\p{L}/u, run: /(?:(?!\p{Script=Latin})\p{L})+/gu },
+};
+let CYRILLIC = SCRIPTS.cyrillic.one;
+let CYRILLIC_RUN = SCRIPTS.cyrillic.run;
 
 function reportCyrillicRuns(context, lineText, baseLine, baseColumn) {
   CYRILLIC_RUN.lastIndex = 0;
@@ -88,16 +96,25 @@ export default {
       description:
         "Disallow Cyrillic in comments, JSDoc, and identifiers — fleet source is English-only (owner ruling 2026-08-09). Plain string literals are deliberately exempt (i18n catalogs, fixtures).",
     },
-    schema: [],
+    schema: [
+      {
+        type: "object",
+        properties: { scripts: { enum: ["cyrillic", "non-latin"] } },
+        additionalProperties: false,
+      },
+    ],
     messages: {
       cyrillicComment:
-        'Cyrillic in a comment: "{{text}}". Source comments/JSDoc are English-only fleet-wide — move Russian copy to an i18n catalog, or rewrite the comment in English.',
+        'Non-English letters in a comment: "{{text}}". Source comments/JSDoc are English-only fleet-wide — move Russian copy to an i18n catalog, or rewrite the comment in English.',
       cyrillicIdentifier:
-        'Cyrillic in identifier "{{name}}". Identifiers are English-only fleet-wide — rename it.',
+        'Non-English letters in identifier "{{name}}". Identifiers are English-only fleet-wide — rename it.',
     },
   },
   create(context) {
     const sourceCode = context.sourceCode;
+    const script = SCRIPTS[context.options[0]?.scripts ?? "cyrillic"];
+    CYRILLIC = script.one;
+    CYRILLIC_RUN = script.run;
 
     return {
       Program() {

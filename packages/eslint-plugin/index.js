@@ -44,6 +44,10 @@ import noSkinColorLiteral from "./rules/no-skin-color-literal.js";
 import noPinnedCorpusFact from "./rules/no-pinned-corpus-fact.js";
 import noInertTypographyOverride from "./rules/no-inert-typography-override.js";
 import tailwindTokenClasses from "./rules/tailwind-token-classes.js";
+import interactionThroughSeam from "./rules/interaction-through-seam.js";
+import noLiteralTestid from "./rules/no-literal-testid.js";
+import e2eLocatorById from "./rules/e2e-locator-by-id.js";
+import noFixedWait from "./rules/no-fixed-wait.js";
 
 const rules = {
   "no-raw-colors": noRawColors,
@@ -151,6 +155,13 @@ const rules = {
   // the `tailwind` preset; a manifest that is missing or empty is an error on
   // every file, never a silent pass.
   "tailwind-token-classes": tailwindTokenClasses,
+  // The UI interaction canon (owner rules 1-4, 2026-12-17), armed by `canon`:
+  // every user-reactive handler through the interaction seam, test ids only
+  // from the seam, and scenario tests that act by id and never sleep.
+  "interaction-through-seam": interactionThroughSeam,
+  "no-literal-testid": noLiteralTestid,
+  "e2e-locator-by-id": e2eLocatorById,
+  "no-fixed-wait": noFixedWait,
 };
 
 // Read from package.json rather than typed: this is the version ESLint prints
@@ -805,8 +816,117 @@ function tailwindConfig(ruleOptions = {}) {
 
 const tailwind = tailwindConfig();
 
-plugin.configs = { recommended, strict, tailwind };
+// ── The canon (UI interaction and lint canon, 2026-12-17) ────────────────────
+//
+// Owner rules, React side: (1) no hardcoded colour, tokens only; (2) no
+// hardcoded string, i18n keys only; (3) English only in code and comments;
+// (4) everything that reacts to a person goes through the interaction seam,
+// which sends the analytics event and carries the test id. `canon` is
+// `strict` plus every rule that states them, at ERROR. A consumer adopts it in
+// one line and runs `stapel-lint-ratchet` as its lint command, so the findings
+// on the day of adoption become a committed baseline that can only shrink.
+
+/** Copy and mock data live here by path (rule 2 is defined by path, not by judgment). */
+const RESOURCE_FILES = [
+  "**/i18n/**",
+  "**/locales/**",
+  "**/fixtures/**",
+  "**/mocks/**",
+  "**/__mocks__/**",
+  "**/seed/**",
+  "**/scenarios/**",
+  "**/*.fixture.*",
+  "**/*.mock.*",
+];
+
+/** End-to-end and scenario tests (the e2e rules' own scope). */
+const E2E_FILES = [
+  "**/e2e/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/*.e2e.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/playwright/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/tests-e2e/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+];
+
+/** Token sources and the generator's emissions: hex is born here. */
+const TOKEN_SOURCES = [
+  "**/theme/**",
+  "**/tokens/**",
+  "**/stapel-tokens/**",
+  "**/*.theme.{ts,tsx,js,mjs,cjs}",
+  "**/stapel.theme.{ts,tsx,js,mjs,cjs}",
+];
+
+const STORIES = ["**/*.stories.{ts,tsx,js,jsx}"];
+
+/**
+ * The canon preset. `ui`: "antd" (default, builds on `strict`) or "tailwind"
+ * (builds on `tailwindConfig({ manifest })`).
+ *
+ *   import stapel from "@stapel/eslint-plugin";
+ *   export default [ ...tseslint.configs.strict, ...stapel.configs.canon ];
+ *   export default [ ...tseslint.configs.strict, ...stapel.canonConfig({ ui: "tailwind" }) ];
+ */
+function canonConfig({ ui = "antd", manifest } = {}) {
+  if (ui !== "antd" && ui !== "tailwind") throw new Error(`canonConfig: ui must be "antd" or "tailwind", got ${ui}`);
+  const tailwindUi = ui === "tailwind";
+  const base = tailwindUi ? tailwindConfig(manifest ? { manifest } : {}) : strict;
+  const colors = tailwindUi ? { classNames: false } : {};
+  const off = (names) => Object.fromEntries(names.map((name) => [`stapel/${name}`, "off"]));
+  return [
+    ...base,
+    {
+      files: TS_JS,
+      rules: {
+        // Rule 1: a literal that IS a colour, in any position (canvas paint,
+        // chart options, theme overrides).
+        "stapel/no-raw-colors": ["error", { ...colors, anywhere: true }],
+        // Rule 2: any non-ASCII letter in a literal, plus ASCII prose in a
+        // text position; .ts too (error tables, formatter patterns).
+        "stapel/no-hardcoded-text": ["error", { nonAscii: true, textPositions: "extended" }],
+        // Rule 3: every non-Latin script in comments and identifiers.
+        "stapel/no-cyrillic-source": ["error", { scripts: "non-latin" }],
+        // Rule 4: the seam, its test ids, and declarations the extractor reads.
+        "stapel/interaction-through-seam": "error",
+        "stapel/no-literal-testid": "error",
+        "stapel/event-literal-meta": ["error", { seam: true }],
+        // Superseded by interaction-through-seam (its free-text opt-out is
+        // exactly what the canon removes).
+        "stapel/interaction-needs-event": "off",
+        "stapel/clickable-needs-event": "off",
+      },
+    },
+    {
+      files: E2E_FILES,
+      rules: {
+        "stapel/e2e-locator-by-id": "error",
+        "stapel/no-fixed-wait": "error",
+      },
+    },
+    {
+      // Hex is born in the token sources; there only the colour CONTEXTS are
+      // checked, as in `strict`.
+      files: TOKEN_SOURCES,
+      rules: { "stapel/no-raw-colors": ["error", colors] },
+    },
+    {
+      files: STORIES,
+      rules: off(["no-raw-colors"]),
+    },
+    {
+      files: [...TEST_FILES, ...E2E_FILES, ...RESOURCE_FILES],
+      rules: {
+        ...off(["no-hardcoded-text", "no-raw-colors", "no-literal-testid", "interaction-through-seam", "event-literal-meta"]),
+        ...(tailwindUi ? off(["tailwind-token-classes"]) : {}),
+      },
+    },
+  ];
+}
+
+const canon = canonConfig();
+
+plugin.configs = { recommended, strict, tailwind, canon };
 plugin.tailwindConfig = tailwindConfig;
+plugin.canonConfig = canonConfig;
 
 export default plugin;
-export { rules, recommended, strict, tailwind, tailwindConfig };
+export { rules, recommended, strict, tailwind, tailwindConfig, canon, canonConfig };
