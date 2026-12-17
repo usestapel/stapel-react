@@ -79,6 +79,11 @@ export function topLevelDeclarationName(node) {
   if (decl?.type !== "VariableDeclaration") return null;
   const declarator = decl.declarations.find((d) => d.range[0] <= node.range[0] && node.range[1] <= d.range[1]);
   if (!declarator || declarator.id.type !== "Identifier" || !isDataInitializer(declarator.init)) return null;
+  // Code inside the table (a function, a component, JSX) is not data: its copy stays checked.
+  for (let p = node.parent; p && p !== declarator; p = p.parent) {
+    if (["FunctionExpression", "ArrowFunctionExpression", "FunctionDeclaration", "JSXElement", "JSXFragment", "ClassExpression"].includes(p.type)) return null;
+  }
+  if (node.type === "JSXText") return null;
   return declarator.id.name;
 }
 

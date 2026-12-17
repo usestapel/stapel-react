@@ -84,6 +84,29 @@ export function subjectOf(meta, messageId, data) {
   return id;
 }
 
+/**
+ * The source text of what a finding is anchored to — the JSX opening element
+ * around the reported node, else the node itself — whitespace-collapsed, or
+ * null for a report by location only. The ratchet pairs a finding across
+ * hunks only when this whole text is unchanged: the element itself moved.
+ */
+function anchorOf(context, node) {
+  if (!node || !node.range) return null;
+  let anchor = node;
+  for (let p = node; p; p = p.parent) {
+    if (p.type === "JSXOpeningElement") {
+      anchor = p;
+      break;
+    }
+    if (p.type === "JSXElement" || p.type === "JSXFragment" || p.type.endsWith("Statement") || p.type === "Program") break;
+  }
+  try {
+    return context.sourceCode.getText(anchor).replace(/\s+/g, " ").trim();
+  } catch {
+    return null;
+  }
+}
+
 function startOf(descriptor) {
   const loc = descriptor.loc ?? descriptor.node?.loc;
   if (!loc) return null;
@@ -106,7 +129,7 @@ export function withSubjects(name, rule) {
           if (at) {
             const k = subjectKey(file, name, at.line, at.column, descriptor.messageId);
             const list = c.subjects.get(k) ?? [];
-            list.push(subjectOf(rule.meta, descriptor.messageId, descriptor.data));
+            list.push({ subject: subjectOf(rule.meta, descriptor.messageId, descriptor.data), anchor: anchorOf(context, descriptor.node) });
             c.subjects.set(k, list);
           }
         }

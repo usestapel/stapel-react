@@ -253,7 +253,10 @@ describe("--no-growth-vs <ref>", () => {
     const ok = await p.run("--no-growth-vs", "HEAD", "--allow-growth", "vendor table lands, ticket 12");
     expect(ok.code).toBe(0);
     expect(ok.out).toContain("growth ALLOWED (--allow-growth): vendor table lands, ticket 12");
-    expect((await p.runEnv({ STAPEL_LINT_NO_GROWTH_VS: "HEAD", STAPEL_LINT_ALLOW_GROWTH: "env reason" })).out).toContain("env reason");
+    // An override is a flag in the command, never an environment variable.
+    const viaEnv = await p.runEnv({ STAPEL_LINT_NO_GROWTH_VS: "HEAD", STAPEL_LINT_ALLOW_GROWTH: "env reason" });
+    expect(viaEnv.code).toBe(1);
+    expect(viaEnv.out).not.toContain("ALLOWED");
   });
 
   it("an unknown ref is exit 2; a renamed file is not growth", async () => {
@@ -474,6 +477,54 @@ describe("swaps: per-hunk pairing against the file's previous version", () => {
     expect(r.out).toContain("written by this change");
   });
 
+  // A multi-line element whose onClick line is the same text everywhere.
+  const MULTI = [
+    "export const A = ({ send, index }) => (",
+    "  <section>",
+    "    <IconButton",
+    '      icon="send"',
+    "      onClick={() => void send(index)}",
+    "    />",
+    "  </section>",
+    ");",
+    "",
+    "export const B = () => (",
+    "  <section>",
+    "    <span />",
+    "  </section>",
+    ");",
+    "",
+  ].join("\n");
+
+  it("a new element reusing a fixed one's attribute line is a swap, not a move", async () => {
+    const p = await committed(MULTI);
+    // The onClick line leaves A's IconButton; a NEW IconButton with the same onClick line arrives in B.
+    stage(
+      p,
+      MULTI.replace("      onClick={() => void send(index)}\n", "").replace(
+        "    <span />",
+        '    <IconButton\n      icon="reply"\n      onClick={() => void send(index)}\n    />'
+      )
+    );
+    const r = await p.run("--staged");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("written by this change");
+    // Inversion: the full run sees the count hold.
+    expect((await p.run()).code).toBe(0);
+  });
+
+  it("a real move of a multi-line element, re-indented, is not a swap", async () => {
+    const p = await committed(MULTI);
+    stage(
+      p,
+      MULTI.replace('    <IconButton\n      icon="send"\n      onClick={() => void send(index)}\n    />\n', "    <hr />\n").replace(
+        "    <span />",
+        '    <div>\n      <IconButton\n        icon="send"\n        onClick={() => void send(index)}\n      />\n    </div>'
+      )
+    );
+    expect((await p.run("--staged")).code).toBe(0);
+  });
+
   it("--allow-swap never covers a finding beyond the count", async () => {
     const p = await committed();
     stage(p, `${BASE}export const C = () => <p data-testid="c" />;\n`);
@@ -630,16 +681,18 @@ describe("ratchet lib", () => {
     ]);
   });
 
-  it("unpairedAdded: pairs by key within a hunk, across hunks only with the same line text", () => {
+  it("unpairedAdded: pairs by key within a hunk, across hunks only on the same element text", () => {
     const k = (line, subject = "s") => ({ rule: "r", file: "f", subject, line });
-    const diff = { hunks: [{ removed: [{ line: 2, text: "a" }], added: [{ line: 2, text: "b" }] }, { removed: [{ line: 9, text: "x" }], added: [{ line: 20, text: "x" }] }] };
+    const diff = { hunks: [{ removed: [{ line: 2, text: "a" }], added: [{ line: 2, text: "b" }] }, { removed: [{ line: 9, text: "x" }], added: [] }, { removed: [], added: [{ line: 20, text: "x" }] }] };
+    const at = (f, anchor) => ({ ...f, anchor });
     // Same key in the same hunk: a touch.
     expect(unpairedAdded([k(2)], [k(2)], diff).size).toBe(0);
     // Another key in the same hunk: written.
     expect(unpairedAdded([k(2, "t")], [k(2)], diff).size).toBe(1);
-    // Across hunks: the same key AND the same text (a moved line).
-    expect(unpairedAdded([k(20)], [k(9)], diff).size).toBe(0);
-    expect(unpairedAdded([k(20)], [k(2)], diff).size).toBe(1);
+    // Across hunks: the same key AND the same whole element (it moved); an equal line is not enough.
+    expect(unpairedAdded([at(k(20), "<B onClick={f}>")], [at(k(9), "<B onClick={f}>")], diff).size).toBe(0);
+    expect(unpairedAdded([at(k(20), "<B icon=1 onClick={f}>")], [at(k(9), "<B onClick={f}>")], diff).size).toBe(1);
+    expect(unpairedAdded([k(20)], [k(9)], diff).size).toBe(1);
     // A finding on a line the change did not add is never in question.
     expect(unpairedAdded([k(5)], [], diff).size).toBe(0);
   });

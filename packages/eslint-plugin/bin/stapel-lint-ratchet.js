@@ -30,15 +30,15 @@
 // an added line is new unless a finding of the same key sat on a removed line
 // of the same hunk in the file's previous version (lib/ratchet.js
 // unpairedAdded). A touched, re-wrapped or renamed line keeps its findings.
-// `--allow-swap "<reason>"` (env STAPEL_LINT_ALLOW_SWAP) lets such findings
-// pass and prints the reason. A full run cannot see a same-key swap.
+// `--allow-swap "<reason>"` (a flag only, never an env var: an override must
+// show in the command) lets such findings pass and prints the reason. A full run cannot see a same-key swap.
 //
 // `--no-growth-vs <ref>` (env STAPEL_LINT_NO_GROWTH_VS) compares the baseline
 // (the staged one under --staged) with its version at <ref> and fails when the
 // total, a rule's count or a key's count grew (a moved file's entries are not
 // growth). A ref without the file is the first adoption and passes.
-// `--allow-growth "<reason>"` (env STAPEL_LINT_ALLOW_GROWTH) lets growth pass
-// and prints the reason.
+// `--allow-growth "<reason>"` (a flag only) lets growth pass and prints the
+// reason.
 //
 // Exit 0: nothing new, nothing stale, no other error. Exit 1: a new finding
 // (also one silenced by an eslint-disable comment, a warn-level stapel/*
@@ -89,8 +89,9 @@ function args(argv, env) {
     staged: false,
     since: null,
     noGrowthVs: env.STAPEL_LINT_NO_GROWTH_VS || null,
-    allowGrowth: env.STAPEL_LINT_ALLOW_GROWTH ?? null,
-    allowSwap: env.STAPEL_LINT_ALLOW_SWAP ?? null,
+    // Overrides are flags only: visible in the command (hook file, CI file, diff).
+    allowGrowth: null,
+    allowSwap: null,
     paths: [],
   };
   const valued = new Map([
@@ -160,7 +161,7 @@ function collect(results, collector, root) {
     const list = collector.subjects.get(subjectKey(posix(r.filePath), rule, m.line, m.column, m.messageId));
     if (list && list.length > 0) return list.shift();
     out.fallback += 1;
-    return m.messageId ?? "message";
+    return { subject: m.messageId ?? "message", anchor: null };
   };
   for (const r of results) {
     const file = posix(relative(root, r.filePath));
@@ -169,13 +170,16 @@ function collect(results, collector, root) {
       else if (m.ruleId === null) out.notes.push(`${file}:${m.line}:${m.column} ${m.message}`);
       else if (m.ruleId.startsWith("stapel/")) {
         if (m.severity === 1) out.warnLevel += 1;
-        out.findings.push({ rule: m.ruleId, file, subject: subjectFor(r, m), line: m.line, message: m.message });
+        const { subject, anchor } = subjectFor(r, m);
+        out.findings.push({ rule: m.ruleId, file, subject, anchor, line: m.line, message: m.message });
       } else if (m.severity === 2) out.others.push(`${file}:${m.line}:${m.column} ${m.message} (${m.ruleId})`);
     }
     // A finding silenced by an eslint-disable comment is still held, in its own bucket.
     for (const m of r.suppressedMessages ?? []) {
-      if (m.ruleId?.startsWith("stapel/"))
-        out.findings.push({ rule: m.ruleId, file, subject: subjectFor(r, m), suppressed: true, line: m.line, message: m.message });
+      if (m.ruleId?.startsWith("stapel/")) {
+        const { subject, anchor } = subjectFor(r, m);
+        out.findings.push({ rule: m.ruleId, file, subject, anchor, suppressed: true, line: m.line, message: m.message });
+      }
     }
   }
   return out;
@@ -562,7 +566,7 @@ async function gate(opts, root, baselinePath, shown, nowText) {
     return 0;
   }
   console.error(
-    `stapel-lint-ratchet: the baseline may not grow. Fix the findings, or record why with --allow-growth "<reason>" (env STAPEL_LINT_ALLOW_GROWTH).`
+    `stapel-lint-ratchet: the baseline may not grow. Fix the findings, or record why with --allow-growth "<reason>".`
   );
   return 1;
 }

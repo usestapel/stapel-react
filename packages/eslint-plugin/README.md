@@ -235,8 +235,10 @@ file; the no-growth gate catches either. `--no-growth-vs <git-ref>` (env
 <ref>:<path>`) and fails when the total, a rule's count or any key's count
 is higher now (a moved file is not growth). A ref without the file is the
 first adoption and passes with a notice. Growth that is meant passes only
-with `--allow-growth "<reason>"` (env `STAPEL_LINT_ALLOW_GROWTH`), and the
-reason is printed; an empty reason is a usage error.
+with `--allow-growth "<reason>"`, and the reason is printed; an empty reason
+is a usage error. Overrides are flags only, never environment variables: an
+override must show in the command (the hook file, the CI file, the diff).
+`STAPEL_LINT_NO_GROWTH_VS` stays, since it only tightens.
 
 **Modes, and the commands to wire.**
 
@@ -278,13 +280,16 @@ beside a held `data-testid`, `toHaveText` → `toContainText`), a formatter's
 re-wrap, a variable rename, and the other findings of a line whose one finding
 was fixed all keep their findings, while a new element brought in where an
 old one was removed has nothing to pair with. Left over after the hunks, a
-finding still pairs with a removed one of the same key whose line has the
-same text: a block moved elsewhere in the file (reordered components). A
+finding still pairs with a removed one of the same key only when the whole
+reported element (its JSX opening element, whitespace-collapsed) is the same
+in both versions: the element itself moved (reordered components, a
+re-indented block). One equal line is not enough: a new element that reuses a
+fixed one's `onClick={…}` line is a swap. A
 finding this change accepted into the baseline (its key's count there grew
 against the baseline at the diff's base) is not a swap; the no-growth gate
 sees that growth. A swap cannot enter the baseline (its count holds): fix it,
-or let it pass visibly with `--allow-swap "<reason>"` (env
-`STAPEL_LINT_ALLOW_SWAP`), which never covers a finding beyond its key's
+or let it pass visibly with `--allow-swap "<reason>"` (a flag only), which
+never covers a finding beyond its key's
 count.
 
 **Baseline format.** `schema` is the version of the subject vocabulary; this

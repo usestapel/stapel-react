@@ -113,8 +113,9 @@ DATA declarations of those files: a `const` / `let` / `var` (exported or not)
 whose initialiser is an object or array literal, possibly through `as const`
 / `satisfies` / a type assertion, or `new Set(…)` / `new Map(…)` /
 `Object.freeze(…)` of one. A function, class or component is never exempt:
-naming one would exempt all the copy it renders. Only literals inside the
-named tables are exempt; every other literal in the file is checked as
+naming one would exempt all the copy it renders. Inside a named table, a
+function or JSX is code, not data: `const T = { render: () => <p>…</p> }`
+keeps `…` checked. Only the data literals of the named tables are exempt; every other literal in the file is checked as
 before. The two shapes this is for:
 
 1. **A character-folding map** — search normalisation that folds letters

@@ -75,6 +75,9 @@ describe("no-hardcoded-text option allowIn", () => {
     invalid: [
       // Another declaration in the same file is checked.
       { code: `export const FOLD = { "ё": "е" };\nexport const LABEL = "Поиск";`, filename: FOLD_FILE, options, errors: [{ messageId: "nonAscii" }] },
+      // A function or JSX inside a named table is code: its copy stays checked.
+      { code: `export const FOLD = { "ё": "е", render: () => <p>Привет</p> };`, filename: FOLD_FILE.replace(/\.ts$/, ".tsx"), options: [{ nonAscii: true, allowIn: [{ files: "src/search/fold.tsx", declarations: ["FOLD"] }] }], errors: [{ messageId: "nonAscii" }] },
+      { code: `export const FOLD = { "ё": "е", label() { return "Поиск"; } };`, filename: FOLD_FILE, options, errors: [{ messageId: "nonAscii" }] },
       // A named function or component is not a data table: its copy stays checked.
       { code: `export function isQuota(m) { return m === "Превышена квота"; }`, filename: "/p/src/api/errors.ts", options, errors: [{ messageId: "nonAscii" }] },
       { code: `export const Banner = () => <p>Привет</p>;`, filename: "/p/src/Banner.tsx", options, errors: [{ messageId: "nonAscii" }] },

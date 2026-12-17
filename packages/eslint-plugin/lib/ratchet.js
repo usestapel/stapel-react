@@ -259,8 +259,10 @@ const pairKey = (f) => `${f.rule}\t${f.subject}\t${f.suppressed ? "s" : ""}`;
  * removed line of the same hunk pairs with by key — a touched, re-wrapped or
  * renamed line keeps its findings, a line that brings a new element does not.
  * Left over after the hunks, an added finding still pairs with a removed one of
- * the same key whose line has the same text (a block moved elsewhere in the
- * file). → Set of `target` findings.
+ * the same key whose ANCHOR is the same — the whole reported element (its JSX
+ * opening element, else the node), whitespace-collapsed (lib/subjects.js): the
+ * element itself moved elsewhere in the file. One equal line is not enough: a
+ * new element may reuse a fixed one's attribute line. → Set of `target` findings.
  */
 export function unpairedAdded(target, base, fileDiff) {
   const leftAdded = [];
@@ -278,7 +280,7 @@ export function unpairedAdded(target, base, fileDiff) {
   }
   const out = new Set();
   for (const a of leftAdded) {
-    const i = leftRemoved.findIndex((r) => pairKey(r.f) === pairKey(a.f) && r.text === a.text && a.text !== "");
+    const i = leftRemoved.findIndex((r) => pairKey(r.f) === pairKey(a.f) && typeof a.f.anchor === "string" && r.f.anchor === a.f.anchor);
     if (i >= 0) leftRemoved.splice(i, 1);
     else out.add(a.f);
   }
