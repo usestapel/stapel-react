@@ -205,14 +205,26 @@ describe("identify against reset", () => {
   it("a call made while the hash is computed waits for it and carries it", async () => {
     const p = sink();
     const a = createAnalytics({ providers: { p }, consent: "granted", storage: memoryStorage(), hashSalt: "app" });
-    a.identify("A");
-    a.track("right.after.identify", {});
-    a.page("home");
-    await a.flush();
+    // The clock stands still while the calls are made and jumps before the
+    // hash settles, so a time taken at delivery cannot pass for a call's.
+    const start = Date.now();
+    let clock = start;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      a.identify("A");
+      clock += 1;
+      a.track("right.after.identify", {});
+      clock += 1;
+      a.page("home");
+      clock += 60_000;
+      await a.flush();
+    } finally {
+      now.mockRestore();
+    }
     expect(p.got.map((e) => e.name)).toEqual(["identify", "right.after.identify", "home"]);
     for (const event of p.got) expect(event.userHash, event.name).toBe(await sha("appA"));
-    // The time is the call's, not the hash's.
-    expect(p.got[1]?.ts).toBeLessThanOrEqual(p.got[0]?.ts ?? 0);
+    // Each held call keeps its own call time, in call order; none took the delivery time.
+    expect(p.got.map((e) => e.ts)).toEqual([start, start + 1, start + 2]);
   });
 
   it("a call made before identify carries no hash", async () => {
