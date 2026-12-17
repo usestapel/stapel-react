@@ -183,21 +183,83 @@ defineMark({ name: "a.b.c", description: "same name as an event" });
     expect(m.defined.map((e: { kind: string }) => e.kind)).toEqual(["mark", "event"]);
   });
 
-  it("app projection: { events: [{ name, description, props, kind, flow?, file, line }] } sorted by name", () => {
+  it("app projection: { schema: 1, events: [{ name, description, props, kind, flow?, file }] } sorted by name", () => {
     const json = appEventsJson(extractDeclarations(MARKS, "src/events.ts").declarations);
     expect(json).toEqual({
+      schema: 1,
       events: [
-        { name: "appeals.detail.status", description: "Status chip", props: {}, kind: "mark", file: "src/events.ts", line: 3 },
+        { name: "appeals.detail.status", description: "Status chip", props: {}, kind: "mark", file: "src/events.ts" },
         {
           name: "appeals.list.item.opened",
           description: "Opened",
           props: { state: { type: "string", description: "State", options: ["new", "done"] } },
           kind: "event",
           file: "src/events.ts",
-          line: 4,
         },
       ],
     });
+  });
+});
+
+describe("M4: the extractor fails closed", () => {
+  const names = (src: string, file = "src/x.ts"): string[] =>
+    extractDeclarations(src, file).declarations.map((d) => d.name);
+  const problems = (src: string, file = "src/x.ts"): string[] =>
+    extractDeclarations(src, file).problems.map((p) => p.message);
+
+  it("an aliased import is resolved", () => {
+    const src = `import { defineEvent as de } from "@stapel/analytics";
+de({ name: "a.b.aliased", description: "d" });`;
+    expect(names(src)).toEqual(["a.b.aliased"]);
+  });
+
+  it("a namespace import is resolved", () => {
+    const src = `import * as A from "@stapel/analytics";
+A.defineMark({ name: "a.b.ns", description: "d" });`;
+    expect(names(src)).toEqual(["a.b.ns"]);
+  });
+
+  it.each([
+    ["assigned to another name", `import { defineEvent } from "@stapel/analytics"; const de = defineEvent;`],
+    ["passed to a helper", `import { defineEvent } from "@stapel/analytics"; register(defineEvent);`],
+    ["a namespace member passed on", `import * as A from "@stapel/analytics"; wrap(A.defineEvent);`],
+    ["an alias passed on", `import { defineMark as dm } from "@stapel/analytics"; const x = [dm];`],
+  ])("a declarer %s is a problem", (_label, src) => {
+    expect(problems(src)).toEqual([expect.stringContaining("must be called directly")]);
+  });
+
+  it("a wrapping helper with a parameter for the name is a problem", () => {
+    const src = `import { defineEvent } from "@stapel/analytics";
+export function myEvent(name: string) { return defineEvent({ name, description: "d" }); }`;
+    expect(problems(src)).toHaveLength(1);
+  });
+
+  it.each([["x.js"], ["x.jsx"], ["x.mjs"]])("%s files are read", (file) => {
+    const src = `import { defineEvent } from "@stapel/analytics";
+export const e = defineEvent({ name: "a.b.js", description: "d" });
+export const C = () => <button />;`;
+    expect(names(file.endsWith("x") ? src : src.split("\n").slice(0, 2).join("\n"), file)).toEqual([
+      "a.b.js",
+    ]);
+  });
+
+  it("as const and satisfies are unwrapped, not false positives", () => {
+    const src = `import { defineEvent, prop } from "@stapel/analytics";
+defineEvent({ name: "a.b.c" as const, description: "d", props: { s: prop.oneOf(["x", "y"] as const, "S") } } as const);
+defineEvent({ name: "a.b.d", description: "d" } satisfies object);`;
+    expect(problems(src)).toEqual([]);
+    expect(names(src)).toEqual(["a.b.c", "a.b.d"]);
+  });
+
+  it("prop.id projects a pattern; a prop named kind is reserved", () => {
+    const ok = extractDeclarations(
+      `defineEvent({ name: "a.b.c", description: "d", props: { to: prop.id("Target") } });`,
+      "x.ts"
+    ).declarations[0];
+    expect(ok?.props).toEqual({ to: { type: "string", description: "Target", pattern: "^[A-Za-z0-9_-]{1,64}$" } });
+    expect(problems(`defineEvent({ name: "a.b.c", description: "d", props: { kind: prop.id("K") } });`)).toEqual([
+      expect.stringContaining('"kind" is reserved'),
+    ]);
   });
 });
 
@@ -261,6 +323,35 @@ export const status = defineMark({ name: "appeals.detail.status", description: "
     expect(check.code).toBe(1);
     expect(check.err).toContain("src/feature/dynamic.ts:2: defineEvent:");
     expect(runBin("gen").code).toBe(1);
+  });
+
+  it("paths are relative to the output file: --check from another directory agrees", () => {
+    mkdirSync(join(dir, "gen"), { recursive: true });
+    expect(runBin("gen", "--out", "gen/events.json").code).toBe(0);
+    const json = JSON.parse(readFileSync(join(dir, "gen", "events.json"), "utf8")) as {
+      schema: number;
+      events: { file: string; line?: number }[];
+    };
+    expect(json.schema).toBe(1);
+    expect(json.events[0]?.file).toBe("../src/feature/events.ts");
+    expect(json.events[0] && "line" in json.events[0]).toBe(false);
+    const cwd = dir;
+    dir = join(cwd, "src");
+    try {
+      expect(runBin("--check", "--src", ".", "--out", "../gen/events.json").code).toBe(0);
+    } finally {
+      dir = cwd;
+    }
+  });
+
+  it("an aliased declaration in a .jsx file is projected, not skipped", () => {
+    writeFileSync(
+      join(dir, "src", "feature", "view.jsx"),
+      `import { defineMark as dm } from "@stapel/analytics";\nexport const m = dm({ name: "appeals.view.title", description: "Title" });\nexport const V = () => <h1 />;\n`
+    );
+    expect(runBin("gen").code).toBe(0);
+    const json = JSON.parse(readFileSync(join(dir, "events.json"), "utf8")) as { events: { name: string }[] };
+    expect(json.events.map((e) => e.name)).toContain("appeals.view.title");
   });
 
   it("zero files checked is a usage failure, not a pass", () => {

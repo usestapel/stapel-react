@@ -19,7 +19,8 @@ const USAGE =
   "       stapel-events --check [--src <dir>] [--out <file>]";
 
 const SKIP_DIR = new Set(["node_modules", "dist", "build", "generated", ".git"]);
-const SKIP_FILE = /\.(test|spec|stories|d)\.tsx?$/;
+const SOURCE_FILE = /\.(tsx?|jsx?|mjs|cjs|mts|cts)$/;
+const SKIP_FILE = /\.(test|spec|stories|d)\.[a-z]+$/;
 
 export function parseArgs(argv) {
   const opts = { mode: null, src: "src", out: "events.json" };
@@ -48,22 +49,25 @@ async function collectSources(dir) {
     const full = resolve(dir, entry.name);
     if (entry.isDirectory()) {
       if (!SKIP_DIR.has(entry.name)) out.push(...(await collectSources(full)));
-    } else if (/\.tsx?$/.test(entry.name) && !SKIP_FILE.test(entry.name)) {
+    } else if (SOURCE_FILE.test(entry.name) && !SKIP_FILE.test(entry.name)) {
       out.push(full);
     }
   }
   return out;
 }
 
-/** Build the projection of `srcDir` (paths relative to `cwd`). */
-export async function project(srcDir, cwd = process.cwd()) {
+/**
+ * Build the projection of `srcDir`; `file` paths are relative to `outDir`
+ * (the directory of events.json), so the result does not depend on cwd.
+ */
+export async function project(srcDir, cwd = process.cwd(), outDir = cwd) {
   const files = (await collectSources(resolve(cwd, srcDir))).sort();
   const declarations = [];
   const problems = [];
   for (const file of files) {
     const text = await readFile(file, "utf8");
     if (!text.includes("defineEvent") && !text.includes("defineMark")) continue;
-    const rel = relative(cwd, file).split(sep).join("/");
+    const rel = relative(outDir, file).split(sep).join("/");
     const found = extractDeclarations(text, rel);
     declarations.push(...found.declarations);
     problems.push(...found.problems);
@@ -78,7 +82,8 @@ export async function run(argv, cwd = process.cwd(), log = console) {
     log.error(USAGE);
     return opts.mode === "help" ? 0 : 2;
   }
-  const { files, json, problems } = await project(opts.src, cwd);
+  const outPath = resolve(cwd, opts.out);
+  const { files, json, problems } = await project(opts.src, cwd, dirname(outPath));
   for (const p of problems) log.error(`${p.file}:${p.line}: ${p.message}`);
   if (files === 0) {
     log.error(`stapel-events: checked 0 files under ${opts.src}`);
@@ -89,7 +94,6 @@ export async function run(argv, cwd = process.cwd(), log = console) {
     return 1;
   }
   const text = `${JSON.stringify(json, null, 2)}\n`;
-  const outPath = resolve(cwd, opts.out);
   if (opts.mode === "check") {
     let committed = null;
     try {
