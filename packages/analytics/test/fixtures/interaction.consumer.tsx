@@ -28,8 +28,14 @@ const appealsScrolled = defineEvent({
 const cardMoved = defineEvent({
   name: "board.card.moved",
   description: "A card was dropped on a column",
-  props: { to: prop.string("Target column id") },
+  props: { to: prop.id("Target column id") },
 });
+const searched = defineEvent({
+  name: "appeals.list.search.used",
+  description: "Free text: plain track() only",
+  props: { q: prop.string("Query") },
+});
+const replyEdited = defineEvent({ name: "appeals.reply.text.edited", description: "Reply edited" });
 const rowSwiped = defineEvent({
   name: "appeals.list.row.swiped",
   description: "A row was swiped to archive",
@@ -68,6 +74,9 @@ export function AppealRow(props: {
       <span {...ix.mark(appealStatus, props.id)} />
       <button type="button" {...ix.flow(signInSubmit, { onClick: props.submit })} />
       <textarea {...ix.untracked(replyDraft, "typing", { onChange: (e: { target: { value: string } }) => { props.onChange(e.target.value); } })} />
+      <input {...ix.field(replyEdited, { onChange: (e: { target: { value: string } }) => { props.onChange(e.target.value); } })} />
+      {/* @ts-expect-error an event with a free-text prop is refused by the seam */}
+      <button type="button" {...ix(searched, { onClick: props.open }, { props: { q: "x" } })} />
       <DndContext {...ix(cardMoved, { onDragEnd: props.onDragEnd }, { props: (e) => ({ to: e.over?.id ?? "none" }) })} />
       <div {...ix(rowSwiped, { onClick: props.open })} />
       {/* @ts-expect-error the event declares props: opts with props is required */}
@@ -86,6 +95,8 @@ export function AppealRow(props: {
 
 // @ts-expect-error a mark declares no props
 defineMark({ name: "a.b.c", description: "d", props: {} });
+// @ts-expect-error the prop name kind is reserved
+defineEvent({ name: "a.b.k", description: "d", props: { kind: prop.id("k") } });
 
 export async function scenarioTest(page: TestPage): Promise<void> {
   const [title, details] = scenario({ id: "KEY-1-S01", title: "Opens", tags: ["smoke"] });

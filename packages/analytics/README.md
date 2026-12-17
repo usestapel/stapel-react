@@ -99,41 +99,116 @@ const ix = useInteraction();
 <Button {...ix(appealOpened, { onClick: open }, { key: appeal.id, props: { state } })} />;
 <span {...ix.mark(appealStatus, appeal.id)} />;
 <button {...ix.flow(signInSubmit, { onClick: submit })} />; // the flow machine records
+<Input {...ix.field(replyEdited, { onChange })} />; // one edit on blur, never per keystroke
 <textarea {...ix.untracked(replyDraft, "typing", { onChange })} />;
 <div {...ix.scroll(appealsListScrolled)} />;
-useSwipeable(ix.handlers(rowSwiped, { onSwipedLeft: archive }));
+useSwipeable(ix.handlers(rowSwiped, { onSwipedLeft: archive, onSwipedRight: pin }));
 ```
 
-- `ix(event, handlers, opts)` wraps every handler given and records once per
+- `ix(event, handlers, opts)` takes ONE counting handler and records once per
   call, with `kind` (`click`, `submit`, `select`, `drag`, … from
-  `HANDLER_KINDS`, by handler name) as a prop. `opts.props` may be a function
-  of the handler's arguments; `opts.key` only shapes the test id.
+  `HANDLER_KINDS`, by handler name) as a prop. One action, one `ix` call: do
+  not also wrap a Switch's `onClick` next to its `onChange`, or a submit
+  button's `onClick` next to the form's `onFinish`. A second handler in one
+  call is reported and passed through unrecorded. `ix.handlers` takes several
+  handlers when each is a distinct act.
+- `opts.props` may be a function of the handler's arguments; `opts.key` only
+  shapes the test id and never reaches analytics.
+- The returned handlers keep their identity across renders and always call the
+  latest handler, so memo children and effects keyed on them do not churn.
 - `ix.untracked` takes a closed reason: `typing`, `stream`, `passthrough`,
   `overflow`.
-- `ix.scroll` records the deepest of 25 / 50 / 75 / 100 % reached, once the
-  scroll settles (150 ms) and only when a deeper bucket was reached; at most
-  five records per mount. Declare `depth: prop.number(…)` and
-  `reached_end: prop.boolean(…)` on the event. `useScreenScroll(event)` does
-  the same for the page, one sampler per route; mount it once in the shell.
-- Without an analytics instance the handlers run unchanged, nothing is
-  recorded, and `stapel.analytics NOT ARMED` is logged once in development.
-  The seam never throws and never delays a handler.
-- `data-testid` appears only while the provider's switch is on. The scaffold
-  writes `<StapelProvider testIds={import.meta.env.VITE_STAPEL_TEST_IDS === "1"}>`:
-  dev and e2e builds set the variable, production does not.
-- antd: Button, Switch, Checkbox, Radio, Segmented, Select, TreeSelect,
-  Cascader, Tree, Transfer, Rate, Tabs, Collapse, Steps, DatePicker,
-  TimePicker, ColorPicker, Upload, Pagination, Table, Tag, Input (Search,
-  TextArea, OTP) and Modal forward the spread `data-testid` to a DOM node;
-  Calendar, Slider and Popconfirm do not (tag a wrapping element; confirm
-  through the skin's `SkinConfirm`). Measured on antd 6.5 in
-  `test/antdTestIds.test.tsx`.
+- `ix.scroll` records the deepest of 25 / 50 / 75 / 100 % reached since the
+  container appeared (a new element is a new appearance), once the scroll
+  settles (150 ms) and only for a deeper bucket; the extent is measured at the
+  settle. Declare `depth: prop.number(…)` and `reached_end: prop.boolean(…)`.
+  `useScreenScroll(event)` does the same for the page, one sampler per route;
+  a settle pending when the route changes is discarded.
+- Without an analytics instance the handlers are returned unchanged, nothing
+  is recorded, and `stapel.analytics NOT ARMED` is logged once in development.
 
-The hub caps each event name at 20 records per 10 s (`rateLimit`; drops logged
-as `stapel.analytics throttled <name> <n>`) and drops a string prop longer than
-64 characters or holding whitespace (`stapel.analytics pii rejected <name>
-<prop>`; thrown under `NODE_ENV=test`; option `freeText`). The shared vectors
-are `test/fixtures/sampling-vectors.json`, run unchanged by stapel-kmp.
+### What the seam refuses (no user text)
+
+Structural, not a heuristic:
+
+- a prop the event does not declare, and the reserved prop name `kind`
+  (`defineEvent` refuses it at declaration time);
+- a `prop.string` (free text) prop: an event that has one does not compile
+  with `ix(…)`, and at run time the value is dropped — seam events carry only
+  `prop.oneOf` (value checked against the options), `prop.id`
+  (`[A-Za-z0-9_-]{1,64}`), `prop.number` and `prop.boolean`;
+- objects and arrays as prop values;
+- any record from `onChange` of a text field (`input` of a text type,
+  `textarea`, contenteditable): use `ix.field`, which records one `edit` when
+  focus leaves a changed field and never carries the value.
+
+What it does not block: a single word that fits the id pattern, if a props
+function reads it from somewhere (the lint of `@stapel/eslint-plugin` forbids
+`.value` / `target` / `currentTarget` in `ix` props functions); a number that
+is personal. A refused prop is dropped and the rest is recorded.
+
+Errors: outside `NODE_ENV=test` the seam never throws and never stops a
+handler; a contract violation is logged once in development. Under
+`NODE_ENV=test` a violation throws after the handler ran, so a suite sees it.
+An odd test-id key never throws: it is sanitized and logged.
+
+### Test ids
+
+`data-testid` appears only while the provider's switch is on. Server and
+client must read the same build-time flag; the scaffold writes
+`<StapelProvider testIds={import.meta.env.VITE_STAPEL_TEST_IDS === "1"}>`: dev
+and e2e builds set the variable, production does not. A client rendering with
+the flag off over a page that carries seam ids logs a development warning.
+
+With the flag off, `stapelStrip` (`@stapel/analytics/vite`) blanks event and
+prop descriptions and every string of a mark before bundling; event names
+stay (they go on the wire). Measured on a fixture of 20 events and 10 marks
+in a Vite 6 production build: 224 915 → 221 175 B raw, 70 318 → 70 055 B gzip.
+
+```ts
+// vite.config.ts
+import { stapelStrip } from "@stapel/analytics/vite";
+export default { plugins: [stapelStrip({ testIds: process.env.VITE_STAPEL_TEST_IDS === "1" })] };
+```
+
+antd: Button, Switch, Checkbox, Radio, Segmented, Select, TreeSelect,
+Cascader, Tree, Transfer, Rate, Tabs, Collapse, Steps, DatePicker,
+TimePicker, ColorPicker, Upload, Pagination, Table, Tag, Input (Search,
+TextArea, OTP) and Modal forward the spread `data-testid` to a DOM node;
+Calendar, Slider and Popconfirm do not (antd 6.5, `test/antdTestIds.test.tsx`).
+For those, put the id on a wrapper and the handler on the component, so a test
+that acts inside the wrapper records exactly once:
+
+```tsx
+const { "data-testid": id, ...handlers } = ix(volumeSet, { onChangeComplete }, { props: (v: number) => ({ level: v }) });
+<div data-testid={id}><Slider {...handlers} /></div>;
+```
+
+A confirmation goes through the skin's `SkinConfirm`, which owns the DOM.
+
+### The facade: adapters, consent, rate cap
+
+`providers` is a list of adapters, each a thin callback into a real backend,
+isolated from the others: a throw, a rejection or a delivery slower than
+`batch.providerTimeoutMs` (default 10 s) fails that provider alone, and
+`getStatus()` reports each one. A provider marked `firstParty` (the Stapel
+collector is) follows `firstPartyConsent` when the host sets it from its
+terms; every other provider waits for `setConsent("granted")` and never
+receives anything after `"denied"`. On page hide the queue goes through each
+provider's synchronous `beacon` (the collector uses `navigator.sendBeacon`);
+delivery is at-least-once, deduplicate by event id.
+
+Every event carries the subject: `userHash` (after `identify`), `anonId`
+(persisted), `sessionId` (new after 30 minutes idle); `reset()` on sign-out
+forgets the user and rotates both ids. The collector posts to
+`/analytics/api/v1/events` with `anon_id`, `session_id` and `context`.
+
+The facade caps each event name at 20 records per 10 s (`rateLimit`; drops
+logged as `stapel.analytics throttled <name> <n>`) and drops any string longer
+than 64 characters or holding whitespace, at any depth of the props
+(`stapel.analytics pii rejected <name> <path>`; option `freeText: "throw"`).
+The shared vectors are `test/fixtures/sampling-vectors.json`, run unchanged
+by stapel-kmp.
 
 ### Projecting an app's declarations: `stapel-events`
 
@@ -142,29 +217,36 @@ npx stapel-events gen --src src --out events.json
 npx stapel-events --check --src src --out events.json   # in the lint gate
 ```
 
-Output, sorted by name: `{ "events": [{ name, description, props, kind:
-"event" | "mark", flow?, file, line }] }` — the input of
-`stapel-ui-canon registry`. `--check` fails on drift, on a declaration that is
-not literal, on a name outside `<area>.<object>[.<part>…].<action>` and on a
-name declared twice; zero files checked is a failure. Needs `typescript` in
-the app.
+Output, sorted by name: `{ "schema": 1, "events": [{ name, description,
+props, kind: "event" | "mark", flow?, file }] }`, `file` relative to the
+directory of `events.json` — the input of `stapel-ui-canon registry`.
+Declarers are resolved from imports (aliases, namespaces); `.ts`, `.tsx`,
+`.js`, `.jsx`, `.mjs` and `.cjs` are read; `as const` and `satisfies` are
+unwrapped. `--check` fails on drift, on a declaration that is not literal, on
+a declarer used other than by a direct call (assigned, passed, wrapped), on a
+name outside `<area>.<object>[.<part>…].<action>` and on a name declared
+twice; zero files checked is a failure. Needs `typescript` in the app.
 
 ### E2E helpers: `@stapel/analytics/testing`
 
-Wire `recordingProvider({ expose: true })` into the e2e build's analytics, then:
+Wire `memoryProvider({ expose: true })` (alias `recordingProvider`) into the
+e2e build's analytics; it exposes `window.__stapelInteractions` only when
+asked and only in a non-production build. Then:
 
 ```ts
 import { act, bindScenario, scenario, see } from "@stapel/analytics/testing";
 
 test(...scenario(entry, "phone"), async ({ page }) => {
   bindScenario(page, { scenario: entry.id, variant: "phone" });
-  await act(page, appealOpened, { key: "A1" }); // click + exactly one record
+  await act(page, appealOpened, { key: "A1" }); // click, settle, exactly one record
   await expect(await see(page, appealStatus, "A1")).toHaveText("new");
 });
 ```
 
-Each `act` / `see` on a bound page appends `{scenario, variant, id, kind}` to
-`build/ui-canon/coverage.jsonl` (`STAPEL_UICANON_COVERAGE` overrides).
+`act` waits for the record and a settle window after it (`settleMs`, default
+300) and fails on zero or more than one. Each `act` / `see` on a bound page
+appends `{scenario, variant, id, kind}` to `build/ui-canon/coverage.jsonl`
+(`STAPEL_UICANON_COVERAGE` overrides).
 
 ## Bring your own provider
 

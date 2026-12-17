@@ -6,7 +6,7 @@
 // Slider and Popconfirm drop it: tag a wrapping element with `ix.mark`, and
 // for a confirmation use the skin's SkinConfirm, which owns the DOM.
 import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import {
   Button,
@@ -36,8 +36,9 @@ import {
   TreeSelect,
   Upload,
 } from "antd";
-import { createStapelClient, StapelConfigProvider } from "@stapel/core";
-import { defineMark, useInteraction } from "../src/index.js";
+import { createStapelClient, memoryStorage, StapelConfigProvider } from "@stapel/core";
+import { createAnalytics, defineEvent, defineMark, prop, useInteraction } from "../src/index.js";
+import { memoryProvider } from "../src/testing.js";
 import type { TestIdProps } from "../src/index.js";
 
 // jsdom lacks what antd reads on mount; the same minimal stubs the pairs' setups use.
@@ -136,4 +137,47 @@ describe("antd forwards a spread data-testid to a DOM node", () => {
       expect(renderCase(draw)).toBe(forwards);
     });
   }
+});
+
+// The sound pattern for a component that drops the id: the id goes on a
+// wrapping element, the counting handler on the component itself, so a test
+// that locates the wrapper and acts inside it records exactly once.
+const volumeSet = defineEvent({
+  name: "player.volume.level.set",
+  description: "Volume committed",
+  props: { level: prop.number("Volume, percent") },
+});
+
+describe("Slider through a tagged wrapper", () => {
+  it("the wrapper carries the id; acting inside it records exactly once", () => {
+    const rec = memoryProvider();
+    const analytics = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
+    function Volume(): ReactElement {
+      const ix = useInteraction();
+      const { "data-testid": id, ...handlers } = ix(
+        volumeSet,
+        { onChangeComplete: (_value: number) => undefined },
+        { props: (value: number) => ({ level: value }) }
+      );
+      return (
+        <div data-testid={id}>
+          <Slider {...handlers} defaultValue={10} />
+        </div>
+      );
+    }
+    const view = render(
+      <StapelConfigProvider config={{ client }} analytics={analytics} testIds>
+        <Volume />
+      </StapelConfigProvider>
+    );
+    const wrapperEl = view.container.querySelector('[data-testid="player.volume.level.set"]');
+    expect(wrapperEl).not.toBeNull();
+    const handle = wrapperEl?.querySelector('[role="slider"]');
+    expect(handle).not.toBeNull();
+    fireEvent.keyDown(handle as Element, { key: "ArrowRight", keyCode: 39 });
+    fireEvent.keyUp(handle as Element, { key: "ArrowRight", keyCode: 39 });
+    expect(rec.events.map((e) => [e.name, e.props])).toEqual([
+      ["player.volume.level.set", { level: 11, kind: "select" }],
+    ]);
+  });
 });

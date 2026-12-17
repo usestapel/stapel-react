@@ -26,34 +26,87 @@ import type {
  * the whole point of the typed layer over `track(name, props)`: the meta is
  * unskippable and travels with the definition.
  */
+/** A free-text string prop: accepted by `track`, refused by the interaction seam. */
+export interface FreeStringSpec extends PropSpec<string> {
+  readonly type: "string";
+}
+
+/** A closed-set string prop (`prop.oneOf`). */
+export interface OneOfSpec<T extends string> extends PropSpec<T> {
+  readonly type: "string";
+  readonly options: readonly T[];
+}
+
+/** An id prop (`prop.id`): a string that must match {@link ID_PATTERN}. */
+export interface IdSpec extends PropSpec<string> {
+  readonly type: "string";
+  readonly pattern: string;
+}
+
+/** The pattern of an id prop value: a stable key, never prose. */
+export const ID_PATTERN = "^[A-Za-z0-9_-]{1,64}$";
+
 export const prop: {
-  string(description: string): PropSpec<string>;
+  /** Free text. Plain `track` only: the interaction seam refuses free strings. */
+  string(description: string): FreeStringSpec;
   number(description: string): PropSpec<number>;
   boolean(description: string): PropSpec<boolean>;
   oneOf<const T extends readonly string[]>(
     options: T,
     description: string
-  ): PropSpec<T[number]>;
+  ): OneOfSpec<T[number]>;
+  /** An entity id, enum value or slug: `[A-Za-z0-9_-]{1,64}`. */
+  id(description: string): IdSpec;
 } = {
   string: (description) => ({ type: "string", description }),
   number: (description) => ({ type: "number", description }),
   boolean: (description) => ({ type: "boolean", description }),
   oneOf: (options, description) => ({ type: "string", description, options }),
+  id: (description) => ({ type: "string", description, pattern: ID_PATTERN }),
+};
+
+/** The prop names of `P` declared as free text. */
+export type FreeTextKeys<P> = {
+  [K in keyof P]: P[K] extends { readonly options: readonly string[] }
+    ? never
+    : P[K] extends { readonly pattern: string }
+      ? never
+      : P[K] extends { readonly type: "string" }
+        ? K
+        : never;
+}[keyof P];
+
+/**
+ * A defined event as `defineEvent` returns it: the core `EventDef` plus a
+ * phantom naming its free-text props, so the interaction seam can refuse
+ * them at compile time.
+ */
+export type DefinedEvent<Name extends string, P extends PropsSchema> = EventDef<
+  Name,
+  ResolveProps<P>
+> & {
+  /** Phantom: names of free-text props. Never present at runtime. */
+  readonly __freeText?: FreeTextKeys<P>;
 };
 
 /**
  * Declare a typed event. Returns a plain frozen-shape object (name/description/
  * props/flow) — the same object the static extractor projects into
  * `events.json`, so the runtime registry and the generated registry never
- * diverge.
+ * diverge. `kind` is reserved (the seam records the interaction kind under it).
  */
-export function defineEvent<const Name extends string, P extends PropsSchema>(
-  input: EventDefInput<Name, P>
-): EventDef<Name, ResolveProps<P>> {
+export function defineEvent<
+  const Name extends string,
+  P extends PropsSchema & { readonly kind?: never },
+>(input: EventDefInput<Name, P>): DefinedEvent<Name, P> {
+  const props: PropsSchema = input.props ?? {};
+  if (Object.hasOwn(props, "kind")) {
+    throw new Error(`defineEvent "${input.name}": the prop name "kind" is reserved`);
+  }
   return {
     name: input.name,
     description: input.description,
-    props: input.props ?? {},
+    props,
     ...(input.flow !== undefined ? { flow: input.flow } : {}),
   };
 }

@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memoryStorage } from "@stapel/core";
-import { createAnalytics, defineEvent, defineMark, recordingProvider } from "../src/index.js";
-import { act, bindScenario, scenario, see, tid } from "../src/testing.js";
+import { createAnalytics, defineEvent, defineMark } from "../src/index.js";
+import { act, bindScenario, memoryProvider, recordingProvider, scenario, see, tid } from "../src/testing.js";
+import * as main from "../src/index.js";
 import type { TestPage } from "../src/testing.js";
 
 const opened = defineEvent({ name: "appeals.list.item.opened", description: "Opened" });
@@ -41,9 +42,28 @@ describe("recordingProvider", () => {
     expect((window as { __stapelInteractions?: unknown[] }).__stapelInteractions).toHaveLength(1);
   });
 
-  it("does not expose itself unless asked", () => {
+  it("does not expose itself unless asked, and never in a production build", () => {
     recordingProvider();
     expect((window as { __stapelInteractions?: unknown }).__stapelInteractions).toBeUndefined();
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      recordingProvider({ expose: true });
+      expect((window as { __stapelInteractions?: unknown }).__stapelInteractions).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("lives only in @stapel/analytics/testing, not the main entry", () => {
+    expect(Object.keys(main)).not.toContain("recordingProvider");
+    expect(Object.keys(main)).not.toContain("memoryProvider");
+  });
+
+  it("memoryProvider keeps a ring buffer of `capacity` events", () => {
+    const mem = memoryProvider({ capacity: 3 });
+    const a = createAnalytics({ providers: { mem }, consent: "granted", storage: memoryStorage(), rateLimit: false });
+    for (let i = 0; i < 5; i += 1) a.track(`a.b.e${String(i)}`, {});
+    expect(mem.events.map((e) => e.name)).toEqual(["a.b.e2", "a.b.e3", "a.b.e4"]);
   });
 });
 
@@ -69,6 +89,14 @@ describe("act / see / tid", () => {
       a.track(opened.name, {});
     });
     await expect(act(twice, opened)).rejects.toThrow(/got 2/);
+    // A late second record (an async submit after the click) is caught by the settle window.
+    const late = fakePage(() => {
+      a.track(opened.name, {});
+      setTimeout(() => {
+        a.track(opened.name, {});
+      }, 100);
+    });
+    await expect(act(late, opened, { settleMs: 250 })).rejects.toThrow(/got 2/);
   });
 
   it("act refuses to run blind when the log is not exposed", async () => {

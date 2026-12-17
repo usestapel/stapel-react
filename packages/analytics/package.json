@@ -21,6 +21,10 @@
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     },
+    "./vite": {
+      "types": "./bin/vite-strip.d.mts",
+      "default": "./bin/vite-strip.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,14 +42,14 @@
   },
   "size-limit": [
     {
-      "name": "index -- facade + interaction seam. Measured 2.73 KB at 0.2.0 and 4.79 KB with useInteraction, the scroll sampler, the rate cap and the free-text guard; the 6 KB line holds.",
+      "name": "index -- facade + interaction seam. Measured 2.73 KB at 0.2.0. RAISED 6 -> 7.25 KB, measured 7.06 KB: the seam (stable per-slot wrappers, structural prop validation, ix.field, scroll sampler, test ids) and the adapter facade (per-provider timeout and status, per-provider consent, page-hide beacon, subject stamping and reset, rate cap, recursive free-text guard). Each was otherwise going to be re-derived per app.",
       "path": "dist/index.js",
-      "limit": "6 KB"
+      "limit": "7.25 KB"
     },
     {
-      "name": "testing -- e2e helpers over the seam (act/see/scenario/coverage), Node-side, never in an app bundle. Measured 842 B.",
+      "name": "testing -- e2e helpers over the seam (memoryProvider, act/see/scenario/coverage), never in an app bundle. RAISED 1 -> 1.25 KB, measured 1.04 KB with the ring-buffer memoryProvider moved here from the main entry.",
       "path": "dist/testing.js",
-      "limit": "1 KB"
+      "limit": "1.25 KB"
     }
   ],
   "peerDependencies": {

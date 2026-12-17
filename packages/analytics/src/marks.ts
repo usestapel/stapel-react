@@ -41,3 +41,23 @@ export function testId(def: { readonly name: string }, key?: TestIdKey): string 
   }
   return `${def.name}#${text}`;
 }
+
+/**
+ * The seam's test id: like {@link testId}, but never throws. A key outside
+ * {@link TEST_ID_KEY_RE} is sanitized (other characters become `_`, cut to
+ * 64) and reported through `onInvalid`, so a render never fails on an odd key.
+ */
+export function safeTestId(
+  def: { readonly name: string },
+  key: TestIdKey | undefined,
+  onInvalid: (message: string) => void
+): string {
+  if (key === undefined) return def.name;
+  const text = String(key);
+  if (TEST_ID_KEY_RE.test(text)) return `${def.name}#${text}`;
+  const clean = text.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) || "_";
+  onInvalid(
+    `stapel test id: key ${JSON.stringify(text)} of "${def.name}" must match ${TEST_ID_KEY_RE.source}; used "${clean}"`
+  );
+  return `${def.name}#${clean}`;
+}

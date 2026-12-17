@@ -7,12 +7,12 @@ import {
   createAnalytics,
   createScrollSampler,
   isFreeText,
-  recordingProvider,
   FREE_TEXT_MAX,
   SCROLL_BUCKETS,
   SCROLL_MAX_EVENTS,
   SCROLL_SETTLE_MS,
 } from "../src/index.js";
+import { memoryProvider as recordingProvider } from "../src/testing.js";
 
 // The shared vector file: stapel-kmp runs the same content (canon §2.4).
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,8 @@ describe("vectors: constants agree with the shared file", () => {
     expect(SCROLL_SETTLE_MS).toBe(vectors.scroll.settleMs);
     expect([...SCROLL_BUCKETS]).toEqual(vectors.scroll.buckets);
     expect(SCROLL_MAX_EVENTS).toBe(vectors.scroll.maxEvents);
+    // A percent sampler records each bucket once: under the cap by construction.
+    expect(SCROLL_BUCKETS.length).toBeLessThanOrEqual(SCROLL_MAX_EVENTS);
   });
 });
 
@@ -78,11 +80,33 @@ describe("vectors: free text", () => {
     expect(markers).toEqual([["stapel.analytics pii rejected chat.reply.sent body"]]);
   });
 
-  it("under NODE_ENV=test the default is to throw", () => {
-    const a = createAnalytics({ consent: "granted", storage: memoryStorage() });
+  it("plain track() drops and warns by default, also under NODE_ENV=test; throw is opt-in", () => {
+    const rec = recordingProvider();
+    const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     expect(() => {
-      a.track("chat.reply.sent", { body: "x".repeat(65) });
+      a.track("legacy.search.used", { query: "red car" });
+    }).not.toThrow();
+    expect(rec.events[0]?.props).toEqual({});
+    const strict = createAnalytics({ consent: "granted", storage: memoryStorage(), freeText: "throw" });
+    expect(() => {
+      strict.track("chat.reply.sent", { body: "x".repeat(65) });
     }).toThrow("stapel.analytics pii rejected chat.reply.sent body");
+  });
+
+  it("the guard recurses into nested objects and arrays", () => {
+    const rec = recordingProvider();
+    const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
+    a.track("review.nested.typed", {
+      filters: { q: "red car with spaces", brand: "toyota" },
+      list: ["a b c", "ok", { deep: "two words" }],
+    });
+    expect(rec.events[0]?.props).toEqual({ filters: { brand: "toyota" }, list: ["ok", {}] });
+    const markers = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("pii rejected"));
+    expect(markers).toEqual([
+      "stapel.analytics pii rejected review.nested.typed filters.q",
+      "stapel.analytics pii rejected review.nested.typed list[0]",
+      "stapel.analytics pii rejected review.nested.typed list[2].deep",
+    ]);
   });
 
   it("the e-mail guard stays in front: a redacted address is not free text", () => {
@@ -150,7 +174,7 @@ describe("(d) vectors: scroll sampler", () => {
       for (const step of c.steps) {
         vi.advanceTimersByTime(step.at - now);
         now = step.at;
-        sampler.observe(step.fraction);
+        sampler.observe(step.fraction, () => 1);
       }
       vi.advanceTimersByTime(vectors.scroll.settleMs * 10);
       expect(emits).toEqual(c.emits);
@@ -164,7 +188,7 @@ describe("(d) vectors: scroll sampler", () => {
       n += 1;
     }, 10);
     sampler.dispose();
-    sampler.observe(1);
+    sampler.observe(1, () => 1);
     vi.advanceTimersByTime(100);
     expect(n).toBe(0);
   });

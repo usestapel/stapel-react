@@ -6,27 +6,25 @@
 // this package. Dependency direction: @stapel/analytics → @stapel/core, only.
 
 // facade
-export { createAnalytics } from "./createAnalytics.js";
+export { createAnalytics, SESSION_IDLE_MS } from "./createAnalytics.js";
 // provider adapters (the ONE legal home of vendor wiring — guardrails §3)
-export {
-  consoleProvider,
-  stapelCollectorProvider,
-  recordingProvider,
-} from "./providers.js";
-export type {
-  StapelCollectorOptions,
-  RecordedInteraction,
-  RecordingProvider,
-  RecordingProviderOptions,
-} from "./providers.js";
+export { consoleProvider, stapelCollectorProvider } from "./providers.js";
+export type { StapelCollectorOptions } from "./providers.js";
 // typed events (frontend-guardrails §3): defineEvent + tracked over the facade
-export { defineEvent, prop } from "./defineEvent.js";
+export { defineEvent, prop, ID_PATTERN } from "./defineEvent.js";
+export type {
+  DefinedEvent,
+  FreeStringSpec,
+  FreeTextKeys,
+  IdSpec,
+  OneOfSpec,
+} from "./defineEvent.js";
 export { createTracked } from "./tracked.js";
 export type { TrackedApi, TrackedProps } from "./tracked.js";
 export { useTracked } from "./useTracked.js";
 // the interaction seam (interaction canon §2.6): one declared identity per
 // user-reactive element; the test id is derived from it behind a switch
-export { defineMark, testId, INTERACTION_NAME_RE, TEST_ID_KEY_RE } from "./marks.js";
+export { defineMark, testId, safeTestId, INTERACTION_NAME_RE, TEST_ID_KEY_RE } from "./marks.js";
 export type { TestIdKey } from "./marks.js";
 export { HANDLER_KINDS, interactionKindOf } from "./interactionKinds.js";
 export { useInteraction, useScreenScroll } from "./useInteraction.js";
@@ -37,6 +35,9 @@ export type {
   InteractionOptions,
   InteractionOptionsArg,
   HandlerArgs,
+  FieldOptions,
+  FieldProps,
+  SeamEvent,
   ScrollOptions,
   ScrollProps,
   TagOptions,
@@ -46,12 +47,13 @@ export type {
 export {
   createScrollSampler,
   scrollBucket,
-  scrollFraction,
+  scrollExtent,
+  scrollPosition,
   SCROLL_BUCKETS,
   SCROLL_MAX_EVENTS,
   SCROLL_SETTLE_MS,
 } from "./scrollSampler.js";
-export type { ScrollSample, ScrollSampler } from "./scrollSampler.js";
+export type { ScrollGeometry, ScrollSample, ScrollSampler } from "./scrollSampler.js";
 export { FREE_TEXT_MAX, isFreeText } from "./pii.js";
 
 // The type seam, re-exported from @stapel/core so this package is
@@ -64,6 +66,7 @@ export type {
   AnalyticsOptions,
   AnalyticsBatchOptions,
   AnalyticsRateLimit,
+  AnalyticsProviderStatus,
   ConsentState,
   InteractionKind,
   MarkDef,

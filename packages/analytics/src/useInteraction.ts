@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { AnalyticsContext, TestIdsContext } from "@stapel/core";
 import type {
   Analytics,
@@ -6,13 +6,14 @@ import type {
   EventProps,
   InteractionKind,
   MarkDef,
+  PropSpec,
 } from "@stapel/core";
 import { devEnabled, nodeEnv } from "./env.js";
 import { interactionKindOf } from "./interactionKinds.js";
-import { testId } from "./marks.js";
+import { INTERACTION_NAME_RE, safeTestId } from "./marks.js";
 import type { TestIdKey } from "./marks.js";
-import { createScrollSampler, scrollFraction } from "./scrollSampler.js";
-import type { ScrollSampler } from "./scrollSampler.js";
+import { createScrollSampler, scrollExtent, scrollPosition } from "./scrollSampler.js";
+import type { ScrollGeometry, ScrollSampler } from "./scrollSampler.js";
 
 /** A handler the seam may wrap: any function, or an absent optional one. */
 export type InteractionHandler = ((...args: never[]) => unknown) | undefined;
@@ -27,6 +28,13 @@ export type HandlerArgs<H> = {
 
 /** The closed reasons an element may stay unrecorded (canon §2.3). */
 export type UntrackedReason = "typing" | "stream" | "passthrough" | "overflow";
+
+/**
+ * An event the seam accepts: any event whose props are all closed (oneOf,
+ * id, number, boolean). `defineEvent` names free-text props in a phantom;
+ * an event with one is refused at compile time.
+ */
+export type SeamEvent = AnyEventDef & { readonly __freeText?: never };
 
 /** The props the seam adds for test ids: the key is absent while ids are off. */
 export interface TestIdProps {
@@ -53,9 +61,22 @@ export type InteractionOptionsArg<E extends AnyEventDef, H> =
         },
       ];
 
-/** Options of `ix.mark`-like forms. */
+/** Options of the tag-only forms. */
 export interface TagOptions {
   readonly key?: TestIdKey;
+}
+
+/** Options of `ix.field(…)`: static props only — a field's value never travels. */
+export interface FieldOptions<E extends AnyEventDef> {
+  readonly key?: TestIdKey;
+  readonly props?: EventProps<E>;
+}
+
+/** What `ix.field(…)` returns: spread it on the text field. */
+export interface FieldProps extends TestIdProps {
+  readonly onChange: (...args: never[]) => unknown;
+  readonly onFocus: (...args: never[]) => unknown;
+  readonly onBlur: (...args: never[]) => unknown;
 }
 
 /** Options of `ix.scroll(…)`. */
@@ -72,8 +93,12 @@ export interface ScrollProps extends TestIdProps {
 
 /** The interaction seam, from {@link useInteraction}. */
 export interface Interaction {
-  /** Record `event` once per call of every handler given; tag the element. */
-  <E extends AnyEventDef, H extends InteractionHandlers>(
+  /**
+   * Record `event` once per call of the ONE counting handler given; tag the
+   * element. A second handler is a double count: it is reported and passed
+   * through unrecorded.
+   */
+  <E extends SeamEvent, H extends InteractionHandlers>(
     event: E,
     handlers: H,
     ...opts: InteractionOptionsArg<E, H>
@@ -93,10 +118,26 @@ export interface Interaction {
     handlers: H,
     opts?: TagOptions
   ): H & TestIdProps;
+  /**
+   * A text field: tag always, one `edit` record when focus leaves a field
+   * that changed, never per keystroke and never the value.
+   */
+  field<E extends SeamEvent>(
+    event: E,
+    handlers?: {
+      readonly onChange?: InteractionHandler;
+      readonly onFocus?: InteractionHandler;
+      readonly onBlur?: InteractionHandler;
+    },
+    opts?: FieldOptions<E>
+  ): FieldProps;
   /** Sampled scroll depth of the element (settle 150 ms, 25/50/75/100 %). */
-  scroll<E extends AnyEventDef>(event: E, opts?: ScrollOptions<E>): ScrollProps;
-  /** Wrapped handlers only, for a hook's options object. */
-  handlers<E extends AnyEventDef, H extends InteractionHandlers>(
+  scroll<E extends SeamEvent>(event: E, opts?: ScrollOptions<E>): ScrollProps;
+  /**
+   * Wrapped handlers only, for a hook's options object. Several handlers are
+   * allowed: each must be a distinct act (swipe left / swipe right).
+   */
+  handlers<E extends SeamEvent, H extends InteractionHandlers>(
     event: E,
     handlers: H,
     ...opts: InteractionOptionsArg<E, H>
@@ -110,7 +151,20 @@ const UNTRACKED_REASONS: ReadonlySet<string> = new Set([
   "overflow",
 ]);
 
+const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  "",
+  "text",
+  "search",
+  "email",
+  "password",
+  "tel",
+  "url",
+  "number",
+]);
+
 let notArmedReported = false;
+let ssrChecked = false;
+const reported = new Set<string>();
 
 /** Logs `stapel.analytics NOT ARMED` once per page load, in development. */
 function reportNotArmed(): void {
@@ -119,72 +173,182 @@ function reportNotArmed(): void {
   console.info("stapel.analytics NOT ARMED");
 }
 
-/** Record one interaction. Never throws outside tests; never blocks. */
+/**
+ * A violation of the seam's contract. Under `NODE_ENV=test` it throws, so a
+ * suite sees it; otherwise it is logged once per message in development and
+ * swallowed: the seam never throws in an app and never blocks a handler.
+ */
+function violation(message: string): void {
+  if (nodeEnv() === "test") throw new Error(message);
+  if (!devEnabled() || reported.has(message)) return;
+  reported.add(message);
+  console.error(message);
+}
+
+type Fn = (...args: unknown[]) => unknown;
+
+function isTextEntry(target: unknown): boolean {
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true;
+  return (
+    target instanceof HTMLInputElement &&
+    TEXT_INPUT_TYPES.has((target.getAttribute("type") ?? "").toLowerCase())
+  );
+}
+
+/** Is the first handler argument a change event of a text field? */
+function typedIntoField(args: readonly unknown[]): boolean {
+  const first = args[0];
+  return (
+    typeof first === "object" &&
+    first !== null &&
+    "target" in first &&
+    isTextEntry((first as { target: unknown }).target)
+  );
+}
+
+function specAccepts(spec: PropSpec<unknown>, value: unknown): string | null {
+  if (typeof value === "object" && value !== null) return "objects and arrays are not props";
+  if (spec.type === "number") return typeof value === "number" && Number.isFinite(value) ? null : "not a finite number";
+  if (spec.type === "boolean") return typeof value === "boolean" ? null : "not a boolean";
+  if (typeof value !== "string") return "not a string";
+  if (spec.options !== undefined) return spec.options.includes(value) ? null : "not one of the declared options";
+  if (spec.pattern !== undefined) return new RegExp(spec.pattern).test(value) ? null : `does not match ${spec.pattern}`;
+  return "a free-text string prop: the seam records only oneOf, id, number and boolean props";
+}
+
+/**
+ * Structural privacy (canon §2.4): keep only declared props whose value fits
+ * the declaration. Anything else is dropped and reported.
+ */
+function seamProps(
+  event: AnyEventDef,
+  props: Record<string, unknown> | undefined
+): { clean: Record<string, unknown>; problems: string[] } {
+  const clean: Record<string, unknown> = {};
+  const problems: string[] = [];
+  for (const [key, value] of Object.entries(props ?? {})) {
+    if (value === undefined) continue;
+    const spec = Object.hasOwn(event.props, key) ? event.props[key] : undefined;
+    const reason =
+      key === "kind"
+        ? "the prop name kind is reserved"
+        : spec === undefined
+          ? "not declared by the event"
+          : specAccepts(spec, value);
+    if (reason === null) clean[key] = value;
+    else problems.push(`stapel.analytics seam rejected ${event.name} ${key}: ${reason}`);
+  }
+  return { clean, problems };
+}
+
+/** Record one interaction; returns the contract violations to report. */
 function record(
   analytics: Analytics,
-  name: string,
+  event: AnyEventDef,
   props: Record<string, unknown> | undefined,
   kind: InteractionKind
-): unknown {
+): string[] {
+  const { clean, problems } = seamProps(event, props);
   try {
-    analytics.track(name, { ...props, kind });
-    return null;
+    analytics.track(event.name, { ...clean, kind });
   } catch (error) {
-    return error ?? new Error("stapel.analytics record failed");
+    problems.push(`stapel.analytics record failed ${event.name}: ${String(error)}`);
   }
+  return problems;
 }
 
-function settleFailure(name: string, failure: unknown): void {
-  if (failure === null) return;
-  if (nodeEnv() === "test") throw failure;
-  console.error(`stapel.analytics record failed ${name}`, failure);
+function report(problems: readonly string[]): void {
+  for (const problem of problems) violation(problem);
 }
 
-function wrapHandlers<H extends InteractionHandlers>(
-  analytics: Analytics | null,
-  event: AnyEventDef,
-  handlers: H,
-  opts: InteractionOptions<AnyEventDef, H> | undefined
-): H {
-  if (analytics === null) return handlers;
-  const out: Record<string, InteractionHandler> = {};
-  for (const [name, handler] of Object.entries(handlers)) {
-    if (typeof handler !== "function") {
-      out[name] = handler;
-      continue;
+/** A development-only error that never throws (odd test-id keys). */
+function devError(message: string): void {
+  if (!devEnabled() || reported.has(message)) return;
+  reported.add(message);
+  console.error(message);
+}
+
+interface HandlerSlot {
+  analytics: Analytics;
+  event: AnyEventDef;
+  handler: Fn;
+  props: unknown;
+  kind: InteractionKind;
+  name: string;
+  wrapper: Fn;
+}
+
+interface FieldSlot {
+  analytics: Analytics;
+  event: AnyEventDef;
+  props: Record<string, unknown> | undefined;
+  handlers: { onChange?: Fn; onFocus?: Fn; onBlur?: Fn };
+  changed: boolean;
+  wrappers: FieldProps;
+}
+
+interface ScrollSlot {
+  analytics: Analytics;
+  event: AnyEventDef;
+  props: Record<string, unknown> | undefined;
+  element: Element | null;
+  sampler: ScrollSampler | null;
+  onScroll: (event: { readonly currentTarget: Element }) => void;
+}
+
+interface Slots {
+  handlers: Map<string, HandlerSlot>;
+  fields: Map<string, FieldSlot>;
+  scrolls: Map<string, ScrollSlot>;
+}
+
+function invoke(slot: HandlerSlot, args: unknown[]): unknown {
+  const { analytics, event, props, kind, name } = slot;
+  const problems: string[] = [];
+  if (name === "onChange" && typedIntoField(args)) {
+    problems.push(
+      `stapel.analytics ${event.name}: onChange of a text field records per keystroke; use ix.field(event, { onChange })`
+    );
+  } else {
+    let resolved: Record<string, unknown> | undefined;
+    try {
+      resolved =
+        typeof props === "function"
+          ? ((props as Fn)(...args) as Record<string, unknown>)
+          : (props as Record<string, unknown> | undefined);
+    } catch (error) {
+      problems.push(`stapel.analytics props of ${event.name} threw: ${String(error)}`);
     }
-    const kind = opts?.kind ?? interactionKindOf(name);
-    const run = handler as (...args: unknown[]) => unknown;
-    out[name] = (...args: unknown[]): unknown => {
-      const props = opts?.props;
-      let failure: unknown = null;
-      let resolved: Record<string, unknown> | undefined;
-      try {
-        resolved =
-          typeof props === "function"
-            ? (props as (...a: unknown[]) => Record<string, unknown>)(...args)
-            : (props as Record<string, unknown> | undefined);
-      } catch (error) {
-        failure = error;
-      }
-      if (failure === null) failure = record(analytics, event.name, resolved, kind);
-      // Dev-only: a flow.* emission inside this handler is a double count.
-      const close = analytics.__trackedScope?.(event.name);
-      let result: unknown;
-      try {
-        result = run(...args);
-      } finally {
-        close?.();
-      }
-      settleFailure(event.name, failure);
-      return result;
-    };
+    problems.push(...record(analytics, event, resolved, kind));
   }
-  return out as H;
+  // Dev-only: a flow.* emission inside this handler is a double count.
+  const close = analytics.__trackedScope?.(event.name);
+  let result: unknown;
+  try {
+    result = slot.handler(...args);
+  } finally {
+    close?.();
+  }
+  // Reported after the handler ran: a violation never stops the act.
+  report(problems);
+  return result;
 }
 
-function tag(on: boolean, def: { readonly name: string }, key?: TestIdKey): TestIdProps {
-  return on ? { "data-testid": testId(def, key) } : {};
+/** Shell of the SSR check: a server that tagged while this client does not. */
+function checkServerTags(testIds: boolean): void {
+  if (ssrChecked || testIds || !devEnabled() || typeof document === "undefined") return;
+  ssrChecked = true;
+  for (const element of document.querySelectorAll("[data-testid]")) {
+    const id = (element.getAttribute("data-testid") ?? "").split("#")[0] ?? "";
+    if (INTERACTION_NAME_RE.test(id)) {
+      console.warn(
+        `stapel test ids: the page carries seam test id "${id}" but this client renders with testIds off; ` +
+          "server and client must read the same build-time flag"
+      );
+      return;
+    }
+  }
 }
 
 /**
@@ -195,115 +359,251 @@ function tag(on: boolean, def: { readonly name: string }, key?: TestIdKey): Test
  *   <Button {...ix(appealOpened, { onClick: open }, { key: appeal.id, props: { state } })} />
  *   <span {...ix.mark(appealStatus, appeal.id)} />
  *   <button {...ix.flow(signInSubmit, { onClick: submit })} />
- *   <textarea {...ix.untracked(replyDraft, "typing", { onChange })} />
+ *   <Input {...ix.field(replyEdited, { onChange })} />
  *   <div {...ix.scroll(appealsListScrolled)} />
  *   useSwipeable(ix.handlers(rowSwiped, { onSwipedLeft: archive }))
  *
- * Without an analytics instance the handlers run unchanged, nothing is
- * recorded, and `stapel.analytics NOT ARMED` is logged once per page load in
- * development; the seam never throws and never delays a handler. Test ids
- * (`data-testid`) appear only while the provider's `testIds` flag is on.
+ * The handlers it returns keep their identity across renders (memo children
+ * and effects keyed on them stay put) and always call the latest handler.
+ * Without an analytics instance the handlers are returned unchanged, nothing
+ * is recorded, and `stapel.analytics NOT ARMED` is logged once per page load
+ * in development. Outside `NODE_ENV=test` the seam never throws and never
+ * delays a handler; under test a contract violation (an undeclared or
+ * free-text prop, two counting handlers, per-keystroke recording) throws.
+ * Test ids (`data-testid`) appear only while the provider's `testIds` is on.
  */
 export function useInteraction(): Interaction {
   const analytics = useContext(AnalyticsContext);
   const testIds = useContext(TestIdsContext);
   if (analytics === null) reportNotArmed();
-  const samplers = useRef<Map<string, ScrollSampler>>(new Map());
+  const slotsRef = useRef<Slots | null>(null);
 
   useEffect(() => {
-    const owned = samplers.current;
-    return () => {
-      for (const sampler of owned.values()) sampler.dispose();
-      owned.clear();
-    };
-  }, []);
+    checkServerTags(testIds);
+  }, [testIds]);
 
-  return useMemo(() => {
-    const ix = (<E extends AnyEventDef, H extends InteractionHandlers>(
-      event: E,
-      handlers: H,
-      ...rest: InteractionOptionsArg<E, H>
-    ): H & TestIdProps => {
-      const opts = rest[0] as InteractionOptions<AnyEventDef, H> | undefined;
-      return {
-        ...wrapHandlers(analytics, event, handlers, opts),
-        ...tag(testIds, event, opts?.key),
-      };
-    }) as Interaction;
+  useEffect(
+    () => () => {
+      for (const slot of slotsRef.current?.scrolls.values() ?? []) slot.sampler?.dispose();
+    },
+    []
+  );
 
-    ix.mark = (mark, key) => tag(testIds, mark, key);
+  // Occurrences of one slot base within this render: two rows of a list that
+  // share an event and no key get distinct, position-stable slots.
+  const counts = new Map<string, number>();
+  const slotId = (base: string): string => {
+    const n = counts.get(base) ?? 0;
+    counts.set(base, n + 1);
+    return `${base}|${String(n)}`;
+  };
+  const slots = (): Slots => {
+    slotsRef.current ??= { handlers: new Map(), fields: new Map(), scrolls: new Map() };
+    return slotsRef.current;
+  };
+  const tag = (def: { readonly name: string }, key?: TestIdKey): TestIdProps =>
+    testIds ? { "data-testid": safeTestId(def, key, devError) } : {};
 
-    ix.flow = (mark, handlers, opts) => ({ ...handlers, ...tag(testIds, mark, opts?.key) });
-
-    ix.untracked = (mark, reason, handlers, opts) => {
-      if (!UNTRACKED_REASONS.has(reason) && devEnabled()) {
-        console.warn(`stapel.analytics untracked ${mark.name}: unknown reason "${String(reason)}"`);
+  const wrap = <H extends InteractionHandlers>(
+    form: string,
+    event: AnyEventDef,
+    handlers: H,
+    opts: InteractionOptions<AnyEventDef, H> | undefined,
+    single: boolean
+  ): H => {
+    if (analytics === null) return handlers;
+    const out: Record<string, InteractionHandler> = {};
+    let counted = 0;
+    for (const [name, handler] of Object.entries(handlers)) {
+      if (typeof handler !== "function") {
+        out[name] = handler;
+        continue;
       }
-      return { ...handlers, ...tag(testIds, mark, opts?.key) };
-    };
+      counted += 1;
+      if (single && counted > 1) {
+        violation(
+          `stapel.analytics ${event.name}: one counting handler per ix(…) call; ${name} is passed through unrecorded`
+        );
+        out[name] = handler;
+        continue;
+      }
+      const id = slotId(`${form}|${event.name}|${String(opts?.key ?? "")}|${name}`);
+      const map = slots().handlers;
+      let slot = map.get(id);
+      const kind = opts?.kind ?? interactionKindOf(name);
+      if (slot === undefined) {
+        const created: HandlerSlot = {
+          analytics,
+          event,
+          handler: handler as Fn,
+          props: opts?.props,
+          kind,
+          name,
+          wrapper: (...args: unknown[]) => invoke(created, args),
+        };
+        slot = created;
+        map.set(id, slot);
+      } else {
+        slot.analytics = analytics;
+        slot.event = event;
+        slot.handler = handler as Fn;
+        slot.props = opts?.props;
+        slot.kind = kind;
+      }
+      out[name] = slot.wrapper as InteractionHandler;
+    }
+    return out as H;
+  };
 
-    ix.scroll = (event, opts) => {
-      const id = opts?.key === undefined ? event.name : `${event.name}#${String(opts.key)}`;
-      const onScroll = (domEvent: { readonly currentTarget: Element }): void => {
-        if (analytics === null) return;
-        let sampler = samplers.current.get(id);
-        if (sampler === undefined) {
-          sampler = createScrollSampler((sample) => {
-            const failure = record(analytics, event.name, { ...opts?.props, ...sample }, "scroll");
-            if (failure !== null) console.error(`stapel.analytics record failed ${event.name}`, failure);
-          });
-          samplers.current.set(id, sampler);
-        }
-        sampler.observe(scrollFraction(domEvent.currentTarget));
-      };
-      return { onScroll, ...tag(testIds, event, opts?.key) };
-    };
+  const ix = (<E extends SeamEvent, H extends InteractionHandlers>(
+    event: E,
+    handlers: H,
+    ...rest: InteractionOptionsArg<E, H>
+  ): H & TestIdProps => {
+    const opts = rest[0] as InteractionOptions<AnyEventDef, H> | undefined;
+    return { ...wrap("ix", event, handlers, opts, true), ...tag(event, opts?.key) };
+  }) as Interaction;
 
-    ix.handlers = <E extends AnyEventDef, H extends InteractionHandlers>(
-      event: E,
-      handlers: H,
-      ...rest: InteractionOptionsArg<E, H>
-    ): H =>
-      wrapHandlers(
+  ix.mark = (mark, key) => tag(mark, key);
+
+  ix.flow = (mark, handlers, opts) => ({ ...handlers, ...tag(mark, opts?.key) });
+
+  ix.untracked = (mark, reason, handlers, opts) => {
+    if (!UNTRACKED_REASONS.has(reason)) {
+      violation(`stapel.analytics untracked ${mark.name}: unknown reason "${String(reason)}"`);
+    }
+    return { ...handlers, ...tag(mark, opts?.key) };
+  };
+
+  ix.field = (event, handlers = {}, opts) => {
+    const id = slotId(`field|${event.name}|${String(opts?.key ?? "")}`);
+    const given = handlers as FieldSlot["handlers"];
+    if (analytics === null) {
+      const pass = (name: keyof FieldSlot["handlers"]) => (...args: unknown[]) => given[name]?.(...args);
+      return { onChange: pass("onChange"), onFocus: pass("onFocus"), onBlur: pass("onBlur"), ...tag(event, opts?.key) };
+    }
+    const map = slots().fields;
+    let slot = map.get(id);
+    if (slot === undefined) {
+      const created: FieldSlot = {
         analytics,
         event,
-        handlers,
-        rest[0] as InteractionOptions<AnyEventDef, H> | undefined
-      );
+        props: opts?.props as Record<string, unknown> | undefined,
+        handlers: given,
+        changed: false,
+        wrappers: {
+          onChange: (...args: unknown[]) => {
+            created.changed = true;
+            return created.handlers.onChange?.(...args);
+          },
+          onFocus: (...args: unknown[]) => {
+            created.changed = false;
+            return created.handlers.onFocus?.(...args);
+          },
+          onBlur: (...args: unknown[]) => {
+            let problems: string[] = [];
+            if (created.changed) {
+              created.changed = false;
+              problems = record(created.analytics, created.event, created.props, "edit");
+            }
+            const result = created.handlers.onBlur?.(...args);
+            report(problems);
+            return result;
+          },
+        },
+      };
+      slot = created;
+      map.set(id, slot);
+    } else {
+      slot.analytics = analytics;
+      slot.event = event;
+      slot.props = opts?.props as Record<string, unknown> | undefined;
+      slot.handlers = given;
+    }
+    return { ...slot.wrappers, ...tag(event, opts?.key) };
+  };
 
-    return ix;
-  }, [analytics, testIds]);
+  ix.scroll = (event, opts) => {
+    const id = slotId(`scroll|${event.name}|${String(opts?.key ?? "")}`);
+    if (analytics === null) return { onScroll: () => undefined, ...tag(event, opts?.key) };
+    const map = slots().scrolls;
+    let slot = map.get(id);
+    if (slot === undefined) {
+      const created: ScrollSlot = {
+        analytics,
+        event,
+        props: opts?.props as Record<string, unknown> | undefined,
+        element: null,
+        sampler: null,
+        onScroll: (domEvent) => {
+          const element = domEvent.currentTarget;
+          // A new element is a new appearance of the container: new sampler.
+          if (created.sampler === null || created.element !== element) {
+            created.sampler?.dispose();
+            created.element = element;
+            created.sampler = createScrollSampler((sample) => {
+              report(record(created.analytics, created.event, { ...created.props, ...sample }, "scroll"));
+            });
+          }
+          const geometry = element as unknown as ScrollGeometry;
+          created.sampler.observe(scrollPosition(geometry), () => scrollExtent(geometry));
+        },
+      };
+      slot = created;
+      map.set(id, slot);
+    } else {
+      slot.analytics = analytics;
+      slot.event = event;
+      slot.props = opts?.props as Record<string, unknown> | undefined;
+    }
+    return { onScroll: slot.onScroll, ...tag(event, opts?.key) };
+  };
+
+  ix.handlers = <E extends SeamEvent, H extends InteractionHandlers>(
+    event: E,
+    handlers: H,
+    ...rest: InteractionOptionsArg<E, H>
+  ): H =>
+    wrap("handlers", event, handlers, rest[0] as InteractionOptions<AnyEventDef, H> | undefined, false);
+
+  return ix;
 }
 
 /**
  * Page scroll for the app shell: one sampler per route (keyed by
- * `location.pathname`), the same sampling as `ix.scroll`. Mount it once, in
- * the shell. No-op without an analytics instance.
+ * `location.pathname`), the same sampling as `ix.scroll`. A settle pending
+ * when the route changes is discarded, never recorded under the next route.
+ * Mount it once, in the shell. No-op without an analytics instance.
  */
-export function useScreenScroll(event: AnyEventDef): void {
+export function useScreenScroll(event: SeamEvent): void {
   const analytics = useContext(AnalyticsContext);
-  const name = event.name;
+  const eventRef = useRef(event);
+  useEffect(() => {
+    eventRef.current = event;
+  });
   useEffect(() => {
     if (analytics === null || typeof window === "undefined") return;
     let route: string | null = null;
     let sampler: ScrollSampler | null = null;
+    const root = (): ScrollGeometry =>
+      (document.scrollingElement ?? document.documentElement) as unknown as ScrollGeometry;
     const onScroll = (): void => {
       const path = window.location.pathname;
       if (sampler === null || path !== route) {
         sampler?.dispose();
+        const owner = path;
         route = path;
         sampler = createScrollSampler((sample) => {
-          const failure = record(analytics, name, { ...sample }, "scroll");
-          if (failure !== null) console.error(`stapel.analytics record failed ${name}`, failure);
+          if (window.location.pathname !== owner) return;
+          report(record(analytics, eventRef.current, { ...sample }, "scroll"));
         });
       }
-      const root = document.scrollingElement ?? document.documentElement;
-      sampler.observe(scrollFraction(root));
+      sampler.observe(scrollPosition(root()), () => scrollExtent(root()));
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
       sampler?.dispose();
     };
-  }, [analytics, name]);
+  }, [analytics]);
 }

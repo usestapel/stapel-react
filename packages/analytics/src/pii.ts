@@ -74,10 +74,11 @@ export function isFreeText(value: string): boolean {
 }
 
 /**
- * Free-text guard for `track` props (interaction canon §2.4): a top-level
- * string value longer than {@link FREE_TEXT_MAX} characters or holding
- * whitespace is dropped (`"drop"`) or refused (`"throw"`), with the marker
- * `stapel.analytics pii rejected <event> <prop>` once per event and prop.
+ * Free-text guard for `track` props (interaction canon §2.4), recursive: a
+ * string longer than {@link FREE_TEXT_MAX} characters or holding whitespace,
+ * at any depth of objects and arrays, is removed (`"drop"`) or refused
+ * (`"throw"`), with the marker `stapel.analytics pii rejected <event> <path>`
+ * once per event and path.
  */
 export function guardFreeText(
   eventName: string,
@@ -85,17 +86,40 @@ export function guardFreeText(
   mode: "drop" | "throw",
   warned: Set<string>
 ): Record<string, unknown> {
-  const rejected = new Set<string>();
-  for (const [key, value] of Object.entries(props)) {
-    if (typeof value !== "string" || !isFreeText(value)) continue;
-    const marker = `stapel.analytics pii rejected ${eventName} ${key}`;
+  const reject = (path: string): void => {
+    const marker = `stapel.analytics pii rejected ${eventName} ${path}`;
     if (mode === "throw") throw new Error(marker);
     if (!warned.has(marker)) {
       warned.add(marker);
       console.warn(marker);
     }
-    rejected.add(key);
+  };
+  const REMOVE = Symbol("remove");
+  const visit = (value: unknown, path: string): unknown => {
+    if (typeof value === "string") {
+      if (!isFreeText(value)) return value;
+      reject(path);
+      return REMOVE;
+    }
+    if (Array.isArray(value)) {
+      return value
+        .map((item, index) => visit(item, `${path}[${String(index)}]`))
+        .filter((item) => item !== REMOVE);
+    }
+    if (typeof value === "object" && value !== null) {
+      const out: Record<string, unknown> = {};
+      for (const [key, nested] of Object.entries(value)) {
+        const kept = visit(nested, `${path}.${key}`);
+        if (kept !== REMOVE) out[key] = kept;
+      }
+      return out;
+    }
+    return value;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(props)) {
+    const kept = visit(value, key);
+    if (kept !== REMOVE) out[key] = kept;
   }
-  if (rejected.size === 0) return props;
-  return Object.fromEntries(Object.entries(props).filter(([key]) => !rejected.has(key)));
+  return out;
 }

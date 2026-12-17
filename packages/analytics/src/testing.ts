@@ -1,8 +1,65 @@
 // @stapel/analytics/testing: e2e helpers over the interaction seam (canon
 // §5.2). No Playwright dependency: `page` is taken structurally, so the same
 // helpers serve any driver with `getByTestId` and `evaluate`.
+import type { AnalyticsProvider } from "@stapel/core";
+import { devEnabled } from "./env.js";
 import { testId } from "./marks.js";
 import type { TestIdKey } from "./marks.js";
+
+/** One recorded event as the test helpers read it. */
+export interface RecordedInteraction {
+  readonly name: string;
+  readonly props: Record<string, unknown>;
+  readonly ts: number;
+}
+
+/** The in-memory log of {@link memoryProvider}. */
+export interface MemoryProvider extends AnalyticsProvider {
+  /** Accepted `track` events, oldest first (at most `capacity`). */
+  readonly events: readonly RecordedInteraction[];
+  /** Forget what was recorded. */
+  clear(): void;
+}
+
+export interface MemoryProviderOptions {
+  /** Ring-buffer size; the oldest events go first. Default 1000. */
+  readonly capacity?: number;
+  /**
+   * Expose the log as `window.__stapelInteractions` for e2e helpers. Only in a
+   * non-production build; pass the same flag as the provider's `testIds`.
+   */
+  readonly expose?: boolean;
+}
+
+/**
+ * An in-memory adapter: keeps every accepted `track` event at capture time
+ * (no batching, no consent wait), so a test or a dev panel sees it at once.
+ * Delivery to the other providers is unaffected.
+ */
+export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvider {
+  const capacity = Math.max(1, options.capacity ?? 1000);
+  const events: RecordedInteraction[] = [];
+  if (options.expose === true && devEnabled() && typeof window !== "undefined") {
+    (window as unknown as { __stapelInteractions?: RecordedInteraction[] }).__stapelInteractions =
+      events;
+  }
+  return {
+    events,
+    clear: () => {
+      events.length = 0;
+    },
+    capture: (event) => {
+      if (event.kind !== "track") return;
+      events.push({ name: event.name, props: event.props, ts: event.ts });
+      if (events.length > capacity) events.splice(0, events.length - capacity);
+    },
+    track: () => undefined,
+  };
+}
+
+/** {@link memoryProvider} under the name the e2e wiring uses. */
+export const recordingProvider: (options?: MemoryProviderOptions) => MemoryProvider =
+  memoryProvider;
 
 /** The part of a locator `act` performs on by default. */
 export interface ActLocator {
@@ -94,7 +151,7 @@ async function recordedNames(page: TestPage<unknown>): Promise<readonly string[]
   if (!Array.isArray(names)) {
     throw new Error(
       "stapel act: window.__stapelInteractions is absent; the app needs " +
-        "recordingProvider({ expose: true }) and <StapelProvider testIds>"
+        "memoryProvider({ expose: true }) from @stapel/analytics/testing in a non-production build and <StapelProvider testIds>"
     );
   }
   return names as string[];
@@ -110,13 +167,20 @@ export interface ActOptions<L> {
   readonly key?: TestIdKey;
   /** What to do with the located element. Default: `click()`. */
   readonly perform?: (locator: L) => Promise<unknown>;
-  /** How long to wait for the record, ms. Default 5000. */
+  /** How long to wait for the first record, ms. Default 5000. */
   readonly timeoutMs?: number;
+  /**
+   * After the first record, how long to keep watching for a second one (a
+   * double count fires a little later: an async submit, a second handler),
+   * ms. Default 300.
+   */
+  readonly settleMs?: number;
 }
 
 /**
- * Locate the element of `event` by test id, perform (default: click), and
- * assert the event was recorded exactly once. Returns the locator.
+ * Locate the element of `event` by test id, perform (default: click), wait
+ * for the record and a settle window after it, and assert the event was
+ * recorded exactly once. Returns the locator.
  */
 export async function act<L = ActLocator>(
   page: TestPage<L>,
@@ -137,6 +201,10 @@ export async function act<L = ActLocator>(
   let now = count(await recordedNames(page));
   while (now === before && Date.now() < deadline) {
     await sleep(50);
+    now = count(await recordedNames(page));
+  }
+  if (now > before) {
+    await sleep(opts.settleMs ?? 300);
     now = count(await recordedNames(page));
   }
   if (now - before !== 1) {
