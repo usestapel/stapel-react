@@ -25,7 +25,7 @@
  *     next visible tag and a correct floor is reported as too low.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { trackedPackageDirs } from "./packages-lib.mjs";
@@ -63,14 +63,25 @@ function workspacePackages() {
  * over and answers identically.
  */
 const WORKTREE = "WORKTREE";
-function pendingReleases() {
+/**
+ * The release plan of the changeset files in THIS tree — every one of them,
+ * whatever branch or commit added it. Read in-process with the library
+ * `changeset version` itself uses, so no git ref is involved.
+ *
+ * It used to shell out to `changeset status`, which cannot answer that
+ * question: without `--since` it diffs against the bare `main` (absent on a
+ * pull-request checkout, so the read failed), and with `--since <ref>` it
+ * counts only changesets ADDED since the ref. On a push to main the checkout
+ * IS main, so "since main" was zero changesets, the pending release vanished,
+ * and main went red on the floor its own pending changeset produces
+ * (2026-12-17, `@stapel/core@0.36.0`) — while every local run on a branch with
+ * an older local `main` passed.
+ */
+async function pendingReleases() {
   const out = new Map();
-  // Are there changeset files at all? Decides below whether a failed
-  // `changeset status` is benign (nothing pending) or a broken gate: on a
-  // fresh CI checkout `node_modules/.cache` did not exist, the status write
-  // failed, and the catch silently reported "no pending releases" — so the
-  // 2026-09-01 release run rejected floors its own pending changesets
-  // produced. A gate that degrades quietly proves nothing.
+  // A tree with changeset files whose plan cannot be read is a broken gate,
+  // not "nothing pending": answering from tags alone would reject every floor
+  // the pending release produces. A gate that degrades quietly proves nothing.
   let pendingFiles = false;
   try {
     pendingFiles = readdirSync(join(ROOT, ".changeset")).some(
@@ -79,55 +90,27 @@ function pendingReleases() {
   } catch {
     /* no .changeset directory — nothing pending */
   }
+  if (!pendingFiles) return out;
   try {
-    const cacheDir = join(ROOT, "node_modules", ".cache");
-    mkdirSync(cacheDir, { recursive: true });
-    const tmp = join(cacheDir, "peer-floors-changeset-status.json");
-    // `changeset status` diffs against the config's baseBranch by its bare
-    // name. A pull-request checkout has no local `main` (only origin/main),
-    // and the bare name fails there — the PR run went red on 2026-12-17 while
-    // every local run passed. Name the first ref that resolves.
-    const base = (() => {
-      let branch = "main";
-      try {
-        branch = JSON.parse(readFileSync(join(ROOT, ".changeset", "config.json"), "utf8")).baseBranch ?? "main";
-      } catch {
-        /* default */
-      }
-      for (const ref of [branch, `origin/${branch}`]) {
-        try {
-          git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
-          return ref;
-        } catch {
-          /* try the next */
-        }
-      }
-      return branch;
-    })();
-    execFileSync("pnpm", ["exec", "changeset", "status", "--since", base, "--output", tmp], {
-      cwd: ROOT,
-      stdio: "ignore",
-    });
-    const status = JSON.parse(readFileSync(tmp, "utf8"));
-    for (const r of status.releases ?? []) {
+    const { default: getReleasePlan } = await import("@changesets/get-release-plan");
+    const plan = await getReleasePlan(ROOT);
+    for (const r of plan.releases ?? []) {
+      if (r.type === "none") continue;
       const parts = String(r.newVersion).split(".").map(Number);
       if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) out.set(r.name, parts);
     }
   } catch (error) {
-    if (pendingFiles) {
-      console.error(
-        "peer-floors: changeset files are pending but `changeset status` could not be read — " +
-          "refusing to answer with tags alone, which would reject every floor the pending " +
-          "release produces.\n" +
-          String(error)
-      );
-      process.exit(1);
-    }
-    /* no changesets pending, or changesets not installed — tags are the whole truth */
+    console.error(
+      "peer-floors: changeset files are pending but their release plan could not be read — " +
+        "refusing to answer with tags alone, which would reject every floor the pending " +
+        "release produces.\n" +
+        String(error)
+    );
+    process.exit(1);
   }
   return out;
 }
-const PENDING = pendingReleases();
+const PENDING = await pendingReleases();
 
 /** Release tags for a package, oldest first, plus the release in flight. Changesets tags as `<name>@<version>`. */
 function versionsAscending(name) {
