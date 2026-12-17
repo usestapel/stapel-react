@@ -39,7 +39,7 @@ describe("stapelCollectorProvider", () => {
   it("POSTs one {events: [...]} batch with the write key via the facade", async () => {
     const bodies: unknown[] = [];
     server.use(
-      http.post(`${BASE}/analytics/api/events`, async ({ request }) => {
+      http.post(`${BASE}/analytics/api/v1/events`, async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ accepted: 2 });
       })
@@ -71,7 +71,7 @@ describe("stapelCollectorProvider", () => {
   it("throws on a non-2xx response so the facade retries the batch", async () => {
     let attempts = 0;
     server.use(
-      http.post(`${BASE}/analytics/api/events`, () => {
+      http.post(`${BASE}/analytics/api/v1/events`, () => {
         attempts += 1;
         if (attempts === 1) {
           return HttpResponse.json({ error: "boom" }, { status: 500 });
@@ -107,7 +107,7 @@ describe("stapelCollectorProvider", () => {
 
     expect(sendBeacon).toHaveBeenCalledTimes(1);
     const [url, blob] = sendBeacon.mock.calls[0] as unknown as [string, Blob];
-    expect(url).toBe(`${BASE}/analytics/api/events`);
+    expect(url).toBe(`${BASE}/analytics/api/v1/events`);
     // jsdom's Blob has no .text(); go through FileReader.
     const blobText = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -141,7 +141,7 @@ describe("stapelCollectorProvider", () => {
     await provider.track(fakeEvent("via.client"));
     await provider.flush?.();
     expect(post).toHaveBeenCalledWith(
-      "/analytics/api/events",
+      "/analytics/api/v1/events",
       expect.objectContaining({
         events: [expect.objectContaining({ name: "via.client" })],
       })

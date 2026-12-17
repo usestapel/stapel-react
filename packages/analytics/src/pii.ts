@@ -64,3 +64,62 @@ export function guardPii(
   }
   return guarded;
 }
+
+/** The longest string prop value that can still be a declared fact. */
+export const FREE_TEXT_MAX = 64;
+
+/** True for a string prop value that reads as user text rather than a fact. */
+export function isFreeText(value: string): boolean {
+  return value.length > FREE_TEXT_MAX || /\s/.test(value);
+}
+
+/**
+ * Free-text guard for `track` props (interaction canon §2.4), recursive: a
+ * string longer than {@link FREE_TEXT_MAX} characters or holding whitespace,
+ * at any depth of objects and arrays, is removed (`"drop"`) or refused
+ * (`"throw"`), with the marker `stapel.analytics pii rejected <event> <path>`
+ * once per event and path.
+ */
+export function guardFreeText(
+  eventName: string,
+  props: Record<string, unknown>,
+  mode: "drop" | "throw",
+  warned: Set<string>
+): Record<string, unknown> {
+  const reject = (path: string): void => {
+    const marker = `stapel.analytics pii rejected ${eventName} ${path}`;
+    if (mode === "throw") throw new Error(marker);
+    if (!warned.has(marker)) {
+      warned.add(marker);
+      console.warn(marker);
+    }
+  };
+  const REMOVE = Symbol("remove");
+  const visit = (value: unknown, path: string): unknown => {
+    if (typeof value === "string") {
+      if (!isFreeText(value)) return value;
+      reject(path);
+      return REMOVE;
+    }
+    if (Array.isArray(value)) {
+      return value
+        .map((item, index) => visit(item, `${path}[${String(index)}]`))
+        .filter((item) => item !== REMOVE);
+    }
+    if (typeof value === "object" && value !== null) {
+      const out: Record<string, unknown> = {};
+      for (const [key, nested] of Object.entries(value)) {
+        const kept = visit(nested, `${path}.${key}`);
+        if (kept !== REMOVE) out[key] = kept;
+      }
+      return out;
+    }
+    return value;
+  };
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(props)) {
+    const kept = visit(value, key);
+    if (kept !== REMOVE) out[key] = kept;
+  }
+  return out;
+}

@@ -15,7 +15,10 @@ export type PiiGuardMode = "strip" | "warn" | "off";
 
 /** A captured event as providers receive it (PII-guarded, user id hashed). */
 export interface AnalyticsEvent {
-  /** Facade-assigned id, unique per instance lifetime (dedupe aid). */
+  /**
+   * Facade-assigned random UUID: globally unique, and the same on every
+   * retry, beacon and replay of this event (collectors dedupe by it).
+   */
   readonly id: string;
   readonly kind: AnalyticsEventKind;
   /** track: registry event name; page: page name; identify: `"identify"`. */
@@ -24,6 +27,10 @@ export interface AnalyticsEvent {
   readonly props: Record<string, unknown>;
   /** SHA-256 hex of the user id (identify events only). */
   readonly userHash?: string;
+  /** Anonymous device id (persisted; rotated by `reset`). */
+  readonly anonId?: string;
+  /** Session id (per facade instance and 30 minutes of inactivity). */
+  readonly sessionId?: string;
   /** Epoch ms at capture time. */
   readonly ts: number;
 }
@@ -44,6 +51,37 @@ export interface AnalyticsProvider {
   ): void | Promise<void>;
   page?(name: string, props?: Record<string, unknown>): void | Promise<void>;
   flush?(): void | Promise<void>;
+  /**
+   * Called synchronously for every event the facade accepts (after consent,
+   * rate cap and the prop guards), before batching. For in-process
+   * observers such as a test recorder; delivery still goes through `track`.
+   */
+  capture?(event: AnalyticsEvent): void;
+  /**
+   * Synchronous last-chance delivery on page hide (`navigator.sendBeacon`).
+   * Returns true when the events were handed over. Without it the facade
+   * falls back to an asynchronous `track` + `flush` that may not finish.
+   */
+  beacon?(events: readonly AnalyticsEvent[]): boolean;
+  /**
+   * A first-party provider (the product's own collector) is governed by
+   * `AnalyticsOptions.firstPartyConsent`; every other provider waits for the
+   * visitor's consent (`setConsent("granted")`). Default false.
+   */
+  readonly firstParty?: boolean;
+}
+
+/** Delivery state of one provider, for a debug screen. */
+export interface AnalyticsProviderStatus {
+  readonly name: string;
+  readonly firstParty: boolean;
+  /** Events this provider accepted. */
+  readonly delivered: number;
+  /** Delivery attempts that threw, rejected or timed out. */
+  readonly failures: number;
+  /** Events this provider will never receive: given up after `maxAttempts` or evicted by `batch.maxQueued`. */
+  readonly dropped: number;
+  readonly lastError?: string;
 }
 
 export interface AnalyticsBatchOptions {
@@ -55,6 +93,24 @@ export interface AnalyticsBatchOptions {
   readonly maxAttempts?: number;
   /** Base of the exponential retry backoff, ms. Default 500. */
   readonly backoffBaseMs?: number;
+  /**
+   * How long one provider may take to accept a batch before the attempt
+   * counts as failed for that provider alone, ms. Default 10000.
+   */
+  readonly providerTimeoutMs?: number;
+  /**
+   * Most events held for delivery (consent pending, offline, retrying);
+   * beyond it the oldest are dropped, counted in `getStatus().dropped` and
+   * logged once as `stapel.analytics queue full`. Default 1000.
+   */
+  readonly maxQueued?: number;
+}
+
+export interface AnalyticsRateLimit {
+  /** Events per name accepted within one window. Default 20. */
+  readonly max?: number;
+  /** Window length, ms. Default 10000. */
+  readonly windowMs?: number;
 }
 
 export interface AnalyticsOptions {
@@ -73,6 +129,27 @@ export interface AnalyticsOptions {
   readonly consent?: ConsentState;
   /** PII guard mode for prop/trait values. Default `"strip"`. */
   readonly piiGuard?: PiiGuardMode;
+  /**
+   * Free-text guard for `track` props: a string value longer than 64
+   * characters or holding whitespace is not a declared fact but user text,
+   * and is rejected with `stapel.analytics pii rejected <name> <prop>`.
+   * `"drop"` removes the prop; `"throw"` throws from `track`. Default
+   * `"drop"` in every environment.
+   */
+  readonly freeText?: "drop" | "throw";
+  /**
+   * Per-name rate cap for `track`: at most `max` events per `windowMs`
+   * (default 20 per 10 000 ms). Drops are counted and logged once per window
+   * as `stapel.analytics throttled <name> <n>`. `false` disables the cap.
+   */
+  readonly rateLimit?: AnalyticsRateLimit | false;
+  /**
+   * The legal basis for first-party providers (`firstParty: true`), set by
+   * the host from its terms: `"granted"` delivers to them while the visitor's
+   * consent is still pending or denied. Default: first-party providers
+   * follow the visitor's consent like every other provider.
+   */
+  readonly firstPartyConsent?: ConsentState;
   readonly batch?: AnalyticsBatchOptions;
   /** Storage key prefix for the offline queue + consent. Default `"stapel-analytics"`. */
   readonly persistKey?: string;
@@ -114,6 +191,13 @@ export interface Analytics {
   /** Register a provider at runtime (merge semantics). */
   register(name: string, provider: AnalyticsProvider): void;
   unregister(name: string): void;
+  /**
+   * Sign-out: forget the user hash, rotate the anonymous id and the
+   * session. Optional on the seam; `@stapel/analytics` implements it.
+   */
+  reset?(): void;
+  /** Per-provider delivery state. Optional on the seam. */
+  getStatus?(): readonly AnalyticsProviderStatus[];
   /**
    * @internal Dev-only double-count detector (frontend-guardrails §3.2).
    * `tracked()` opens a scope around its wrapped handler; a `flow.*` emission

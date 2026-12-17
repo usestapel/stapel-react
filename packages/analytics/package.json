@@ -1,7 +1,7 @@
 {
   "name": "@stapel/analytics",
   "version": "0.2.0",
-  "description": "Stapel analytics facade implementation: consent gate, PII guard, offline queue, provider fan-out (console + Stapel collector), typed defineEvent/tracked. The type seam it implements lives in @stapel/core.",
+  "description": "Stapel analytics facade implementation: consent gate, PII guard, rate cap, offline queue, provider fan-out (console + Stapel collector), typed defineEvent/tracked, the interaction seam (useInteraction, defineMark, test ids) and the stapel-events extractor. The type seam it implements lives in @stapel/core.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -17,11 +17,20 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./vite": {
+      "types": "./bin/vite-strip.d.mts",
+      "default": "./bin/vite-strip.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src",
+    "bin",
     "tsconfig.json",
     "README.md"
   ],
@@ -33,13 +42,25 @@
   },
   "size-limit": [
     {
+      "name": "index -- facade + interaction seam. Measured 2.73 KB at 0.2.0. RAISED 6 -> 7.25 KB, measured 7.06 KB: the seam (stable per-slot wrappers, structural prop validation, ix.field, scroll sampler, test ids) and the adapter facade (per-provider timeout and status, per-provider consent, page-hide beacon, subject stamping and reset, rate cap, recursive free-text guard). Each was otherwise going to be re-derived per app. RAISED 7.25 -> 7.75 KB, measured 7.68 KB (brotli, per module): createAnalytics +399 B (delivery tracked per provider per event so page hide neither loses nor duplicates, the settled state persisted, UUID ids with a getRandomValues fallback, the 1000-event cap, debounced persistence), useInteraction +254 B (slots applied and pruned in the commit phase, the 7+ digit warning), violations 137 B (the log the testing entry asserts on).",
       "path": "dist/index.js",
-      "limit": "6 KB"
+      "limit": "7.75 KB"
+    },
+    {
+      "name": "testing -- e2e helpers over the seam (memoryProvider, act/see/scenario/coverage), never in an app bundle. RAISED 1 -> 1.25 KB, measured 1.04 KB with the ring-buffer memoryProvider moved here from the main entry; 1.16 KB with violations / expectNoViolations / failOnViolations.",
+      "path": "dist/testing.js",
+      "limit": "1.25 KB"
     }
   ],
   "peerDependencies": {
-    "@stapel/core": ">=0.5.0 <1.0.0",
-    "react": ">=19"
+    "@stapel/core": ">=0.35.0 <1.0.0",
+    "react": ">=19",
+    "typescript": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@size-limit/preset-small-lib": "^11.2.0",
@@ -48,6 +69,7 @@
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "antd": "^6.5.0",
     "jsdom": "^26.1.0",
     "msw": "^2.10.2",
     "react": "^19.1.0",
@@ -61,5 +83,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "bin": {
+    "stapel-events": "./bin/stapel-events.mjs"
   }
 }

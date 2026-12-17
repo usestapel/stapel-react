@@ -41,6 +41,7 @@
       "StapelConfigProvider",
       "StapelProvider",
       "TRANSPORT_ERROR_CODE",
+      "TestIdsContext",
       "VERIFICATION_TOKEN_HEADER",
       "actionAvailable",
       "actionBlocked",
@@ -147,7 +148,8 @@
       "useStapelClient",
       "useStapelConfig",
       "useT",
-      "useTPlural"
+      "useTPlural",
+      "useTestIds"
     ],
     "types": [
       "ActionAvailability",
@@ -159,6 +161,8 @@
       "AnalyticsEventKind",
       "AnalyticsOptions",
       "AnalyticsProvider",
+      "AnalyticsProviderStatus",
+      "AnalyticsRateLimit",
       "AnyEventDef",
       "AuthSeam",
       "Breakpoint",
@@ -184,6 +188,7 @@
       "I18nDictionary",
       "I18nEngine",
       "Instant",
+      "InteractionKind",
       "KeepPreviousOption",
       "LinkComponent",
       "LinkComponentProps",
@@ -200,6 +205,7 @@
       "MandateState",
       "MandateUnavailable",
       "MandateUnresolvedReason",
+      "MarkDef",
       "MeCachePersister",
       "MeCachePersisterOptions",
       "ModuleContextKit",

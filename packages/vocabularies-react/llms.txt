@@ -58,16 +58,16 @@ Param-bearing keys (interpolation slots matter):
 ## Flow funnels (auto-instrumented: flow.<id>.<step> {phase})
 
 ```tsx
-// Typed event + tracked() click (the one right way; §3.1).
+// Declared identity + the interaction seam (the one right way).
 const planSelected = defineEvent({
   name: "pricing.plan.selected",
   description: "User picked a plan",
   props: { plan: prop.oneOf(["free", "pro", "team"], "Plan code") },
 });
-const { tracked } = useTracked();
-<Button onClick={tracked(planSelected, { plan }, startCheckout)} />
-// A click that STEPS a flow machine is already instrumented — mark it
-// data-analytics="flow" instead; tracked() on top double-counts (§3.2).
+const ix = useInteraction();
+<Button {...ix(planSelected, { onClick: startCheckout }, { key: plan, props: { plan } })} />
+// A click that STEPS a flow machine is already instrumented: tag it with
+// ix.flow(mark, { onClick }) instead; ix(…) on top double-counts.
 ```
 
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)

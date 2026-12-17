@@ -83,18 +83,28 @@ function pendingReleases() {
     const cacheDir = join(ROOT, "node_modules", ".cache");
     mkdirSync(cacheDir, { recursive: true });
     const tmp = join(cacheDir, "peer-floors-changeset-status.json");
-    // A pull-request checkout has no local `main` (only origin/main), and
-    // `changeset status` compares against the config's baseBranch by name.
-    let sinceArgs = [];
-    try {
-      execFileSync("git", ["rev-parse", "--verify", "--quiet", "refs/heads/main"], {
-        cwd: ROOT,
-        stdio: "ignore",
-      });
-    } catch {
-      sinceArgs = ["--since=origin/main"];
-    }
-    execFileSync("pnpm", ["exec", "changeset", "status", ...sinceArgs, "--output", tmp], {
+    // `changeset status` diffs against the config's baseBranch by its bare
+    // name. A pull-request checkout has no local `main` (only origin/main),
+    // and the bare name fails there — the PR run went red on 2026-12-17 while
+    // every local run passed. Name the first ref that resolves.
+    const base = (() => {
+      let branch = "main";
+      try {
+        branch = JSON.parse(readFileSync(join(ROOT, ".changeset", "config.json"), "utf8")).baseBranch ?? "main";
+      } catch {
+        /* default */
+      }
+      for (const ref of [branch, `origin/${branch}`]) {
+        try {
+          git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+          return ref;
+        } catch {
+          /* try the next */
+        }
+      }
+      return branch;
+    })();
+    execFileSync("pnpm", ["exec", "changeset", "status", "--since", base, "--output", tmp], {
       cwd: ROOT,
       stdio: "ignore",
     });

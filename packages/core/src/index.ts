@@ -173,7 +173,10 @@ export type {
 export { trackFlowStep } from "./analytics/flow.js";
 export type { FlowStepPhase } from "./analytics/flow.js";
 export { AnalyticsContext, useAnalytics } from "./analytics/context.js";
+export { TestIdsContext, useTestIds } from "./analytics/testIds.js";
 export type {
+  MarkDef,
+  InteractionKind,
   EventDef,
   EventDefInput,
   EventProps,
@@ -190,6 +193,8 @@ export type {
   AnalyticsProvider,
   AnalyticsOptions,
   AnalyticsBatchOptions,
+  AnalyticsRateLimit,
+  AnalyticsProviderStatus,
   ConsentState,
   PiiGuardMode,
 } from "./analytics/types.js";

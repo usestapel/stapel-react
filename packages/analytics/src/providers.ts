@@ -34,9 +34,18 @@ export interface StapelCollectorOptions {
   readonly writeKey?: string;
   /** Injectable fetch (tests). */
   readonly fetch?: typeof globalThis.fetch;
+  /**
+   * The product's own collector is first-party (governed by
+   * `firstPartyConsent`). Default true; pass false for a collector run by
+   * someone else.
+   */
+  readonly firstParty?: boolean;
 }
 
-const COLLECTOR_PATH = "/analytics/api/events";
+const COLLECTOR_PATH = "/analytics/api/v1/events";
+
+/** The emitter context sent with every batch. */
+const CONTEXT = { platform: "web", sdk: "@stapel/analytics" };
 
 /**
  * Built-in provider for the stapel-analytics ingest endpoint: buffers
@@ -57,9 +66,35 @@ export function stapelCollectorProvider(
   const endpoint = `${baseUrl.replace(/\/+$/, "")}${COLLECTOR_PATH}`;
   let buffer: AnalyticsEvent[] = [];
 
-  async function send(events: readonly AnalyticsEvent[]): Promise<void> {
-    const body: Record<string, unknown> = { events };
+  /** The ingest body (stapel-analytics `IngestSerializer`, wire spelling). */
+  function bodyOf(events: readonly AnalyticsEvent[]): Record<string, unknown> {
+    const body: Record<string, unknown> = {
+      events: events.map(({ anonId, sessionId, ...rest }) => ({
+        ...rest,
+        ...(anonId !== undefined ? { anon_id: anonId } : {}),
+        ...(sessionId !== undefined ? { session_id: sessionId } : {}),
+      })),
+      context: CONTEXT,
+    };
+    const first = events[0];
+    if (first?.anonId !== undefined) body["anon_id"] = first.anonId;
+    if (first?.sessionId !== undefined) body["session_id"] = first.sessionId;
     if (options.writeKey !== undefined) body["write_key"] = options.writeKey;
+    return body;
+  }
+
+  function beacon(events: readonly AnalyticsEvent[]): boolean {
+    if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") {
+      return false;
+    }
+    return navigator.sendBeacon(
+      endpoint,
+      new Blob([JSON.stringify(bodyOf(events))], { type: "application/json" })
+    );
+  }
+
+  async function send(events: readonly AnalyticsEvent[]): Promise<void> {
+    const body = bodyOf(events);
 
     const teardown =
       typeof document !== "undefined" &&
@@ -94,6 +129,8 @@ export function stapelCollectorProvider(
   }
 
   return {
+    firstParty: options.firstParty ?? true,
+    beacon,
     track: (event) => {
       buffer.push(event);
     },
@@ -105,3 +142,4 @@ export function stapelCollectorProvider(
     },
   };
 }
+

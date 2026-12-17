@@ -17,5 +17,5 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["events.consumer.ts"]
+  "include": ["events.consumer.ts", "interaction.consumer.tsx"]
 }
