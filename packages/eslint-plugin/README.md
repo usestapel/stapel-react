@@ -223,6 +223,17 @@ so moving code changes nothing.
   entries (git's rename detection first, else an entry with the same rule,
   subject and count under another path), printed as `~ moved`. Growing the
   baseline takes `--update --accept-new`, which prints every added key.
+- A rule release that renames a message id re-keys held findings (same file,
+  same subject value): `SUBJECT_RENAMES` in `lib/ratchet.js` lists each rename
+  with the plugin version that made it (0.22.0: `interaction-through-seam`
+  `rawHandler` → `forwardedRaw`). A stale `<old>:<value>` entry next to as many
+  new `<new>:<value>` findings of the same rule and file is the same finding:
+  a plain check holds it and says to run `--update` once; `--update` restates
+  it (printed as `~ renamed`) without `--accept-new`; the no-growth gate does
+  not count it. A new finding with no stale twin is still new.
+- Facts about the run that are not findings are printed once and never fail:
+  an inert rule, `known-event`'s count of call sites it could not resolve
+  (path alias or package imports), a redundant `settings.stapel.eventNames`.
 - A project with a `playwright.config.*` next to its baseline fails when the
   e2e rules matched no file in the run (`--no-e2e-check` to opt out).
 - It prints `checked <n> files` and `<rule>: held N (was M)` per bucket; zero
@@ -343,7 +354,7 @@ and it is the only site that exists when the locale file does not.
 | `stapel/interaction-needs-event` | ANY user interaction without an analytics outcome — press/context-menu/long-press, drag and drop, swipe/pan/pinch, submit, selection-control change/toggle (antd + native + the fleet's own callbacks), key actions, scroll-driven actions (load more, pull to refresh), and hook-style gesture/dnd/hotkey APIs. Needs `tracked()`/`trackedSubmit()` (props may be a function of the handler's args), `data-analytics="flow"`, or `data-analytics="none"` + a reason. Data-driven (`lib/interactions.js`); streams, typing, dismissals and state reports are excluded — see [the rule doc](docs/rules/interaction-needs-event.md). `warn` for the added kinds in `recommended`, `error` in `strict` |
 | `stapel/no-double-count` | `tracked()`/`trackedSubmit()` over a handler that also steps a flow machine (`run`/`step`/`submit*`, or `data-analytics="flow"` on the same element) — the funnel already auto-emits (hard ban, Q12a / §3.2) |
 | `stapel/event-literal-meta` | `defineEvent()` with a non-literal argument (dynamic `name`/`description`, non-`prop.*` props) — breaks static extraction into `events.json` (§3.1). Option `seam: true` (on in `canon`): `defineMark` too, a declarer used other than as a direct call (aliased into a variable, passed as a value, re-exported under another name), a missing `name`, the reserved prop name `kind`, props on a mark. [Docs](docs/rules/event-literal-meta.md) |
-| `stapel/known-event` (warn; error in `canon`) | an event or mark absent from the generated catalog at `track()`/`tracked()`/`trackedSubmit()` and at every interaction-seam call (`ix`, `ix.handlers`, `ix.field`, `ix.scroll`, `ix.mark`, `ix.flow`, `ix.untracked`) — registry drift, a typo, or a hand-built object that was never declared; and a mark where an event is needed (`ix(mark, …)`, `ix.scroll(mark)`, `track(mark)`). Reads the package manifests' `events` section and the app projection `stapel-events gen` writes (`{ schema: 1, events: [...] }`, found as `events.json` next to the app's package.json, or named by `settings.stapel.eventsCatalog`); resolves string literals, same-file declarations and relative imports of declarations (barrels followed). Without an events catalog it checks nothing, and the ratchet says so. [Docs](docs/rules/known-event.md) |
+| `stapel/known-event` (warn; error in `canon`) | an event or mark absent from the generated catalog at `track()`/`tracked()`/`trackedSubmit()` and at every interaction-seam call (`ix`, `ix.handlers`, `ix.field`, `ix.scroll`, `ix.mark`, `ix.flow`, `ix.untracked`) — registry drift, a typo, or a hand-built object that was never declared (at a seam site reported as `handBuilt`, also inline `ix({ name }, …)`); and a mark where an event is needed (`ix(mark, …)`, `ix.scroll(mark)`, `track(mark)`). Reads the package manifests' `events` section and the app projection `stapel-events gen` writes (`{ schema: 1, events: [...] }`, found as `events.json` next to the app's package.json, or named by `settings.stapel.eventsCatalog`); resolves string literals, same-file declarations and relative imports of declarations (barrels followed). `settings.stapel.eventNames` only adds names to a found catalog (which wins for kinds). Without an events catalog it checks nothing, and the ratchet says so (or that the projection's `schema` is not supported). [Docs](docs/rules/known-event.md) |
 | `stapel/no-direct-analytics-provider` | importing an analytics vendor SDK (posthog-js, mixpanel, `@amplitude/*`, `@segment/*`, …) outside the core facade's provider adapters (`analytics/providers.*`) — bypasses consent/PII/queue (§3). Extend the vendor list via `options.providers` or `settings.stapel.providerModules` |
 | `stapel/demo-literal-meta` | `defineDemo()` with non-literal meta (dynamic `id`/`title`/`description`/`covers`) — breaks static extraction into `demos.json`/`manifest.demos` (§4.2) |
 | `stapel/no-raw-storage` | direct `localStorage`/`sessionStorage`/`indexedDB` (bare or via `window.`/`globalThis.`/`self.`) or importing `idb-keyval` outside `@stapel/core`'s repository layer — raw storage is neither wiped on logout nor encrypted; persist through `createRepository()` (frontend-core-architecture-v2 §43.4). Off in core's `storage.ts`/`repository.ts`/`query.ts` (the one legal home) and in tests. Extend the banned module list via `options.modules` or `settings.stapel.storageModules` |
@@ -392,8 +403,10 @@ settings: {
     httpModules: ["my-http"],   // extra banned HTTP clients
     rawModules: ["@x/raw"],     // extra raw-token entry points
     storageModules: ["level"],  // extra banned storage-backend packages
-    eventsManifests: [manifest],// or eventNames: ["pricing.plan.selected", …]
+    eventsManifests: [manifest],// replaces discovery (documents of either shape)
     eventsCatalog: "events.json", // or a list: app projections of `stapel-events gen` (paths from the ESLint cwd)
+    eventNames: ["pricing.plan.selected"], // only ADDS names; a found catalog wins for kinds (drop it when the app has events.json)
+    analyticsVersion: "0.4.0",  // overrides the installed @stapel/analytics version the overflow advice reads
     operationsManifests: [manifest], // or operationPaths: ["/auth/api/v1/me/", …]
     reservedPathsFile: "./reserved-paths.json", // or reservedPaths: ["/admin", …]
     scales: {...},              // or themeFile — dimension scales for no-raw-dimensions

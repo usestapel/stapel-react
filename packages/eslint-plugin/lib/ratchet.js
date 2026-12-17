@@ -19,7 +19,8 @@
 //     the key's count holds — a swap, one finding fixed and another written;
 //   - a baseline entry that occurs fewer times than held fails too, until the
 //     file is rewritten (`--update`): a fixed finding must shrink the file;
-//   - `--update` only shrinks or restates (a moved file's entries included);
+//   - `--update` only shrinks or restates (a moved file's entries included,
+//     and findings a rule re-keyed by renaming its message id, SUBJECT_RENAMES);
 //     growing needs `--accept-new`, which prints every added key.
 //
 // `schema` is the subject vocabulary's version (SUBJECT_FORMAT). A baseline of
@@ -50,6 +51,46 @@ export function entriesOf(findings) {
     counts.set(k, entry);
   }
   return [...counts.values()];
+}
+
+/**
+ * Message-id renames: a rule release that re-keys existing findings (same
+ * file, same subject value, another message id). Append-only; `since` is the
+ * @stapel/eslint-plugin version that renamed. A baseline entry `<from>:<value>`
+ * that no longer occurs, next to as many new `<to>:<value>` findings of the
+ * same rule, file and bucket, is the same finding restated: a plain check
+ * holds it (and says to run --update once), --update rewrites it without
+ * --accept-new, and the no-growth gate does not count it as growth.
+ */
+export const SUBJECT_RENAMES = [
+  // A local handler that only forwards a non-counting parameter (or a member of
+  // an object prop) was rawHandler; it is forwardedRaw since 0.22.0.
+  { since: "0.22.0", rule: "stapel/interaction-through-seam", from: "rawHandler", to: "forwardedRaw" },
+];
+
+/**
+ * Pairs shrunk entries with grown ones a rename in `aliases` restates (same
+ * rule, file and bucket; subject `<from>:<value>` → `<to>:<value>`), as many
+ * as both counts hold. → { renames: [{ rule, file, from, to, suppressed?, count, since }], grown, shrunk } (what is left).
+ */
+export function pairRenames(grown, shrunk, aliases = SUBJECT_RENAMES) {
+  const g = grown.map((e) => ({ ...e }));
+  const s = shrunk.map((e) => ({ ...e }));
+  const renames = [];
+  for (const old of s) {
+    for (const a of aliases) {
+      if (old.count === 0) break;
+      if (old.rule !== a.rule || !old.subject.startsWith(`${a.from}:`)) continue;
+      const subject = `${a.to}:${old.subject.slice(a.from.length + 1)}`;
+      const to = g.find((e) => e.count > 0 && e.rule === old.rule && e.file === old.file && Boolean(e.suppressed) === Boolean(old.suppressed) && e.subject === subject);
+      if (!to) continue;
+      const count = Math.min(old.count, to.count);
+      renames.push({ rule: old.rule, file: old.file, from: old.subject, to: subject, ...(old.suppressed ? { suppressed: true } : {}), count, since: a.since });
+      old.count -= count;
+      to.count -= count;
+    }
+  }
+  return { renames, grown: g.filter((e) => e.count > 0), shrunk: s.filter((e) => e.count > 0) };
 }
 
 /** Map(keyString → entry) of counted entries, merging equal keys. */
@@ -167,7 +208,7 @@ export function pairMoves(grown, shrunk, renames = new Map()) {
 
 /**
  * Growth of `now` (Map of entries) over `was` (Map of entries, same schema):
- * → { total: { now, was }, rules: [{ rule, now, was }] that grew, keys: entries that grew (net of moves), moves }.
+ * → { total: { now, was }, rules: [{ rule, now, was }] that grew, keys: entries that grew (net of renames and moves), moves, renames }.
  */
 export function growth(now, was, renames = new Map()) {
   const sum = (m) => [...m.values()].reduce((n, e) => n + e.count, 0);
@@ -182,8 +223,9 @@ export function growth(now, was, renames = new Map()) {
     const have = now.get(k)?.count ?? 0;
     if (have < e.count) shrunk.push({ ...e, count: e.count - have });
   }
-  const paired = pairMoves(grown, shrunk, renames);
-  return { total: { now: sum(now), was: sum(was) }, rules, keys: paired.grown.sort(compareKeys), moves: paired.moves };
+  const restated = pairRenames(grown, shrunk);
+  const paired = pairMoves(restated.grown, restated.shrunk, renames);
+  return { total: { now: sum(now), was: sum(was) }, rules, keys: paired.grown.sort(compareKeys), moves: paired.moves, renames: restated.renames };
 }
 
 /** The bucket a finding or an entry is printed under: the rule, or "<rule> (suppressed)". */

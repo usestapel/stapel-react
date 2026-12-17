@@ -103,20 +103,38 @@ Accepted shapes, written inline or as a same-file `const` (also through
 `(e) => !busy && onClick(e)`, and a block of `if (<test>) return;` guards
 followed by one `onClick?.(…)` call (or `return onClick?.(…)`, or a final
 `if (<test>) onClick?.(…)`), with `e.preventDefault()` /
-`e.stopPropagation()` on the handler's own argument allowed anywhere. Tests
-and call arguments must be free of side effects (no calls, assignments,
-updates, `await`). Anything else in the handler — another call, an `async`
+`e.stopPropagation()` on the handler's own argument allowed anywhere. A
+same-file `const` bound to such a value (`const h = disabled ? undefined :
+onClick`) is read through. Tests and call arguments must be free of side
+effects (no calls, `new`, assignments, updates, `delete`, `await`, tagged
+templates). Anything else in the handler — another call, an `async`
 handler, a branch that does its own work — is an act of the leaf and is
 reported as before (`rawHandler`). The forwarded prop is judged like a plain
 forward: a counting name is exempt (its caller is checked), any other name is
 `forwardedRaw`. A handler's own argument is never a forwarded prop
 (`(e) => e.open()` is reported).
 
-A forwarded parameter is a parameter (or a member of one, `props.onClick`) of
-a component-like function — a function declaration, a function assigned to a
+A forwarded parameter is a parameter (or a member of one) of a
+component-like function — a function declaration, a function assigned to a
 variable, or one wrapped in `memo` / `forwardRef` / `observer`. A parameter of
 a callback handed to another call (`items.map((item) => <button
 onClick={item.open} />)`) is not forwarded: it is reported.
+
+Only a **direct prop** is checked at the caller: a destructured `{ onClick }`
+(also `{ onClick = noop }`) of the props parameter, or `props.onClick` one
+level off the props object (or the rest of its destructuring,
+`({ id, ...rest }) => … rest.onClick`). A member of a destructured object prop
+(`({ search }) => <input onChange={(e) => search.onChange(e.target.value)} />`),
+a deeper chain (`props.actions.onClick`) or a nested destructuring
+(`({ actions: { onClick } })`) is `forwardedRaw`: its caller hands an object
+(`search={{ onChange: setQ }}`) that nothing checks, so the act would be
+counted nowhere.
+
+The forward must come from the same event (`forwardedOtherEvent` otherwise):
+`onMouseEnter={(e) => onClick?.(e)}` would make the caller's click event
+record a hover. A hover / move stream or a scroll never forwards a counting
+prop of another kind, and no event forwards `onScroll`; a key that activates
+(`onKeyDown={(e) => e.key === "Enter" && onClick?.(e)}`) is the same act.
 
 Never twice (`doubleCount`): two counting `ix(…)` spreads on one element; a
 caller whose `ix` reaches a prop that the same file's leaf component already
@@ -174,14 +192,15 @@ Focus and blur are not counted (`ix.field` takes them).
 | Message | When |
 |---|---|
 | `rawHandler` | a counting handler written as an attribute, inside an object prop, in an inline or same-file object spread, or in `createElement` props (each one, also next to a seam spread) |
-| `forwardedRaw` | a forwarded parameter whose prop name does not count at the caller (`action`, `select`, `onToggle`, …) reaching a counting handler (attribute, object prop, `createElement` / `cloneElement` props) |
+| `forwardedRaw` | a forwarded parameter whose prop name does not count at the caller (`action`, `select`, `onToggle`, …), or that is not a direct prop (`search.onChange`, `props.actions.onClick`), reaching a counting handler (attribute, object prop, `createElement` / `cloneElement` props) |
+| `forwardedOtherEvent` | a counting prop forwarded from another event: a stream or scroll handler that hands the act to a prop of another kind (`onMouseEnter={onClick}`), or a handler that hands it to `onScroll` |
 | `rawLink` | a link with no seam spread (not reported again when the link already has a `rawHandler`); a link that receives a forwarded `{...rest}` spread is exempt (the seam can arrive there) |
 | `optOut` | a `data-analytics` or `data-analytics-reason` attribute, whatever its value |
 | `hookRaw` | a third-party hook given a raw handler (tables above) |
 | `rawListener` | `addEventListener` with a user event (`click`, `dblclick`, `auxclick`, `contextmenu`, `pointer*`, `mousedown`, `mouseup`, `touch*`, `key*`, `wheel`, `scroll`, `drag*`, `drop`) as a literal or a same-file `const`, outside `listenerFiles` |
 | `rawDomHandler` | `el.onclick = …` (and the other `on<user event>` properties) outside `listenerFiles` |
-| `overflow` | an element whose static class (also the keys of a `clsx` / `cn` object) holds `overflow-(x-\|y-)?(auto\|scroll)` (variants and `!` stripped), or whose inline `style` sets `overflow` / `overflowX` / `overflowY` to `auto` / `scroll`, and whose scroll is not recorded: no `ix.scroll` spread, no `onScroll` from the seam (`onScroll={s.onScroll}`), no `onScroll` forwarded to a checked caller (a counting parameter, also a guarded forward), and no `ix.untracked(…, "overflow" \| "passthrough", …)` spread. `"stream"` does not satisfy it: bottom-anchored live content (a chat thread pinned to its end) takes `ix.scroll(event, { anchor: "end" })` |
-| `passthroughUnwired` | such a container spreads `ix.untracked(mark, "passthrough", …)` but neither its own `onScroll` (in that spread) nor any element it renders in the same JSX is a wired scroller (`ix.scroll` spread, seam `onScroll`, or a forwarded counting `onScroll`) |
+| `overflow` | an element whose static class (also the keys of a `clsx` / `cn` object) holds `overflow-(x-\|y-)?(auto\|scroll)` (variants and `!` stripped), or whose inline `style` sets `overflow` / `overflowX` / `overflowY` to `auto` / `scroll`, and whose scroll is not recorded: no `ix.scroll` spread, no `onScroll` from the seam (`onScroll={s.onScroll}`), no `onScroll` forwarded to a checked caller (a counting parameter, also a guarded forward), and no `ix.untracked(…, "overflow" \| "passthrough", …)` spread. `"stream"` does not satisfy it. The message names `ix.scroll(event, { anchor: "end" })` for bottom-anchored live content (a chat thread pinned to its end) only when the linted project has `@stapel/analytics` 0.4.0 or later installed (read once per run from `node_modules/@stapel/analytics/package.json` up from the working directory; `settings.stapel.analyticsVersion` overrides); with an older one it advises `ix.untracked(mark, "overflow", {})` until the upgrade |
+| `passthroughUnwired` | such a container spreads `ix.untracked(mark, "passthrough", …)` but neither its own `onScroll` (in that spread) nor any element it renders in the same JSX is a wired scroller: an element that is itself a scroll container by the test above (overflow class or style) and carries an `ix.scroll` spread, a seam `onScroll`, or a forwarded `onScroll`. An `onScroll` or `ix.scroll` on an element not seen to scroll does not wire it |
 | `badReason` | `ix.untracked` whose reason is not one of the literals `"typing"`, `"stream"`, `"passthrough"`, `"overflow"` |
 | `twoCounting` | a second handler in one `ix(…)` handlers object (literal or same-file `const`); `ix.handlers` may take several |
 | `propsReadsInput` | inside the `props` function of a seam call: a read of `.value`, `.target`, `.currentTarget`, `.clipboardData`, `.dataTransfer`, `.textContent`, `.innerText` on anything; `.key`, `.code`, `.nativeEvent`, `.data` or a computed member (`e[name]`) on the function's own arguments (also destructured); a call of `getSelection` or `new FormData(…)` |
@@ -217,8 +236,10 @@ changes nothing), `streams` (default `true`), `overflow` (default `true`),
 - A `passthrough` container whose wired scroller is rendered by another
   component (`<div … passthrough><ThreadList /></div>` where `ThreadList` spreads
   `ix.scroll` in its own file): only the JSX written inside the container is
-  read, so it is `passthroughUnwired`; hand the scroll handler down
-  (`<ThreadList {...ix.scroll(event)} />`) or put `ix.scroll` on the container.
+  read, so it is `passthroughUnwired`; put `ix.scroll` on the container. The
+  same holds for an inner scroller whose overflow is not a static class or
+  style (`<Virtuoso>`, a list component that scrolls itself): the rule cannot
+  see that it scrolls.
 - A guarded forward whose guard reads a value through a call
   (`if (isBlocked()) return;`) is reported: the rule cannot tell a guard from an
   act. Read the value into a const first.

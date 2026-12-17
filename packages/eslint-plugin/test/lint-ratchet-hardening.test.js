@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { growth, nameStatus, pairMoves, parse, parseHunks, unpairedAdded } from "../lib/ratchet.js";
+import { SUBJECT_RENAMES, growth, nameStatus, pairMoves, pairRenames, parse, parseHunks, unpairedAdded } from "../lib/ratchet.js";
 
 const BIN = fileURLToPath(new URL("../bin/stapel-lint-ratchet.js", import.meta.url));
 const PLUGIN = fileURLToPath(new URL("../index.js", import.meta.url));
@@ -722,5 +722,111 @@ describe("ratchet lib", () => {
     const g = growth(m({ rule: "r", file: "a", subject: "s", count: 2 }), was);
     expect(g.total).toEqual({ now: 2, was: 1 });
     expect(g.rules).toEqual([{ rule: "r", now: 2, was: 1 }]);
+  });
+});
+
+describe("a rule's message-id rename is a restatement, not growth", () => {
+  const RULE = "stapel/interaction-through-seam";
+  const SEAM = { [RULE]: "error" };
+  // A local handler that only forwards a non-counting parameter: forwardedRaw
+  // since 0.22.0, rawHandler before (same element and prop).
+  const forwarder = (name = "S") => `export const ${name} = ({ go }) => {\n  const save = () => go(1);\n  return <button onClick={save}>x</button>;\n};\n`;
+  const oldBaseline = (findings) => JSON.stringify({ schema: 2, note: "x", findings }, null, 2) + "\n";
+  const held = (file, subject, count = 1) => ({ rule: RULE, file, subject, count });
+
+  async function adoptedBeforeRename() {
+    const p = gitProject(SEAM);
+    p.write("src/s.jsx", forwarder());
+    p.write("lint-baseline.json", oldBaseline([held("src/s.jsx", "rawHandler:button|onClick")]));
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "adopt");
+    return p;
+  }
+
+  it("the alias table is explicit and versioned", () => {
+    expect(SUBJECT_RENAMES).toContainEqual({ since: "0.22.0", rule: RULE, from: "rawHandler", to: "forwardedRaw" });
+  });
+
+  it("a plain check holds the re-keyed finding and says to run --update once", async () => {
+    const p = await adoptedBeforeRename();
+    const r = await p.run();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("1 finding(s) held under a message id a rule renamed; run `npx stapel-lint-ratchet --update` once");
+    expect(r.out).toContain('~ src/s.jsx stapel/interaction-through-seam "rawHandler:button|onClick" → "forwardedRaw:button|onClick" ×1 (renamed in stapel/interaction-through-seam 0.22.0)');
+    expect(r.out).not.toContain("new finding");
+    expect(r.out).not.toContain("no longer occur");
+    expect((await p.run("--no-growth-vs", "HEAD")).code).toBe(0);
+  });
+
+  it("--update restates it without --accept-new, and the no-growth gate passes without --allow-growth", async () => {
+    const p = await adoptedBeforeRename();
+    const u = await p.run("--update", "--no-growth-vs", "HEAD");
+    expect(u.code).toBe(0);
+    expect(u.out).toContain('~ renamed src/s.jsx stapel/interaction-through-seam "rawHandler:button|onClick" → "forwardedRaw:button|onClick" ×1');
+    expect(u.out).toContain("no-growth vs HEAD: 1 (was 1) (1 restated by a renamed message id)");
+    expect(p.baseline().findings).toEqual([held("src/s.jsx", "forwardedRaw:button|onClick")]);
+    const after = await p.run();
+    expect(after.code).toBe(0);
+    expect(after.out).not.toContain("renamed");
+  });
+
+  it("a REAL new forwardedRaw (no stale rawHandler twin) is still new", async () => {
+    const p = await adoptedBeforeRename();
+    p.write("src/t.jsx", forwarder("T"));
+    const r = await p.run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("1 new finding(s)");
+    expect(r.out).toContain("src/t.jsx:3");
+    // The twin in s.jsx is still restated, not new.
+    expect(r.out).toContain('"rawHandler:button|onClick" → "forwardedRaw:button|onClick" ×1');
+    const u = await p.run("--update");
+    expect(u.code).toBe(1);
+    expect(u.out).toContain("--update would ADD 1 finding(s)");
+    // A second one in the same file beyond the twin's count is new too.
+    const q = await adoptedBeforeRename();
+    q.write("src/s.jsx", forwarder() + forwarder("U"));
+    const two = await q.run();
+    expect(two.code).toBe(1);
+    expect(two.out).toContain("1 new finding(s)");
+  });
+
+  it("an accepted real growth under the new id is still growth", async () => {
+    const p = await adoptedBeforeRename();
+    p.write("src/t.jsx", forwarder("T"));
+    expect((await p.run("--update", "--accept-new")).code).toBe(0);
+    const g = await p.run("--no-growth-vs", "HEAD");
+    expect(g.code).toBe(1);
+    expect(g.out).toContain('+ src/t.jsx stapel/interaction-through-seam "forwardedRaw:button|onClick" ×1');
+    expect(g.out).not.toContain("src/s.jsx");
+  });
+
+  it("pairRenames pairs only the same rule, file, bucket and value, as many as both hold", () => {
+    const e = (file, subject, count, extra = {}) => ({ rule: RULE, file, subject, count, ...extra });
+    const r = pairRenames(
+      [e("a.jsx", "forwardedRaw:button|onClick", 2), e("b.jsx", "forwardedRaw:div|onClick", 1), e("c.jsx", "forwardedRaw:a|onClick", 1, { suppressed: true })],
+      [e("a.jsx", "rawHandler:button|onClick", 1), e("b.jsx", "rawHandler:span|onClick", 1), e("c.jsx", "rawHandler:a|onClick", 1), { ...e("d.jsx", "rawHandler:x|onClick", 1), rule: "stapel/other" }]
+    );
+    expect(r.renames).toEqual([{ rule: RULE, file: "a.jsx", from: "rawHandler:button|onClick", to: "forwardedRaw:button|onClick", count: 1, since: "0.22.0" }]);
+    expect(r.grown.map((x) => `${x.file} ${x.subject} ${x.count}`)).toEqual(["a.jsx forwardedRaw:button|onClick 1", "b.jsx forwardedRaw:div|onClick 1", "c.jsx forwardedRaw:a|onClick 1"]);
+    expect(r.shrunk).toHaveLength(3);
+    // growth() nets renames out of the keys that grew.
+    const m = (list) => new Map(list.map((x) => [`${x.file}${x.subject}`, x]));
+    const g = growth(m([e("a.jsx", "forwardedRaw:button|onClick", 1)]), m([e("a.jsx", "rawHandler:button|onClick", 1)]));
+    expect(g.keys).toEqual([]);
+    expect(g.renames).toHaveLength(1);
+    // Inversion: without the alias table the same pair is growth.
+    expect(pairRenames([e("a.jsx", "forwardedRaw:button|onClick", 1)], [e("a.jsx", "rawHandler:button|onClick", 1)], []).renames).toEqual([]);
+  });
+});
+
+describe("run notices are printed once, never failing", () => {
+  it("known-event counts the call sites it could not resolve", async () => {
+    const p = project({ "stapel/known-event": "error" }, `{ files: ["**/*.jsx"], settings: { stapel: { eventNames: ["a.b"] } } },`);
+    p.write("src/s.jsx", `import { opened } from "@/events";\nimport { shown } from "pkg-events";\ntrack(opened);\ntrack(shown);\nexport const s = 1;\n`);
+    p.write("src/t.jsx", `import { closed } from "@/events";\ntrack(closed);\ntrack("a.b");\nexport const t = 1;\n`);
+    const r = await p.run();
+    expect(r.code).toBe(0);
+    expect(r.out.match(/could not be resolved/g)).toHaveLength(1);
+    expect(r.out).toContain("stapel-lint-ratchet: stapel/known-event: 3 event/mark call site(s) could not be resolved to a declaration");
   });
 });

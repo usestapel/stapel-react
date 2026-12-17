@@ -19,12 +19,14 @@
 // declaration-shaped object literal), or an identifier imported by a relative
 // path from a file that declares it (named, default and namespace imports,
 // re-exports followed three levels deep). Anything else is skipped, so the rule
-// never reports what it cannot read.
+// never reports what it cannot read; the ratchet prints how many sites that
+// was. At a seam site a hand-built object (`ix({ name: "…" }, …)`, or such an
+// object behind a name) is reported: the seam takes declarations.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { loadEventsCatalog, stapelSettings } from "../lib/data.js";
+import { EVENTS_SCHEMAS, loadEventsCatalog, stapelSettings } from "../lib/data.js";
 import { seamResolver } from "../lib/seam.js";
-import { noteInert } from "../lib/subjects.js";
+import { noteInert, noteOnce } from "../lib/subjects.js";
 
 const DEFAULT_EMITTERS = ["track", "tracked", "trackedSubmit"];
 const DEFAULT_DEFINERS = ["defineEvent", "defineMark"];
@@ -79,7 +81,8 @@ function unwrap(node) {
 /**
  * The declaration an initialiser makes: `defineEvent({ name: "…" })` → event,
  * `defineMark({ name: "…" })` → mark, an object literal with a literal `name`
- * → `kind: "mark"` when it says so, else event. null when not readable.
+ * → `kind: "mark"` when it says so, else event, flagged `handBuilt` (never
+ * declared, so never projected). null when not readable.
  */
 function declarationOf(init, definers) {
   const n = unwrap(init);
@@ -98,7 +101,7 @@ function declarationOf(init, definers) {
     if (!nameProp || !isStringLiteral(nameProp.value)) return null;
     const kindProp = objProp(n, "kind");
     const kind = kindProp && isStringLiteral(kindProp.value) && kindProp.value.value === "mark" ? "mark" : "event";
-    return { name: nameProp.value.value, kind };
+    return { name: nameProp.value.value, kind, handBuilt: true };
   }
   return null;
 }
@@ -230,7 +233,9 @@ export default {
     ],
     messages: {
       unknownEvent:
-        'Event "{{name}}" is not in the generated events catalog. If you just declared it, run the generator (`stapel-events gen` in an app, `pnpm gen:events` in the monorepo); otherwise it is a typo, a removed declaration, or an object that was never declared with defineEvent / defineMark. §3 stapel/known-event',
+        '{{what}} "{{name}}" is not in the generated events catalog. If you just declared it, run the generator (`stapel-events gen` in an app, `pnpm gen:events` in the monorepo); otherwise it is a typo, a removed declaration, or an object that was never declared with defineEvent / defineMark. §3 stapel/known-event',
+      handBuilt:
+        '{{what}} "{{name}}" at {{site}} is a hand-built object, not a declaration: nothing declared it, so the generator never projects it. Declare it with {{definer}}({ name: "{{name}}", … }) in this file or a module it imports, and pass that. §3 stapel/known-event',
       markAsEvent:
         '"{{name}}" is a mark (it records nothing) where {{site}} needs an event. Declare an event with defineEvent, or use ix.mark / ix.flow / ix.untracked for a mark. §3 stapel/known-event',
     },
@@ -238,11 +243,25 @@ export default {
   create(context) {
     const settings = stapelSettings(context);
     const catalog = loadEventsCatalog(settings);
+    const unsupported = catalog.unsupported
+      .map((u) => `${u.path}: schema ${u.schema} is not supported by this plugin version (it reads schema ${EVENTS_SCHEMAS.join(", ")}); upgrade @stapel/eslint-plugin`)
+      .join("; ");
     if (!catalog.loaded) {
       // No catalog → no-op, never guess; said once by the ratchet.
-      noteInert(context, "known-event", "no events catalog (the `events` section of a package manifest.json, an app's events.json from `stapel-events gen`, settings.stapel.eventsCatalog or settings.stapel.eventNames) was found, so no event name is checked");
+      noteInert(
+        context,
+        "known-event",
+        unsupported ||
+          "no events catalog (the `events` section of a package manifest.json, an app's events.json from `stapel-events gen`, settings.stapel.eventsCatalog or settings.stapel.eventNames) was found, so no event name is checked"
+      );
       return {};
     }
+    if (unsupported) noteOnce("known-event:schema", `stapel/known-event skips ${unsupported}`);
+    if (catalog.redundantEventNames.length > 0)
+      noteOnce(
+        "known-event:eventNames",
+        `stapel/known-event: settings.stapel.eventNames lists ${catalog.redundantEventNames.length} name(s) the events catalog already has (${catalog.redundantEventNames.slice(0, 3).join(", ")}${catalog.redundantEventNames.length > 3 ? ", …" : ""}); with a catalog the setting only adds names and its names carry no kind: remove them (or the setting)`
+      );
 
     const emitters = new Set(
       context.options[0]?.emitters ?? settings.eventEmitters ?? DEFAULT_EMITTERS
@@ -276,22 +295,25 @@ export default {
       if (p.literal) return { name: p.literal, kind: undefined };
       if (p.ident) return localDecls.get(p.ident) ?? importedDecl(p.ident, null);
       if (p.namespace) return importedDecl(p.namespace, p.member);
+      if (p.inline) return p.inline;
       return null;
     }
 
-    function queue(arg, site, needsEvent) {
+    function queue(arg, site, needsEvent, atSeam) {
       const a = unwrap(arg);
       if (!a) return;
-      if (isStringLiteral(a)) pending.push({ node: a, literal: a.value, site, needsEvent });
-      else if (a.type === "Identifier") pending.push({ node: a, ident: a.name, site, needsEvent });
+      const p = { node: a, site, needsEvent, atSeam };
+      if (isStringLiteral(a)) pending.push({ ...p, literal: a.value });
+      else if (a.type === "Identifier") pending.push({ ...p, ident: a.name });
       else if (
         a.type === "MemberExpression" &&
         !a.computed &&
         a.object.type === "Identifier" &&
         a.property.type === "Identifier"
       )
-        pending.push({ node: a, namespace: a.object.name, member: a.property.name, site, needsEvent });
-      // other event expressions → not statically resolvable → skip.
+        pending.push({ ...p, namespace: a.object.name, member: a.property.name });
+      else if (a.type === "ObjectExpression") pending.push({ ...p, inline: declarationOf(a, definers) });
+      else pending.push(p); // not statically resolvable → counted, skipped
     }
 
     return {
@@ -317,20 +339,30 @@ export default {
         const s = seam.call(node);
         if (s) {
           const site = s.method === "" ? "ix(…)" : `ix.${s.method}(…)`;
-          queue(node.arguments[0], site, !MARK_METHODS.has(s.method));
+          queue(node.arguments[0], site, !MARK_METHODS.has(s.method), true);
           return;
         }
         const name = calleeName(node.callee);
         if (!name || !emitters.has(name)) return;
-        queue(node.arguments[0], `${name}(…)`, true);
+        queue(node.arguments[0], `${name}(…)`, true, false);
       },
 
       "Program:exit"() {
+        let unresolved = 0;
         for (const p of pending) {
           const decl = resolveDecl(p);
-          if (decl == null) continue; // unresolved → skip
+          if (decl == null) {
+            unresolved += 1; // never guessed; counted for the run's notice
+            continue;
+          }
+          const what = p.needsEvent ? "Event" : "Mark";
+          if (p.atSeam && decl.handBuilt) {
+            const definer = p.needsEvent ? "defineEvent" : "defineMark";
+            context.report({ node: p.node, messageId: "handBuilt", data: { what, name: decl.name, site: p.site, definer } });
+            continue;
+          }
           if (!catalog.isKnown(decl.name)) {
-            context.report({ node: p.node, messageId: "unknownEvent", data: { name: decl.name } });
+            context.report({ node: p.node, messageId: "unknownEvent", data: { what, name: decl.name } });
             continue;
           }
           const kind = catalog.kindOf(decl.name) ?? decl.kind;
@@ -338,6 +370,13 @@ export default {
             context.report({ node: p.node, messageId: "markAsEvent", data: { name: decl.name, site: p.site } });
           }
         }
+        if (unresolved > 0)
+          noteOnce(
+            "known-event:unresolved",
+            (n) =>
+              `stapel/known-event: ${n} event/mark call site(s) could not be resolved to a declaration (a path alias or package import, a parameter, or a value picked at run time); they are not checked`,
+            unresolved
+          );
       },
     };
   },
