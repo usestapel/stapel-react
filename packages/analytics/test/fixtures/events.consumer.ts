@@ -61,3 +61,21 @@ export const bad1 = tracked(planSelected, { plan: "pro" }, () => {});
 prop.string();
 // @ts-expect-error name and description are required
 defineEvent({ name: "x.y.z" });
+
+// ── optional props: omitted, never a sentinel ────────────────────────────────
+const listFiltered = defineEvent({
+  name: "catalog.list.filtered",
+  description: "The list was filtered",
+  props: {
+    sort: prop.oneOf(["new", "cheap"], "Sort order"),
+    brand: prop.optional(prop.id("Brand id, when one is chosen")),
+  },
+});
+analytics.track(listFiltered, { sort: "new" });
+analytics.track(listFiltered, { sort: "new", brand: "b1" });
+// @ts-expect-error a required prop stays required next to an optional one
+analytics.track(listFiltered, { brand: "b1" });
+// @ts-expect-error an optional prop keeps its type
+analytics.track(listFiltered, { sort: "new", brand: 3 });
+// @ts-expect-error an unknown prop is still refused
+analytics.track(listFiltered, { sort: "new", colour: "red" });

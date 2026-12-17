@@ -160,7 +160,7 @@ describe("consent gate", () => {
 
   it("restores a pending buffer persisted by a previous instance", async () => {
     const storage = memoryStorage();
-    const first = createAnalytics({ storage });
+    const first = createAnalytics({ providers: { provider: spyProvider() }, storage });
     first.track("onboarding.step", { n: 1 });
     await first.flush(); // persists the buffer (no delivery: pending)
 
@@ -175,8 +175,18 @@ describe("consent gate", () => {
 describe("offline queue", () => {
   it("survives instance recreation: track offline, recreate, flush delivers", async () => {
     const storage = memoryStorage();
-    // "Offline": no providers registered yet, nothing can be delivered.
-    const offline = createAnalytics({ consent: "granted", storage });
+    // Offline: the provider's delivery fails, the events stay held.
+    const down: AnalyticsProvider = {
+      track: () => {
+        throw new Error("offline");
+      },
+    };
+    const offline = createAnalytics({
+      providers: { provider: down },
+      consent: "granted",
+      storage,
+      batch: { maxAttempts: 100 },
+    });
     offline.track("order.created", { id: "o1" });
     offline.track("order.paid", { id: "o1" });
     await offline.flush();
@@ -396,6 +406,7 @@ describe("identify", () => {
     analytics.identify("user-1");
     await analytics.flush();
 
+    // No salt by default: the hash of earlier releases and of the backend's unsalted hash_user_id.
     const expected = await sha256HexRef("user-1");
     expect(expected).toMatch(/^[0-9a-f]{64}$/);
     expect(provider.identified).toHaveLength(2);

@@ -14,3 +14,12 @@ export async function sha256Hex(input: string): Promise<string> {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 }
+
+/**
+ * The pseudonymous user hash: SHA-256 hex of `salt + userId` (UTF-8, plain
+ * concatenation), byte for byte the backend's `hash_user_id` with the same
+ * `USER_HASH_SALT`. With `salt` `""` it is the hash of the bare id.
+ */
+export function userHashOf(userId: string, salt: string): Promise<string> {
+  return sha256Hex(salt + userId);
+}

@@ -185,6 +185,7 @@ export type {
   PropsSchema,
   PropType,
   ResolveProps,
+  OptionalPropKeys,
 } from "./analytics/events.js";
 export type {
   Analytics,

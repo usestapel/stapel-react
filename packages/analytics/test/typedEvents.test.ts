@@ -141,7 +141,7 @@ describe("double-count detection (dev)", () => {
   });
 
   it("warns when a tracked() handler steps a flow machine (double count)", () => {
-    const a = createAnalytics({ consent: "granted", storage: memoryStorage() });
+    const a = createAnalytics({ providers: { sink: { track: () => undefined } }, consent: "granted", storage: memoryStorage() });
     const { tracked } = createTracked(a);
     const machine = createFlowMachine<{ step: string }>({
       id: "billing.checkout",
@@ -161,7 +161,7 @@ describe("double-count detection (dev)", () => {
   });
 
   it("does NOT warn when a flow steps outside any tracked() scope", () => {
-    const a = createAnalytics({ consent: "granted", storage: memoryStorage() });
+    const a = createAnalytics({ providers: { sink: { track: () => undefined } }, consent: "granted", storage: memoryStorage() });
     const machine = createFlowMachine<{ step: string }>({
       id: "billing.checkout",
       initial: { step: "idle" },
@@ -172,7 +172,7 @@ describe("double-count detection (dev)", () => {
   });
 
   it("does NOT warn when a tracked() handler does no flow work", () => {
-    const a = createAnalytics({ consent: "granted", storage: memoryStorage() });
+    const a = createAnalytics({ providers: { sink: { track: () => undefined } }, consent: "granted", storage: memoryStorage() });
     const { tracked } = createTracked(a);
     const e = defineEvent({ name: "cta.clicked", description: "d" });
     tracked(e, {}, () => {})();

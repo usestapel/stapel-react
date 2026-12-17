@@ -1,7 +1,7 @@
 // Type-level consumer fixture for the interaction seam (canon §2.6): an app
 // file using every `ix` form. Compiled by tsconfig.consumer.json via
 // typedEvents.test.ts; each @ts-expect-error asserts a misuse is rejected.
-import type { ReactElement, ReactNode } from "react";
+import type { ChangeEvent, FocusEvent, ReactElement, ReactNode } from "react";
 import {
   defineEvent,
   defineMark,
@@ -29,6 +29,11 @@ const cardMoved = defineEvent({
   name: "board.card.moved",
   description: "A card was dropped on a column",
   props: { to: prop.id("Target column id") },
+});
+const cardDropped = defineEvent({
+  name: "board.card.dropped",
+  description: "A card was dropped; outside any column when to is absent",
+  props: { to: prop.optional(prop.id("Target column id")) },
 });
 const searched = defineEvent({
   name: "appeals.list.search.used",
@@ -78,6 +83,10 @@ export function AppealRow(props: {
       {/* @ts-expect-error an event with a free-text prop is refused by the seam */}
       <button type="button" {...ix(searched, { onClick: props.open }, { props: { q: "x" } })} />
       <DndContext {...ix(cardMoved, { onDragEnd: props.onDragEnd }, { props: (e) => ({ to: e.over?.id ?? "none" }) })} />
+      <DndContext {...ix(cardDropped, { onDragEnd: props.onDragEnd }, { props: (e) => (e.over ? { to: e.over.id } : {}) })} />
+      <DndContext {...ix(cardDropped, { onDragEnd: props.onDragEnd })} />
+      {/* @ts-expect-error an optional prop keeps its type */}
+      <DndContext {...ix(cardDropped, { onDragEnd: props.onDragEnd }, { props: { to: 3 } })} />
       <div {...ix(rowSwiped, { onClick: props.open })} />
       {/* @ts-expect-error the event declares props: opts with props is required */}
       <button type="button" {...ix(appealOpened, { onClick: props.open })} />
@@ -106,4 +115,29 @@ export async function scenarioTest(page: TestPage): Promise<void> {
   await see(page, appealStatus, "A1");
   const id: string = tid(appealStatus, 7);
   void id;
+}
+
+// A wrapper over a text input passes the DOM event through the field's handlers.
+export function TextInput(props: {
+  onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: (e: FocusEvent<HTMLInputElement>) => void;
+}): ReactElement {
+  const ix = useInteraction();
+  const field = ix.field(replyEdited, { onChange: props.onChange, onBlur: props.onBlur });
+  const bare = ix.field(replyEdited);
+  return (
+    <input
+      {...field}
+      onChange={(e) => {
+        field.onChange(e);
+        bare.onChange(e);
+      }}
+      onBlur={(e) => {
+        field.onBlur(e);
+        bare.onBlur(e, "any", "arguments");
+        // @ts-expect-error a typed handler keeps its parameter type
+        field.onBlur(42);
+      }}
+    />
+  );
 }

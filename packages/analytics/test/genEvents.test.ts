@@ -68,6 +68,34 @@ describe("extractDefinedEvents (TypeScript AST)", () => {
     });
   });
 
+  it("projects prop.optional(…) as the inner spec with optional: true; absent means required", () => {
+    const src = `import { defineEvent, prop } from "@stapel/analytics";
+export const dropped = defineEvent({
+  name: "board.card.dropped",
+  description: "A card was dropped",
+  props: {
+    to: prop.optional(prop.id("Target column id")),
+    lane: prop.optional(prop.oneOf(["a", "b"], "Lane")),
+    count: prop.number("Cards moved"),
+  },
+});`;
+    const [dropped] = extractDefinedEvents(src, "src/board.ts");
+    expect(dropped?.props).toEqual({
+      to: { type: "string", description: "Target column id", pattern: "^[A-Za-z0-9_-]{1,64}$", optional: true },
+      lane: { type: "string", description: "Lane", options: ["a", "b"], optional: true },
+      count: { type: "number", description: "Cards moved" },
+    });
+    // Not literal: nested optional, or optional of a non-builder.
+    for (const bad of ["prop.optional(prop.optional(prop.id(\"x\")))", "prop.optional(spec)"]) {
+      const out = extractDeclarations(
+        `import { defineEvent, prop } from "@stapel/analytics";
+defineEvent({ name: "a.b.c", description: "d", props: { x: ${bad} } });`,
+        "src/x.ts"
+      );
+      expect(out.problems.map((p) => p.message).join("\n"), bad).toMatch(/must be an object literal of prop/);
+    }
+  });
+
   it("defaults props to {} and omits flow when absent", () => {
     const opened = events.find((e) => e.name === "app.opened");
     expect(opened?.props).toEqual({});

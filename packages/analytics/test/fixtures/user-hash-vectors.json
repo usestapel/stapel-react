@@ -1,0 +1,55 @@
+{
+  "source": "Computed by running hash_user_id of the stapel-analytics backend (privacy.py: sha256(USER_HASH_SALT + str(user_id)), UTF-8, hex) with USER_HASH_SALT set per vector. The web facade must produce the same hash for the same salt and id.",
+  "vectors": [
+    {
+      "salt": "",
+      "id": "42",
+      "hash": "73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049"
+    },
+    {
+      "salt": "",
+      "id": "user-1",
+      "hash": "c6c289e49e9c05b2145860387b73bcb18df43fb09a1e4a4a9713c76c88bb541b"
+    },
+    {
+      "salt": "",
+      "id": "Пользователь-7",
+      "hash": "366f22ae802da9150746e6ca62af35c3758b32fc16f62e46187d70fa083cdf73"
+    },
+    {
+      "salt": "app",
+      "id": "42",
+      "hash": "37c9e797c90b73ca0b4cdad680689f8691b8e7f322cc6ed8a2a0a056288011bb"
+    },
+    {
+      "salt": "app",
+      "id": "user-1",
+      "hash": "5a30b6afe84ed72be6ce2bb4d957deeb5d73b7885106bcfb0b9750feb6df2d52"
+    },
+    {
+      "salt": "shop.example",
+      "id": "42",
+      "hash": "46bcda4aa736ef367e6df18e6d0f895dc5760fd43ffd16a6fd3cca8a070aa0b0"
+    },
+    {
+      "salt": "pepper",
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "hash": "e6d6f3362e398f2cab19e07668d5122ff08f750564524a2002eb62b39b550717"
+    },
+    {
+      "salt": "соль",
+      "id": "42",
+      "hash": "3c6cf6debac0d08f382baeac0ec72ee30243029ac4f3dcfde282ccb2d7a46e53"
+    },
+    {
+      "salt": "app",
+      "id": "Пользователь-7",
+      "hash": "fb83d78f470575b214fccd3df612a6c46688a5b1f04f4b4d34590437fbe0808d"
+    },
+    {
+      "salt": "ключ🔑",
+      "id": "用户-é",
+      "hash": "5cdb083311988b49d41ffceb6e1d7ede259f022033756b698584bea89e18c003"
+    }
+  ]
+}

@@ -35,6 +35,8 @@ export type {
   InteractionOptions,
   InteractionOptionsArg,
   HandlerArgs,
+  FieldHandler,
+  FieldHandlers,
   FieldOptions,
   FieldProps,
   SeamEvent,
@@ -46,14 +48,22 @@ export type {
 } from "./useInteraction.js";
 export {
   createScrollSampler,
+  createUserScroll,
   scrollBucket,
   scrollExtent,
   scrollPosition,
   SCROLL_BUCKETS,
   SCROLL_MAX_EVENTS,
   SCROLL_SETTLE_MS,
+  SCROLL_FLING_MAX_MS,
 } from "./scrollSampler.js";
-export type { ScrollGeometry, ScrollSample, ScrollSampler } from "./scrollSampler.js";
+export type {
+  ScrollAnchor,
+  ScrollGeometry,
+  ScrollSample,
+  ScrollSampler,
+  UserScrollEvents,
+} from "./scrollSampler.js";
 export { FREE_TEXT_MAX, isFreeText } from "./pii.js";
 
 // The type seam, re-exported from @stapel/core so this package is

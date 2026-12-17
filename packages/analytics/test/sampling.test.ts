@@ -87,7 +87,7 @@ describe("vectors: free text", () => {
       a.track("legacy.search.used", { query: "red car" });
     }).not.toThrow();
     expect(rec.events[0]?.props).toEqual({});
-    const strict = createAnalytics({ consent: "granted", storage: memoryStorage(), freeText: "throw" });
+    const strict = createAnalytics({ providers: { sink: { track: () => undefined } }, consent: "granted", storage: memoryStorage(), freeText: "throw" });
     expect(() => {
       strict.track("chat.reply.sent", { body: "x".repeat(65) });
     }).toThrow("stapel.analytics pii rejected chat.reply.sent body");

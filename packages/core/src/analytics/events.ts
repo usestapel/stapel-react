@@ -30,6 +30,11 @@ export interface PropSpec<T> {
    * `pattern` is free text, which the interaction seam refuses.
    */
   readonly pattern?: string;
+  /**
+   * The prop may be absent (`prop.optional(…)`): omitted from an emit, never
+   * sent as an empty sentinel. Absent = required.
+   */
+  readonly optional?: boolean;
   /** Phantom carrier for the value type — never present at runtime. */
   readonly __value?: T;
 }
@@ -37,9 +42,21 @@ export interface PropSpec<T> {
 /** A prop schema: prop name → its {@link PropSpec}. */
 export type PropsSchema = Record<string, PropSpec<unknown>>;
 
-/** Resolve a prop schema to the plain props object an emit must pass. */
+/** The names of the props of `P` declared with `prop.optional(…)`. */
+export type OptionalPropKeys<P extends PropsSchema> = {
+  [K in keyof P]: P[K] extends { readonly optional: true } ? K : never;
+}[keyof P];
+
+type PropValue<S> = S extends PropSpec<infer T> ? T : never;
+
+/**
+ * Resolve a prop schema to the plain props object an emit must pass: every
+ * prop is required except those declared optional.
+ */
 export type ResolveProps<P extends PropsSchema> = {
-  [K in keyof P]: P[K] extends PropSpec<infer T> ? T : never;
+  [K in Exclude<keyof P, OptionalPropKeys<P>>]: PropValue<P[K]>;
+} & {
+  [K in OptionalPropKeys<P>]?: PropValue<P[K]>;
 };
 
 export interface EventDefInput<Name extends string, P extends PropsSchema> {

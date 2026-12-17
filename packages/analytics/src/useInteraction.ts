@@ -13,8 +13,8 @@ import { interactionKindOf } from "./interactionKinds.js";
 import { INTERACTION_NAME_RE, safeTestId } from "./marks.js";
 import { recordViolation } from "./violations.js";
 import type { TestIdKey } from "./marks.js";
-import { createScrollSampler, scrollExtent, scrollPosition } from "./scrollSampler.js";
-import type { ScrollGeometry, ScrollSampler } from "./scrollSampler.js";
+import { createScrollSampler, createUserScroll, scrollExtent, scrollPosition, verticalAxis } from "./scrollSampler.js";
+import type { ScrollAnchor, ScrollGeometry, ScrollSampler, UserScrollEvents } from "./scrollSampler.js";
 
 /** A handler the seam may wrap: any function, or an absent optional one. */
 export type InteractionHandler = ((...args: never[]) => unknown) | undefined;
@@ -73,11 +73,31 @@ export interface FieldOptions<E extends AnyEventDef> {
   readonly props?: EventProps<E>;
 }
 
+/** The handlers `ix.field(…)` wraps; each is optional. */
+export interface FieldHandlers {
+  readonly onChange?: InteractionHandler;
+  readonly onFocus?: InteractionHandler;
+  readonly onBlur?: InteractionHandler;
+}
+
+/**
+ * The wrapper of one field handler: the given handler's own signature, or,
+ * when none (or an untyped one) was given, one that takes any arguments, so
+ * a wrapper component can pass the DOM event through.
+ */
+export type FieldHandler<F> = [NonNullable<F>] extends [never]
+  ? (...args: unknown[]) => void
+  : NonNullable<F> extends (...args: infer A) => infer R
+    ? never[] extends A
+      ? (...args: unknown[]) => R
+      : (...args: A) => R
+    : (...args: unknown[]) => void;
+
 /** What `ix.field(…)` returns: spread it on the text field. */
-export interface FieldProps extends TestIdProps {
-  readonly onChange: (...args: never[]) => unknown;
-  readonly onFocus: (...args: never[]) => unknown;
-  readonly onBlur: (...args: never[]) => unknown;
+export interface FieldProps<H extends FieldHandlers = FieldHandlers> extends TestIdProps {
+  readonly onChange: FieldHandler<H["onChange"]>;
+  readonly onFocus: FieldHandler<H["onFocus"]>;
+  readonly onBlur: FieldHandler<H["onBlur"]>;
 }
 
 /** Options of `ix.scroll(…)`. */
@@ -85,11 +105,31 @@ export interface ScrollOptions<E extends AnyEventDef> {
   readonly key?: TestIdKey;
   /** Static props besides the sampler's `depth` and `reached_end`. */
   readonly props?: Partial<EventProps<E>>;
+  /**
+   * Where depth is measured from. `"end"`: from the bottom, for content
+   * pinned to its end (a chat thread, a log): scrolling up into history
+   * records 25 / 50 / 75 / 100 %, and `reached_end` means the beginning was
+   * reached. Default `"start"`.
+   */
+  readonly anchor?: ScrollAnchor;
 }
 
-/** What `ix.scroll(…)` returns: spread it on the scrolling element. */
+type Target = { readonly currentTarget: Element };
+type Touches = { readonly touches: ArrayLike<{ readonly clientX: number; readonly clientY: number }> };
+
+/**
+ * What `ix.scroll(…)` returns: spread it on the scrolling element. The
+ * capture-phase input handlers tell the person's scroll from the app's; they
+ * never stop or alter an event, and leave the bubble-phase props to the app.
+ */
 export interface ScrollProps extends TestIdProps {
-  readonly onScroll: (event: { readonly currentTarget: Element }) => void;
+  readonly onScroll: (event: Target) => void;
+  readonly onWheelCapture: (event: Target & { readonly deltaX: number; readonly deltaY: number }) => void;
+  readonly onTouchStartCapture: (event: Touches) => void;
+  readonly onTouchMoveCapture: (event: Target & Touches) => void;
+  readonly onTouchEndCapture: () => void;
+  readonly onKeyDownCapture: (event: Target & { readonly key: string; readonly target: unknown }) => void;
+  readonly onPointerDownCapture: (event: Target & { readonly target: unknown }) => void;
 }
 
 /** The interaction seam, from {@link useInteraction}. */
@@ -123,16 +163,17 @@ export interface Interaction {
    * A text field: tag always, one `edit` record when focus leaves a field
    * that changed, never per keystroke and never the value.
    */
-  field<E extends SeamEvent>(
+  field<E extends SeamEvent, H extends FieldHandlers = Record<never, never>>(
     event: E,
-    handlers?: {
-      readonly onChange?: InteractionHandler;
-      readonly onFocus?: InteractionHandler;
-      readonly onBlur?: InteractionHandler;
-    },
+    handlers?: H,
     opts?: FieldOptions<E>
-  ): FieldProps;
-  /** Sampled scroll depth of the element (settle 150 ms, 25/50/75/100 %). */
+  ): FieldProps<H>;
+  /**
+   * Sampled scroll depth of the element (settle 150 ms, 25/50/75/100 %),
+   * counting only the person's scrolling: a scroll the app makes (pinning a
+   * thread to the bottom, restoring a position) moves the baseline and is
+   * never recorded.
+   */
   scroll<E extends SeamEvent>(event: E, opts?: ScrollOptions<E>): ScrollProps;
   /**
    * Wrapped handlers only, for a hook's options object. Several handlers are
@@ -304,16 +345,17 @@ interface FieldSlot {
   props: Record<string, unknown> | undefined;
   handlers: { onChange?: Fn; onFocus?: Fn; onBlur?: Fn };
   changed: boolean;
-  wrappers: FieldProps;
+  wrappers: { onChange: Fn; onFocus: Fn; onBlur: Fn };
 }
 
 interface ScrollSlot {
   analytics: Analytics;
   event: AnyEventDef;
   props: Record<string, unknown> | undefined;
+  anchor: ScrollAnchor;
   element: Element | null;
   sampler: ScrollSampler | null;
-  onScroll: (event: { readonly currentTarget: Element }) => void;
+  handlers: Omit<ScrollProps, "data-testid">;
 }
 
 type Slot = HandlerSlot | FieldSlot | ScrollSlot;
@@ -394,6 +436,17 @@ function checkServerTags(testIds: boolean): void {
     }
   }
 }
+
+const none = (): void => undefined;
+const INERT_SCROLL: Omit<ScrollProps, "data-testid"> = {
+  onScroll: none,
+  onWheelCapture: none,
+  onTouchStartCapture: none,
+  onTouchMoveCapture: none,
+  onTouchEndCapture: none,
+  onKeyDownCapture: none,
+  onPointerDownCapture: none,
+};
 
 /**
  * The interaction seam (interaction canon §2.6). Every user-reactive element
@@ -556,7 +609,7 @@ export function useInteraction(): Interaction {
     return { ...handlers, ...tag(mark, opts?.key) };
   };
 
-  ix.field = (event, handlers = {}, opts) => {
+  ix.field = ((event: AnyEventDef, handlers: FieldHandlers = {}, opts?: FieldOptions<AnyEventDef>) => {
     const id = slotId(`field|${event.name}|${String(opts?.key ?? "")}`);
     const given = handlers as FieldSlot["handlers"];
     if (analytics === null) {
@@ -600,31 +653,53 @@ export function useInteraction(): Interaction {
       s.handlers = given;
     });
     return { ...slot.wrappers, ...tag(event, opts?.key) };
-  };
+  }) as Interaction["field"];
 
   ix.scroll = (event, opts) => {
     const id = slotId(`scroll|${event.name}|${String(opts?.key ?? "")}`);
-    if (analytics === null) return { onScroll: () => undefined, ...tag(event, opts?.key) };
+    if (analytics === null) return { ...INERT_SCROLL, ...tag(event, opts?.key) };
     const props = opts?.props as Record<string, unknown> | undefined;
+    const anchor = opts?.anchor ?? "start";
     const slot = claim<ScrollSlot>(id, () => {
+      const input: UserScrollEvents = createUserScroll();
+      const vertical = (target: Target): boolean => verticalAxis(target.currentTarget as unknown as ScrollGeometry);
       const created: ScrollSlot = {
         analytics,
         event,
         props,
+        anchor,
         element: null,
         sampler: null,
-        onScroll: (domEvent) => {
-          const element = domEvent.currentTarget;
-          // A new element is a new appearance of the container: new sampler.
-          if (created.sampler === null || created.element !== element) {
-            created.sampler?.dispose();
-            created.element = element;
-            created.sampler = createScrollSampler((sample) => {
-              report(record(created.analytics, created.event, { ...created.props, ...sample }, "scroll"));
-            });
-          }
-          const geometry = element as unknown as ScrollGeometry;
-          created.sampler.observe(scrollPosition(geometry), () => scrollExtent(geometry));
+        handlers: {
+          onScroll: (domEvent) => {
+            const element = domEvent.currentTarget;
+            // A new element is a new appearance of the container: new sampler.
+            if (created.sampler === null || created.element !== element) {
+              created.sampler?.dispose();
+              created.element = element;
+              created.sampler = createScrollSampler((sample) => {
+                report(record(created.analytics, created.event, { ...created.props, ...sample }, "scroll"));
+              });
+            }
+            const geometry = element as unknown as ScrollGeometry;
+            const position = scrollPosition(geometry, created.anchor);
+            if (input.moved()) created.sampler.observe(position, () => scrollExtent(geometry));
+            else created.sampler.rebase(position, scrollExtent(geometry));
+          },
+          onWheelCapture: (e) => {
+            input.wheel(e, vertical(e));
+          },
+          onTouchStartCapture: input.touchStart,
+          onTouchMoveCapture: (e) => {
+            input.touchMove(e, vertical(e));
+          },
+          onTouchEndCapture: input.touchEnd,
+          onKeyDownCapture: (e) => {
+            input.key(e, vertical(e));
+          },
+          onPointerDownCapture: (e) => {
+            if (e.target === e.currentTarget) input.press();
+          },
         },
       };
       return created;
@@ -632,8 +707,9 @@ export function useInteraction(): Interaction {
       s.analytics = analytics;
       s.event = event;
       s.props = props;
+      s.anchor = anchor;
     });
-    return { onScroll: slot.onScroll, ...tag(event, opts?.key) };
+    return { ...slot.handlers, ...tag(event, opts?.key) };
   };
 
   ix.handlers = <E extends SeamEvent, H extends InteractionHandlers>(
@@ -665,6 +741,7 @@ export function useScreenScroll(event: SeamEvent): void {
     let sampler: ScrollSampler | null = null;
     const root = (): ScrollGeometry =>
       (document.scrollingElement ?? document.documentElement) as unknown as ScrollGeometry;
+    const input = createUserScroll();
     const onScroll = (): void => {
       const path = window.location.pathname;
       if (sampler === null || path !== route) {
@@ -676,11 +753,35 @@ export function useScreenScroll(event: SeamEvent): void {
           report(record(analytics, eventRef.current, { ...sample }, "scroll"));
         });
       }
-      sampler.observe(scrollPosition(root()), () => scrollExtent(root()));
+      // A route's restored or reset position is the app's, not the person's.
+      if (input.moved()) sampler.observe(scrollPosition(root()), () => scrollExtent(root()));
+      else sampler.rebase(scrollPosition(root()), scrollExtent(root()));
     };
+    // Input in the capture phase (any element of the page); the scroll of the page itself only.
     window.addEventListener("scroll", onScroll, { passive: true });
+    const listeners: [string, (e: Event) => void][] = [
+      ["wheel", (e) => {
+        input.wheel(e as WheelEvent, true);
+      }],
+      ["touchstart", input.touchStart as unknown as (e: Event) => void],
+      ["touchmove", (e) => {
+        input.touchMove(e as TouchEvent, true);
+      }],
+      ["touchend", input.touchEnd],
+      ["keydown", (e) => {
+        input.key(e as KeyboardEvent, true);
+      }],
+      // A press on the page's scrollbar: the root itself (overlay scrollbars) or its gutter.
+      ["pointerdown", (e) => {
+        const page = document.documentElement;
+        const x = (e as PointerEvent).clientX;
+        if (e.target === page || (page.clientWidth > 0 && x >= page.clientWidth)) input.press();
+      }],
+    ];
+    for (const [type, listener] of listeners) window.addEventListener(type, listener, { passive: true, capture: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
+      for (const [type, listener] of listeners) window.removeEventListener(type, listener, { capture: true });
       sampler?.dispose();
     };
   }, [analytics]);

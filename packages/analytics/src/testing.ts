@@ -1,7 +1,7 @@
 // @stapel/analytics/testing: e2e helpers over the interaction seam (canon
 // §5.2). No Playwright dependency: `page` is taken structurally, so the same
 // helpers serve any driver with `getByTestId` and `evaluate`.
-import type { AnalyticsProvider } from "@stapel/core";
+import type { AnalyticsEventKind, AnalyticsProvider } from "@stapel/core";
 import { devEnabled } from "./env.js";
 import { testId } from "./marks.js";
 import { violationLog } from "./violations.js";
@@ -12,12 +12,31 @@ export interface RecordedInteraction {
   readonly name: string;
   readonly props: Record<string, unknown>;
   readonly ts: number;
+  /** The facade's event id. */
+  readonly id?: string;
+  /** The salted user hash, present after `identify` until `reset`. */
+  readonly userHash?: string;
+  readonly anonId?: string;
+  readonly sessionId?: string;
+}
+
+/** One entry of {@link MemoryProvider.log}: any accepted call, or a `reset`. */
+export interface RecordedCall extends RecordedInteraction {
+  readonly kind: AnalyticsEventKind | "reset";
 }
 
 /** The in-memory log of {@link memoryProvider}. */
 export interface MemoryProvider extends AnalyticsProvider {
   /** Accepted `track` events, oldest first (at most `capacity`). */
   readonly events: readonly RecordedInteraction[];
+  /**
+   * What a stateful adapter sees, in delivery order: every `track`, `page`
+   * and `identify` with its envelope, and each `reset` (name `"reset"`, empty
+   * props) where the facade's `reset()` falls in call order, oldest first
+   * (at most `capacity`). Filled on delivery (consent granted, then `flush()`
+   * or a batch), unlike `events`.
+   */
+  readonly log: readonly RecordedCall[];
   /** Forget what was recorded. */
   clear(): void;
 }
@@ -34,27 +53,38 @@ export interface MemoryProviderOptions {
 
 /**
  * An in-memory adapter: keeps every accepted `track` event at capture time
- * (no batching, no consent wait), so a test or a dev panel sees it at once.
- * Delivery to the other providers is unaffected.
+ * (no batching, no consent wait), so a test or a dev panel sees it at once;
+ * `log` is filled on delivery. Delivery to the other providers is unaffected.
  */
 export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvider {
   const capacity = Math.max(1, options.capacity ?? 1000);
   const events: RecordedInteraction[] = [];
+  const log: RecordedCall[] = [];
+  const keep = <T>(list: T[], entry: T): void => {
+    list.push(entry);
+    if (list.length > capacity) list.splice(0, list.length - capacity);
+  };
   if (options.expose === true && devEnabled() && typeof window !== "undefined") {
     (window as unknown as { __stapelInteractions?: RecordedInteraction[] }).__stapelInteractions =
       events;
   }
   return {
     events,
+    log,
     clear: () => {
       events.length = 0;
+      log.length = 0;
     },
     capture: (event) => {
-      if (event.kind !== "track") return;
-      events.push({ name: event.name, props: event.props, ts: event.ts });
-      if (events.length > capacity) events.splice(0, events.length - capacity);
+      const { kind, ...entry } = event;
+      if (kind === "track") keep(events, entry);
     },
-    track: () => undefined,
+    reset: () => {
+      keep(log, { kind: "reset", name: "reset", props: {}, ts: Date.now() });
+    },
+    track: (event) => {
+      keep(log, event);
+    },
   };
 }
 

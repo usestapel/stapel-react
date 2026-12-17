@@ -122,11 +122,19 @@ export async function stripWithMap(code, id) {
           if (!props || !ts.isObjectLiteralExpression(props)) continue;
           for (const spec of props.properties) {
             if (!ts.isPropertyAssignment(spec)) continue;
-            const call = unwrap(spec.initializer);
-            if (!call || !ts.isCallExpression(call)) continue;
-            // prop.oneOf(options, description): the description is last.
-            const last = call.arguments[call.arguments.length - 1];
-            if (last) blank(last);
+            let call = unwrap(spec.initializer);
+            while (call && ts.isCallExpression(call)) {
+              // prop.oneOf(options, description): the description is last;
+              // prop.optional(prop.<type>(…)): the inner call holds it.
+              const last = call.arguments[call.arguments.length - 1];
+              const inner = unwrap(last);
+              if (inner && ts.isCallExpression(inner)) {
+                call = inner;
+                continue;
+              }
+              if (last) blank(last);
+              break;
+            }
           }
         }
       }
