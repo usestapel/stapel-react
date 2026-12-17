@@ -1,6 +1,6 @@
 {
   "name": "@stapel/analytics",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Stapel analytics facade implementation: consent gate, PII guard, rate cap, offline queue, provider fan-out (console + Stapel collector), typed defineEvent/tracked, the interaction seam (useInteraction, defineMark, test ids) and the stapel-events extractor. The type seam it implements lives in @stapel/core.",
   "license": "MIT",
   "repository": {
