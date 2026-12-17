@@ -185,6 +185,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posts/api/v1/posts/{post_id}/reach/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Change who reads a post of a read 'post' kind (scope or author).
+         *
+         *     **Permissions:** `IsAuthenticated`
+         */
+        post: operations["posts_reach_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posts/api/v1/posts/{post_id}/transition/": {
         parameters: {
             query?: never;
@@ -313,9 +334,10 @@ export interface components {
         /**
          * @description * `state` - Lifecycle state
          *     * `status` - Publication status
+         *     * `reach` - Reach
          * @enum {string}
          */
-        HistoryAxisEnum: "state" | "status";
+        HistoryAxisEnum: "state" | "status" | "reach";
         /**
          * @description * `ok` - ok
          *     * `partial` - partial
@@ -359,6 +381,23 @@ export interface components {
              *     * `required` - required
              */
             extra: components["schemas"]["PresencePolicyEnum"];
+            /**
+             * @description Who reads its posts: scope | author (the author and the processing side) | post (each post's own reach, sent on create).
+             *
+             *     * `scope` - scope
+             *     * `author` - author
+             *     * `post` - post
+             */
+            read: components["schemas"]["ReadPolicyEnum"];
+            /**
+             * @description The reach a post gets when create sends none (for scope and author kinds: that policy).
+             *
+             *     * `scope` - scope
+             *     * `author` - author
+             */
+            reach_default: components["schemas"]["ReachEnum"];
+            /** @description A read 'post' kind whose authors may change a post's reach after creation (POST reach/). */
+            author_changes_reach: boolean;
             lifecycle: components["schemas"]["Lifecycle"] | null;
             can_write: boolean;
             can_publish: boolean;
@@ -412,6 +451,11 @@ export interface components {
             extra?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description Who reads it, for a kind with read 'post' only: scope | author; blank = the kind's reach_default. Another value is 400 posts_reach_invalid; any value for another kind is 400 posts_reach_not_allowed.
+             * @default
+             */
+            reach: string;
         };
         /** @description The created post; a replayed ``client_key`` answers 200 with the first one. */
         PostCreateResponse: {
@@ -483,6 +527,15 @@ export interface components {
             extra: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description Who reads it: scope (every reader of the scope the audience admits) or author (the author and the processing side). The kind's read policy, or the post's own for a read 'post' kind.
+             *
+             *     * `scope` - scope
+             *     * `author` - author
+             */
+            reach: components["schemas"]["ReachEnum"];
+            /** @description THIS caller may POST reach/ now (a read 'post' kind and its reach_change rule). */
+            reach_editable: boolean;
             /** @description True when client_key matched an earlier create: nothing was created (HTTP 200). */
             replayed: boolean;
         };
@@ -564,6 +617,15 @@ export interface components {
             extra: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * @description Who reads it: scope (every reader of the scope the audience admits) or author (the author and the processing side). The kind's read policy, or the post's own for a read 'post' kind.
+             *
+             *     * `scope` - scope
+             *     * `author` - author
+             */
+            reach: components["schemas"]["ReachEnum"];
+            /** @description THIS caller may POST reach/ now (a read 'post' kind and its reach_change rule). */
+            reach_editable: boolean;
         };
         /**
          * @description * `required` - required
@@ -577,12 +639,31 @@ export interface components {
             /** @default  */
             note: string;
         };
+        /**
+         * @description * `scope` - scope
+         *     * `author` - author
+         * @enum {string}
+         */
+        ReachEnum: "scope" | "author";
+        ReachRequest: {
+            /** @description scope | author (another value is 400 posts_reach_invalid). The current value is a no-op. */
+            reach: string;
+        };
+        /**
+         * @description * `scope` - scope
+         *     * `author` - author
+         *     * `post` - post
+         * @enum {string}
+         */
+        ReadPolicyEnum: "scope" | "author" | "post";
         State: {
             name: string;
             label: string;
             terminal: boolean;
-            /** @description Waiting on someone the due time does not measure: never overdue (terminal states too). */
+            /** @description Waiting on someone the due time does not measure: never overdue (finished states too). */
             stops_due: boolean;
+            /** @description The work is over: a terminal state, or a finished one that may still be left (a reopen). List filter finished=true|false. */
+            finished: boolean;
         };
         StateChangeResponse: {
             id: number;
@@ -609,8 +690,10 @@ export interface components {
             name: string;
             label: string;
             terminal: boolean;
-            /** @description Waiting on someone the due time does not measure: never overdue (terminal states too). */
+            /** @description Waiting on someone the due time does not measure: never overdue (finished states too). */
             stops_due: boolean;
+            /** @description The work is over: a terminal state, or a finished one that may still be left (a reopen). List filter finished=true|false. */
+            finished: boolean;
             /**
              * @description required: POST transition/ without a note answers 400 posts_note_required; optional: a note may be sent.
              *
@@ -656,6 +739,8 @@ export interface operations {
                 direction?: "center" | "next" | "prev";
                 /** @description false (default): hide posts past expires_at; true: only those (the archive); any: both. */
                 expired?: "any" | "false" | "true";
+                /** @description true: the work is over (a finished or terminal state, reopenable or not); false: the rest. */
+                finished?: boolean;
                 /** @description Comma list of kinds; default every kind the caller may read. */
                 kind?: string;
                 /** @description Page size, default 20, max 100. */
@@ -890,8 +975,8 @@ export interface operations {
     posts_history_list: {
         parameters: {
             query?: {
-                /** @description Only lifecycle (state) or publication (status) moves; default both. Publication moves reach only the author, publishers and moderators. */
-                axis?: "state" | "status";
+                /** @description Only lifecycle (state), publication (status) or reach changes; default all. Publication moves reach only the author, publishers and moderators. */
+                axis?: "reach" | "state" | "status";
             };
             header?: never;
             path: {
@@ -925,6 +1010,33 @@ export interface operations {
                 "application/json": components["schemas"]["PublicationRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["PublicationRequest"];
                 "multipart/form-data": components["schemas"]["PublicationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostResponse"];
+                };
+            };
+        };
+    };
+    posts_reach_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReachRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReachRequest"];
+                "multipart/form-data": components["schemas"]["ReachRequest"];
             };
         };
         responses: {

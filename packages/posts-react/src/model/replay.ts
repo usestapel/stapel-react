@@ -57,7 +57,8 @@ export function replayPatch(body: PostCreateBody, post: Post): PostUpdateBody {
 
 /**
  * Create-only fields a replay cannot change: `status` (a publication move
- * has its own call) when it differs from the returned post's, and `extra`
+ * has its own call) or `reach` (likewise) when it differs from the returned
+ * post's, and `extra`
  * (opaque, never stored by posts, so never comparable) whenever one was sent.
  */
 export function unconvergedFields(
@@ -67,5 +68,9 @@ export function unconvergedFields(
   const fields: PostCreateOnlyField[] = [];
   if (body.status !== undefined && body.status !== replay.status) fields.push("status");
   if (body.extra !== undefined && body.extra !== null) fields.push("extra");
+  // reach moves through its own call (POST reach/), never through update.
+  if (body.reach !== undefined && body.reach !== "" && body.reach !== replay.reach) {
+    fields.push("reach");
+  }
   return fields;
 }

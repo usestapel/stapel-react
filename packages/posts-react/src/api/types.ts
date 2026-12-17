@@ -21,8 +21,14 @@ export type PostImage = Schemas["ImageObject"];
 /** Publication status: `draft | pending_moderation | published |
  * unpublished | blocked | deleted`. */
 export type PostStatus = Schemas["ContentStatusEnum"];
+/** Who reads a post: `scope` (every reader the audience admits) or `author`
+ * (the author and the processing side). */
+export type PostReach = Schemas["ReachEnum"];
+/** A kind's read policy: `scope | author | post` (`post` = each post's own reach). */
+export type PostReadPolicy = Schemas["ReadPolicyEnum"];
+/** `axis=` of the history: `state`, `status` or `reach`. */
 export type PostHistoryAxis = Schemas["HistoryAxisEnum"];
-/** One append-only history row (`axis` = `state` or `status`). */
+/** One append-only history row (`axis` = `state`, `status` or `reach`). */
 export type PostStateChange = Schemas["StateChangeResponse"];
 export type PostAssignment = Schemas["AssignmentResponse"];
 export type AudiencePreview = Schemas["AudiencePreviewResponse"];
@@ -45,7 +51,7 @@ export type PostPresencePolicy = Schemas["PresencePolicyEnum"];
 export type PostCreateResult = Schemas["PostCreateResponse"];
 /** Create-only fields: no update call carries them, so a replay cannot move
  * the post to a different `status` or `extra`. */
-export type PostCreateOnlyField = "status" | "extra";
+export type PostCreateOnlyField = "status" | "extra" | "reach";
 /**
  * What `useCreatePost` resolves. `replayed` is the server's flag (the
  * `client_key` matched an earlier create). On a replay the post is already
@@ -63,6 +69,7 @@ export type PostUpdateRequest = Schemas["PatchedPostUpdateRequest"];
 export type TransitionRequest = Schemas["TransitionRequest"];
 export type PublicationRequest = Schemas["PublicationRequest"];
 export type AssignRequest = Schemas["AssignRequest"];
+export type ReachRequest = Schemas["ReachRequest"];
 
 type ListQuery = NonNullable<operations["posts_list"]["parameters"]["query"]>;
 
@@ -85,6 +92,8 @@ export interface PostListParams {
   /** `state__in` on the wire. */
   readonly stateIn?: readonly string[];
   readonly terminal?: boolean;
+  /** The work is over (a finished or terminal state) / not yet. */
+  readonly finished?: boolean;
   readonly category?: readonly string[];
   readonly mine?: boolean;
   readonly overdue?: boolean;
@@ -117,8 +126,11 @@ export type PostCreateBody = Optional<
   | "client_key"
   | "status"
   | "extra"
+  | "reach"
 >;
 export type PostUpdateBody = PostUpdateRequest;
 export type TransitionBody = Optional<TransitionRequest, "note" | "from_state">;
 export type PublicationBody = Optional<PublicationRequest, "note">;
 export type AssignBody = Optional<AssignRequest, "note">;
+/** `POST posts/{id}/reach/` body; `reach` is `scope | author`. */
+export type ReachBody = { readonly reach: PostReach };

@@ -34,6 +34,9 @@ export const postsI18nBundleEs: I18nDictionary = {
   "posts.status_reason.withdrawn": "Retirado por el autor",
   "posts.status_reason.blocked": "Bloqueado por un moderador",
   "posts.status_reason.unknown": "Estado cambiado",
+  "posts.reach.scope": "Todo el espacio",
+  "posts.reach.author": "Solo el autor y quienes la gestionan",
+  "posts.reach.unknown": "Audiencia desconocida",
 };
 
 /**

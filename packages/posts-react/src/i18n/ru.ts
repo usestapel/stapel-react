@@ -34,6 +34,9 @@ export const postsI18nBundleRu: I18nDictionary = {
   "posts.status_reason.withdrawn": "Отозвано автором",
   "posts.status_reason.blocked": "Заблокировано модератором",
   "posts.status_reason.unknown": "Статус изменён",
+  "posts.reach.scope": "Все в пространстве",
+  "posts.reach.author": "Только автор и те, кто обрабатывает",
+  "posts.reach.unknown": "Неизвестный круг читателей",
 };
 
 /**

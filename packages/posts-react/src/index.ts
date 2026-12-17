@@ -30,6 +30,8 @@ export type {
   PostImage,
   PostStatus,
   PostHistoryAxis,
+  PostReach,
+  PostReadPolicy,
   PostStateChange,
   PostAssignment,
   AudiencePreview,
@@ -48,6 +50,7 @@ export type {
   TransitionRequest,
   PublicationRequest,
   AssignRequest,
+  ReachRequest,
   PostOrdering,
   PostExpiredFilter,
   PostPageDirection,
@@ -57,6 +60,7 @@ export type {
   TransitionBody,
   PublicationBody,
   AssignBody,
+  ReachBody,
 } from "./api/types.js";
 
 // ── flows ────────────────────────────────────────────────────────────────────
@@ -109,6 +113,7 @@ export {
   useMovePublication,
   useTransitionPost,
   useAssignPost,
+  useSetPostReach,
   useOpenDiscussion,
 } from "./model/mutations.js";
 export type {
@@ -118,6 +123,7 @@ export type {
   MovePublicationVariables,
   TransitionPostVariables,
   AssignPostVariables,
+  SetPostReachVariables,
 } from "./model/mutations.js";
 export {
   newClientKey,
@@ -144,6 +150,9 @@ export {
   canTransition,
   transitionNeedsNote,
   isTerminal,
+  isFinished,
+  postReach,
+  postReachKey,
   attentionBucket,
   attentionKey,
   postStatusKey,

@@ -12,6 +12,7 @@ import type {
   PostKind,
   PostListParams,
   PostPage,
+  ReachBody,
   PostStateChange,
   PostUpdateBody,
   PublicationBody,
@@ -59,6 +60,7 @@ export function postListQuery(params: PostListParams = {}): Query {
     state: params.state !== undefined && params.state !== "" ? params.state : undefined,
     state__in: csv(params.stateIn),
     terminal: flag(params.terminal),
+    finished: flag(params.finished),
     category: csv(params.category),
     mine: params.mine === true ? "true" : undefined,
     overdue: flag(params.overdue),
@@ -105,6 +107,9 @@ export interface PostsApi {
   transition(postId: number, body: TransitionBody): Promise<Post>;
   /** `POST posts/{id}/assign/` — `assignee_id: ""` unassigns. */
   assign(postId: number, body: AssignBody): Promise<Post>;
+  /** `POST posts/{id}/reach/` — change who reads a post of a read `post`
+   * kind (needs the post's `reach_editable`); answers the post. */
+  setReach(postId: number, body: ReachBody): Promise<Post>;
   /** `GET posts/{id}/assignees/` — who this viewer may assign the post to
    * (needs the post's `assignable`); `limit` default 50, max 200. */
   assignees(
@@ -114,7 +119,7 @@ export interface PostsApi {
   ): Promise<AssigneeCandidates>;
   /** `GET posts/{id}/assignments/` — append-only, oldest first. */
   assignments(postId: number, options?: Signal): Promise<readonly PostAssignment[]>;
-  /** `GET posts/{id}/history/` — both axes unless `axis` names one. */
+  /** `GET posts/{id}/history/` — all axes (state, status, reach) unless `axis` names one. */
   history(
     postId: number,
     axis?: PostHistoryAxis,
@@ -154,6 +159,8 @@ export function createPostsApi(client: StapelClient): PostsApi {
       client.post<Post>(`posts/${postId}/transition/`, body, mutating()),
     assign: (postId, body) =>
       client.post<Post>(`posts/${postId}/assign/`, body, mutating()),
+    setReach: (postId, body) =>
+      client.post<Post>(`posts/${postId}/reach/`, body, mutating()),
     assignees: (postId, params, options) =>
       client.get<AssigneeCandidates>(`posts/${postId}/assignees/`, {
         ...reading(options),

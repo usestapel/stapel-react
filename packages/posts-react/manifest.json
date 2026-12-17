@@ -4,7 +4,7 @@
   "version": "0.2.2",
   "backend": {
     "module": "stapel-posts",
-    "contract": ">=0.2 <0.3"
+    "contract": ">=0.4 <0.5"
   },
   "layers": [
     "api",
@@ -106,6 +106,20 @@
           "order": 12,
           "noteKey": "flow.posts.publish.step.12.note",
           "endpoints": []
+        },
+        {
+          "kind": "http",
+          "order": 13,
+          "noteKey": "flow.posts.publish.step.13.note",
+          "endpoints": [
+            "POST /posts/api/v1/posts/<int:post_id>/reach/"
+          ]
+        },
+        {
+          "kind": "action",
+          "order": 14,
+          "noteKey": "flow.posts.publish.step.14.note",
+          "endpoints": []
         }
       ],
       "endpoints": [
@@ -117,7 +131,8 @@
         "POST /posts/api/v1/posts/<int:post_id>/publication/",
         "PATCH /posts/api/v1/posts/<int:post_id>/",
         "DELETE /posts/api/v1/posts/<int:post_id>/",
-        "POST /posts/api/v1/posts/<int:post_id>/discussion/"
+        "POST /posts/api/v1/posts/<int:post_id>/discussion/",
+        "POST /posts/api/v1/posts/<int:post_id>/reach/"
       ]
     },
     "posts.track": {
@@ -278,6 +293,13 @@
       "request": "PublicationRequest",
       "response": "PostResponse"
     },
+    "posts_reach_create": {
+      "method": "POST",
+      "path": "/posts/api/v1/posts/{post_id}/reach/",
+      "tag": "Posts",
+      "request": "ReachRequest",
+      "response": "PostResponse"
+    },
     "posts_retrieve": {
       "method": "GET",
       "path": "/posts/api/v1/posts/{post_id}/",
@@ -408,6 +430,18 @@
       "queryKey": [
         "posts",
         "kinds"
+      ]
+    },
+    "useSetPostReach": {
+      "kind": "mutation",
+      "operation": "setReach",
+      "invalidates": [
+        [
+          "posts",
+          "post",
+          "{postId}",
+          "history"
+        ]
       ]
     },
     "useTransitionPost": {
@@ -633,6 +667,16 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.posts_reach_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.posts_reach_not_allowed": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.posts_status_not_allowed": {
       "status": 400,
       "params": [
@@ -770,6 +814,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.409.posts_client_key_reused": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.409.posts_not_assignable": {
       "status": 409,
       "params": [],
@@ -884,7 +933,7 @@
       {
         "flow": "posts.publish",
         "event": "flow.posts.publish.<step>",
-        "steps": 12
+        "steps": 14
       },
       {
         "flow": "posts.track",
@@ -926,6 +975,8 @@
     "error.400.posts_image_ref_invalid",
     "error.400.posts_no_lifecycle",
     "error.400.posts_note_required",
+    "error.400.posts_reach_invalid",
+    "error.400.posts_reach_not_allowed",
     "error.400.posts_status_not_allowed",
     "error.400.posts_title_not_allowed",
     "error.400.posts_title_required",
@@ -952,6 +1003,7 @@
     "error.406.not_acceptable",
     "error.408.request_timeout",
     "error.409.conflict",
+    "error.409.posts_client_key_reused",
     "error.409.posts_not_assignable",
     "error.409.posts_not_editable",
     "error.409.posts_state_conflict",
@@ -976,6 +1028,8 @@
     "flow.posts.publish.step.10.note",
     "flow.posts.publish.step.11.note",
     "flow.posts.publish.step.12.note",
+    "flow.posts.publish.step.13.note",
+    "flow.posts.publish.step.14.note",
     "flow.posts.publish.step.2.note",
     "flow.posts.publish.step.3.note",
     "flow.posts.publish.step.4.note",
@@ -1001,6 +1055,9 @@
     "posts.attention.paused",
     "posts.attention.waiting",
     "posts.error.unknown",
+    "posts.reach.author",
+    "posts.reach.scope",
+    "posts.reach.unknown",
     "posts.state.none",
     "posts.status.blocked",
     "posts.status.deleted",
@@ -1046,6 +1103,7 @@
       "forgetClientKey",
       "isAssigneesUnavailable",
       "isErrorCode",
+      "isFinished",
       "isNoteRequired",
       "isStateConflict",
       "isTerminal",
@@ -1057,6 +1115,8 @@
       "normalizeListFilter",
       "postActions",
       "postListQuery",
+      "postReach",
+      "postReachKey",
       "postStateLabel",
       "postStatusKey",
       "postStatusReason",
@@ -1084,6 +1144,7 @@
       "usePostsAnalytics",
       "usePostsApi",
       "usePostsRuntime",
+      "useSetPostReach",
       "useTransitionPost",
       "useUpdatePost",
       "writableKinds"
@@ -1127,6 +1188,8 @@
       "PostPage",
       "PostPageDirection",
       "PostPresencePolicy",
+      "PostReach",
+      "PostReadPolicy",
       "PostState",
       "PostStateChange",
       "PostStatus",
@@ -1144,8 +1207,11 @@
       "PostsRuntime",
       "PublicationBody",
       "PublicationRequest",
+      "ReachBody",
+      "ReachRequest",
       "Remediation",
       "Schemas",
+      "SetPostReachVariables",
       "TransitionBody",
       "TransitionPostVariables",
       "TransitionRequest",
