@@ -1,10 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { createStapelClient, StapelConfigProvider } from "@stapel/core";
 import { memoryStorage } from "@stapel/core";
-import { createAnalytics, defineEvent, defineMark } from "../src/index.js";
-import { act, bindScenario, memoryProvider, recordingProvider, scenario, see, tid } from "../src/testing.js";
+import { createAnalytics, defineEvent, defineMark, useInteraction } from "../src/index.js";
+import type { Interaction } from "../src/index.js";
+import {
+  act,
+  bindScenario,
+  clearViolations,
+  expectNoViolations,
+  memoryProvider,
+  scenario,
+  see,
+  tid,
+  violations,
+} from "../src/testing.js";
 import * as main from "../src/index.js";
 import type { TestPage } from "../src/testing.js";
 
@@ -33,9 +51,9 @@ afterEach(() => {
   delete (window as { __stapelInteractions?: unknown }).__stapelInteractions;
 });
 
-describe("recordingProvider", () => {
+describe("memoryProvider", () => {
   it("captures accepted track events at once, without waiting for consent or batching", () => {
-    const rec = recordingProvider({ expose: true });
+    const rec = memoryProvider({ expose: true });
     const a = createAnalytics({ providers: { rec }, storage: memoryStorage() });
     a.track(opened.name, {});
     expect(rec.events.map((e) => e.name)).toEqual([opened.name]);
@@ -43,11 +61,11 @@ describe("recordingProvider", () => {
   });
 
   it("does not expose itself unless asked, and never in a production build", () => {
-    recordingProvider();
+    memoryProvider();
     expect((window as { __stapelInteractions?: unknown }).__stapelInteractions).toBeUndefined();
     vi.stubEnv("NODE_ENV", "production");
     try {
-      recordingProvider({ expose: true });
+      memoryProvider({ expose: true });
       expect((window as { __stapelInteractions?: unknown }).__stapelInteractions).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
@@ -55,7 +73,6 @@ describe("recordingProvider", () => {
   });
 
   it("lives only in @stapel/analytics/testing, not the main entry", () => {
-    expect(Object.keys(main)).not.toContain("recordingProvider");
     expect(Object.keys(main)).not.toContain("memoryProvider");
   });
 
@@ -69,7 +86,7 @@ describe("recordingProvider", () => {
 
 describe("act / see / tid", () => {
   it("act locates by test id, clicks, and passes on exactly one new record", async () => {
-    const rec = recordingProvider({ expose: true });
+    const rec = memoryProvider({ expose: true });
     const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     const page = fakePage(() => {
       a.track(opened.name, {});
@@ -79,7 +96,7 @@ describe("act / see / tid", () => {
   });
 
   it("act fails when the act records nothing, or records twice", async () => {
-    const rec = recordingProvider({ expose: true });
+    const rec = memoryProvider({ expose: true });
     const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     await expect(act(fakePage(() => undefined), opened, { timeoutMs: 120 })).rejects.toThrow(
       /exactly one new "appeals.list.item.opened" record, got 0/
@@ -128,7 +145,7 @@ describe("scenario and coverage", () => {
     const prev = process.env["STAPEL_UICANON_COVERAGE"];
     process.env["STAPEL_UICANON_COVERAGE"] = path;
     try {
-      const rec = recordingProvider({ expose: true });
+      const rec = memoryProvider({ expose: true });
       const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
       const page = fakePage(() => {
         a.track(opened.name, {});
@@ -146,5 +163,56 @@ describe("scenario and coverage", () => {
       else process.env["STAPEL_UICANON_COVERAGE"] = prev;
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("seam violations are assertable", () => {
+  const analytics = createAnalytics({ consent: "granted", storage: memoryStorage() });
+  const client = createStapelClient({ baseUrl: "https://api.test" });
+  const ix: Interaction = renderHook(() => useInteraction(), {
+    wrapper: (props: { children: ReactNode }): ReactElement =>
+      createElement(StapelConfigProvider, { config: { client }, analytics }, props.children),
+  }).result.current;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const pkg = resolve(here, "..");
+  const require = createRequire(import.meta.url);
+  const vitestBin = join(dirname(require.resolve("vitest/package.json")), "vitest.mjs");
+  const runFixture = (hook: "on" | "off") =>
+    spawnSync(process.execPath, [vitestBin, "run", "--config", "test/fixtures/vitest.violations.config.ts"], {
+      cwd: pkg,
+      env: { ...process.env, STAPEL_FIXTURE_HOOK: hook, NODE_ENV: "test", NO_COLOR: "1", FORCE_COLOR: "0" },
+      encoding: "utf8",
+    });
+
+  it("a suite with failOnViolations(afterEach) fails the test whose click broke the seam; without it that test passes", () => {
+    const hooked = runFixture("on");
+    const hookedOut = hooked.stdout + hooked.stderr;
+    expect(hooked.status).toBe(1);
+    expect(hookedOut).toMatch(/Tests\s+1 failed/);
+    expect(hookedOut).toContain("seam violation(s)");
+    // Without the hook the test itself is green: the throw inside the React
+    // event handler surfaces at most as an unattributed run error (vitest),
+    // or nowhere (jest prints it to the virtual console).
+    const bare = runFixture("off");
+    expect(bare.stdout + bare.stderr).toMatch(/Tests\s+1 passed/);
+  }, 60_000);
+
+  it("violations() lists, expectNoViolations() throws once and clears", () => {
+    clearViolations();
+    expect(() => {
+      ix(opened, { onClick: () => undefined }, { props: { nope: 1 } as never });
+    }).not.toThrow(); // building the props records nothing yet
+    const props = ix(opened, { onClick: () => undefined }, { props: { nope: 1 } as never });
+    expect(() => {
+      props.onClick();
+    }).toThrow(/seam rejected/);
+    expect(violations()).toEqual([expect.stringContaining("seam rejected appeals.list.item.opened nope")]);
+    expect(() => {
+      expectNoViolations();
+    }).toThrow(/1 seam violation/);
+    expect(violations()).toEqual([]);
+    expect(() => {
+      expectNoViolations();
+    }).not.toThrow();
   });
 });

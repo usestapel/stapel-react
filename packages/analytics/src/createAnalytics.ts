@@ -22,11 +22,22 @@ export function backoffDelay(attempt: number, baseMs: number): number {
 /** Inactivity after which the next event opens a new session, ms. */
 export const SESSION_IDLE_MS: number = 30 * 60 * 1000;
 
+/** Default cap of events held for delivery (pending consent, offline). */
+export const DEFAULT_MAX_QUEUED = 1000;
+
+/** Delay that coalesces queue writes to storage, ms. */
+const PERSIST_DEBOUNCE_MS = 250;
+
+/** One event held until every provider that may still receive it is done with it. */
+interface Held {
+  readonly event: AnalyticsEvent;
+  /** Providers done with this event: delivered (track or beacon) or given up. */
+  readonly settled: Set<string>;
+}
+
 interface InflightBatch {
-  events: AnalyticsEvent[];
+  items: Held[];
   attempts: number;
-  /** Provider names that already accepted this batch (never re-called). */
-  delivered: Set<string>;
 }
 
 interface ProviderState {
@@ -67,10 +78,22 @@ function withTimeout(work: Promise<void>, ms: number, name: string): Promise<voi
   });
 }
 
+/**
+ * A random v4 UUID. `randomUUID` exists only in secure contexts;
+ * `getRandomValues` is everywhere a browser runs.
+ */
 function randomId(): string {
-  const crypto = globalThis.crypto as { randomUUID?: () => string } | undefined;
+  const crypto = globalThis.crypto as
+    | { randomUUID?: () => string; getRandomValues?: (bytes: Uint8Array) => Uint8Array }
+    | undefined;
   if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  const bytes = new Uint8Array(16);
+  if (typeof crypto?.getRandomValues === "function") crypto.getRandomValues(bytes);
+  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /**
@@ -105,18 +128,25 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   /** Per-name rate window: start, accepted count, dropped count. */
   const windows = new Map<string, { start: number; count: number; dropped: number }>();
 
+  const maxQueued = Math.max(1, options.batch?.maxQueued ?? DEFAULT_MAX_QUEUED);
+
   const eventsKey = `${persistKey}:events`;
+  const settledKey = `${persistKey}:settled`;
   const consentKey = `${persistKey}:consent`;
   const anonKey = `${persistKey}:anon`;
 
   let consent: ConsentState = options.consent ?? "pending";
-  let queue: AnalyticsEvent[] = [];
+  /** Every event some provider may still receive, oldest first. */
+  let held: Held[] = [];
   let batch: InflightBatch | null = null;
-  /** Batches delivered to every allowed provider, waiting for pending ones. */
-  let parked: InflightBatch[] = [];
+  /** Per provider: the events of an attempt now in flight to it. */
+  const inflight = new Map<string, ReadonlySet<Held>>();
+  /** Events captured since the last flush started (the maxSize trigger). */
+  let fresh = 0;
   let flushing = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
-  let seq = 0;
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  let evicted = 0;
   const status = new Map<string, ProviderState>();
   const warnedPii = new Set<string>();
   const warnedRegistry = new Set<string>();
@@ -146,9 +176,22 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         consent = storedConsent;
       }
       const storedEvents = await storage.get(eventsKey);
+      const storedSettled = await storage.get(settledKey);
       if (Array.isArray(storedEvents)) {
+        const settledById =
+          typeof storedSettled === "object" && storedSettled !== null
+            ? (storedSettled as Record<string, unknown>)
+            : {};
+        const restored = (storedEvents as AnalyticsEvent[]).map((event) => {
+          const names = settledById[event.id];
+          return {
+            event,
+            settled: new Set(Array.isArray(names) ? names.map(String) : []),
+          };
+        });
         // Restored events precede anything captured before init finished.
-        queue = [...(storedEvents as AnalyticsEvent[]), ...queue];
+        held = [...restored, ...held];
+        evictOverflow();
       }
       const storedAnon = await storage.get(anonKey);
       if (typeof storedAnon === "string" && storedAnon !== "") {
@@ -195,32 +238,82 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     return false;
   }
 
+  /** Providers allowed to receive now, by name. */
+  function granted(): [string, AnalyticsProvider][] {
+    return [...providers.entries()].filter(([, p]) => consentFor(p) === "granted");
+  }
+
+  /** Whether a granted provider still lacks `item`. */
+  function wanted(item: Held): boolean {
+    for (const [name, provider] of providers) {
+      if (consentFor(provider) === "granted" && !item.settled.has(name)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Forget the events no provider can still receive: every provider that is
+   * granted or pending is done with them. With no provider registered yet the
+   * events wait for one.
+   */
+  function prune(): void {
+    if (providers.size === 0) return;
+    const open = [...providers.entries()].filter(([, p]) => consentFor(p) !== "denied");
+    held = held.filter((item) => open.some(([name]) => !item.settled.has(name)));
+  }
+
+  /** The cap on held events: the oldest go first, counted per provider, logged once. */
+  function evictOverflow(): void {
+    if (held.length <= maxQueued) return;
+    const gone = held.splice(0, held.length - maxQueued);
+    for (const item of gone) {
+      for (const [name, provider] of providers) {
+        if (consentFor(provider) !== "denied" && !item.settled.has(name)) {
+          stateOf(name).dropped += 1;
+        }
+      }
+    }
+    if (evicted === 0) {
+      console.warn(
+        `stapel.analytics queue full: dropping the oldest events (cap ${String(maxQueued)})`
+      );
+    }
+    evicted += gone.length;
+  }
+
   /** Fill the anonymous id an event was enqueued without (before restore). */
-  function stamped(events: readonly AnalyticsEvent[]): AnalyticsEvent[] {
-    return events.map((event) =>
+  function stamped(items: readonly Held[]): AnalyticsEvent[] {
+    return items.map(({ event }) =>
       event.anonId === undefined && anonId !== undefined ? { ...event, anonId } : event
     );
   }
 
   async function persistQueue(): Promise<void> {
     try {
-      const pending = [
-        ...parked.flatMap((p) => p.events),
-        ...(batch ? batch.events : []),
-        ...queue,
-      ];
       if (!anyOpen()) {
         await storage.del(eventsKey);
+        await storage.del(settledKey);
         return;
       }
-      await storage.set(eventsKey, pending);
+      const settled: Record<string, string[]> = {};
+      for (const item of held) {
+        if (item.settled.size > 0) settled[item.event.id] = [...item.settled];
+      }
+      await storage.set(settledKey, settled);
+      await storage.set(eventsKey, held.map((item) => item.event));
     } catch {
       // Best-effort.
     }
   }
 
+  /** Coalesce queue writes: a burst of events is one write. */
   function schedulePersist(): void {
-    pendingOps.push(ready.then(persistQueue));
+    if (persistTimer !== null) return;
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      void ready.then(persistQueue);
+    }, PERSIST_DEBOUNCE_MS);
+    (persistTimer as { unref?: () => void }).unref?.();
   }
 
   function clearRetryTimer(): void {
@@ -250,12 +343,11 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     props: Record<string, unknown>,
     identifyHash?: string
   ): void {
-    seq += 1;
     const now = Date.now();
     touchSession(now);
     const hash = identifyHash ?? userHash;
     const event: AnalyticsEvent = {
-      id: `${String(now)}-${String(seq)}`,
+      id: randomId(),
       kind,
       name,
       props,
@@ -264,7 +356,9 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       sessionId,
       ts: now,
     };
-    queue.push(event);
+    held.push({ event, settled: new Set<string>() });
+    fresh += 1;
+    evictOverflow();
     for (const provider of providers.values()) {
       try {
         provider.capture?.(event);
@@ -273,75 +367,71 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       }
     }
     schedulePersist();
-    if (anyAllowed() && queue.length >= maxSize) {
+    if (anyAllowed() && fresh >= maxSize) {
       void flush();
     }
   }
 
   /**
-   * One delivery attempt for the current batch, to every provider allowed
-   * now. True = the batch left the pipeline (delivered, parked for pending
-   * providers, or dropped).
+   * One delivery attempt for the current batch: each granted provider gets
+   * the events of the batch it does not have yet. True = the batch left the
+   * pipeline (every granted provider is done with it, or it was given up).
    */
   async function attemptBatch(): Promise<boolean> {
     const current = batch;
     if (current === null) return true;
     current.attempts += 1;
-    const events = stamped(current.events);
     await Promise.all(
-      [...providers.entries()].map(async ([name, provider]) => {
-        if (current.delivered.has(name) || consentFor(provider) !== "granted") return;
+      granted().map(async ([name, provider]) => {
+        const own = current.items.filter((item) => !item.settled.has(name));
+        if (own.length === 0) return;
         const state = stateOf(name);
+        inflight.set(name, new Set(own));
         try {
-          await withTimeout(deliverToProvider(provider, events), providerTimeoutMs, name);
-          current.delivered.add(name);
-          state.delivered += events.length;
+          await withTimeout(deliverToProvider(provider, stamped(own)), providerTimeoutMs, name);
+          for (const item of own) {
+            if (!item.settled.has(name)) {
+              item.settled.add(name);
+              state.delivered += 1;
+            }
+          }
         } catch (error) {
           state.failures += 1;
           state.lastError = String(error);
+        } finally {
+          inflight.delete(name);
         }
       })
     );
-    const failing = [...providers.entries()]
-      .filter(([name, p]) => consentFor(p) === "granted" && !current.delivered.has(name))
+    const failing = granted()
+      .filter(([name]) => current.items.some((item) => !item.settled.has(name)))
       .map(([name]) => name);
     if (failing.length === 0) {
-      const waiting = [...providers.entries()].some(
-        ([name, p]) => consentFor(p) === "pending" && !current.delivered.has(name)
-      );
-      if (waiting) parked.push(current);
       batch = null;
       clearRetryTimer();
+      prune();
       return true;
     }
     if (current.attempts >= maxAttempts) {
-      for (const name of failing) stateOf(name).dropped += 1;
+      for (const name of failing) {
+        for (const item of current.items) {
+          if (!item.settled.has(name)) {
+            item.settled.add(name);
+            stateOf(name).dropped += 1;
+          }
+        }
+      }
       console.warn(
-        `[stapel analytics] dropping a batch of ${String(current.events.length)} event(s) ` +
+        `[stapel analytics] dropping a batch of ${String(current.items.length)} event(s) ` +
           `after ${String(current.attempts)} attempts; undelivered to: ${failing.join(", ")}`
       );
       batch = null;
       clearRetryTimer();
+      prune();
       return true;
     }
     scheduleRetry(backoffDelay(current.attempts, backoffBaseMs));
     return false;
-  }
-
-  /** Parked batches go back in front once a pending provider is granted. */
-  function unpark(): void {
-    if (parked.length === 0) return;
-    const resumable = parked.filter((p) =>
-      [...providers.entries()].some(
-        ([name, provider]) => consentFor(provider) === "granted" && !p.delivered.has(name)
-      )
-    );
-    parked = parked.filter((p) => !resumable.includes(p));
-    for (const p of resumable.reverse()) {
-      p.attempts = 0;
-      if (batch === null) batch = p;
-      else queue.unshift(...p.events);
-    }
   }
 
   async function flush(): Promise<void> {
@@ -352,26 +442,21 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     await Promise.all(ops);
     if (flushing) return;
     flushing = true;
+    fresh = 0;
     try {
       if (!anyAllowed()) return;
-      unpark();
       for (;;) {
         if (batch === null) {
-          unpark();
-          if (batch === null) {
-            if (queue.length === 0 || providers.size === 0) break;
-            batch = {
-              events: queue.splice(0, maxSize),
-              attempts: 0,
-              delivered: new Set<string>(),
-            };
-          }
+          const items = held.filter(wanted).slice(0, maxSize);
+          if (items.length === 0) break;
+          batch = { items, attempts: 0 };
         }
         const settled = await attemptBatch();
         if (!settled) break;
       }
     } finally {
       flushing = false;
+      prune();
       await persistQueue();
     }
   }
@@ -385,13 +470,13 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       // Best-effort.
     }
     if (state === "denied") {
-      // Nothing waits for a denied provider any more.
-      parked = [];
       if (!anyOpen()) {
-        queue = [];
+        held = [];
         batch = null;
         clearRetryTimer();
       }
+      // Nothing waits for a denied provider any more.
+      prune();
       await persistQueue();
       return;
     }
@@ -509,41 +594,52 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   }
 
   /**
-   * Page hide: hand everything undelivered to each allowed provider through
-   * its synchronous beacon. Providers without one get a best-effort async
-   * flush. Delivery is at-least-once: the persisted queue may replay events a
-   * beacon already carried; providers dedupe by event id.
+   * Page hide (`visibilitychange` to hidden, then `pagehide`; either may come
+   * alone): each granted provider with a synchronous beacon gets exactly the
+   * events it does not have yet and that are not already in flight to it.
+   * What it took is marked delivered for that provider alone, so a second
+   * call sends nothing twice, a provider without a beacon still receives the
+   * events through the asynchronous flush, and a provider whose consent is
+   * still pending keeps them waiting. The settled state is persisted with
+   * the queue; a write the browser cuts short replays on the next page with
+   * the same event ids (collectors dedupe by id).
    */
   function finalFlush(): void {
     reportThrottled();
-    const pending = stamped([...(batch ? batch.events : []), ...queue]);
-    let allBeaconed = pending.length > 0;
-    for (const [name, provider] of providers) {
-      if (consentFor(provider) !== "granted") continue;
-      const own = batch !== null && batch.delivered.has(name) ? stamped(queue) : pending;
+    let asyncNeeded = false;
+    for (const [name, provider] of granted()) {
+      const flying = inflight.get(name);
+      const own = held.filter((item) => !item.settled.has(name) && !(flying?.has(item) ?? false));
       if (own.length === 0) continue;
+      let sent = false;
       if (provider.beacon !== undefined) {
-        let sent = false;
         try {
-          sent = provider.beacon(own);
+          sent = provider.beacon(stamped(own));
         } catch {
           sent = false;
         }
-        if (sent) {
-          stateOf(name).delivered += own.length;
-          continue;
-        }
       }
-      allBeaconed = false;
+      if (!sent) {
+        asyncNeeded = true;
+        continue;
+      }
+      for (const item of own) item.settled.add(name);
+      stateOf(name).delivered += own.length;
     }
-    if (allBeaconed) {
-      batch = null;
-      queue = [];
-      clearRetryTimer();
-      void persistQueue();
-      return;
+    prune();
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
     }
-    void flush();
+    if (asyncNeeded) {
+      void flush();
+    } else {
+      if (batch !== null && !batch.items.some(wanted)) {
+        batch = null;
+        clearRetryTimer();
+      }
+      void ready.then(persistQueue);
+    }
   }
 
   if (typeof window !== "undefined") {
@@ -556,7 +652,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   }
 
   const interval = setInterval(() => {
-    if (anyAllowed() && (queue.length > 0 || batch !== null || parked.length > 0)) {
+    if (anyAllowed() && (batch !== null || held.some(wanted))) {
       void flush();
     }
   }, flushIntervalMs);

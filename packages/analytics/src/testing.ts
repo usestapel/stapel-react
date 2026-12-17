@@ -4,6 +4,7 @@
 import type { AnalyticsProvider } from "@stapel/core";
 import { devEnabled } from "./env.js";
 import { testId } from "./marks.js";
+import { violationLog } from "./violations.js";
 import type { TestIdKey } from "./marks.js";
 
 /** One recorded event as the test helpers read it. */
@@ -57,9 +58,39 @@ export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvi
   };
 }
 
-/** {@link memoryProvider} under the name the e2e wiring uses. */
-export const recordingProvider: (options?: MemoryProviderOptions) => MemoryProvider =
-  memoryProvider;
+/** The seam violations collected since the last check, oldest first. */
+export function violations(): readonly string[] {
+  return [...violationLog()];
+}
+
+/** Forget the collected seam violations. */
+export function clearViolations(): void {
+  violationLog().length = 0;
+}
+
+/**
+ * Throw when the seam reported a violation (an undeclared or free-text
+ * prop, two counting handlers, a per-keystroke record, an unknown untracked
+ * reason) since the last check; the log is cleared either way. A violation
+ * inside a React event handler never reaches the test as an exception, so
+ * call this at the end of a test, or install {@link failOnViolations}.
+ */
+export function expectNoViolations(): void {
+  const found = violationLog().splice(0);
+  if (found.length > 0) {
+    throw new Error(
+      `stapel.analytics: ${String(found.length)} seam violation(s):\n${found.map((v) => `  - ${v}`).join("\n")}`
+    );
+  }
+}
+
+/**
+ * Fail every test that leaves a seam violation behind. One line in a vitest
+ * or jest setup file: `failOnViolations(afterEach)`.
+ */
+export function failOnViolations(afterEach: (fn: () => void) => unknown): void {
+  afterEach(expectNoViolations);
+}
 
 /** The part of a locator `act` performs on by default. */
 export interface ActLocator {

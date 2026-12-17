@@ -117,6 +117,180 @@ describe("page hide", () => {
   });
 });
 
+/** A provider that records what its beacon carried. */
+function beaconing(extra: Partial<AnalyticsProvider> = {}) {
+  const beaconed: AnalyticsEvent[][] = [];
+  const provider = sink({
+    beacon: (events) => {
+      beaconed.push([...events]);
+      return true;
+    },
+    ...extra,
+  });
+  return Object.assign(provider, { beaconed });
+}
+
+function hideDocument(): () => void {
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+  return () => {
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  };
+}
+
+describe("page hide delivers each event once per provider", () => {
+  it("a beacon to every granted provider keeps the events a consent-pending provider still waits for", async () => {
+    const own = beaconing({ firstParty: true });
+    const vendor = sink();
+    const a = createAnalytics({
+      providers: { own, vendor },
+      storage: memoryStorage(),
+      firstPartyConsent: "granted",
+    });
+    a.track("a.b.c", {});
+    await a.flush(); // own receives through track; nothing beaconed yet
+    a.track("a.b.d", {});
+    window.dispatchEvent(new Event("pagehide"));
+    expect(own.beaconed.map((b) => b.map((e) => e.name))).toEqual([["a.b.d"]]);
+    await a.setConsent("granted");
+    expect(vendor.got.map((e) => e.name)).toEqual(["a.b.c", "a.b.d"]);
+    expect(own.got.map((e) => e.name)).toEqual(["a.b.c"]); // never re-sent after the beacon
+  });
+
+  it("a provider that beaconed is not re-sent the batch the others still need", async () => {
+    const withBeacon = beaconing();
+    const without = sink();
+    const a = createAnalytics({
+      providers: { withBeacon, without },
+      consent: "granted",
+      storage: memoryStorage(),
+    });
+    a.track("a.b.c", {});
+    window.dispatchEvent(new Event("pagehide"));
+    await a.flush();
+    expect(withBeacon.beaconed.flat().map((e) => e.name)).toEqual(["a.b.c"]);
+    expect(withBeacon.got).toEqual([]);
+    expect(without.got.map((e) => e.name)).toEqual(["a.b.c"]);
+  });
+
+  it("visibilitychange followed by pagehide beacons once", async () => {
+    const p = beaconing();
+    const slow = sink(); // no beacon: its async delivery is still under way at pagehide
+    const a = createAnalytics({ providers: { p, slow }, consent: "granted", storage: memoryStorage() });
+    a.track("a.b.c", {});
+    const restore = hideDocument();
+    window.dispatchEvent(new Event("pagehide"));
+    restore();
+    await a.flush();
+    expect(p.beaconed.flat().map((e) => e.name)).toEqual(["a.b.c"]);
+    expect(p.got).toEqual([]);
+    expect(slow.got.map((e) => e.name)).toEqual(["a.b.c"]);
+  });
+
+  it("the beaconed state survives a reload: the next page sends only to the provider that missed it", async () => {
+    const storage = memoryStorage();
+    const own = beaconing({ firstParty: true });
+    const a = createAnalytics({
+      providers: { own, vendor: sink() },
+      storage,
+      firstPartyConsent: "granted",
+    });
+    a.track("a.b.c", {});
+    window.dispatchEvent(new Event("pagehide"));
+    await a.flush();
+    const own2 = beaconing({ firstParty: true });
+    const vendor2 = sink();
+    const b = createAnalytics({
+      providers: { own: own2, vendor: vendor2 },
+      storage,
+      firstPartyConsent: "granted",
+    });
+    await b.setConsent("granted");
+    expect(vendor2.got.map((e) => e.name)).toEqual(["a.b.c"]);
+    expect(own2.got).toEqual([]);
+  });
+});
+
+describe("event ids", () => {
+  it("are UUIDs: two instances started in the same millisecond never collide", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const p1 = sink();
+    const p2 = sink();
+    const a1 = createAnalytics({ providers: { p1 }, consent: "granted", storage: memoryStorage() });
+    const a2 = createAnalytics({ providers: { p2 }, consent: "granted", storage: memoryStorage() });
+    a1.track("a.b.c", {});
+    a2.track("a.b.c", {});
+    await a1.flush();
+    await a2.flush();
+    now.mockRestore();
+    expect(p1.got[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(p1.got[0]?.id).not.toBe(p2.got[0]?.id);
+  });
+
+  it("an event keeps its id across a retry and a beacon", async () => {
+    let fail = true;
+    const seen: string[] = [];
+    const flaky = beaconing({
+      track: (event) => {
+        seen.push(event.id);
+        if (fail) throw new Error("offline");
+      },
+    });
+    const a = createAnalytics({
+      providers: { flaky },
+      consent: "granted",
+      storage: memoryStorage(),
+      batch: { backoffBaseMs: 60_000 },
+    });
+    a.track("a.b.c", {});
+    await a.flush(); // attempt 1 fails
+    await a.flush(); // attempt 2 fails
+    window.dispatchEvent(new Event("pagehide"));
+    fail = false;
+    const id = seen[0];
+    expect(id).toBeTruthy();
+    expect(seen).toEqual([id, id]);
+    expect(flaky.beaconed.flat().map((e) => e.id)).toEqual([id]);
+  });
+});
+
+describe("held events", () => {
+  it("are capped while consent is pending: the oldest go first, counted and logged once", async () => {
+    const vendor = sink();
+    const a = createAnalytics({
+      providers: { vendor },
+      storage: memoryStorage(),
+      batch: { maxQueued: 3 },
+      rateLimit: false,
+    });
+    for (let i = 1; i <= 5; i += 1) a.track(`a.b.e${String(i)}`, {});
+    await a.setConsent("granted");
+    expect(vendor.got.map((e) => e.name)).toEqual(["a.b.e3", "a.b.e4", "a.b.e5"]);
+    const capped = warn.mock.calls.filter((c: unknown[]) => String(c[0]).includes("queue full"));
+    expect(capped).toHaveLength(1);
+    expect(a.getStatus?.().find((s) => s.name === "vendor")?.dropped).toBe(2);
+  });
+
+  it("are persisted once per burst, not once per event", async () => {
+    const base = memoryStorage();
+    let writes = 0;
+    const storage = {
+      ...base,
+      set: (key: string, value: unknown) => {
+        if (key.endsWith(":events")) writes += 1;
+        return base.set(key, value);
+      },
+    };
+    vi.useFakeTimers();
+    const a = createAnalytics({ storage, rateLimit: false });
+    for (let i = 0; i < 50; i += 1) a.track("a.b.c", { i });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(writes).toBeLessThanOrEqual(2);
+    expect(((await base.get("stapel-analytics:events")) as unknown[]).length).toBe(50);
+    void a;
+  });
+});
+
 describe("the subject on every event", () => {
   it("track and page carry the user hash after identify, the anonymous id and the session; reset rotates them", async () => {
     const p = sink();

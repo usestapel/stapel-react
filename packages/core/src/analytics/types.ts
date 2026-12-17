@@ -15,7 +15,10 @@ export type PiiGuardMode = "strip" | "warn" | "off";
 
 /** A captured event as providers receive it (PII-guarded, user id hashed). */
 export interface AnalyticsEvent {
-  /** Facade-assigned id, unique per instance lifetime (dedupe aid). */
+  /**
+   * Facade-assigned random UUID: globally unique, and the same on every
+   * retry, beacon and replay of this event (collectors dedupe by it).
+   */
   readonly id: string;
   readonly kind: AnalyticsEventKind;
   /** track: registry event name; page: page name; identify: `"identify"`. */
@@ -76,7 +79,7 @@ export interface AnalyticsProviderStatus {
   readonly delivered: number;
   /** Delivery attempts that threw, rejected or timed out. */
   readonly failures: number;
-  /** Batches dropped after `maxAttempts`. */
+  /** Events this provider will never receive: given up after `maxAttempts` or evicted by `batch.maxQueued`. */
   readonly dropped: number;
   readonly lastError?: string;
 }
@@ -95,6 +98,12 @@ export interface AnalyticsBatchOptions {
    * counts as failed for that provider alone, ms. Default 10000.
    */
   readonly providerTimeoutMs?: number;
+  /**
+   * Most events held for delivery (consent pending, offline, retrying);
+   * beyond it the oldest are dropped, counted in `getStatus().dropped` and
+   * logged once as `stapel.analytics queue full`. Default 1000.
+   */
+  readonly maxQueued?: number;
 }
 
 export interface AnalyticsRateLimit {
@@ -124,8 +133,8 @@ export interface AnalyticsOptions {
    * Free-text guard for `track` props: a string value longer than 64
    * characters or holding whitespace is not a declared fact but user text,
    * and is rejected with `stapel.analytics pii rejected <name> <prop>`.
-   * `"drop"` removes the prop; `"throw"` throws from `track`. Default:
-   * `"throw"` when `NODE_ENV` is `"test"`, else `"drop"`.
+   * `"drop"` removes the prop; `"throw"` throws from `track`. Default
+   * `"drop"` in every environment.
    */
   readonly freeText?: "drop" | "throw";
   /**

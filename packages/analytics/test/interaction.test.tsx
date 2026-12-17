@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, startTransition, Suspense, use, useCallback, useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import {
   createFlowMachine,
@@ -21,6 +21,7 @@ import {
   interactionKindOf,
 } from "../src/index.js";
 import type { Interaction } from "../src/index.js";
+import { liveSlotCount } from "../src/useInteraction.js";
 import { memoryProvider } from "../src/testing.js";
 import type { MemoryProvider } from "../src/testing.js";
 
@@ -329,9 +330,87 @@ describe("M1: stable handler identity", () => {
     expect(seen).toHaveLength(2);
     expect(seen[0]).toBe(seen[1]);
   });
+
+  it("a render React discards never re-points the handler the visible UI calls", async () => {
+    const { analytics } = armed();
+    const calls: number[] = [];
+    const never = new Promise<never>(() => undefined);
+    let go: (v: number) => void = () => undefined;
+    function Suspends(props: { v: number }): ReactElement {
+      if (props.v === 2) use(never);
+      return <span>v{props.v}</span>;
+    }
+    function C(): ReactElement {
+      const seam = useInteraction();
+      const [v, setV] = useState(1);
+      go = (next) => {
+        startTransition(() => {
+          setV(next);
+        });
+      };
+      return (
+        <>
+          <button type="button" {...seam(clicked, { onClick: () => calls.push(v) })}>
+            btn
+          </button>
+          <Suspends v={v} />
+        </>
+      );
+    }
+    render(
+      <Suspense fallback={<span>loading</span>}>
+        <C />
+      </Suspense>,
+      { wrapper: wrapper({ analytics }) }
+    );
+    await act(async () => {
+      go(2);
+      await Promise.resolve();
+    });
+    expect(screen.getByText("v1")).toBeTruthy(); // the transition is suspended: v1 stays committed
+    fireEvent.click(screen.getByText("btn"));
+    expect(calls).toEqual([1]);
+  });
+
+  it("a paged list keeps the slot map bounded: rows that left are dropped after commit", () => {
+    const { analytics } = armed();
+    let seam: Interaction | undefined;
+    function Page(props: { page: number }): ReactElement {
+      seam = useInteraction();
+      const s = seam;
+      const ids = Array.from({ length: 50 }, (_, i) => `r${String(props.page * 50 + i)}`);
+      return (
+        <>
+          {ids.map((id) => (
+            <button key={id} type="button" {...s(clicked, { onClick: () => undefined }, { key: id })}>
+              {id}
+            </button>
+          ))}
+        </>
+      );
+    }
+    const view = render(<Page page={0} />, { wrapper: wrapper({ analytics }) });
+    const sizes: number[] = [];
+    for (let page = 1; page <= 20; page += 1) {
+      view.rerender(<Page page={page} />);
+      sizes.push(liveSlotCount(seam as Interaction));
+    }
+    expect(Math.max(...sizes)).toBe(50);
+    fireEvent.click(screen.getByText("r1000"));
+  });
 });
 
 describe("recording", () => {
+  it("an integer prop of 7+ digits is recorded with a development warning; 6 digits are quiet", () => {
+    const { analytics, rec } = armed();
+    const seam = ix({ analytics });
+    seam(scrolled, { onClick: () => undefined }, { props: { depth: 123456, reached_end: false } }).onClick();
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("7+ digits"));
+    seam(scrolled, { onClick: () => undefined }, { props: { depth: 4155550123, reached_end: false } }).onClick();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("appeals.list.scrolled depth: an integer of 7+ digits"));
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([123456, 4155550123]);
+  });
+
   it("one record per handler call, with the kind derived from the handler name", () => {
     const { analytics, rec } = armed();
     const onClick = vi.fn();

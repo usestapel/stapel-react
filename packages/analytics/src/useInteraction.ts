@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { AnalyticsContext, TestIdsContext } from "@stapel/core";
 import type {
   Analytics,
@@ -11,6 +11,7 @@ import type {
 import { devEnabled, nodeEnv } from "./env.js";
 import { interactionKindOf } from "./interactionKinds.js";
 import { INTERACTION_NAME_RE, safeTestId } from "./marks.js";
+import { recordViolation } from "./violations.js";
 import type { TestIdKey } from "./marks.js";
 import { createScrollSampler, scrollExtent, scrollPosition } from "./scrollSampler.js";
 import type { ScrollGeometry, ScrollSampler } from "./scrollSampler.js";
@@ -174,11 +175,15 @@ function reportNotArmed(): void {
 }
 
 /**
- * A violation of the seam's contract. Under `NODE_ENV=test` it throws, so a
- * suite sees it; otherwise it is logged once per message in development and
- * swallowed: the seam never throws in an app and never blocks a handler.
+ * A violation of the seam's contract. Outside production it is collected
+ * for `@stapel/analytics/testing` (`expectNoViolations`, `failOnViolations`:
+ * a throw inside a React event handler alone would not fail a test). Under
+ * `NODE_ENV=test` it also throws; otherwise it is logged once per message in
+ * development and swallowed: the seam never throws in an app and never
+ * blocks a handler.
  */
 function violation(message: string): void {
+  if (devEnabled()) recordViolation(message);
   if (nodeEnv() === "test") throw new Error(message);
   if (!devEnabled() || reported.has(message)) return;
   reported.add(message);
@@ -236,8 +241,15 @@ function seamProps(
         : spec === undefined
           ? "not declared by the event"
           : specAccepts(spec, value);
-    if (reason === null) clean[key] = value;
-    else problems.push(`stapel.analytics seam rejected ${event.name} ${key}: ${reason}`);
+    if (reason === null) {
+      clean[key] = value;
+      if (typeof value === "number" && Number.isInteger(value) && Math.abs(value) >= 1_000_000) {
+        devWarn(
+          `stapel.analytics ${event.name} ${key}: an integer of 7+ digits looks like a phone, card or account number; ` +
+            "record a bucket or an id instead"
+        );
+      }
+    } else problems.push(`stapel.analytics seam rejected ${event.name} ${key}: ${reason}`);
   }
   return { clean, problems };
 }
@@ -260,6 +272,13 @@ function record(
 
 function report(problems: readonly string[]): void {
   for (const problem of problems) violation(problem);
+}
+
+/** A development-only warning, once per message; never throws. */
+function devWarn(message: string): void {
+  if (!devEnabled() || reported.has(message)) return;
+  reported.add(message);
+  console.warn(message);
 }
 
 /** A development-only error that never throws (odd test-id keys). */
@@ -297,10 +316,35 @@ interface ScrollSlot {
   onScroll: (event: { readonly currentTarget: Element }) => void;
 }
 
-interface Slots {
-  handlers: Map<string, HandlerSlot>;
-  fields: Map<string, FieldSlot>;
-  scrolls: Map<string, ScrollSlot>;
+type Slot = HandlerSlot | FieldSlot | ScrollSlot;
+
+/**
+ * One render's view of the slots. A render reads the committed slots and
+ * creates new ones privately; the changes reach the shared map only in the
+ * layout effect of a COMMITTED render, so a render React discards (a
+ * suspended transition, an error) never re-points the handlers the visible
+ * UI calls. Slots the committed render did not touch are dropped there: a
+ * paged list does not grow the map.
+ */
+interface Frame {
+  readonly touched: Map<string, { slot: Slot; apply: () => void }>;
+  committed: boolean;
+}
+
+function disposeSlot(slot: Slot): void {
+  if ("sampler" in slot) {
+    slot.sampler?.dispose();
+    slot.sampler = null;
+    slot.element = null;
+  }
+}
+
+/** @internal Test hook: the live slot count of the seam that returned `ix`. */
+const slotCounts = new WeakMap<object, () => number>();
+
+/** @internal The number of live handler/field/scroll slots behind `ix` (tests). */
+export function liveSlotCount(ix: Interaction): number {
+  return slotCounts.get(ix)?.() ?? 0;
 }
 
 function invoke(slot: HandlerSlot, args: unknown[]): unknown {
@@ -376,15 +420,32 @@ export function useInteraction(): Interaction {
   const analytics = useContext(AnalyticsContext);
   const testIds = useContext(TestIdsContext);
   if (analytics === null) reportNotArmed();
-  const slotsRef = useRef<Slots | null>(null);
+  const slotsRef = useRef<Map<string, Slot> | null>(null);
+  const frame: Frame = { touched: new Map(), committed: false };
 
   useEffect(() => {
     checkServerTags(testIds);
   }, [testIds]);
 
+  useLayoutEffect(() => {
+    slotsRef.current ??= new Map();
+    const all = slotsRef.current;
+    for (const [id, { slot, apply }] of frame.touched) {
+      all.set(id, slot);
+      apply();
+    }
+    for (const [id, slot] of all) {
+      if (!frame.touched.has(id)) {
+        disposeSlot(slot);
+        all.delete(id);
+      }
+    }
+    frame.committed = true;
+  });
+
   useEffect(
     () => () => {
-      for (const slot of slotsRef.current?.scrolls.values() ?? []) slot.sampler?.dispose();
+      for (const slot of slotsRef.current?.values() ?? []) disposeSlot(slot);
     },
     []
   );
@@ -397,9 +458,27 @@ export function useInteraction(): Interaction {
     counts.set(base, n + 1);
     return `${base}|${String(n)}`;
   };
-  const slots = (): Slots => {
-    slotsRef.current ??= { handlers: new Map(), fields: new Map(), scrolls: new Map() };
-    return slotsRef.current;
+  /**
+   * The slot `id` for this render: the committed one, or `create()`. `apply`
+   * points it at this render's handlers once the render commits; `ix`
+   * called after the commit (a child's render, an effect) applies at once.
+   */
+  const claim = <S extends Slot>(id: string, create: () => S, apply: (slot: S) => void): S => {
+    const known = slotsRef.current?.get(id) ?? frame.touched.get(id)?.slot;
+    const slot = (known as S | undefined) ?? create();
+    if (frame.committed) {
+      slotsRef.current ??= new Map();
+      slotsRef.current.set(id, slot);
+      apply(slot);
+    } else {
+      frame.touched.set(id, {
+        slot,
+        apply: () => {
+          apply(slot);
+        },
+      });
+    }
+    return slot;
   };
   const tag = (def: { readonly name: string }, key?: TestIdKey): TestIdProps =>
     testIds ? { "data-testid": safeTestId(def, key, devError) } : {};
@@ -428,28 +507,30 @@ export function useInteraction(): Interaction {
         continue;
       }
       const id = slotId(`${form}|${event.name}|${String(opts?.key ?? "")}|${name}`);
-      const map = slots().handlers;
-      let slot = map.get(id);
       const kind = opts?.kind ?? interactionKindOf(name);
-      if (slot === undefined) {
-        const created: HandlerSlot = {
-          analytics,
-          event,
-          handler: handler as Fn,
-          props: opts?.props,
-          kind,
-          name,
-          wrapper: (...args: unknown[]) => invoke(created, args),
-        };
-        slot = created;
-        map.set(id, slot);
-      } else {
-        slot.analytics = analytics;
-        slot.event = event;
-        slot.handler = handler as Fn;
-        slot.props = opts?.props;
-        slot.kind = kind;
-      }
+      const props = opts?.props;
+      const slot = claim<HandlerSlot>(
+        id,
+        () => {
+          const created: HandlerSlot = {
+            analytics,
+            event,
+            handler: handler as Fn,
+            props,
+            kind,
+            name,
+            wrapper: (...args: unknown[]) => invoke(created, args),
+          };
+          return created;
+        },
+        (s) => {
+          s.analytics = analytics;
+          s.event = event;
+          s.handler = handler as Fn;
+          s.props = props;
+          s.kind = kind;
+        }
+      );
       out[name] = slot.wrapper as InteractionHandler;
     }
     return out as H;
@@ -482,13 +563,12 @@ export function useInteraction(): Interaction {
       const pass = (name: keyof FieldSlot["handlers"]) => (...args: unknown[]) => given[name]?.(...args);
       return { onChange: pass("onChange"), onFocus: pass("onFocus"), onBlur: pass("onBlur"), ...tag(event, opts?.key) };
     }
-    const map = slots().fields;
-    let slot = map.get(id);
-    if (slot === undefined) {
+    const props = opts?.props as Record<string, unknown> | undefined;
+    const slot = claim<FieldSlot>(id, () => {
       const created: FieldSlot = {
         analytics,
         event,
-        props: opts?.props as Record<string, unknown> | undefined,
+        props,
         handlers: given,
         changed: false,
         wrappers: {
@@ -512,27 +592,25 @@ export function useInteraction(): Interaction {
           },
         },
       };
-      slot = created;
-      map.set(id, slot);
-    } else {
-      slot.analytics = analytics;
-      slot.event = event;
-      slot.props = opts?.props as Record<string, unknown> | undefined;
-      slot.handlers = given;
-    }
+      return created;
+    }, (s) => {
+      s.analytics = analytics;
+      s.event = event;
+      s.props = props;
+      s.handlers = given;
+    });
     return { ...slot.wrappers, ...tag(event, opts?.key) };
   };
 
   ix.scroll = (event, opts) => {
     const id = slotId(`scroll|${event.name}|${String(opts?.key ?? "")}`);
     if (analytics === null) return { onScroll: () => undefined, ...tag(event, opts?.key) };
-    const map = slots().scrolls;
-    let slot = map.get(id);
-    if (slot === undefined) {
+    const props = opts?.props as Record<string, unknown> | undefined;
+    const slot = claim<ScrollSlot>(id, () => {
       const created: ScrollSlot = {
         analytics,
         event,
-        props: opts?.props as Record<string, unknown> | undefined,
+        props,
         element: null,
         sampler: null,
         onScroll: (domEvent) => {
@@ -549,13 +627,12 @@ export function useInteraction(): Interaction {
           created.sampler.observe(scrollPosition(geometry), () => scrollExtent(geometry));
         },
       };
-      slot = created;
-      map.set(id, slot);
-    } else {
-      slot.analytics = analytics;
-      slot.event = event;
-      slot.props = opts?.props as Record<string, unknown> | undefined;
-    }
+      return created;
+    }, (s) => {
+      s.analytics = analytics;
+      s.event = event;
+      s.props = props;
+    });
     return { onScroll: slot.onScroll, ...tag(event, opts?.key) };
   };
 
@@ -566,6 +643,7 @@ export function useInteraction(): Interaction {
   ): H =>
     wrap("handlers", event, handlers, rest[0] as InteractionOptions<AnyEventDef, H> | undefined, false);
 
+  slotCounts.set(ix, () => slotsRef.current?.size ?? 0);
   return ix;
 }
 

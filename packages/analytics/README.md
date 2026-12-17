@@ -127,9 +127,9 @@ useSwipeable(ix.handlers(rowSwiped, { onSwipedLeft: archive, onSwipedRight: pin 
 - Without an analytics instance the handlers are returned unchanged, nothing
   is recorded, and `stapel.analytics NOT ARMED` is logged once in development.
 
-### What the seam refuses (no user text)
+### Privacy: structural for declared props, plus lint for props functions
 
-Structural, not a heuristic:
+What the seam refuses is structural, not a heuristic:
 
 - a prop the event does not declare, and the reserved prop name `kind`
   (`defineEvent` refuses it at declaration time);
@@ -142,15 +142,24 @@ Structural, not a heuristic:
   `textarea`, contenteditable): use `ix.field`, which records one `edit` when
   focus leaves a changed field and never carries the value.
 
-What it does not block: a single word that fits the id pattern, if a props
-function reads it from somewhere (the lint of `@stapel/eslint-plugin` forbids
-`.value` / `target` / `currentTarget` in `ix` props functions); a number that
-is personal. A refused prop is dropped and the rest is recorded.
+This is not a promise that no user text is ever recorded. A props function
+runs on the handler's arguments, and whatever it reads passes if it fits the
+declaration: a single typed word that matches the id pattern, or a typed
+number. Keeping input values out of props functions is the job of the lint
+(`@stapel/eslint-plugin`: no `.value`, `target`, `currentTarget`,
+`clipboardData` or `dataTransfer` reads inside an `ix` props function). In
+development an integer prop of 7 or more digits is recorded with a warning:
+it looks like a phone, card or account number. A refused prop is dropped and
+the rest is recorded.
 
 Errors: outside `NODE_ENV=test` the seam never throws and never stops a
 handler; a contract violation is logged once in development. Under
-`NODE_ENV=test` a violation throws after the handler ran, so a suite sees it.
-An odd test-id key never throws: it is sanitized and logged.
+`NODE_ENV=test` it also throws after the handler ran, but a throw inside a
+React event handler only reaches `reportError` and does not fail the test.
+To make violations fail tests, use the testing entry (below):
+`failOnViolations(afterEach)` in the setup file, or `expectNoViolations()` at
+the end of a test. An odd test-id key never throws: it is sanitized and
+logged.
 
 ### Test ids
 
@@ -162,7 +171,10 @@ the flag off over a page that carries seam ids logs a development warning.
 
 With the flag off, `stapelStrip` (`@stapel/analytics/vite`) blanks event and
 prop descriptions and every string of a mark before bundling; event names
-stay (they go on the wire). Measured on a fixture of 20 events and 10 marks
+and `oneOf` options stay (they go on the wire). In such a production build
+every `description` and every mark `name` is `""`: app code must never read
+them at run time (show a label from i18n, not from a declaration). The
+rewritten module carries a character-exact source map. Measured on a fixture of 20 events and 10 marks
 in a Vite 6 production build: 224 915 → 221 175 B raw, 70 318 → 70 055 B gzip.
 
 ```ts
@@ -194,9 +206,19 @@ isolated from the others: a throw, a rejection or a delivery slower than
 `getStatus()` reports each one. A provider marked `firstParty` (the Stapel
 collector is) follows `firstPartyConsent` when the host sets it from its
 terms; every other provider waits for `setConsent("granted")` and never
-receives anything after `"denied"`. On page hide the queue goes through each
-provider's synchronous `beacon` (the collector uses `navigator.sendBeacon`);
-delivery is at-least-once, deduplicate by event id.
+receives anything after `"denied"`.
+
+Delivery is tracked per provider per event. On page hide (`visibilitychange`
+to hidden, then `pagehide`) each granted provider with a synchronous `beacon`
+(the collector uses `navigator.sendBeacon`) gets exactly the events it does
+not have yet; a second hide sends nothing again, a provider without a beacon
+gets the rest through the normal flush, and a provider still waiting for
+consent keeps its events. The delivered state is persisted with the queue.
+Every event id is a random UUID that stays the same across retries, beacons
+and reloads, so a replay after an interrupted write is deduplicated by id.
+At most `batch.maxQueued` events (default 1000) are held while consent is
+pending or delivery fails; beyond that the oldest are dropped, counted in
+`getStatus().dropped` and logged once as `stapel.analytics queue full`.
 
 Every event carries the subject: `userHash` (after `identify`), `anonId`
 (persisted), `sessionId` (new after 30 minutes idle); `reset()` on sign-out
@@ -223,13 +245,15 @@ directory of `events.json` — the input of `stapel-ui-canon registry`.
 Declarers are resolved from imports (aliases, namespaces); `.ts`, `.tsx`,
 `.js`, `.jsx`, `.mjs` and `.cjs` are read; `as const` and `satisfies` are
 unwrapped. `--check` fails on drift, on a declaration that is not literal, on
-a declarer used other than by a direct call (assigned, passed, wrapped), on a
+a declarer used other than by a direct call (assigned, passed, wrapped, or
+re-exported under another name: `export { defineEvent as de }` in a barrel
+would hide every declaration made through it), on a
 name outside `<area>.<object>[.<part>…].<action>` and on a name declared
 twice; zero files checked is a failure. Needs `typescript` in the app.
 
 ### E2E helpers: `@stapel/analytics/testing`
 
-Wire `memoryProvider({ expose: true })` (alias `recordingProvider`) into the
+Wire `memoryProvider({ expose: true })` into the
 e2e build's analytics; it exposes `window.__stapelInteractions` only when
 asked and only in a non-production build. Then:
 
@@ -247,6 +271,19 @@ test(...scenario(entry, "phone"), async ({ page }) => {
 300) and fails on zero or more than one. Each `act` / `see` on a bound page
 appends `{scenario, variant, id, kind}` to `build/ui-canon/coverage.jsonl`
 (`STAPEL_UICANON_COVERAGE` overrides).
+
+Seam violations in unit tests (vitest or jest, jsdom):
+
+```ts
+// vitest.setup.ts / jest.setup.ts
+import { afterEach } from "vitest"; // jest: the global afterEach
+import { failOnViolations } from "@stapel/analytics/testing";
+failOnViolations(afterEach); // a test that leaves a violation behind fails
+```
+
+`violations()` lists what was collected, `clearViolations()` forgets it,
+`expectNoViolations()` throws with the list and clears it. The log is kept
+outside production builds only.
 
 ## Bring your own provider
 

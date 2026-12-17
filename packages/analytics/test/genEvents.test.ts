@@ -228,6 +228,20 @@ A.defineMark({ name: "a.b.ns", description: "d" });`;
     expect(problems(src)).toEqual([expect.stringContaining("must be called directly")]);
   });
 
+  it.each([
+    ["a renamed re-export from the package", `export { defineEvent as reExported } from "@stapel/analytics";`],
+    ["a renamed re-export of a mark declarer", `export { defineMark as tag } from "@stapel/analytics";`],
+    ["an imported alias exported as is", `import { defineEvent as de } from "@stapel/analytics";\nexport { de };`],
+    ["a declarer exported under another name", `import { defineEvent } from "@stapel/analytics";\nexport { defineEvent as track };`],
+  ])("%s is a problem (a barrel would hide every declaration behind it)", (_label, src) => {
+    expect(problems(src)).toEqual([expect.stringContaining("re-exported as")]);
+  });
+
+  it("a re-export under the declarer's own name is resolved, not a problem", () => {
+    expect(problems(`export { defineEvent, defineMark } from "@stapel/analytics";`)).toEqual([]);
+    expect(problems(`import { defineEvent as de } from "@stapel/analytics";\nexport { de as defineEvent };`)).toEqual([]);
+  });
+
   it("a wrapping helper with a parameter for the name is a problem", () => {
     const src = `import { defineEvent } from "@stapel/analytics";
 export function myEvent(name: string) { return defineEvent({ name, description: "d" }); }`;
@@ -352,6 +366,21 @@ export const status = defineMark({ name: "appeals.detail.status", description: "
     expect(runBin("gen").code).toBe(0);
     const json = JSON.parse(readFileSync(join(dir, "events.json"), "utf8")) as { events: { name: string }[] };
     expect(json.events.map((e) => e.name)).toContain("appeals.view.title");
+  });
+
+  it("a local barrel that renames a declarer fails the check instead of hiding its declarations", () => {
+    expect(runBin("gen").code).toBe(0);
+    writeFileSync(
+      join(dir, "src", "feature", "barrel.ts"),
+      `export { defineEvent as reExported } from "@stapel/analytics";\n`
+    );
+    writeFileSync(
+      join(dir, "src", "feature", "more.ts"),
+      `import { reExported } from "./barrel";\nexport const hidden = reExported({ name: "appeals.list.row.hidden", description: "Hidden" });\n`
+    );
+    const check = runBin("--check");
+    expect(check.code).toBe(1);
+    expect(check.err).toContain("src/feature/barrel.ts:1: defineEvent re-exported as reExported");
   });
 
   it("zero files checked is a usage failure, not a pass", () => {

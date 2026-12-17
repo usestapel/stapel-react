@@ -159,14 +159,42 @@ function isNeutralReference(node) {
   );
 }
 
+const CANONICAL = { event: "defineEvent", mark: "defineMark" };
+
+/**
+ * A declarer exported under another name (`export { defineEvent as de } from
+ * "@stapel/analytics"`, `export { de }` of an imported alias): the files that
+ * import it from that barrel would call an unknown name, and their
+ * declarations would be silently missed. Under its own name a re-export is
+ * resolved like the package's export. Returns the problem, else null.
+ */
+function renamedReExport(specifier, local) {
+  const declaration = specifier.parent?.parent;
+  if (specifier.isTypeOnly || (declaration && ts.isExportDeclaration(declaration) && declaration.isTypeOnly)) {
+    return null;
+  }
+  const referenced = (specifier.propertyName ?? specifier.name).text;
+  const fromModule = declaration && ts.isExportDeclaration(declaration) && declaration.moduleSpecifier;
+  const kind = fromModule ? (Object.hasOwn(DECLARERS, referenced) ? DECLARERS[referenced] : undefined) : local.get(referenced);
+  if (kind === undefined) return null;
+  const exported = specifier.name.text;
+  const canonical = CANONICAL[kind];
+  if (exported === canonical) return null;
+  return (
+    `${canonical} re-exported as ${exported}: declarations made through the new name are invisible to ` +
+    `stapel-events; re-export it as ${canonical} or import it from @stapel/analytics`
+  );
+}
+
 /**
  * Extract every `defineEvent({ ... })` and `defineMark({ ... })` declaration
  * from one source file (.ts, .tsx, .js, .jsx, .mjs, .cjs), and every place the
  * extractor cannot read statically. Declarers are resolved from import
  * bindings: an alias (`import { defineEvent as de }`), a namespace
  * (`ns.defineEvent(...)`) and the bare names all count. A declarer used any
- * other way than a direct call (assigned, passed, wrapped) is a problem,
- * because the declarations behind it would be invisible.
+ * other way than a direct call (assigned, passed, wrapped, re-exported under
+ * another name) is a problem, because the declarations behind it would be
+ * invisible.
  *
  * Returns `{ declarations, problems }`: declarations are
  * `{ name, description, props, kind: "event" | "mark", flow?, source:{file,line} }`
@@ -225,6 +253,10 @@ export function extractDeclarations(sourceText, fileName) {
   };
 
   const visit = (node) => {
+    if (ts.isExportSpecifier(node)) {
+      const problem = renamedReExport(node, local);
+      if (problem !== null) problems.push({ file: fileName, line: lineOf(node), message: problem });
+    }
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       if (ts.isIdentifier(callee) && local.has(callee.text)) {

@@ -12,7 +12,7 @@ import {
   SCROLL_MAX_EVENTS,
   SCROLL_SETTLE_MS,
 } from "../src/index.js";
-import { memoryProvider as recordingProvider } from "../src/testing.js";
+import { memoryProvider } from "../src/testing.js";
 
 // The shared vector file: stapel-kmp runs the same content (canon §2.4).
 const here = dirname(fileURLToPath(import.meta.url));
@@ -66,7 +66,7 @@ describe("vectors: free text", () => {
   }
 
   it("drop mode removes the prop and logs `pii rejected` once per event and prop", () => {
-    const rec = recordingProvider();
+    const rec = memoryProvider();
     const a = createAnalytics({
       providers: { rec },
       consent: "granted",
@@ -81,7 +81,7 @@ describe("vectors: free text", () => {
   });
 
   it("plain track() drops and warns by default, also under NODE_ENV=test; throw is opt-in", () => {
-    const rec = recordingProvider();
+    const rec = memoryProvider();
     const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     expect(() => {
       a.track("legacy.search.used", { query: "red car" });
@@ -94,7 +94,7 @@ describe("vectors: free text", () => {
   });
 
   it("the guard recurses into nested objects and arrays", () => {
-    const rec = recordingProvider();
+    const rec = memoryProvider();
     const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     a.track("review.nested.typed", {
       filters: { q: "red car with spaces", brand: "toyota" },
@@ -110,7 +110,7 @@ describe("vectors: free text", () => {
   });
 
   it("the e-mail guard stays in front: a redacted address is not free text", () => {
-    const rec = recordingProvider();
+    const rec = memoryProvider();
     const a = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     a.track("auth.signin.started", { login: "ada@example.com" });
     expect(rec.events[0]?.props).toEqual({ login: "[redacted]" });
@@ -122,7 +122,7 @@ describe("(e) vectors: rate cap", () => {
     it(c.title, async () => {
       vi.useFakeTimers();
       vi.setSystemTime(0);
-      const rec = recordingProvider();
+      const rec = memoryProvider();
       const a = createAnalytics({
         providers: { rec },
         consent: "granted",
@@ -145,11 +145,11 @@ describe("(e) vectors: rate cap", () => {
   }
 
   it("defaults to 20 per 10 s; rateLimit: false lifts the cap", () => {
-    const rec = recordingProvider();
+    const rec = memoryProvider();
     const capped = createAnalytics({ providers: { rec }, consent: "granted", storage: memoryStorage() });
     for (let i = 0; i < 30; i += 1) capped.track("a.b.c", {});
     expect(rec.events).toHaveLength(20);
-    const free = recordingProvider();
+    const free = memoryProvider();
     const open = createAnalytics({
       providers: { free },
       consent: "granted",
