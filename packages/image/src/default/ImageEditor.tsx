@@ -10,7 +10,7 @@
  * and Ctrl+Y redo, Escape leaves (asking first when there are changes). It
  * fills its parent: give it a sized box (a full-screen sheet on a phone).
  */
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Alert, Button, Segmented, Slider, Spin, theme as antdTheme } from "antd";
 import { spacing } from "@stapel/tokens-antd";
@@ -284,7 +284,9 @@ function LoadedEditor(props: LoadedProps): ReactElement {
     }
   };
 
-  useEffect(() => {
+  // A layout effect: the shortcuts are live in the commit that shows the
+  // editor, not a passive-effect flush later (an early Escape would be lost).
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (target !== null && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;

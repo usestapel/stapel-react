@@ -392,27 +392,48 @@ function settleThenCorrect(frame: Element, scrolled: boolean): void {
   const scroller = scrollParentOf(frame) ?? window;
   let expected: number | null = scrolled ? null : positionOf(frame);
   let checks = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let listening = false;
+  // The row left the document (unmount, route change, test teardown): nothing
+  // is left to correct, so every pending hook is dropped instead of firing late.
+  const stop = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    if (listening) {
+      listening = false;
+      scroller.removeEventListener("scrollend", once);
+    }
+  };
   const check = (): void => {
+    timer = undefined;
+    if (!frame.isConnected) return;
     checks += 1;
     const now = positionOf(frame);
     if (expected !== null && Math.abs(now - expected) > 4) return;
     const delta = scrollDelta(frame);
     scrollBy(frame, delta, "auto");
     expected = positionOf(frame);
-    if (checks < 2) setTimeout(check, 600);
+    if (checks < 2) timer = setTimeout(check, 600);
   };
+  let fired = false;
+  function once(): void {
+    if (fired) return;
+    fired = true;
+    if (!frame.isConnected) {
+      // Detached: the listener is `once`, and the scroller may already be gone.
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      return;
+    }
+    stop();
+    check();
+  }
   if (scrolled) {
-    let fired = false;
-    const once = (): void => {
-      if (fired) return;
-      fired = true;
-      scroller.removeEventListener("scrollend", once);
-      check();
-    };
     scroller.addEventListener("scrollend", once, { once: true });
-    setTimeout(once, 900);
+    listening = true;
+    timer = setTimeout(once, 900);
   } else {
-    setTimeout(check, 350);
+    timer = setTimeout(check, 350);
   }
 }
 

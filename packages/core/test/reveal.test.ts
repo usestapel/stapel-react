@@ -121,6 +121,26 @@ describe("revealField", () => {
     );
   });
 
+  it("does nothing late when the row unmounts before the settle timer fires", () => {
+    chrome();
+    const field = row('<div class="row"><input /></div>');
+    box(field, 760, 80);
+    box(one(field, "input"), 790, 32);
+    revealField(field);
+    expect(scrolls).toHaveLength(1);
+    // Unmount, then the environment goes away under the pending 900 ms timer:
+    // a late call would reach a scroller that no longer works.
+    field.remove();
+    const remove = vi.spyOn(window, "removeEventListener").mockImplementation(() => {
+      throw new TypeError("scroller.removeEventListener is not a function");
+    });
+    expect(() => vi.advanceTimersByTime(5000)).not.toThrow();
+    expect(remove).not.toHaveBeenCalledWith("scrollend", expect.anything());
+    expect(scrolls).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+    remove.mockRestore();
+  });
+
   it("corrects a row the form pushed under a bar after it was revealed", () => {
     chrome();
     const field = row('<div class="row"><input /></div>');
