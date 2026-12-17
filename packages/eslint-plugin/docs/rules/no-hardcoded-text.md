@@ -10,7 +10,7 @@
   `**/i18n/**`, `**/locales/**`, `**/scenarios/**` — only this rule and
   `no-mock-import` are off there; a `.tsx` / `.jsx` component in those folders
   is product code and is checked), the mock globs (`**/fixtures/**`,
-  `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*` / `seed.*`, `*.fixture.*`, `*.mock.*`)
+  `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*`, `*.fixture.*`, `*.mock.*`)
   and e2e files. `canon` also arms `stapel/no-mock-import`, so product code
   cannot render copy imported from a fixture.
 - **Fixable:** no.
@@ -61,15 +61,28 @@ or dotted token is a key, not copy) in a text position:
   key (`` `fontSize.${name}` ``) and a single camelCase or dotted token stay
   keys.
 
+  Under `textPositions: "extended"` the DEFAULT TEXT of an i18n call is a text
+  position too (message `i18nDefault`): a string argument after the key
+  (`t("save", "Save changes")`) and the value of `defaultValue` (and the
+  i18next plural forms `defaultValue_one`, `defaultValue_other`, …,
+  `defaultValue_ordinal_*`) / `defaultMessage` in the options object (`t("save", { defaultValue: "Save
+  changes" })`, `formatMessage({ id: "save", defaultMessage: "Save changes"
+  })`). The resources hold the copy in every language, English too; a default
+  in code is a second copy that drifts. Only ASCII defaults are reported here:
+  a non-English default is rule 3's (`no-cyrillic-source` option `literals`),
+  never reported twice. Other options (`count`, `context`, `ns`, interpolation
+  values) are not default texts.
+
 Letters are `\p{L}`: a JSX text node written in Cyrillic, Greek or Han is
 prose exactly like Latin.
 
 ## Never reported
 
-Import / export sources; object keys; arguments of the i18n functions (their
-non-English keys are rule 3's: `no-cyrillic-source` option `literals`)
-(`settings.stapel.i18nFunctions`, default `t`, `i18n.t`, `translate`,
-`formatMessage`); class strings and `cn` / `clsx` / `cx` / `classnames` /
+Import / export sources; object keys; the key and the non-default arguments
+of the i18n functions (`settings.stapel.i18nFunctions`, default `t`,
+`i18n.t`, `translate`, `formatMessage`; their non-English keys are rule 3's:
+`no-cyrillic-source` option `literals`), and their default texts outside
+`textPositions: "extended"`; class strings and `cn` / `clsx` / `cx` / `classnames` /
 `twMerge` arguments; `css` / `styled` / `gql` / `sql` templates; the technical
 attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
 `href`, `to`, `src`, `rel`, `target`, `htmlFor`, `pattern`, `style`, …);
@@ -80,13 +93,22 @@ attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
 ## Cannot see
 
 - ASCII copy held in a constant or computed away from the JSX: a `const`
-  (`const TITLE = "Sign in"`), a module-level object (`const LABELS = { save:
-  "Save changes" }`), a lookup map (`{ paid: "Paid" }[status]`), a function's
-  return value, an antd `items` array built outside the JSX attribute,
-  `options={list.map((x) => ({ label: "…" }))}`, words joined by a call
-  (`["Sign", "in"].join(" ")`), copy passed through a helper that is not a
-  text sink (`fmt("Total amount")`). Non-English copy in any of these is
-  reported by (a).
+  (`const TITLE = "Sign in"`, then `<h1>{TITLE}</h1>`), a module-level object
+  (`const LABELS = { save: "Save changes" }`), a lookup map (`{ paid: "Paid"
+  }[status]`), a function's return value, an antd `items` array built outside
+  the JSX attribute, `options={list.map((x) => ({ label: "…" }))}`, copy
+  passed through a helper that is not a text sink (`fmt("Total amount")`).
+- ASCII copy that is the OBJECT of a member access, even inside a JSX child:
+  the walk treats it as read, and the value it renders comes back through a
+  call. Words joined by a call (`{["Sign", "in"].join(" ")}`); an array of
+  literals rendered by `.map` (`{["Inbox", "Sent"].map((l) => <li
+  key={l}>{l}</li>)}`); objects of copy mapped to their copy key
+  (`{[{ label: "Open file" }].map((x) => x.label)}`).
+
+  Non-English copy in any of these is reported by (a).
+- An English default text of an i18n call outside `textPositions:
+  "extended"` (`t("save", { defaultValue: "Save changes" })` under the classic
+  scope). Under `canon` it is reported (see (b)).
 - Formatter patterns (`format(d, "dd MMMM yyyy")`) and locale tags passed to
   formatters: they belong in the i18n directory, but nothing marks them.
 - Exception and log messages (`new Error("…")`, `console.*`) in ASCII.

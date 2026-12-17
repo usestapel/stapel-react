@@ -73,7 +73,11 @@ a counting name (then each caller is checked) or to count it at the leaf with
 `ix`. A renamed chain stays clean (`Mid({ onPress }) → <Leaf
 onClick={onPress} />`), and so does a raw forward onto a same-file component
 that counts that prop itself (`<MyButton onClick={go} />` when `MyButton`
-does `ix(pressed, { onClick })`).
+does `ix(pressed, { onClick })`). The component an element names is the
+binding in scope at the element, not any component of that name in the file:
+a nested local `MyButton` that does not count shadows a top-level one that
+does, and earns no credit from it (both for this exemption and for
+`doubleCount` below).
 
 A forwarded parameter is a parameter (or a member of one, `props.onClick`) of
 a component-like function — a function declaration, a function assigned to a

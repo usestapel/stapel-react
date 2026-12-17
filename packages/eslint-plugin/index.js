@@ -847,8 +847,10 @@ const MOCK_FILES = [
   "**/mocks/**",
   "**/__mocks__/**",
   "**/seed/**",
-  // …and a module of the same name (`finance/fixtures.ts`).
-  "**/{fixtures,mocks,seed}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  // …and a module of the same name (`finance/fixtures.ts`). Not `seed`: a
+  // module named so is as often a PRNG seed as mock data; seed data lives in
+  // a `seed/` directory.
+  "**/{fixtures,mocks}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
   "**/*.fixture.*",
   "**/*.mock.*",
 ];

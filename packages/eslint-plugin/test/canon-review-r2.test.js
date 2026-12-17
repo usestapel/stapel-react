@@ -161,13 +161,14 @@ describe("no-cyrillic-source (literals): only the key of an i18n call is the key
 
 // ── Measured on the first consumer: a module NAMED fixtures is mock data ───
 
-describe("mock modules by name: fixtures.ts, mocks.ts, seed.ts", () => {
+describe("mock modules by name: fixtures.ts, mocks.ts", () => {
   tsxTester().run("stapel/no-mock-import", mockRule, {
+    // A module named seed is not mock data by its name (canon-followups.test.js).
     valid: [`import { a } from "./fixtureSupport";`, `import { a } from "./mockup";`, `import { a } from "./seeding.js";`],
     invalid: [
       { code: `import { createFixtureApi } from "./fixtures.js";`, errors: [{ messageId: "mockImport", data: { source: "./fixtures.js", part: "fixtures.js" } }] },
       { code: `import rows from "../mocks";`, errors: [{ messageId: "mockImport" }] },
-      { code: `const s = await import("./seed.ts");`, errors: [{ messageId: "mockImport" }] },
+      { code: `const s = await import("./__mocks__.ts");`, errors: [{ messageId: "mockImport" }] },
     ],
   });
 
