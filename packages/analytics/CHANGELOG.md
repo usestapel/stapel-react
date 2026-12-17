@@ -1,5 +1,29 @@
 # @stapel/analytics
 
+## 0.4.0
+
+### Minor Changes
+
+- 6ef760c: Fixes from the first consumer adopting the interaction seam.
+
+  - **No user hash changes on upgrade.** `userHash` stays SHA-256 of the bare user id by default. New opt-in `hashSalt`: SHA-256 of `hashSalt + userId` (plain concatenation, UTF-8), byte for byte the backend's `hash_user_id` with the same `USER_HASH_SALT` (pinned by shared test vectors computed with the backend function). To salt, set the same value on the web, the backend and every mobile client; the KMP client has no salt option yet, so do not salt while you have mobile clients. Documented as pseudonymous data.
+  - **No providers is off, without losing data.** With an empty provider list nothing new is queued or persisted and no anonymous id is created. The last `identify` and the last `page` are kept in memory and replayed on the first `register`, which also restores and delivers a queue an earlier page persisted. A facade without providers never deletes that queue (it may be another tab's); new option `purgeWhenOff: true` deletes it at start; unregistering the last provider deletes it. Calls other than the last identify and page made while off are dropped.
+  - **identify and reset in call order.** Calls made while `identify` is hashing are parked behind it (in call order, with their own time and subject, at most `batch.maxQueued`) and carry the hash; a page hide sends them without waiting. `reset()` is an ordered barrier: each provider receives the identify, the events before the reset, then its own `reset`, then the events after it (also when consent arrives later, and split across the page-hide beacon). A call parked behind the hash is dropped if consent is denied meanwhile. Without WebCrypto (an insecure context) or when the digest does not settle within 2 s, nobody is identified, one development warning says so, and later calls go on without a hash.
+  - **User-only scroll, anchor end.** `ix.scroll` and `useScreenScroll` count only the person's scrolling (wheel/trackpad along the axis, a touch gesture decided along the axis once per gesture, scroll keys outside text fields, a scrollbar press; for the page, a press on the root or in its scrollbar gutter). The mark lasts one settle window, extended by scrolling inside it, but never past `SCROLL_FLING_MAX_MS` (1.5 s) after the last input. An app-made scroll moves the baseline; that depth is recorded only once the person scrolls back above it and down into it again. `ix.scroll(event, { anchor: "end" })` measures depth from the bottom. `ix.scroll` returns capture-phase input props next to `onScroll`. New exports `createUserScroll`, `SCROLL_FLING_MAX_MS`, `ScrollAnchor`, `UserScrollEvents`; `ScrollSampler.rebase`.
+  - **memoryProvider** gains `log` (what a stateful adapter sees, in delivery order: track, page, identify with `kind` and the envelope, and each `reset` where it falls) and the envelope fields (`id`, `userHash`, `anonId`, `sessionId`) on `events`; the existing fields are unchanged.
+  - **Field handler types.** `ix.field(…)` returns wrappers typed as the handlers given (or taking any arguments), so a wrapper can pass the DOM event through. New types `FieldHandler`, `FieldHandlers`; `FieldProps` takes the handlers as a type parameter (default kept).
+  - **Optional props.** `prop.optional(spec)`: an emit may omit the prop; the extractor projects `optional: true` (absent = required; schema stays 1) and the production strip blanks the inner description.
+  - Size: the index budget is raised 7.75 → 9.15 KB (measured 9.09 KB) with two import budgets for the facade (4.65 KB) and seam (4.4 KB) halves; see the package's size-limit notes.
+
+  Upgrading:
+
+  - Give providers to `createAnalytics({ providers })` at creation when you can. A provider registered later still gets the last identify and page and the persisted queue, but other calls made before it are dropped.
+  - Apps that want "no providers" to also clear what an earlier page stored: `purgeWhenOff: true`, but not when another tab or surface shares the same `persistKey` (an unarmed tab with it deletes an armed tab's queue).
+  - Spread the whole `ix.scroll(…)` result on the scrolling element (the capture-phase input props, not only `onScroll`).
+  - Tests that fire `scroll` must send an input event (a wheel, a key) first, or the scroll counts as the app's and is not recorded. The app's own scroll is no longer recorded: a thread the app pins to its end on open records no depth 100 / `reached_end` until the person scrolls there.
+  - Stateful adapters (an SDK that keeps a user): `reset` now arrives after the events made before the facade's `reset()` and before the ones after it; events right after `identify` carry the user hash.
+  - Peer: `@stapel/core >=0.36.0 <1.0.0` (the options and provider types it reads, `hashSalt`, `purgeWhenOff`, `AnalyticsProvider.reset`, `OptionalPropKeys`, ship in core 0.36.0). Until the version commit bumps the workspace core to 0.36.0, pnpm and `changeset status` print an unmet-peer / "must depend on the current version" warning locally; that is expected.
+
 ## 0.3.0
 
 ### Minor Changes
