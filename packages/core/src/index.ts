@@ -194,6 +194,7 @@ export type {
   AnalyticsOptions,
   AnalyticsBatchOptions,
   AnalyticsRateLimit,
+  AnalyticsProviderStatus,
   ConsentState,
   PiiGuardMode,
 } from "./analytics/types.js";

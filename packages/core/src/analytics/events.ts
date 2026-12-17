@@ -24,6 +24,12 @@ export interface PropSpec<T> {
   readonly type: PropType;
   readonly description: string;
   readonly options?: readonly string[];
+  /**
+   * For an id prop (`prop.id`): the pattern every value must match, as a
+   * regular-expression source. A string prop with neither `options` nor
+   * `pattern` is free text, which the interaction seam refuses.
+   */
+  readonly pattern?: string;
   /** Phantom carrier for the value type — never present at runtime. */
   readonly __value?: T;
 }
