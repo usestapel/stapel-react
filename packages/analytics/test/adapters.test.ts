@@ -14,6 +14,16 @@ function sink(extra: Partial<AnalyticsProvider> = {}): AnalyticsProvider & { got
   };
 }
 
+
+/** Every event persisted in any tab's queue under the default persist key. */
+async function persisted(storage: { keys(): Promise<string[]> | string[]; get(key: string): Promise<unknown> }): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (const key of await storage.keys()) {
+    if (key.startsWith("stapel-analytics:q:")) out.push(...((await storage.get(key)) as { q: unknown[] }).q);
+  }
+  return out;
+}
+
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -277,7 +287,7 @@ describe("held events", () => {
     const storage = {
       ...base,
       set: (key: string, value: unknown) => {
-        if (key.endsWith(":events")) writes += 1;
+        if (key.includes(":q:")) writes += 1;
         return base.set(key, value);
       },
     };
@@ -286,7 +296,7 @@ describe("held events", () => {
     for (let i = 0; i < 50; i += 1) a.track("a.b.c", { i });
     await vi.advanceTimersByTimeAsync(2_000);
     expect(writes).toBeLessThanOrEqual(2);
-    expect(((await base.get("stapel-analytics:events")) as unknown[]).length).toBe(50);
+    expect(await persisted(base)).toHaveLength(50);
     void a;
   });
 });

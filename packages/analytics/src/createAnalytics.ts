@@ -1,4 +1,4 @@
-import { defaultPersistStorage } from "@stapel/core";
+import { createRepository, defaultPersistStorage } from "@stapel/core";
 import type { PersistStorage } from "@stapel/core";
 import { guardFreeText, guardPii } from "./pii.js";
 import { userHashOf } from "./hash.js";
@@ -28,6 +28,13 @@ export const DEFAULT_MAX_QUEUED = 1000;
 /** Delay that coalesces queue writes to storage, ms. */
 const PERSIST_DEBOUNCE_MS = 250;
 
+/**
+ * How long a tab's persisted queue, and an event handed to a transport,
+ * belong to it: another tab takes them over only after this much silence
+ * (raised to twice `providerTimeoutMs` when that is longer), ms.
+ */
+export const LEASE_MS: number = 2 * 60 * 1000;
+
 /** The anonymous id of one subject; a new one on every `reset()`. */
 interface Subject {
   anonId?: string;
@@ -40,6 +47,28 @@ interface Held {
   readonly subject?: Subject;
   /** Providers done with this event: delivered (track or beacon) or given up. */
   readonly settled: Set<string>;
+  /** When it was last handed to a transport; persisted before the request leaves. */
+  sent?: number;
+  /** Taken over while another tab's request may still be in flight: not sent before this time. */
+  wait?: number;
+  /** Written to this tab's persisted queue. */
+  stored?: boolean;
+}
+
+/** A persisted event: the providers done with it and when it was last handed to a transport. */
+interface Stored {
+  e: AnalyticsEvent;
+  s?: string[];
+  t?: number;
+}
+
+/** One tab's persisted queue: written only by that tab, taken over by another after its lease or release. */
+interface TabQueue {
+  /** Last write (the lease). */
+  t: number;
+  /** The page unloaded and let it go. */
+  r?: 1;
+  q: Stored[];
 }
 
 interface InflightBatch {
@@ -159,8 +188,20 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
 
   const maxQueued = Math.max(1, options.batch?.maxQueued ?? DEFAULT_MAX_QUEUED);
 
+  /** The queue of 0.4 and earlier, taken over once. */
   const eventsKey = `${persistKey}:events`;
   const settledKey = `${persistKey}:settled`;
+  const queuePrefix = `${persistKey}:q:`;
+  const tabKey = queuePrefix + randomId();
+  const leaseMs = Math.max(LEASE_MS, 2 * providerTimeoutMs);
+  /**
+   * The queue store must apply a write when it is made: the write that
+   * records a page-hide beacon has only the rest of that turn. localStorage
+   * does; IndexedDB does not. App scope: like before, it survives sign-out
+   * (`reset()` rotates the subject, it does not drop undelivered events).
+   */
+  const queueStore: PersistStorage =
+    options.storage ?? createRepository("analytics", { scope: "app", storage: "local" });
   const consentKey = `${persistKey}:consent`;
   const anonKey = `${persistKey}:anon`;
 
@@ -168,11 +209,16 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   /** Every event some provider may still receive, oldest first. */
   let held: Held[] = [];
   let batch: InflightBatch | null = null;
-  /** Per provider: the events of an attempt now in flight to it. */
-  const inflight = new Map<string, ReadonlySet<Held>>();
+  /** Per provider: the events of an attempt still in flight to it (a timeout does not end it), and since when. */
+  const inflight = new Map<string, { items: ReadonlySet<Held>; at: number }>();
+  /** Queue syncs run one at a time (and under a Web Lock across tabs). */
+  let syncing: Promise<unknown> = Promise.resolve();
+  /** The page unloaded: what this tab still holds is released to the next one. */
+  let released = false;
   /** Events captured since the last flush started (the maxSize trigger). */
   let fresh = 0;
-  let flushing = false;
+  /** The delivery run under way: a second `flush` waits for it. */
+  let flushing: Promise<void> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let evicted = 0;
@@ -229,10 +275,19 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     }
   }
 
-  async function purge(): Promise<void> {
+  async function purgeLegacy(): Promise<void> {
     try {
       await storage.del(eventsKey);
       await storage.del(settledKey);
+    } catch {
+      // Best-effort.
+    }
+  }
+
+  async function purge(): Promise<void> {
+    await purgeLegacy();
+    try {
+      for (const key of await queueStore.keys()) if (key.startsWith(queuePrefix)) await queueStore.del(key);
     } catch {
       // Best-effort.
     }
@@ -243,29 +298,32 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
    * precedes anything captured meanwhile), then the anonymous id.
    */
   async function start(): Promise<void> {
+    owned = true;
+    let legacy = false;
     try {
       const storedEvents = await storage.get(eventsKey);
       const storedSettled = await storage.get(settledKey);
       if (Array.isArray(storedEvents)) {
+        legacy = true;
         const settledById =
           typeof storedSettled === "object" && storedSettled !== null
             ? (storedSettled as Record<string, unknown>)
             : {};
-        const restored = (storedEvents as AnalyticsEvent[]).map((event) => {
-          const names = settledById[event.id];
-          return {
-            event,
-            settled: new Set(Array.isArray(names) ? names.map(String) : []),
-          };
-        });
         // Restored events precede anything captured before init finished.
-        held = [...restored, ...held];
+        held = [
+          ...(storedEvents as AnalyticsEvent[]).map((event) => {
+            const names = settledById[event.id];
+            return { event, settled: new Set(Array.isArray(names) ? names.map(String) : []) };
+          }),
+          ...held,
+        ];
         evictOverflow();
       }
     } catch {
       // Storage unavailable — degrade to in-memory only.
     }
-    owned = true;
+    await persistQueue();
+    if (legacy) await purgeLegacy();
     await loadAnon();
   }
 
@@ -331,6 +389,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
 
   /** Whether a granted provider still lacks `item`. */
   function wanted(item: Held): boolean {
+    if ((item.wait ?? 0) > Date.now()) return false;
     for (const [name, provider] of providers) {
       if (consentFor(provider) === "granted" && !item.settled.has(name)) return true;
     }
@@ -375,7 +434,41 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     });
   }
 
-  async function persistQueue(): Promise<void> {
+  /**
+   * Write this tab's queue whole, in one call made now: the tab is its only
+   * writer, so the write needs no read and lands within a page-hide turn on
+   * a synchronous store. Empty: the key goes.
+   */
+  function writeQueue(): Promise<void> {
+    const kept = held.filter((item) => !isReset(item.event));
+    try {
+      const record: TabQueue = {
+        t: Date.now(),
+        ...(released ? { r: 1 as const } : {}),
+        q: kept.map(({ event, settled, sent }) => ({
+          e: event,
+          ...(settled.size > 0 ? { s: [...settled] } : {}),
+          ...(sent !== undefined ? { t: sent } : {}),
+        })),
+      };
+      return (kept.length > 0 ? queueStore.set(tabKey, record) : queueStore.del(tabKey)).then(
+        () => {
+          for (const item of kept) item.stored = true;
+        },
+        () => undefined
+      );
+    } catch {
+      return Promise.resolve();
+    }
+  }
+
+  /**
+   * Reconcile with the other tabs, then write: events this tab stored that
+   * another tab has since taken over are its now; the queue of a tab that
+   * unloaded or went silent past its lease is taken over (an event it had
+   * handed to a transport waits out the lease, then goes with its own id).
+   */
+  async function syncQueue(): Promise<void> {
     if (!owned) return;
     if (!anyOpen()) {
       // The last provider went away: the queue goes with it.
@@ -384,16 +477,43 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       return;
     }
     try {
-      const kept = held.filter((item) => !isReset(item.event));
-      const settled: Record<string, string[]> = {};
-      for (const item of kept) {
-        if (item.settled.size > 0) settled[item.event.id] = [...item.settled];
+      const now = Date.now();
+      if (held.some((item) => item.stored === true) && (await queueStore.get(tabKey)) === undefined) {
+        held = held.filter((item) => item.stored !== true);
       }
-      await storage.set(settledKey, settled);
-      await storage.set(eventsKey, kept.map((item) => item.event));
+      const ids = new Set(held.map((item) => item.event.id));
+      const taken: Held[] = [];
+      const gone: string[] = [];
+      for (const key of await queueStore.keys()) {
+        if (!key.startsWith(queuePrefix) || key === tabKey) continue;
+        const other = (await queueStore.get(key)) as TabQueue | undefined;
+        if (!Array.isArray(other?.q) || (other.r !== 1 && now - other.t < leaseMs)) continue;
+        for (const { e, s, t } of other.q) {
+          if (ids.has(e.id)) continue;
+          ids.add(e.id);
+          taken.push({ event: e, settled: new Set(s), ...(t !== undefined ? { sent: t, wait: t + leaseMs } : {}) });
+        }
+        gone.push(key);
+      }
+      if (taken.length > 0) {
+        held = [...taken, ...held];
+        evictOverflow();
+      }
+      await writeQueue();
+      // Written into this tab's queue first: a crash in between repeats, never loses.
+      for (const key of gone) await queueStore.del(key);
     } catch {
       // Best-effort.
     }
+  }
+
+  function persistQueue(): Promise<void> {
+    const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+    const next = syncing.then(() =>
+      locks !== undefined ? locks.request(queuePrefix, syncQueue).catch(syncQueue) : syncQueue()
+    );
+    syncing = next.catch(() => undefined);
+    return syncing as Promise<void>;
   }
 
   /** Coalesce queue writes: a burst of events is one write. */
@@ -429,6 +549,8 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
 
   /** The subject and time of a call, taken when it is made. */
   interface Snapshot {
+    /** The event id, minted with the call: a replay keeps it. */
+    readonly id: string;
     readonly subject: Subject;
     readonly sessionId: string;
     readonly ts: number;
@@ -437,7 +559,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   function snapshot(): Snapshot {
     const now = Date.now();
     touchSession(now);
-    return { subject, sessionId, ts: now };
+    return { id: randomId(), subject, sessionId, ts: now };
   }
 
   /**
@@ -485,7 +607,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     // Re-checked for a call parked behind the hash: consent may be denied meanwhile.
     if (!anyOpen()) return;
     const event: AnalyticsEvent = {
-      id: randomId(),
+      id: at.id,
       kind,
       name,
       props,
@@ -518,26 +640,47 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   async function attemptBatch(): Promise<boolean> {
     const current = batch;
     if (current === null) return true;
+    // The attempt time is persisted before any request leaves, and a batch
+    // another tab took over meanwhile is left to it.
+    const now = Date.now();
+    for (const item of current.items) item.sent = now;
+    await persistQueue();
+    current.items = current.items.filter((item) => held.includes(item));
     current.attempts += 1;
     await Promise.all(
       granted().map(async ([name, provider]) => {
         const own = current.items.filter((item) => !item.settled.has(name));
         if (own.length === 0) return;
         const state = stateOf(name);
-        inflight.set(name, new Set(own));
-        try {
-          await withTimeout(deliverToProvider(provider, stamped(own)), providerTimeoutMs, name);
+        const attempt = { items: new Set(own), at: Date.now() };
+        inflight.set(name, attempt);
+        const settle = (): void => {
           for (const item of own) {
             if (!item.settled.has(name)) {
               item.settled.add(name);
               if (!isReset(item.event)) state.delivered += 1;
             }
           }
+        };
+        const done = (): void => {
+          if (inflight.get(name) === attempt) inflight.delete(name);
+          // No longer in flight anywhere: a restore may send it at once.
+          for (const item of own) {
+            if (![...inflight.values()].some((other) => other.items.has(item))) delete item.sent;
+          }
+        };
+        const work = deliverToProvider(provider, stamped(own));
+        // A delivery that lands after its timeout still counts.
+        work.then(() => {
+          settle();
+          done();
+        }, done);
+        try {
+          await withTimeout(work, providerTimeoutMs, name);
+          settle();
         } catch (error) {
           state.failures += 1;
           state.lastError = String(error);
-        } finally {
-          inflight.delete(name);
         }
       })
     );
@@ -572,14 +715,25 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     return false;
   }
 
+  /** The events of an attempt still in flight to a provider, within the lease. */
+  function flying(name: string): ReadonlySet<Held> | undefined {
+    const attempt = inflight.get(name);
+    return attempt !== undefined && Date.now() - attempt.at < leaseMs ? attempt.items : undefined;
+  }
+
   async function flush(): Promise<void> {
     reportThrottled();
     await loaded;
     const ops = pendingOps;
     pendingOps = [];
     await Promise.all(ops);
-    if (flushing) return;
-    flushing = true;
+    flushing ??= deliver().finally(() => {
+      flushing = null;
+    });
+    return flushing;
+  }
+
+  async function deliver(): Promise<void> {
     fresh = 0;
     try {
       if (!anyAllowed()) return;
@@ -593,7 +747,6 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         if (!settled) break;
       }
     } finally {
-      flushing = false;
       prune();
       await persistQueue();
     }
@@ -778,23 +931,30 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   /**
    * Page hide (`visibilitychange` to hidden, then `pagehide`; either may come
    * alone): each granted provider with a synchronous beacon gets exactly the
-   * events it does not have yet and that are not already in flight to it.
-   * What it took is marked delivered for that provider alone, so a second
-   * call sends nothing twice, a provider without a beacon still receives the
-   * events through the asynchronous flush, and a provider whose consent is
-   * still pending keeps them waiting. The settled state is persisted with
-   * the queue; a write the browser cuts short replays on the next page with
-   * the same event ids (collectors dedupe by id).
+   * events it does not have yet and that are not in flight to it (an attempt
+   * that timed out may still land, so it counts as in flight within the
+   * lease). A beacon the browser accepted is the receipt: what it took is
+   * marked delivered for that provider alone, so a second call sends nothing
+   * twice, a provider without a beacon still receives the events through the
+   * asynchronous flush, and a provider whose consent is still pending keeps
+   * them waiting. This tab's queue is written in the same turn; on an unload
+   * it is released, so the next page takes over what is left at once, except
+   * the events in flight, which wait out the lease and then go again with
+   * their own ids.
    */
-  function finalFlush(): void {
+  function finalFlush(event?: Event): void {
+    // An unload (not the back/forward cache) lets go of what is left.
+    if (event?.type === "pagehide" && (event as { persisted?: boolean }).persisted !== true) released = true;
     reportThrottled();
     // Calls parked behind a hash join the queue now, with the hash they have
     // (the identify itself is skipped), so the beacon sees them.
     for (const step of steps.splice(0)) if (step.hash !== true) step();
     let asyncNeeded = false;
     for (const [name, provider] of granted()) {
-      const flying = inflight.get(name);
-      let own = held.filter((item) => !item.settled.has(name) && !(flying?.has(item) ?? false));
+      const busy = flying(name);
+      let own = held.filter(
+        (item) => !item.settled.has(name) && !(busy?.has(item) ?? false) && (item.wait ?? 0) <= Date.now()
+      );
       // In order: the events before a reset barrier, the provider's reset, the rest.
       while (own.length > 0) {
         const cut = own.findIndex((item) => isReset(item.event));
@@ -824,14 +984,13 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       clearTimeout(persistTimer);
       persistTimer = null;
     }
+    // Recorded in this turn: a page that unloads runs nothing later.
+    if (owned && anyOpen()) void writeQueue();
     if (asyncNeeded) {
       void flush();
-    } else {
-      if (batch !== null && !batch.items.some(wanted)) {
-        batch = null;
-        clearRetryTimer();
-      }
-      void loaded.then(persistQueue);
+    } else if (batch !== null && !batch.items.some(wanted)) {
+      batch = null;
+      clearRetryTimer();
     }
   }
 
@@ -847,6 +1006,9 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   const interval = setInterval(() => {
     if (anyAllowed() && (batch !== null || held.some(wanted))) {
       void flush();
+    } else if (owned) {
+      // The lease, and the queues of tabs that are gone.
+      void persistQueue();
     }
   }, flushIntervalMs);
   (interval as { unref?: () => void }).unref?.();
