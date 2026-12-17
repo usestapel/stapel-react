@@ -10,12 +10,12 @@ export { cdnErrorBundleRu } from "./generated/errors.ru.gen.js";
  * module — gated by size-limit and the bundle-purity test).
  *
  * TWO SOURCES, ON PURPOSE. The generated `cdnErrorBundleRu` covers the 42
- * cross-cutting keys stapel-core owns and localizes. The 11 keys stapel-cdn
+ * cross-cutting keys stapel-core owns and localizes. The 14 keys stapel-cdn
  * owns are NOT in it, and cannot be: the module ships no `translations/`
  * directory at all, so the generator emits a `Partial` bundle and says so in
  * its own header (`ERRORS_LOCALE_EXEMPT_OWNERS`, the stapel-forms precedent).
  * They are authored below, beside the UI copy. When upstream ships
- * `translations/errors.ru.json`, these eleven lines are deleted and the
+ * `translations/errors.ru.json`, these fourteen lines are deleted and the
  * generated bundle covers them — the keys and the texts do not move.
  */
 export const cdnI18nBundleRu: I18nDictionary = {
@@ -29,6 +29,10 @@ export const cdnI18nBundleRu: I18nDictionary = {
   "error.400.invalid_hash": "Некорректный хеш файла",
   "error.400.invalid_image_type": "Неизвестный тип изображения",
   "error.400.image_type_required": "Не указан тип изображения",
+  "error.400.image_not_sanitizable":
+    "Не удалось безопасно обработать это изображение, попробуйте пересохранить его",
+  "error.400.image_too_many_pixels":
+    "В изображении слишком много пикселей ({width}x{height}; максимум {max})",
   "error.400.too_many_refs":
     "Слишком много ссылок в одном запросе ({count}; максимум — {max})",
   "error.400.missing_fields": "Заполнены не все обязательные поля",
@@ -39,6 +43,8 @@ export const cdnI18nBundleRu: I18nDictionary = {
   "error.413.file_too_large": "Файл слишком большой",
   "error.503.image_decoder_unavailable":
     "Сервер сейчас не может обработать изображения {extension}",
+  "error.503.image_sanitizer_busy":
+    "Обработка изображений занята, повторите попытку чуть позже",
 
   // UI copy.
   "cdn.error.unknown": "С этой загрузкой что-то пошло не так",

@@ -52,6 +52,8 @@ export const CDN_ERRORS = {
   "error.400.field.unique": { status: 400, params: ["field"], remediation: "fix_input", en: "{field} must be unique" },
   "error.400.file_hash_required": { status: 400, params: [], remediation: "fix_input", en: "file_hash parameter is required" },
   "error.400.file_type_not_allowed": { status: 400, params: [], remediation: "fix_input", en: "File type not allowed" },
+  "error.400.image_not_sanitizable": { status: 400, params: [], remediation: "fix_input", en: "This image could not be processed safely; try re-exporting it" },
+  "error.400.image_too_many_pixels": { status: 400, params: ["width","height","max"], remediation: "fix_input", en: "This image has too many pixels ({width}x{height}; the maximum is {max} pixels)" },
   "error.400.image_type_required": { status: 400, params: [], remediation: "fix_input", en: "Image type is required" },
   "error.400.invalid_ad_id": { status: 400, params: [], remediation: "fix_input", en: "Invalid advertisement ID" },
   "error.400.invalid_format": { status: 400, params: [], remediation: "fix_input", en: "Unsupported file format" },
@@ -92,6 +94,7 @@ export const CDN_ERRORS = {
   "error.429.too_many_requests": { status: 429, params: [], remediation: "wait_and_retry", en: "Too many requests. Please try again later." },
   "error.500.internal": { status: 500, params: [], remediation: "contact_support", en: "Something went wrong" },
   "error.503.image_decoder_unavailable": { status: 503, params: ["extension"], remediation: "contact_support", en: "This server cannot process {extension} images right now" },
+  "error.503.image_sanitizer_busy": { status: 503, params: [], remediation: "retry", en: "Image processing is busy, please retry shortly" },
   "error.503.mandate_unavailable": { status: 503, params: [], remediation: "retry", en: "Cannot verify workspace mandate right now" },
 } as const;
 
@@ -116,6 +119,8 @@ export const CDN_ERROR_CODES: readonly CdnErrorCode[] = [
   "error.400.field.unique",
   "error.400.file_hash_required",
   "error.400.file_type_not_allowed",
+  "error.400.image_not_sanitizable",
+  "error.400.image_too_many_pixels",
   "error.400.image_type_required",
   "error.400.invalid_ad_id",
   "error.400.invalid_format",
@@ -156,6 +161,7 @@ export const CDN_ERROR_CODES: readonly CdnErrorCode[] = [
   "error.429.too_many_requests",
   "error.500.internal",
   "error.503.image_decoder_unavailable",
+  "error.503.image_sanitizer_busy",
   "error.503.mandate_unavailable",
 ];
 
@@ -182,6 +188,8 @@ export const cdnErrorBundleEn: Record<CdnErrorCode, string> = {
   "error.400.field.unique": "{field} must be unique",
   "error.400.file_hash_required": "file_hash parameter is required",
   "error.400.file_type_not_allowed": "File type not allowed",
+  "error.400.image_not_sanitizable": "This image could not be processed safely; try re-exporting it",
+  "error.400.image_too_many_pixels": "This image has too many pixels ({width}x{height}; the maximum is {max} pixels)",
   "error.400.image_type_required": "Image type is required",
   "error.400.invalid_ad_id": "Invalid advertisement ID",
   "error.400.invalid_format": "Unsupported file format",
@@ -222,5 +230,6 @@ export const cdnErrorBundleEn: Record<CdnErrorCode, string> = {
   "error.429.too_many_requests": "Too many requests. Please try again later.",
   "error.500.internal": "Something went wrong",
   "error.503.image_decoder_unavailable": "This server cannot process {extension} images right now",
+  "error.503.image_sanitizer_busy": "Image processing is busy, please retry shortly",
   "error.503.mandate_unavailable": "Cannot verify workspace mandate right now",
 };

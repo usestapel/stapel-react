@@ -145,6 +145,24 @@
     "en": "File type not allowed"
   },
   {
+    "code": "error.400.image_not_sanitizable",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This image could not be processed safely; try re-exporting it"
+  },
+  {
+    "code": "error.400.image_too_many_pixels",
+    "status": 400,
+    "params": [
+      "width",
+      "height",
+      "max"
+    ],
+    "remediation": "fix_input",
+    "en": "This image has too many pixels ({width}x{height}; the maximum is {max} pixels)"
+  },
+  {
     "code": "error.400.image_type_required",
     "status": 400,
     "params": [],
@@ -435,6 +453,13 @@
     ],
     "remediation": "contact_support",
     "en": "This server cannot process {extension} images right now"
+  },
+  {
+    "code": "error.503.image_sanitizer_busy",
+    "status": 503,
+    "params": [],
+    "remediation": "retry",
+    "en": "Image processing is busy, please retry shortly"
   },
   {
     "code": "error.503.mandate_unavailable",

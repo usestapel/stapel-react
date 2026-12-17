@@ -85,6 +85,11 @@ describe("MIME is only checked where the backend checks it", () => {
     expect(CDN_DEFAULT_LIMITS.image.mimeTypes).toBeUndefined();
     expect(validateFile(weirdType, CDN_DEFAULT_LIMITS.image)).toBeNull();
   });
+
+  it("accepts .hif beside .heic/.heif (stapel-cdn 0.35 intake list)", () => {
+    const hif = new File(["x"], "IMG_0001.HIF", { type: "" });
+    expect(validateFile(hif, CDN_DEFAULT_LIMITS.image)).toBeNull();
+  });
 });
 
 describe("the mirror is configurable, because the backend's ceilings are settings", () => {

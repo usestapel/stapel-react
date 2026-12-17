@@ -115,7 +115,7 @@ export const CDN_I18N_KEYS = {
   bytesGb: "cdn.bytes.gb",
 
   // Backend error keys the pair OWNS the localization of. stapel-cdn ships
-  // English only (no `translations/` directory at all), so its 11 keys are
+  // English only (no `translations/` directory at all), so its 14 keys are
   // absent from the generated ru/es bundles and are authored in `./i18n/<lang>`
   // instead — the stapel-forms/stapel_attributes precedent, applied twice
   // before this (forms, chat). Listed here so `i18n-key-exists` knows them and
@@ -133,6 +133,9 @@ export const CDN_I18N_KEYS = {
   errorNoImages: "error.404.no_images",
   errorFileTooLarge: "error.413.file_too_large",
   errorImageDecoderUnavailable: "error.503.image_decoder_unavailable",
+  errorImageNotSanitizable: "error.400.image_not_sanitizable",
+  errorImageTooManyPixels: "error.400.image_too_many_pixels",
+  errorImageSanitizerBusy: "error.503.image_sanitizer_busy",
 } as const;
 
 /**

@@ -68,9 +68,9 @@
       "limit": "3.4 KB"
     },
     {
-      "name": "i18n/es — the Spanish bundle is opt-in, not carried by the main entry 0.5.0 adds the same seventeen microphone keys and the ceiling does NOT move: measured with dependencies held constant, 2.02 -> 2.35 KB, which still leaves 150 B under the standing 2.5 KB. Raising a ceiling the measurement did not reach would be a margin rather than a gate.",
+      "name": "i18n/es — the Spanish bundle is opt-in, not carried by the main entry 0.5.0 adds the same seventeen microphone keys and the ceiling does NOT move: measured with dependencies held constant, 2.02 -> 2.35 KB, which still leaves 150 B under the standing 2.5 KB. Raising a ceiling the measurement did not reach would be a margin rather than a gate. Raised 2.5 -> 2.6 KB in the stapel-cdn 0.35 follow: three authored error sentences (image_not_sanitizable, image_too_many_pixels, image_sanitizer_busy) took the bundle to 2.55 KB, 51 B over the old ceiling; a 50 B ceiling over the measured figure.",
       "path": "dist/i18n/es.js",
-      "limit": "2.5 KB"
+      "limit": "2.6 KB"
     }
   ],
   "peerDependencies": {
