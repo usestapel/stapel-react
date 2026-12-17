@@ -230,7 +230,12 @@ so moving code changes nothing.
   new `<new>:<value>` findings of the same rule and file is the same finding:
   a plain check holds it and says to run `--update` once; `--update` restates
   it (printed as `~ renamed`) without `--accept-new`; the no-growth gate does
-  not count it. A new finding with no stale twin is still new.
+  not count it. A new finding with no stale twin is still new. The window is
+  bounded: a finding on a line the change added (`--since`, `--staged`, a path
+  list, and the no-growth gate in those runs) is never a rename, since a rename
+  changes no line; and the baseline records its writer (`writtenBy`) and how
+  many renames it knew (`renamesApplied`; absent = older than every rename),
+  so a rename applies only until the first `--update` after the upgrade.
 - Facts about the run that are not findings are printed once and never fail:
   an inert rule, `known-event`'s count of call sites it could not resolve
   (path alias or package imports), a redundant `settings.stapel.eventNames`.

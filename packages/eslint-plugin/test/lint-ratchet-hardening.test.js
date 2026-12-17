@@ -800,6 +800,85 @@ describe("a rule's message-id rename is a restatement, not growth", () => {
     expect(g.out).not.toContain("src/s.jsx");
   });
 
+  // A real raw handler on a kit Button, and the same line rewritten to a
+  // forward of a non-counting parameter: a swap dressed as the rename.
+  const kit = (button, extra = "") => `export const K = ({ go }) => {\n  const save = () => store(1);\n  return (\n    <section>\n${extra}      ${button}\n    </section>\n  );\n};\n`;
+  const RAW = `<Button onClick={save}>a</Button>`;
+  const FWD = `<Button onClick={go}>b</Button>`;
+
+  it("the baseline records its writer and how many renames it knew; --update closes the window", async () => {
+    const p = await adoptedBeforeRename();
+    expect((await p.run("--update")).code).toBe(0);
+    const b = p.baseline();
+    expect(b.writtenBy).toMatch(/^@stapel\/eslint-plugin@\d+\.\d+\.\d+/);
+    expect(b.renamesApplied).toBe(SUBJECT_RENAMES.length);
+  });
+
+  it("(a) a finding on a line the change added is never a rename: --since and the no-growth gate catch the swap", async () => {
+    const p = gitProject(SEAM);
+    p.write("src/k.jsx", kit(RAW));
+    p.write("lint-baseline.json", oldBaseline([held("src/k.jsx", "rawHandler:Button|onClick")]));
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "adopt");
+    const base = p.git("rev-parse", "HEAD").trim();
+    p.write("src/k.jsx", kit(FWD));
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "swap");
+    const since = await p.run("--since", base);
+    expect(since.code).toBe(1);
+    expect(since.out).toContain("1 new finding(s)");
+    expect(since.out).not.toContain("renamed");
+    // Laundered by a full --update (the window is still open there) …
+    expect((await p.run("--update")).code).toBe(0);
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "launder");
+    // … the CI run sees the added line: growth, not a restatement.
+    const ci = await p.run("--since", base, "--no-growth-vs", base);
+    expect(ci.code).toBe(1);
+    expect(ci.out).toContain('+ src/k.jsx stapel/interaction-through-seam "forwardedRaw:Button|onClick" ×1');
+    expect(ci.out).not.toContain("restated by a renamed message id");
+    // A path-list --update sees the diff too: the swap needs --accept-new.
+    const q = gitProject(SEAM);
+    q.write("src/k.jsx", kit(RAW));
+    q.write("lint-baseline.json", oldBaseline([held("src/k.jsx", "rawHandler:Button|onClick")]));
+    q.git("add", "-A");
+    q.git("commit", "-q", "-m", "adopt");
+    q.write("src/k.jsx", kit(FWD));
+    const upd = await q.run("--update", "src/k.jsx");
+    expect(upd.code).toBe(1);
+    expect(upd.out).toContain("--update would ADD 1 finding(s)");
+  });
+
+  it("(b) after one --update the rename no longer applies: a plain run catches the swap; an absent field is older", async () => {
+    const p = gitProject(SEAM);
+    // A legitimate re-key (button) next to a real raw handler (Button).
+    p.write("src/s.jsx", forwarder());
+    p.write("src/k.jsx", kit(RAW));
+    const before = [held("src/s.jsx", "rawHandler:button|onClick"), held("src/k.jsx", "rawHandler:Button|onClick")];
+    p.write("lint-baseline.json", oldBaseline(before));
+    const legit = await p.run();
+    expect(legit.code).toBe(0);
+    expect(legit.out).toContain("held under a message id a rule renamed");
+    expect((await p.run("--update")).code).toBe(0);
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "upgrade");
+    // The swap, on a line no diff is asked about (a full run).
+    p.write("src/k.jsx", kit(FWD));
+    const plain = await p.run();
+    expect(plain.code).toBe(1);
+    expect(plain.out).toContain("1 new finding(s)");
+    expect(plain.out).toContain('rawHandler:Button|onClick" ×1');
+    expect(plain.out).not.toContain("renamed");
+    // Inversion: the same baseline without the field is "older" and restates it.
+    const b = p.baseline();
+    delete b.renamesApplied;
+    delete b.writtenBy;
+    p.write("lint-baseline.json", JSON.stringify(b, null, 2) + "\n");
+    const older = await p.run();
+    expect(older.code).toBe(0);
+    expect(older.out).toContain('"rawHandler:Button|onClick" → "forwardedRaw:Button|onClick" ×1');
+  });
+
   it("pairRenames pairs only the same rule, file, bucket and value, as many as both hold", () => {
     const e = (file, subject, count, extra = {}) => ({ rule: RULE, file, subject, count, ...extra });
     const r = pairRenames(
@@ -814,6 +893,12 @@ describe("a rule's message-id rename is a restatement, not growth", () => {
     const g = growth(m([e("a.jsx", "forwardedRaw:button|onClick", 1)]), m([e("a.jsx", "rawHandler:button|onClick", 1)]));
     expect(g.keys).toEqual([]);
     expect(g.renames).toHaveLength(1);
+    // A grown count written on an added line never pairs.
+    const locked = growth(m([e("a.jsx", "forwardedRaw:button|onClick", 1)]), m([e("a.jsx", "rawHandler:button|onClick", 1)]), new Map(), {
+      ineligible: new Map([[`${RULE}\ta.jsx\tforwardedRaw:button|onClick\t`, 1]]),
+    });
+    expect(locked.keys).toHaveLength(1);
+    expect(locked.renames).toEqual([]);
     // Inversion: without the alias table the same pair is growth.
     expect(pairRenames([e("a.jsx", "forwardedRaw:button|onClick", 1)], [e("a.jsx", "rawHandler:button|onClick", 1)], []).renames).toEqual([]);
   });
