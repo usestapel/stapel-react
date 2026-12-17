@@ -71,10 +71,10 @@ describe("no-cyrillic-source — scripts: non-latin", () => {
       { code: `const s = "注释";`, options: [{ scripts: "non-latin" }] },
     ],
     invalid: [
-      { code: `// 注释\nconst x = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "cyrillicComment" }] },
-      { code: `// Ελληνικά\nconst x = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "cyrillicComment" }] },
-      { code: `const 名前 = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "cyrillicIdentifier" }] },
-      { code: `// Русский\nconst x = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "cyrillicComment" }] },
+      { code: `// 注释\nconst x = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "nonEnglishComment" }] },
+      { code: `// Ελληνικά\nconst x = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "nonEnglishComment" }] },
+      { code: `const 名前 = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "nonEnglishIdentifier" }] },
+      { code: `// Русский\nconst x = 1;`, options: [{ scripts: "non-latin" }], errors: [{ messageId: "nonEnglishComment" }] },
     ],
   });
 });

@@ -61,6 +61,7 @@ const KEY_PROPS = new Set(["queryKey", "mutationKey"]);
 export default {
   meta: {
     type: "problem",
+    subject: ["prop", "factory"],
     docs: {
       description:
         "Require react-query keys to come from the module's key factory, not an inline array literal.",

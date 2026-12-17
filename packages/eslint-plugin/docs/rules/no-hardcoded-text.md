@@ -90,6 +90,47 @@ attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
 `^[a-z0-9_.:\-/#]+$` outside an extended text position; under (b) only, ASCII arguments of `console.*` and
 `new *Error(…)` (non-ASCII there is reported by (a)); directives.
 
+## Data tables: option `allowIn`
+
+Some literals with letters are data the code reads, never copy it shows, and
+moving them to the i18n resources would be wrong. Exempt them by naming the
+declaration, not by switching the rule off for the file:
+
+```js
+"stapel/no-hardcoded-text": ["error", {
+  nonAscii: true,
+  textPositions: "extended",
+  allowIn: [
+    { files: "src/search/fold.ts", declarations: ["FOLD"] },
+    { files: ["src/api/serverErrors.ts"], declarations: ["SERVER_MESSAGES"] },
+  ],
+}],
+```
+
+`files` is a glob (or a list), relative to the ESLint working directory; a
+glob without `/` matches the base name. `declarations` names top-level
+DATA declarations of those files: a `const` / `let` / `var` (exported or not)
+whose initialiser is an object or array literal, possibly through `as const`
+/ `satisfies` / a type assertion, or `new Set(…)` / `new Map(…)` /
+`Object.freeze(…)` of one. A function, class or component is never exempt:
+naming one would exempt all the copy it renders. Inside a named table, a
+function or JSX is code, not data: `const T = { render: () => <p>…</p> }`
+keeps `…` checked. Only the data literals of the named tables are exempt; every other literal in the file is checked as
+before. The two shapes this is for:
+
+1. **A character-folding map** — search normalisation that folds letters
+   (`const FOLD = { "ё": "е", "й": "и" }`). The letters are the algorithm.
+   If its keys are non-English, `no-cyrillic-source` takes the same option
+   (it exempts the literals only; comments and identifiers there stay
+   checked).
+2. **Server strings the code compares against** — a backend that answers
+   with a fixed text the client matches: keep the texts in a table
+   (`const SERVER_MESSAGES = new Set(["Превышена квота"])`, then
+   `SERVER_MESSAGES.has(m)`). The string is the protocol, not copy; what the
+   user sees still comes from the resources.
+
+Anything that is shown belongs in the resources, whatever file it is in.
+
 ## Cannot see
 
 - ASCII copy held in a constant or computed away from the JSX: a `const`

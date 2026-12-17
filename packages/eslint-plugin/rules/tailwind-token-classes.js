@@ -90,6 +90,7 @@ const WRAPPERS = new Set(["TSAsExpression", "TSSatisfiesExpression", "TSNonNullE
 export default {
   meta: {
     type: "problem",
+    subject: { manifestMissing: "path" },
     docs: {
       description:
         "In Tailwind class strings, every colour is a token from the host token manifest; no stock palette, no arbitrary colours, no off-theme radius/type/shadow.",

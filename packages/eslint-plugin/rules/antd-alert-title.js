@@ -37,6 +37,7 @@ const DEFAULT_COMPONENTS = ["Alert"];
 export default {
   meta: {
     type: "problem",
+    subject: "name",
     fixable: "code",
     docs: {
       description:

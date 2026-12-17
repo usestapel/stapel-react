@@ -28,8 +28,11 @@
 // `defineEvent` / `defineMark` metadata, literals matching
 // `^[a-z0-9_.:\-/#]+$`; under (b) only, ASCII arguments of `console.*` and
 // `new Error(…)`. Resource, mock and test files are scoped off by the preset,
-// not by this rule.
+// not by this rule. Option `allowIn` exempts the literals of named top-level
+// declarations in matching files (a data table: a character-folding map, the
+// server strings the code compares against) — nothing else in those files.
 import { stapelSettings } from "../lib/data.js";
+import { ALLOW_IN_SCHEMA, allowedDeclarations, inAllowedDeclaration } from "../lib/allow-in.js";
 
 /** Copy attributes and props: their string value is shown to a person. */
 export const TEXT_ATTRS = new Set([
@@ -180,6 +183,7 @@ function literalText(node) {
 export default {
   meta: {
     type: "problem",
+    subject: "literal",
     docs: {
       description: "Disallow hardcoded user-facing text; use an i18n key.",
     },
@@ -193,6 +197,9 @@ export default {
           // classic attributes. "extended" (on in `canon`): every text
           // position listed in the header.
           textPositions: { enum: ["classic", "extended"] },
+          // Named top-level declarations whose literals are data, per file
+          // glob: `[{ files, declarations: ["NAME", …] }]` (lib/allow-in.js).
+          allowIn: ALLOW_IN_SCHEMA,
         },
         additionalProperties: false,
       },
@@ -213,6 +220,7 @@ export default {
     const i18nFns = new Set(settings.i18nFunctions ?? DEFAULT_I18N);
     const nonAscii = options.nonAscii === true;
     const extended = options.textPositions === "extended";
+    const allowed = allowedDeclarations(context, options.allowIn);
     const isI18nCall = (call) => {
       const name = call?.type === "CallExpression" ? calleeName(call.callee) : null;
       return Boolean(name) && (i18nFns.has(name) || i18nFns.has(name.slice(name.lastIndexOf(".") + 1)));
@@ -229,7 +237,9 @@ export default {
     function report(node, text, messageId) {
       if (reported.has(node)) return;
       reported.add(node);
-      context.report({ node, messageId, data: { text: text.trim().replace(/\s+/g, " ").slice(0, 40) } });
+      const literal = text.trim().replace(/\s+/g, " ");
+      // `literal`: the whole normalised text, the ratchet's subject (lib/subjects.js).
+      context.report({ node, messageId, data: { text: literal.slice(0, 40), literal } });
     }
 
     /**
@@ -380,6 +390,7 @@ export default {
       const text = literalText(node);
       if (text === null || !LETTER.test(text)) return;
       if (ignore.has(text.trim())) return;
+      if (inAllowedDeclaration(node, allowed)) return;
       // A template that builds a key (`fontSize.${name}`) is not copy.
       if (node.type === "TemplateLiteral" && node.expressions.length > 0) {
         const shape = node.quasis.map((q) => q.value.cooked ?? q.value.raw).join("x");

@@ -16,6 +16,7 @@
 //      package manifest.json §operations. A missing catalog degrades detector 2
 //      to a no-op; detector 1 still holds the syntactic line.
 import { loadOperationCatalog, stapelSettings } from "../lib/data.js";
+import { noteInert } from "../lib/subjects.js";
 
 const DEFAULT_HTTP_VERBS = ["get", "post", "put", "patch", "delete", "request"];
 
@@ -57,6 +58,7 @@ function templateText(node) {
 export default {
   meta: {
     type: "problem",
+    subject: { knownPath: "path", knownPathAnon: "path", clientPath: ["verb", "path"] },
     docs: {
       description:
         "Disallow hand-written API path strings (client.<verb>(\"/…\") or a catalogued operation path) outside the codegen API layer.",
@@ -84,6 +86,8 @@ export default {
   create(context) {
     const settings = stapelSettings(context);
     const catalog = loadOperationCatalog(settings);
+    if (!catalog.loaded)
+      noteInert(context, "no-string-paths", "no operations catalog was found: only client-call paths are checked, a bare path literal is not matched to an operation");
     const verbs = new Set(
       context.options[0]?.verbs ?? settings.httpVerbs ?? DEFAULT_HTTP_VERBS
     );

@@ -135,7 +135,16 @@ export default {
         additionalProperties: false,
       },
     ],
-    subject: { rawLink: "el", doubleCount: "prop", twoCounting: "second", rawHandler: "prop", forwardedRaw: "param" },
+    subject: {
+      rawHandler: ["el", "prop"],
+      forwardedRaw: ["el", "prop"],
+      rawLink: ["el", "attr"],
+      doubleCount: ["el", "prop"],
+      hookRaw: ["callee", "prop"],
+      textFieldNeedsField: ["el", "prop"],
+      overflow: ["el", "cls"],
+      twoCounting: "second",
+    },
     messages: {
       rawHandler: `"{{prop}}" ({{kind}}) on <{{el}}> is a raw handler: it records no analytics event and carries no test id. Write {{fix}}. ${ID}`,
       forwardedRaw: `"{{param}}" of <{{comp}}> reaches "{{prop}}" ({{kind}}) on <{{el}}> raw, and a caller's "{{param}}" is never checked: it is not a counting handler name, so this act is counted nowhere. Rename the prop to a counting name (onClick, onPress, onSubmit, …) so every caller goes through the seam, or count it here: {{fix}}. ${ID}`,

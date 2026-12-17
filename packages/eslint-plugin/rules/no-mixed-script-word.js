@@ -84,6 +84,7 @@ function scanText(context, text, locator) {
 export default {
   meta: {
     type: "problem",
+    subject: "word",
     docs: {
       description:
         "Disallow a single word mixing Latin and Cyrillic letters (a homoglyph) inside string and template literals.",

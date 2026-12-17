@@ -189,6 +189,7 @@ const HOLE = " ";
 export default {
   meta: {
     type: "problem",
+    subject: { pinnedCount: "text", pinnedIdDefault: ["name", "value"], pinnedId: "value" },
     docs: {
       description:
         "Disallow a probe or end-to-end walker pinning an entity id or a corpus count as a literal; resolve it from the corpus at run time.",

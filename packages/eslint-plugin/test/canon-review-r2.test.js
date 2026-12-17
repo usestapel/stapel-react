@@ -131,7 +131,7 @@ export function Page({ items }) {
 
 describe("no-cyrillic-source (literals): only the key of an i18n call is the key", () => {
   const LIT = [{ scripts: "english", literals: true }];
-  const where = (w, text = "Сохранить") => ({ messageId: "nonEnglishLiteral", data: { text, where: w } });
+  const where = (w, text = "Сохранить") => ({ messageId: "nonEnglishLiteral", data: { text, where: w, script: "Cyrillic" } });
   tsxTester().run("stapel/no-cyrillic-source", scriptRule, {
     valid: [
       { code: `const a = t("save", { defaultValue: "Save" });`, options: LIT },

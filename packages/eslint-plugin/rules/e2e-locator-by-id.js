@@ -94,7 +94,7 @@ export default {
       description: "In end-to-end tests, act on elements by their seam test id, never by text, role, label, coordinates or CSS.",
     },
     schema: [INCLUDE_SCHEMA],
-    subject: { byCopy: "method", selector: "selector", literalId: "id", coordinates: "method" },
+    subject: { byCopy: ["method", "target"], selector: ["method", "target"], literalId: "target", coordinates: "method" },
     messages: {
       byCopy:
         '"{{method}}" locates by copy or CSS and then receives .{{action}}(). Act through the seam id: act(page, event, { key }) or page.getByTestId(tid(event, key)). Asserting on text inside expect(…) is fine. stapel/e2e-locator-by-id',
@@ -171,7 +171,11 @@ export default {
             (NO_STRING_ACTIONS.has(name) || (second !== undefined && second.type !== "ObjectExpression" && second.type !== "SpreadElement"));
           if (pageLevel) {
             const selector = first.type === "Literal" ? first.value : source.getText(first);
-            context.report({ node: node.callee.property, messageId: "selector", data: { method: name, selector: String(selector).slice(0, 40) } });
+            context.report({
+              node: node.callee.property,
+              messageId: "selector",
+              data: { method: name, selector: String(selector).slice(0, 40), target: String(selector) },
+            });
           }
           return;
         }
@@ -182,7 +186,10 @@ export default {
             context.report({
               node: node.arguments[0],
               messageId: "literalId",
-              data: { id: (arg.type === "Literal" ? arg.value : source.getText(arg)).slice(0, 40) },
+              data: {
+                id: (arg.type === "Literal" ? arg.value : source.getText(arg)).slice(0, 40),
+                target: arg.type === "Literal" ? String(arg.value) : source.getText(arg),
+              },
             });
           return;
         }
@@ -194,7 +201,12 @@ export default {
         } else if (!BY_COPY.has(name)) return;
 
         const action = actionOf(node) ?? actionThroughVariable(chainTop(node));
-        if (action) context.report({ node: node.callee.property, messageId: "byCopy", data: { method: name, action } });
+        if (action) {
+          // The ratchet's subject: the copy or selector the locator reads (lib/subjects.js).
+          const first = node.arguments[0] ? resolveString(node.arguments[0]) : null;
+          const target = first ? (first.type === "Literal" ? String(first.value) : source.getText(first)) : "";
+          context.report({ node: node.callee.property, messageId: "byCopy", data: { method: name, action, target } });
+        }
       },
     };
   },
