@@ -213,6 +213,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - NavRouteParams
 - NavSurface
 - NonEmptyArray
+- OptionalPropKeys
 - PackageNavManifest
 - PermissionBag
 - PermissionKind
