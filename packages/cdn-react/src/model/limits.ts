@@ -78,7 +78,7 @@ const MB = 1024 * 1024;
 export const CDN_DEFAULT_LIMITS: CdnLimits = {
   image: {
     maxBytes: 20 * MB,
-    extensions: [".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".heic", ".heif"],
+    extensions: [".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".heic", ".heif", ".hif"],
   },
   video: {
     maxBytes: 100 * MB,

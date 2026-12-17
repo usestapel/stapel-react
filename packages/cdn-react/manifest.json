@@ -4,7 +4,7 @@
   "version": "0.10.0",
   "backend": {
     "module": "stapel-cdn",
-    "contract": ">=0.33 <0.34"
+    "contract": ">=0.35 <0.36"
   },
   "layers": [
     "api",
@@ -231,6 +231,20 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.image_not_sanitizable": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.image_too_many_pixels": {
+      "status": 400,
+      "params": [
+        "width",
+        "height",
+        "max"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.image_type_required": {
       "status": 400,
       "params": [],
@@ -442,6 +456,11 @@
         "extension"
       ],
       "remediation": "contact_support"
+    },
+    "error.503.image_sanitizer_busy": {
+      "status": 503,
+      "params": [],
+      "remediation": "retry"
     },
     "error.503.mandate_unavailable": {
       "status": 503,
@@ -668,6 +687,8 @@
     "error.400.field.unique",
     "error.400.file_hash_required",
     "error.400.file_type_not_allowed",
+    "error.400.image_not_sanitizable",
+    "error.400.image_too_many_pixels",
     "error.400.image_type_required",
     "error.400.invalid_ad_id",
     "error.400.invalid_format",
@@ -708,6 +729,7 @@
     "error.429.too_many_requests",
     "error.500.internal",
     "error.503.image_decoder_unavailable",
+    "error.503.image_sanitizer_busy",
     "error.503.mandate_unavailable"
   ],
   "exports": {
