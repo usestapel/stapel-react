@@ -1,5 +1,12 @@
 # @stapel/core
 
+## 0.36.1
+
+### Patch Changes
+
+- 6e95340: `revealField` no longer fires its settle check after the row has left the document. The 900 ms fallback timer and the follow-up check now stop when the revealed row is no longer connected (unmount, route change, test teardown), so nothing late reaches a scroller that is gone (`scroller.removeEventListener is not a function` after jsdom teardown). A row still in the page is corrected exactly as before.
+- 290afb1: The `/me` cache persister survives a blocked `localStorage`: with cookies blocked or in a sandboxed third-party frame the getter throws `SecurityError` (even `typeof localStorage` throws), which made it throw on read, write and clear; it now reads and writes nothing there. `defaultPersistStorage()` and `createRepository()` keep throwing in that case, by contract (`createCatalogStore` turns it into its "running unpersisted" warning); callers that must not fail catch it. The `AnalyticsOptions.storage` doc names the analytics queue's own default (localStorage).
+
 ## 0.36.0
 
 ### Minor Changes
