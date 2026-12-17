@@ -45,6 +45,15 @@ function recordingStorage(): PersistStorage & { keys: () => string[] } {
   };
 }
 
+/** Every event persisted in any tab's queue under the default persist key. */
+async function persisted(storage: { keys(): Promise<string[]> | string[]; get(key: string): Promise<unknown> }): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (const key of await storage.keys()) {
+    if (key.startsWith("stapel-analytics:q:")) out.push(...((await storage.get(key)) as { q: unknown[] }).q);
+  }
+  return out;
+}
+
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -81,17 +90,18 @@ describe("no providers: analytics is off", () => {
     const before = createAnalytics({ providers: { p: sink() }, storage });
     before.track("cart.item.added", { n: 1 });
     await before.flush(); // consent pending: held and persisted
-    expect(await storage.get("stapel-analytics:events")).toHaveLength(1);
+    window.dispatchEvent(new Event("pagehide")); // its page unloads
+    expect(await persisted(storage)).toHaveLength(1);
 
     const off = createAnalytics({ consent: "granted", storage });
     await off.flush();
-    expect(await storage.get("stapel-analytics:events")).toHaveLength(1);
+    expect(await persisted(storage)).toHaveLength(1);
 
     const later = sink();
     off.register("later", later);
     await off.flush();
     expect(later.got.map((e) => e.name)).toEqual(["cart.item.added"]);
-    expect(await storage.get("stapel-analytics:events")).toEqual([]);
+    expect(await persisted(storage)).toEqual([]);
   });
 
   it("a tab without providers never deletes another tab's queue", async () => {
@@ -106,7 +116,7 @@ describe("no providers: analytics is off", () => {
     off.reset?.();
     await off.setConsent("denied");
     await off.flush();
-    expect(await storage.get("stapel-analytics:events")).toHaveLength(1);
+    expect(await persisted(storage)).toHaveLength(1);
   });
 
   it("purgeWhenOff deletes the persisted queue at start", async () => {
@@ -116,7 +126,7 @@ describe("no providers: analytics is off", () => {
     await before.flush();
     const off = createAnalytics({ storage, purgeWhenOff: true });
     await off.flush();
-    expect(await storage.get("stapel-analytics:events")).toBeUndefined();
+    expect(await persisted(storage)).toEqual([]);
     expect(await storage.get("stapel-analytics:settled")).toBeUndefined();
   });
 
@@ -171,11 +181,11 @@ describe("no providers: analytics is off", () => {
     const a = createAnalytics({ providers: { p: sink() }, storage });
     a.track("held.while.pending", {});
     await a.flush();
-    expect(await storage.get("stapel-analytics:events")).toHaveLength(1);
+    expect(await persisted(storage)).toHaveLength(1);
     a.unregister("p");
     a.track("after.the.last", {});
     await a.flush();
-    expect(await storage.get("stapel-analytics:events")).toBeUndefined();
+    expect(await persisted(storage)).toEqual([]);
   });
 });
 
@@ -369,7 +379,7 @@ describe("calls parked behind the hash", () => {
     await a.flush();
     await new Promise((r) => setTimeout(r, 400));
     expect(captured).toEqual([]);
-    expect((await storage.get("stapel-analytics:events")) ?? []).toEqual([]);
+    expect(await persisted(storage)).toEqual([]);
     await a.setConsent("granted");
     expect(p.got).toEqual([]);
   });

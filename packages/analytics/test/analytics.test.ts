@@ -50,6 +50,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+
+/** Every event persisted in any tab's queue under the default persist key. */
+async function persisted(storage: { keys(): Promise<string[]> | string[]; get(key: string): Promise<unknown> }): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (const key of await storage.keys()) {
+    if (key.startsWith("stapel-analytics:q:")) out.push(...((await storage.get(key)) as { q: unknown[] }).q);
+  }
+  return out;
+}
+
 describe("fan-out", () => {
   it("delivers every event to all registered providers", async () => {
     const a = spyProvider();
@@ -145,7 +155,7 @@ describe("consent gate", () => {
     await analytics.flush();
 
     expect(provider.tracked).toEqual([]);
-    expect(await storage.get("stapel-analytics:events")).toBeUndefined();
+    expect(await persisted(storage)).toEqual([]);
   });
 
   it("persists consent across recreation", async () => {
@@ -163,6 +173,7 @@ describe("consent gate", () => {
     const first = createAnalytics({ providers: { provider: spyProvider() }, storage });
     first.track("onboarding.step", { n: 1 });
     await first.flush(); // persists the buffer (no delivery: pending)
+    window.dispatchEvent(new Event("pagehide")); // its page unloads
 
     const provider = spyProvider();
     const second = createAnalytics({ providers: { provider }, storage });
@@ -190,6 +201,8 @@ describe("offline queue", () => {
     offline.track("order.created", { id: "o1" });
     offline.track("order.paid", { id: "o1" });
     await offline.flush();
+    window.dispatchEvent(new Event("pagehide")); // its page unloads
+    await offline.flush(); // the attempt its page hide started fails too
 
     const provider = spyProvider();
     const online = createAnalytics({
@@ -234,7 +247,7 @@ describe("offline queue", () => {
     });
     analytics.track("done.event");
     await analytics.flush();
-    expect(await storage.get("stapel-analytics:events")).toEqual([]);
+    expect(await persisted(storage)).toEqual([]);
   });
 });
 

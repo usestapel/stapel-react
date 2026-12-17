@@ -14,3 +14,8 @@ export function nodeEnv(): string | undefined {
 export function devEnabled(): boolean {
   return nodeEnv() !== "production";
 }
+
+/** False only when the browser knows it is offline. */
+export function online(): boolean {
+  return (globalThis.navigator as { onLine?: boolean } | undefined)?.onLine !== false;
+}

@@ -67,6 +67,24 @@ export function memoryStorage(): PersistStorage {
   };
 }
 
+/**
+ * `localStorage`, or undefined where there is none or it is blocked: its
+ * getter throws `SecurityError` with cookies blocked or in a sandboxed
+ * third-party frame, so even `typeof localStorage` throws there.
+ */
+export function reachableLocalStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * IndexedDB → localStorage → memory. Where storage exists but is blocked
+ * (the getter throws) this throws too, on purpose: callers that must say
+ * "running unpersisted" (createCatalogStore) learn it here.
+ */
 export function defaultPersistStorage(): PersistStorage {
   if (typeof indexedDB !== "undefined") return idbStorage();
   if (typeof localStorage !== "undefined") {

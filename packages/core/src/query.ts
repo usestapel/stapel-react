@@ -1,7 +1,7 @@
 import { QueryClient, dehydrate, hydrate } from "@tanstack/react-query";
 import type { DehydratedState, QueryKey } from "@tanstack/react-query";
 import { errorStatus } from "./errors.js";
-import { defaultPersistStorage } from "./storage.js";
+import { defaultPersistStorage, reachableLocalStorage } from "./storage.js";
 import type { PersistStorage } from "./storage.js";
 import { __registerWipeWhenActive } from "./session.js";
 
@@ -180,9 +180,10 @@ export function createStapelQueryClient(
 // — no bespoke clear call, no separate contract to keep in sync.
 
 function meCacheStorageGet(key: string): DehydratedState | undefined {
-  if (typeof localStorage === "undefined") return undefined;
+  const area = reachableLocalStorage();
+  if (area === undefined) return undefined;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = area.getItem(key);
     if (raw === null) return undefined;
     return JSON.parse(raw) as DehydratedState;
   } catch {
@@ -193,17 +194,17 @@ function meCacheStorageGet(key: string): DehydratedState | undefined {
 }
 
 function meCacheStorageSet(key: string, state: DehydratedState): void {
-  if (typeof localStorage === "undefined") return;
+  const area = reachableLocalStorage();
+  if (area === undefined) return;
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    area.setItem(key, JSON.stringify(state));
   } catch {
     // Quota exceeded / private-mode Safari — best effort, drop silently.
   }
 }
 
 function meCacheStorageDel(key: string): void {
-  if (typeof localStorage === "undefined") return;
-  localStorage.removeItem(key);
+  reachableLocalStorage()?.removeItem(key);
 }
 
 export interface MeCachePersisterOptions {

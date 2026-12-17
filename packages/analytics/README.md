@@ -239,11 +239,47 @@ receives anything after `"denied"`.
 Delivery is tracked per provider per event. On page hide (`visibilitychange`
 to hidden, then `pagehide`) each granted provider with a synchronous `beacon`
 (the collector uses `navigator.sendBeacon`) gets exactly the events it does
-not have yet; a second hide sends nothing again, a provider without a beacon
-gets the rest through the normal flush, and a provider still waiting for
-consent keeps its events. The delivered state is persisted with the queue.
-Every event id is a random UUID that stays the same across retries, beacons
-and reloads, so a replay after an interrupted write is deduplicated by id.
+not have yet and that are not in flight to it; a second hide sends nothing
+again, a provider without a beacon gets the rest through the normal flush,
+and a provider still waiting for consent keeps its events.
+
+Delivery is idempotent by construction. An event id is a random UUID minted
+when the call is made and never changed (retries, beacons, reloads and the
+off-state replay keep it). An event leaves the persisted queue only on a
+receipt: a 2xx answer, or a beacon the browser accepted. Before a request
+leaves, the attempt time is persisted with the event; a page that loads
+while that request may still be in flight does not send it again until a
+lease (2 minutes, or twice `batch.providerTimeoutMs` when longer) has passed, and
+then sends it with the same id. An attempt that timed out still counts as in
+flight for the beacon, and its late answer still counts as delivered. Each
+tab persists its own queue (`<persistKey>:q:<tab>`) and is its only writer,
+so the page-hide write needs no read and lands in the same turn; an unload
+releases it to the next page at once, and a tab that went silent past the
+lease (closed, crashed) is taken over by another one, under a Web Lock
+(`navigator.locks`) where the browser has it. The queue lives in
+`localStorage` by default (a page-hide write must land synchronously;
+IndexedDB would lose it); consent and the anonymous id stay in the core
+persist store. A `storage` you pass holds all of it: give an asynchronous
+store and a beacon sent while the page unloads may be repeated once after
+the lease. While the browser reports itself offline (`navigator.onLine === false`) a
+page hide sends no beacon (an accepted beacon would be a receipt for nothing)
+and the released queue goes with the next page. Where storage is blocked
+(cookies off, a sandboxed frame: the `localStorage` getter throws) the queue
+is kept in memory and nothing breaks.
+
+What a beacon cannot tell: the browser accepting it is the receipt, so a
+beacon the collector refused or never received (429, 5xx, a dropped
+connection) is not sent again. The exposure is the tail not yet flushed at
+a hide: at most one batch, about `batch.flushIntervalMs` (10 s) of events.
+Once the collector drops an already stored (source, event id) at write time,
+a beacon can be kept in flight for the lease and sent once more with the
+same id, closing this.
+
+What stays at-least-once, always with the same id: a request
+that reached the collector but whose answer never arrived (a network error
+after the write, a page that unloaded or was killed while the request was in
+flight) is sent again. A collector that drops an already stored
+(source, event id) at write time turns that residue into exactly-once.
 At most `batch.maxQueued` events (default 1000) are held while consent is
 pending or delivery fails; beyond that the oldest are dropped, counted in
 `getStatus().dropped` and logged once as `stapel.analytics queue full`.
@@ -254,12 +290,12 @@ last `identify` and the last `page` are kept, in memory (not hashed, not
 stored), and replayed on the first `register`, so a provider registered a
 moment after start does not leave the visit anonymous; other calls made
 while off are dropped. A queue an earlier page persisted is left alone (it
-may belong to another tab) and is restored and delivered on the first
+may belong to another tab) and is taken over and delivered on the first
 `register`; `purgeWhenOff: true` deletes it at start instead, for apps where
 off also means clear. Do not set `purgeWhenOff` when another tab or surface
 shares the same `persistKey`: a tab without providers that has it deletes
-the queue of a tab that has them. Unregistering the last provider drops what was held
-and deletes the persisted queue. The consent choice is still kept (it is not
+the queues of the tabs that have them. Unregistering the last provider drops what was held
+and deletes the persisted queues. The consent choice is still kept (it is not
 identity).
 
 Every event carries the subject: `userHash` (after `identify`), `anonId`
