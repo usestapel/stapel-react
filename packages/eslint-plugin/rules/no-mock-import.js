@@ -16,7 +16,8 @@
 // Not reported: a dynamic `import()` lexically inside a development-only
 // guard — the consequent of `if (import.meta.env.DEV)`,
 // `process.env.NODE_ENV !== "production"`, `import.meta.env.MODE ===
-// "development"` (also negated, in `&&` / `||` / `?:` forms, a conjunction
+// "development"` (MODE: only "development" proves a non-production build;
+// also negated, in `&&` / `||` / `?:` forms, a conjunction
 // holding one, the `else` of a production test) — the standard mock-worker bootstrap the
 // bundler drops from the production build; and sources matching the `allow`
 // option (globs against the source as written, a leading `./` removed).
@@ -40,23 +41,24 @@ const isMember = (n, object, property) =>
   n?.type === "MemberExpression" && !n.computed && n.property.type === "Identifier" && n.property.name === property && object(n.object);
 const isImportMeta = (n) => n?.type === "MetaProperty" && n.meta.name === "import" && n.property.name === "meta";
 const isImportMetaEnv = (n) => isMember(n, isImportMeta, "env");
-const isProcessEnv = (n) => isMember(n, (o) => o.type === "Identifier" && o.name === "process", "env");
+const isProcessEnv = (n, isGlobal) => isMember(n, (o) => o.type === "Identifier" && o.name === "process" && isGlobal(o), "env");
 const stringOf = (n) => (n?.type === "Literal" && typeof n.value === "string" ? n.value : null);
 
 /**
  * What a test proves about the build: `whenTrue` — the test being true means
  * a non-production build; `whenFalse` — the test being false means one.
+ * `isGlobal(identifier)`: the identifier is the global, not a local binding.
  */
-export function guardMode(test) {
+export function guardMode(test, isGlobal = () => true) {
   const none = { whenTrue: false, whenFalse: false };
   if (!test) return none;
   if (test.type === "UnaryExpression" && test.operator === "!") {
-    const inner = guardMode(test.argument);
+    const inner = guardMode(test.argument, isGlobal);
     return { whenTrue: inner.whenFalse, whenFalse: inner.whenTrue };
   }
   if (test.type === "LogicalExpression" && (test.operator === "&&" || test.operator === "||")) {
-    const l = guardMode(test.left);
-    const r = guardMode(test.right);
+    const l = guardMode(test.left, isGlobal);
+    const r = guardMode(test.right, isGlobal);
     return test.operator === "&&"
       ? { whenTrue: l.whenTrue || r.whenTrue, whenFalse: l.whenFalse && r.whenFalse }
       : { whenTrue: l.whenTrue && r.whenTrue, whenFalse: l.whenFalse || r.whenFalse };
@@ -68,27 +70,35 @@ export function guardMode(test) {
       [test.left, test.right],
       [test.right, test.left],
     ]) {
-      const isEnv = isMember(env, isProcessEnv, "NODE_ENV") || isMember(env, isImportMetaEnv, "MODE");
       const value = stringOf(lit);
-      if (!isEnv || (value !== "production" && value !== "development")) continue;
       const equal = test.operator === "===" || test.operator === "==";
-      // `=== "development"` / `!== "production"` hold only off production;
-      // `=== "production"` / `!== "development"` fail only off production.
-      return value === "development" === equal ? { whenTrue: true, whenFalse: false } : { whenTrue: false, whenFalse: true };
+      if (isMember(env, (o) => isProcessEnv(o, isGlobal), "NODE_ENV")) {
+        if (value !== "production" && value !== "development") continue;
+        // `=== "development"` / `!== "production"` hold only off production;
+        // `=== "production"` / `!== "development"` fail only off production.
+        return value === "development" === equal ? { whenTrue: true, whenFalse: false } : { whenTrue: false, whenFalse: true };
+      }
+      if (isMember(env, isImportMetaEnv, "MODE")) {
+        // Vite's MODE is a name, not NODE_ENV: `vite build --mode staging` is
+        // a production build with MODE "staging", so only "development"
+        // proves anything (`=== "development"`, the else of `!==`).
+        if (value !== "development") continue;
+        return equal ? { whenTrue: true, whenFalse: false } : { whenTrue: false, whenFalse: true };
+      }
     }
   }
   return none;
 }
 
 /** True when `node` sits in a branch that only runs off production. */
-function underDevGuard(node) {
+function underDevGuard(node, isGlobal) {
   let child = node;
   for (let p = node.parent; p; child = p, p = p.parent) {
     if (p.type === "IfStatement" || p.type === "ConditionalExpression") {
-      const g = guardMode(p.test);
+      const g = guardMode(p.test, isGlobal);
       if ((p.consequent === child && g.whenTrue) || (p.alternate === child && g.whenFalse)) return true;
     } else if (p.type === "LogicalExpression" && p.right === child) {
-      const g = guardMode(p.left);
+      const g = guardMode(p.left, isGlobal);
       if ((p.operator === "&&" && g.whenTrue) || (p.operator === "||" && g.whenFalse)) return true;
     }
   }
@@ -108,7 +118,7 @@ export default {
         properties: {
           // Globs matched against the import source as written (a leading
           // `./` removed): `["mocks/browser", "**/mocks/handlers"]`.
-          allow: { type: "array", items: { type: "string" } },
+          allow: { type: "array", items: { type: "string", minLength: 1 } },
         },
         additionalProperties: false,
       },
@@ -120,12 +130,29 @@ export default {
   },
   create(context) {
     const allow = context.options[0]?.allow ?? [];
+    for (const glob of allow) {
+      // A glob of only `*` and `/` (`"**"`, `"*"`, `"**/*"`) allows every
+      // mock import: switch the rule off instead, visibly.
+      if (/^[*/\s]*$/.test(glob))
+        throw new Error(
+          `stapel/no-mock-import: allow entry ${JSON.stringify(glob)} matches every source; name the mock modules the product ships, or turn the rule off for those files.`
+        );
+    }
+    const source = context.sourceCode;
+    /** `process` here is the global: no binding declared for it in any enclosing scope. */
+    const isGlobal = (id) => {
+      for (let scope = source.getScope(id); scope; scope = scope.upper) {
+        const v = scope.set.get(id.name);
+        if (v) return v.defs.length === 0;
+      }
+      return true;
+    };
     function check(node, dynamic) {
       if (!node || node.type !== "Literal" || typeof node.value !== "string") return;
       const part = mockPart(node.value);
       if (!part) return;
       if (allow.length > 0 && matchesAny(node.value.replace(/^(?:\.\/)+/, ""), allow)) return;
-      if (dynamic && underDevGuard(node.parent)) return;
+      if (dynamic && underDevGuard(node.parent, isGlobal)) return;
       context.report({ node, messageId: "mockImport", data: { source: node.value, part } });
     }
     return {

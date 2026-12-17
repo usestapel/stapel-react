@@ -44,15 +44,30 @@ rules either: seed data lives in a `seed/` directory.
   ```
 
   Guards understood: `import.meta.env.DEV`, `!import.meta.env.PROD`,
-  `process.env.NODE_ENV !== "production"` / `=== "development"`,
-  `import.meta.env.MODE !== "production"` / `=== "development"` (either
-  operand order, `==` / `!=` too), a conjunction holding one (`DEV && flag`),
+  `process.env.NODE_ENV !== "production"` / `=== "development"` (`process`
+  the global: a local binding named `process` is not a guard),
+  `import.meta.env.MODE === "development"` (either operand order, `==` /
+  `!=` too), a conjunction holding one (`DEV && flag`),
   the `else` branch of the opposite test (`if (import.meta.env.PROD) … else
   …`), and the `&&` / `||` / `?:` expression forms
   (`import.meta.env.DEV && import("./mocks/browser")`). A static `import` or
   `require()` is reported even under a guard: it is bundled either way.
+
+  Vite's `MODE` is a mode NAME, not `NODE_ENV`: `vite build --mode staging`
+  is a production build whose `MODE` is `"staging"`. So `MODE !== "production"`
+  proves nothing and is reported; only `MODE === "development"` (and the
+  `else` of `MODE !== "development"`) counts.
+
+  Reported on purpose: the early-return form (`if (!import.meta.env.DEV)
+  return;` followed by `await import("./mocks/browser")`) and a guarded call
+  of a function whose own body imports the mock unguarded (`if (DEV)
+  startMocks()`). The rule reads the import where it stands; put the
+  `import()` itself inside the guard.
 - **`allow`.** Globs matched against the source as written, a leading `./`
-  removed; a glob without `/` matches the last segment:
+  removed; a glob without `/` matches the last segment. An entry of only `*`
+  and `/` (`"**"`, `"*"`, `"**/*"`) or an empty one is refused with an error
+  at start: it would allow every mock import; turn the rule off for those
+  files instead, where a reviewer sees it.
 
   ```js
   "stapel/no-mock-import": ["error", { allow: ["mocks/browser", "**/mocks/handlers"] }]
@@ -68,10 +83,8 @@ rules either: seed data lives in a `seed/` directory.
 - A mock module re-exported by a product module that is itself a resource
   or test file (those files are exempt by design).
 - Data fetched from a mock server at run time.
-- A guard the bootstrap does not sit inside lexically: an early return
-  (`if (!import.meta.env.DEV) return;` then `await import("./mocks/browser")`)
-  is reported — write the import inside the guard. A guard through a variable
-  (`const dev = import.meta.env.DEV; if (dev) …`) is not followed either.
+- A guard through a variable (`const dev = import.meta.env.DEV; if (dev) …`)
+  is not followed: reported.
 - Whether the bundler really removes the guarded branch (a custom `define`
   that keeps `import.meta.env.DEV` truthy in production).
 - Seed data in a module named `seed` outside a `seed/` directory.

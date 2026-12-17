@@ -124,8 +124,8 @@ export const TEXT_KEYS = new Set([
 const TEXT_SINKS = new Set(["toast", "message", "notification"]);
 const SINK_KEYS = new Set(["content", "message", "description", "title"]);
 const DEFAULT_I18N = ["t", "i18n.t", "translate", "formatMessage"];
-/** Keys of an i18n call's options object whose value is a default text. */
-const DEFAULT_KEYS = new Set(["defaultValue", "defaultMessage"]);
+/** Keys of an i18n call's options object whose value is a default text (i18next plural forms too). */
+const DEFAULT_KEY = /^(?:defaultMessage|defaultValue(?:_(?:ordinal_)?(?:zero|one|two|few|many|other))?)$/;
 const DECLARERS = new Set(["defineEvent", "defineMark"]);
 const TECHNICAL_LITERAL = /^[a-z0-9_.:\-/#]+$/;
 const LETTER = /\p{L}/u;
@@ -292,7 +292,7 @@ export default {
             // key's value (`value`, `key`, `status`) is read, not shown.
             const key = parent.key.type === "Identifier" ? parent.key.name : String(parent.key.value);
             const call = parent.parent?.parent;
-            if (!parent.computed && DEFAULT_KEYS.has(key) && isI18nCall(call) && call.arguments.includes(parent.parent)) {
+            if (!parent.computed && DEFAULT_KEY.test(key) && isI18nCall(call) && call.arguments.includes(parent.parent)) {
               defaultVia = parent;
               break;
             }

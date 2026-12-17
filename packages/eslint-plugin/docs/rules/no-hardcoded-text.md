@@ -63,8 +63,9 @@ or dotted token is a key, not copy) in a text position:
 
   Under `textPositions: "extended"` the DEFAULT TEXT of an i18n call is a text
   position too (message `i18nDefault`): a string argument after the key
-  (`t("save", "Save changes")`) and the value of `defaultValue` /
-  `defaultMessage` in the options object (`t("save", { defaultValue: "Save
+  (`t("save", "Save changes")`) and the value of `defaultValue` (and the
+  i18next plural forms `defaultValue_one`, `defaultValue_other`, …,
+  `defaultValue_ordinal_*`) / `defaultMessage` in the options object (`t("save", { defaultValue: "Save
   changes" })`, `formatMessage({ id: "save", defaultMessage: "Save changes"
   })`). The resources hold the copy in every language, English too; a default
   in code is a second copy that drifts. Only ASCII defaults are reported here:

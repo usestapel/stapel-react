@@ -3,7 +3,7 @@
 // texts, and the same-file leaf resolved by scope.
 import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-import { ESLint } from "eslint";
+import { ESLint, Linter } from "eslint";
 import tsParser from "@typescript-eslint/parser";
 import seamRule from "../rules/interaction-through-seam.js";
 import textRule from "../rules/no-hardcoded-text.js";
@@ -47,6 +47,7 @@ describe("no-hardcoded-text (extended): i18n default texts", () => {
       { code: `const a = t("greeting", { name: "John Smith" });`, options: EXT },
       { code: `const a = t("save", { defaultValue: x === "Save changes" ? k : j });`, options: EXT },
       { code: `const a = t("save", { values: { defaultValue: "Save changes" } });`, options: EXT },
+      { code: `const a = t("save", { defaultValueHint: "Save changes" });`, options: EXT },
       // Outside an i18n call `defaultValue` is any other key.
       { code: `const a = useForm({ defaultValue: "Save changes" });`, options: EXT },
       // Classic scope: unchanged.
@@ -60,6 +61,13 @@ describe("no-hardcoded-text (extended): i18n default texts", () => {
       { code: `const a = t("save", { defaultValue: "Save changes" });`, options: EXT, errors: [dflt] },
       { code: `const a = i18n.t("save", { defaultValue: ok ? "Yes" : "No" });`, options: EXT, errors: [dflt, dflt] },
       { code: `const a = intl.formatMessage({ id: "save", defaultMessage: "Save changes" });`, options: EXT, errors: [dflt] },
+      // i18next plural defaults.
+      {
+        code: `const a = t("files", { count: n, defaultValue_one: "One file", defaultValue_other: "Many files" });`,
+        options: EXT,
+        errors: [dflt, dflt],
+      },
+      { code: `const a = t("place", { ordinal: true, defaultValue_ordinal_two: "Second place" });`, options: EXT, errors: [dflt] },
       { code: `const a = <p>{t("save", { defaultValue: "Save changes" })}</p>;`, options: CANON_TEXT, errors: [dflt] },
     ],
   });
@@ -91,7 +99,10 @@ describe("no-mock-import: what is not mock data", () => {
       `if (process.env.NODE_ENV !== "production") await import("./mocks/browser");`,
       `if ("production" != process.env.NODE_ENV) await import("./mocks/browser");`,
       `if (process.env.NODE_ENV === "development") await import("./mocks/browser");`,
-      `if (import.meta.env.MODE !== "production") await import("./mocks/browser");`,
+      `if (import.meta.env.MODE === "development") await import("./mocks/browser");`,
+      `if (import.meta.env.MODE !== "development") start(); else await import("./mocks/browser");`,
+      // A local binding named otherwise, with process the global.
+      `function boot() { const env = {}; if (process.env.NODE_ENV !== "production") return import("./mocks/browser"); }`,
       `if (import.meta.env.DEV && params.has("mock")) await import("./mocks/browser");`,
       `if (import.meta.env.PROD) start(); else await import("./mocks/browser");`,
       `import.meta.env.DEV && import("./mocks/browser");`,
@@ -115,11 +126,32 @@ describe("no-mock-import: what is not mock data", () => {
       { code: `if (process.env.NODE_ENV === "production") await import("./mocks/browser");`, errors: [mock] },
       { code: `if (process.env.NODE_ENV !== "development") await import("./mocks/browser");`, errors: [mock] },
       { code: `if (flag) await import("./mocks/browser");`, errors: [mock] },
+      // Vite's MODE is a name: `vite build --mode staging` is a production build.
+      { code: `if (import.meta.env.MODE !== "production") await import("./mocks/browser");`, errors: [mock] },
+      { code: `if (import.meta.env.MODE === "staging") await import("./mocks/browser");`, errors: [mock] },
+      { code: `if (import.meta.env.MODE !== "development") await import("./mocks/browser");`, errors: [mock] },
+      // A local look-alike of process is not the build's environment.
+      {
+        code: `const process = { env: { NODE_ENV: "development" } };\nif (process.env.NODE_ENV !== "production") await import("./mocks/browser");`,
+        errors: [mock],
+      },
+      { code: `function boot(process) { if (process.env.NODE_ENV === "development") return import("./mocks/browser"); }`, errors: [mock] },
+      // Reported on purpose: the early return, and a guarded call of an unguarded import.
+      { code: `async function boot() { if (!import.meta.env.DEV) return; await import("./mocks/browser"); }`, errors: [mock] },
+      { code: `const startMocks = () => import("./mocks/browser");\nif (import.meta.env.DEV) startMocks();`, errors: [mock] },
       // A static require is bundled whatever guards it.
       { code: `if (import.meta.env.DEV) require("./mocks/browser");`, errors: [mock] },
       // allow names only what it names.
       { code: `import { rows } from "./mocks/rows";`, options: [{ allow: ["mocks/browser"] }], errors: [mock] },
     ],
+  });
+
+  it("refuses an allow entry that matches every source", () => {
+    for (const glob of ["**", "*", "**/*", " "]) {
+      expect(() => lintWith(`import a from "./mocks/a";`, { allow: [glob] })).toThrow(/matches every source/);
+    }
+    expect(() => lintWith(`import a from "./mocks/a";`, { allow: [""] })).toThrow();
+    expect(lintWith(`import a from "./mocks/a";`, { allow: ["mocks/a"] })).toEqual([]);
   });
 
   it("in the preset: a module named seed is product code, a seed/ directory is data", async () => {
@@ -159,6 +191,15 @@ describe("interaction-through-seam: the same-file leaf by scope, not by name", (
 });
 
 // ── helpers ────────────────────────────────────────────────────────────────
+
+function lintWith(code, options) {
+  const linter = new Linter({ configType: "flat" });
+  return linter.verify(code, {
+    languageOptions: { ecmaVersion: "latest", sourceType: "module" },
+    plugins: { stapel: { rules: { "no-mock-import": mockRule } } },
+    rules: { "stapel/no-mock-import": ["error", options] },
+  });
+}
 
 const PKG_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
