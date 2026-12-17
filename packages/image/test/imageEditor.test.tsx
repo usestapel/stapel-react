@@ -78,7 +78,32 @@ describe("<ImageEditor>", () => {
   it("Escape without changes cancels", async () => {
     const { onCancel } = setup();
     await screen.findByTestId("image-editor-done");
+    // The listener is attached in the commit that shows the editor, so no
+    // wait beyond the editor being visible is needed.
     key({ key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape in the very turn the editor appears is not lost", async () => {
+    const source = new Blob(["picture"], { type: "image/jpeg" });
+    const onCancel = vi.fn();
+    const seen: boolean[] = [];
+    // A MutationObserver callback runs in the microtask right after the
+    // commit that inserts the Done button, before any passive effect flush:
+    // the interleaving a fast user (or a loaded CI machine) can hit.
+    const observer = new MutationObserver(() => {
+      if (seen.length === 0 && document.querySelector('[data-testid="image-editor-done"]') !== null) {
+        seen.push(true);
+        key({ key: "Escape" });
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      render(<ImageEditor source={source} onDone={vi.fn()} onCancel={onCancel} />);
+      await waitFor(() => expect(seen).toEqual([true]));
+    } finally {
+      observer.disconnect();
+    }
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
