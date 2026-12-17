@@ -1,5 +1,5 @@
 /** Blank declaration metadata in one module; null when unchanged. */
-export function stripDeclarations(code: string, id: string): string | null;
+export function stripDeclarations(code: string, id: string): Promise<string | null>;
 
 export interface StapelStripOptions {
   /** True keeps everything (test ids need mark names). */
@@ -11,5 +11,5 @@ export function stapelStrip(options?: StapelStripOptions): {
   name: string;
   enforce: "pre";
   apply: "build";
-  transform(code: string, id: string): { code: string; map: null } | null;
+  transform(code: string, id: string): Promise<{ code: string; map: null } | null>;
 };

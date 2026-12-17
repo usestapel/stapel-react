@@ -11,8 +11,8 @@ export const status = defineMark({ name: "appeals.detail.status", description: "
 `;
 
 describe("stapelStrip: declaration metadata out of production bundles", () => {
-  it("blanks event and prop descriptions and every string of a mark; keeps event names and options", () => {
-    const out = stripDeclarations(SRC, "src/events.ts") ?? "";
+  it("blanks event and prop descriptions and every string of a mark; keeps event names and options", async () => {
+    const out = (await stripDeclarations(SRC, "src/events.ts")) ?? "";
     expect(out).toContain('"appeals.list.item.opened"');
     expect(out).toContain('["new", "done"]');
     expect(out).not.toContain("An appeal row was opened");
@@ -21,12 +21,12 @@ describe("stapelStrip: declaration metadata out of production bundles", () => {
     expect(out).not.toContain("Status chip");
   });
 
-  it("is a no-op while test ids are on, for node_modules, and for files without declarations", () => {
+  it("is a no-op while test ids are on, for node_modules, and for files without declarations", async () => {
     const on = stapelStrip({ testIds: true });
-    expect(on.transform(SRC, "/app/src/events.ts")).toBeNull();
+    expect(await on.transform(SRC, "/app/src/events.ts")).toBeNull();
     const off = stapelStrip({ testIds: false });
-    expect(off.transform(SRC, "/app/node_modules/x/events.ts")).toBeNull();
-    expect(off.transform("export const a = 1;", "/app/src/a.ts")).toBeNull();
-    expect(off.transform(SRC, "/app/src/events.ts")?.code).not.toContain("Status chip");
+    expect(await off.transform(SRC, "/app/node_modules/x/events.ts")).toBeNull();
+    expect(await off.transform("export const a = 1;", "/app/src/a.ts")).toBeNull();
+    expect((await off.transform(SRC, "/app/src/events.ts"))?.code).not.toContain("Status chip");
   });
 });

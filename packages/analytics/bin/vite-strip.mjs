@@ -10,13 +10,17 @@
 //
 // Requires `typescript` (an optional peer). Source maps of a rewritten file
 // are not regenerated (map: null).
-import { declarerBindings, declarerCallKind, scriptKindOf, ts, unwrap } from "./events-lib.mjs";
+// typescript is an optional peer: it is loaded on first use, so this module
+// imports cleanly in an app that never runs the plugin.
+let lib = null;
+const loadLib = async () => (lib ??= await import("./events-lib.mjs"));
 
 const SOURCE = /\.(tsx?|jsx?|mjs|cjs|mts|cts)$/;
 
 /** Blank declaration metadata in one module; returns the new code or null when unchanged. */
-export function stripDeclarations(code, id) {
+export async function stripDeclarations(code, id) {
   if (!code.includes("defineEvent") && !code.includes("defineMark")) return null;
+  const { declarerBindings, declarerCallKind, scriptKindOf, ts, unwrap } = await loadLib();
   const sf = ts.createSourceFile(id, code, ts.ScriptTarget.Latest, true, scriptKindOf(id));
   const local = declarerBindings(sf);
   const ranges = [];
@@ -64,11 +68,11 @@ export function stapelStrip(options = {}) {
     name: "stapel-strip",
     enforce: "pre",
     apply: "build",
-    transform(code, id) {
+    async transform(code, id) {
       if (options.testIds === true || id.includes("/node_modules/") || !SOURCE.test(id.split("?")[0])) {
         return null;
       }
-      const stripped = stripDeclarations(code, id.split("?")[0]);
+      const stripped = await stripDeclarations(code, id.split("?")[0]);
       return stripped === null ? null : { code: stripped, map: null };
     },
   };
