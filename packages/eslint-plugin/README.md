@@ -238,24 +238,54 @@ first adoption and passes with a notice. Growth that is meant passes only
 with `--allow-growth "<reason>"` (env `STAPEL_LINT_ALLOW_GROWTH`), and the
 reason is printed; an empty reason is a usage error.
 
+**Modes, and the commands to wire.**
+
 ```sh
-# pre-commit hook: the staged change against the last commit
+# pnpm lint, locally: the whole working tree
+npx stapel-lint-ratchet
+# pre-commit hook: the commit's content (the index), its baseline, its diff
 npx stapel-lint-ratchet --staged --no-growth-vs HEAD
-# CI: the branch against where it left the target branch
-npx stapel-lint-ratchet --no-growth-vs "$(git merge-base origin/main HEAD)"
+# CI: the whole tree, the swap gate against the merge base, no growth since it
+BASE="$(git merge-base origin/main HEAD)"   # needs the history: fetch-depth 0
+npx stapel-lint-ratchet --since "$BASE" --no-growth-vs "$BASE"
 ```
 
-**Partial runs.** `--staged` lints the staged lintable files; a list of
-paths (what lint-staged passes) lints those. Either becomes a full run when
-the change touches what the baseline says about other files: the baseline
-file itself is staged or listed, a lintable file is deleted or renamed, a
-listed path no longer exists, or a file the baseline holds is gone. A list
-with no lintable file (only `README.md`) checks nothing and passes. In a
-partial run a finding on a line the change ADDED (`git diff HEAD -U0`) is new
-even when its key's count holds — one `onClick` removed and another written
-on the same element is a swap, not a restatement. A line that moved (the same
-text removed elsewhere in the file, re-indented or not) is not added; an
-edited line that carries a held finding is, so editing it means fixing it.
+- **Full run** (no paths): the working tree. It cannot see a *swap* (one
+  finding fixed and another of the same key written, so every count holds).
+- **`--staged`** (the hook): lints the staged blobs (`git show :path`, linted
+  under the real path so the config resolves as usual), reads the baseline
+  from the index, and diffs `git diff --cached`. What is only in the working
+  tree counts neither way: a violation staged and then reverted on disk
+  fails; an unstaged `--update` does not make a stale staged baseline pass.
+- **A list of paths** (what lint-staged passes): the working tree, diffed
+  against `HEAD`.
+- **`--since <ref>`** (CI): a full run of the working tree (a clean checkout),
+  diffed against `<ref>`: the same swap gate as the hook.
+- `--update` rewrites from the working tree; with `--staged` or `--since` it is
+  a usage error.
+
+`--staged` and a path list become a full run when the change touches what the
+baseline says about other files: the baseline file is staged or listed, a
+lintable file is deleted or renamed, a listed path no longer exists, or a
+file the baseline holds is gone. A list with no lintable file (only
+`README.md`) checks nothing and passes.
+
+**Swaps.** In a diff-aware mode (`--staged`, a path list, `--since`) the
+previous version of each changed file is linted too, and a finding on an
+added line is NEW unless a finding of the same key sat on a removed line of
+the same hunk (paired greedily by key). So a touched line (a `className` added
+beside a held `data-testid`, `toHaveText` → `toContainText`), a formatter's
+re-wrap, a variable rename, and the other findings of a line whose one finding
+was fixed all keep their findings, while a new element brought in where an
+old one was removed has nothing to pair with. Left over after the hunks, a
+finding still pairs with a removed one of the same key whose line has the
+same text: a block moved elsewhere in the file (reordered components). A
+finding this change accepted into the baseline (its key's count there grew
+against the baseline at the diff's base) is not a swap; the no-growth gate
+sees that growth. A swap cannot enter the baseline (its count holds): fix it,
+or let it pass visibly with `--allow-swap "<reason>"` (env
+`STAPEL_LINT_ALLOW_SWAP`), which never covers a finding beyond its key's
+count.
 
 **Baseline format.** `schema` is the version of the subject vocabulary; this
 release writes `2`. A baseline of format `1` (0.20.x) still loads: it is
@@ -297,7 +327,7 @@ and it is the only site that exists when the locale file does not.
 | `stapel/no-string-paths` | a hand-written API path — `client.get("/…")` on an http verb, or a bare literal/template that IS a catalogued operation path (`manifest.json §operations`) — outside the codegen api layer. Call the named operation instead. Off in `api/`, `*client.ts`, `generated/` |
 | `stapel/query-keys-from-factory` | an inline `queryKey`/`mutationKey` array literal in `useQuery`/`useMutation`/`queryClient.*` — keys come only from the module's `<module>QueryKeys` factory (drift from invalidations otherwise). Off in the factory file (`**/queryKeys.*`) |
 | `stapel/i18n-key-exists` | `t("…")` keys absent from the generated registry (only within a managed namespace — app-local keys are left alone). Also resolves the forms a real call site takes: every branch of a literal ternary; a plural family via `tPlural("…")` → `<key>.other` (`options.pluralFunctionNames`); and a template key `` t(`a.b.${x}`) `` by its static HEAD — no catalogued key under it is a renamed or deleted family. A key built from a variable cannot be resolved at all and is IGNORED by default, because reporting it would be a guess; `options.dynamicKeys: "report"` surfaces those under their own `dynamicKey` message instead. `options.requireRegistry: true` makes the rule fail when no catalogue is configured — without it a mis-wired project gets a silent no-op, which reads exactly like a passing gate |
-| `stapel/no-hardcoded-text` | user-facing JSX text and `alt`/`title`/`placeholder`/`aria-*` string literals that read as prose (letters of any script). Option `textPositions: "extended"`: also JSX expression children, `label` / `description` / `helperText` / `hint` / `tooltip` / `caption` / `message` / `emptyText` / `okText` / `cancelText` and friends, `toast.*` / `message.*` / `notification.*` arguments, `document.title =` — reached only through rendered slots (a comparison operand, `?:` test, `case` test or the object of a member call is read, not shown). Option `nonAscii: true`: any literal with a letter outside ASCII, in any position. Both on in `canon`. Option `allowIn: [{ files, declarations: ["NAME", …] }]`: the literals of the named top-level declarations in matching files are exempt (a character-folding map, the server strings the code compares against), nothing else there. [Docs](docs/rules/no-hardcoded-text.md) |
+| `stapel/no-hardcoded-text` | user-facing JSX text and `alt`/`title`/`placeholder`/`aria-*` string literals that read as prose (letters of any script). Option `textPositions: "extended"`: also JSX expression children, `label` / `description` / `helperText` / `hint` / `tooltip` / `caption` / `message` / `emptyText` / `okText` / `cancelText` and friends, `toast.*` / `message.*` / `notification.*` arguments, `document.title =` — reached only through rendered slots (a comparison operand, `?:` test, `case` test or the object of a member call is read, not shown). Option `nonAscii: true`: any literal with a letter outside ASCII, in any position. Both on in `canon`. Option `allowIn: [{ files, declarations: ["NAME", …] }]`: the literals of the named top-level data tables (a `const` initialised with an object / array literal, `new Set` / `new Map`; never a function or component) in matching files are exempt (a character-folding map, the server strings the code compares against), nothing else there. [Docs](docs/rules/no-hardcoded-text.md) |
 | `stapel/interaction-through-seam` | (`canon`) a user-reactive handler — click, key, submit, drag, swipe, selection, typing, scroll, pointer stream, dismissal — written as a raw prop instead of arriving through the interaction seam (`{...ix(…)}`, `ix.field`, `ix.flow`, `ix.untracked(mark, "typing" \| "stream" \| "passthrough" \| "overflow", …)`, `ix.scroll`, `ix.handlers` for hooks); `data-analytics` opt-outs; handlers inside antd object props (`menu`, `onRow`, `rowSelection`, `pagination`), inline / same-file object spreads and `createElement` props; raw links (`<a href>`, `<Link to>`); gesture / dnd / hotkey hooks by their import; `addEventListener(<user event>)` and `el.onclick =` outside `listenerFiles` (none by default); an `overflow-auto/scroll` container with no `ix.scroll`; an unknown untracked reason; two handlers in one `ix` call; a props function reading input, the event's `key` / `nativeEvent` / `data`, or passed by name; a text field's `onChange` through `ix(…)`; one act counted twice; `cloneElement` props. A forwarded parameter is exempt only when its prop name counts at the caller (`onClick`, `onPress`, …); any other name (`action`, `select`, `onToggle`) is reported at the leaf (`forwardedRaw`: rename to a counting name or count there). Autofixes `onX={tracked(e, p, h)}` when the `ix` in scope is the hook's. [Docs](docs/rules/interaction-through-seam.md) |
 | `stapel/no-literal-testid` | (`canon`) a literal or template `data-testid` / `testId` (also through a same-file `const`) outside tests and mocks — ids come from the seam (`ix`, `ix.mark`), with the documented wrapper for components that drop a spread id. [Docs](docs/rules/no-literal-testid.md) |
 | `stapel/no-mock-import` | (`canon`) product code importing from `fixtures/`, `mocks/`, `__mocks__/`, `seed/`, `*.fixture.*`, `*.mock.*`. [Docs](docs/rules/no-mock-import.md) |

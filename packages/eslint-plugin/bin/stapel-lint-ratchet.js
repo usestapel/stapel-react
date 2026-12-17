@@ -4,32 +4,45 @@
 // (lib/ratchet.js has the semantics). A project's `pnpm lint` is this command.
 //
 //   stapel-lint-ratchet [--baseline <file>] [--update [--accept-new]] [--no-e2e-check]
-//                       [--staged | paths… (default .)]
+//                       [--staged | --since <git-ref> | paths… (default .)]
 //                       [--no-growth-vs <git-ref> [--allow-growth "<reason>"]]
+//                       [--allow-swap "<reason>"]
 //
 // The baseline defaults to the nearest `lint-baseline.json` up from the
 // working directory (else next to the nearest eslint.config.*); its file keys
 // are relative to its own directory, so running from a subdirectory checks
 // that subdirectory against the same file.
 //
-// A partial run (`--staged`, or a list of paths) becomes a full run when the
-// list names the baseline file, when a listed path no longer exists, when the
-// staged change deletes or renames a lintable file, or when a file the
-// baseline holds is gone: each of those changes what the baseline must say
-// about files outside the list. In a partial run a finding on a line the
-// change added (`git diff HEAD -U0`, net of moved lines) is new even when its
-// key's count holds.
+// Modes:
+//   - full (no paths): the working tree.
+//   - paths…: the listed files of the working tree, diffed against HEAD.
+//   - --staged (pre-commit hook): the INDEX — staged blobs are linted, the
+//     baseline is read from the index, the diff is `git diff --cached`; what
+//     is in the working tree but not staged does not count either way.
+//   - --since <ref> (CI): the full working tree, diffed against <ref> (the
+//     merge base with the target branch).
+// A partial run (--staged, paths) becomes a full one when the list names the
+// baseline file, a listed path no longer exists, the staged change deletes or
+// renames a lintable file, or a file the baseline holds is gone.
+//
+// Diff-aware modes (paths, --staged, --since) also catch a SWAP — one finding
+// fixed and another of the same key written, so the count holds: a finding on
+// an added line is new unless a finding of the same key sat on a removed line
+// of the same hunk in the file's previous version (lib/ratchet.js
+// unpairedAdded). A touched, re-wrapped or renamed line keeps its findings.
+// `--allow-swap "<reason>"` (env STAPEL_LINT_ALLOW_SWAP) lets such findings
+// pass and prints the reason. A full run cannot see a same-key swap.
 //
 // `--no-growth-vs <ref>` (env STAPEL_LINT_NO_GROWTH_VS) compares the baseline
-// file with its version at <ref> (`git show <ref>:<path>`) and fails when the
+// (the staged one under --staged) with its version at <ref> and fails when the
 // total, a rule's count or a key's count grew (a moved file's entries are not
 // growth). A ref without the file is the first adoption and passes.
 // `--allow-growth "<reason>"` (env STAPEL_LINT_ALLOW_GROWTH) lets growth pass
 // and prints the reason.
 //
 // Exit 0: nothing new, nothing stale, no other error. Exit 1: a new finding
-// (also one silenced by an eslint-disable comment, and a warn-level stapel/*
-// finding), a stale baseline entry, a non-stapel lint error (an unused
+// (also one silenced by an eslint-disable comment, a warn-level stapel/*
+// finding, a swap), a stale baseline entry, a non-stapel lint error (an unused
 // disable directive under `reportUnusedDisableDirectives: "error"` among
 // them), a parse error, an `--update` that would grow the baseline without
 // `--accept-new`, baseline growth against `--no-growth-vs`, or a Playwright
@@ -41,7 +54,6 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { ESLint } from "eslint";
 import {
   SCHEMA,
-  addedLines,
   bucketOf,
   coarse,
   coarseEntries,
@@ -54,16 +66,19 @@ import {
   nameStatus,
   pairMoves,
   parse,
+  parseHunks,
   perRule,
   render,
+  unpairedAdded,
 } from "../lib/ratchet.js";
 import { armCollector, disarmCollector, subjectKey } from "../lib/subjects.js";
 
 const USAGE =
-  'usage: stapel-lint-ratchet [--baseline <file>] [--update [--accept-new]] [--no-e2e-check] [--staged | paths…] [--no-growth-vs <git-ref> [--allow-growth "<reason>"]]';
+  'usage: stapel-lint-ratchet [--baseline <file>] [--update [--accept-new]] [--no-e2e-check] [--staged | --since <git-ref> | paths…] [--no-growth-vs <git-ref> [--allow-growth "<reason>"]] [--allow-swap "<reason>"]';
 const BASELINE = "lint-baseline.json";
 const CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts", "eslint.config.cts"];
 const PLAYWRIGHT = ["playwright.config.ts", "playwright.config.js", "playwright.config.mjs", "playwright.config.cjs", "playwright.config.mts"];
+const DIFF = ["-U0", "-M", "--no-color", "--no-ext-diff", "--relative"];
 
 function args(argv, env) {
   const out = {
@@ -72,31 +87,40 @@ function args(argv, env) {
     acceptNew: false,
     e2eCheck: true,
     staged: false,
+    since: null,
     noGrowthVs: env.STAPEL_LINT_NO_GROWTH_VS || null,
     allowGrowth: env.STAPEL_LINT_ALLOW_GROWTH ?? null,
+    allowSwap: env.STAPEL_LINT_ALLOW_SWAP ?? null,
     paths: [],
   };
-  const value = (i) => (i < argv.length ? argv[i] : null);
+  const valued = new Map([
+    ["--baseline", "baseline"],
+    ["--since", "since"],
+    ["--no-growth-vs", "noGrowthVs"],
+    ["--allow-growth", "allowGrowth"],
+    ["--allow-swap", "allowSwap"],
+  ]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--update") out.update = true;
     else if (a === "--accept-new") out.acceptNew = true;
     else if (a === "--no-e2e-check") out.e2eCheck = false;
     else if (a === "--staged") out.staged = true;
-    else if (a === "--baseline" || a === "--no-growth-vs" || a === "--allow-growth") {
-      const v = value(++i);
-      if (v === null) return { error: `${a} needs a value` };
-      if (a === "--baseline") out.baseline = v;
-      else if (a === "--no-growth-vs") out.noGrowthVs = v;
-      else out.allowGrowth = v;
+    else if (valued.has(a)) {
+      if (i + 1 >= argv.length) return { error: `${a} needs a value` };
+      out[valued.get(a)] = argv[++i];
     } else if (a === "--help" || a === "-h") return { error: null };
     else if (a.startsWith("-")) return { error: `unknown option ${a}` };
     else out.paths.push(a);
   }
   if (out.acceptNew && !out.update) return { error: "--accept-new only goes with --update" };
-  if (out.staged && out.paths.length > 0) return { error: "--staged takes no paths" };
+  if (out.staged && out.since) return { error: "--staged and --since are two modes; pick one" };
+  if ((out.staged || out.since) && out.paths.length > 0) return { error: `${out.staged ? "--staged" : "--since"} takes no paths` };
+  if (out.update && (out.staged || out.since))
+    return { error: `--update rewrites the baseline from the working tree; run it without ${out.staged ? "--staged" : "--since"}` };
   if (out.allowGrowth !== null && !out.noGrowthVs) return { error: "--allow-growth only goes with --no-growth-vs" };
   if (out.allowGrowth !== null && out.allowGrowth.trim() === "") return { error: "--allow-growth needs a non-empty reason" };
+  if (out.allowSwap !== null && out.allowSwap.trim() === "") return { error: "--allow-swap needs a non-empty reason" };
   return out;
 }
 
@@ -113,7 +137,7 @@ function findUp(start, names) {
 
 const posix = (p) => p.split(sep).join("/");
 
-/** `git …` in `cwd` → stdout, or null when git fails (not a repo, unknown ref, no HEAD). */
+/** `git …` in `cwd` → stdout, or null when git fails (not a repo, unknown ref, no such blob). */
 function git(cwd, ...argv) {
   try {
     return execFileSync("git", ["-c", "core.quotePath=false", ...argv], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
@@ -123,6 +147,41 @@ function git(cwd, ...argv) {
 }
 
 const entryLine = (e) => `${e.file} ${bucketOf(e)} "${e.subject}" ×${e.count}`;
+
+/**
+ * Findings and other messages of ESLint `results`, with subjects from `collector`.
+ * Every stapel/* report is a finding, at error or at warn: a config that lowers
+ * a canon rule to warn cannot take it out of the ratchet.
+ */
+function collect(results, collector, root) {
+  const out = { findings: [], others: [], notes: [], warnLevel: 0, fallback: 0 };
+  const subjectFor = (r, m) => {
+    const rule = m.ruleId.slice(m.ruleId.indexOf("/") + 1);
+    const list = collector.subjects.get(subjectKey(posix(r.filePath), rule, m.line, m.column, m.messageId));
+    if (list && list.length > 0) return list.shift();
+    out.fallback += 1;
+    return m.messageId ?? "message";
+  };
+  for (const r of results) {
+    const file = posix(relative(root, r.filePath));
+    for (const m of r.messages) {
+      if (m.fatal || (m.ruleId === null && m.severity === 2)) out.others.push(`${file}:${m.line}:${m.column} ${m.message}`);
+      else if (m.ruleId === null) out.notes.push(`${file}:${m.line}:${m.column} ${m.message}`);
+      else if (m.ruleId.startsWith("stapel/")) {
+        if (m.severity === 1) out.warnLevel += 1;
+        out.findings.push({ rule: m.ruleId, file, subject: subjectFor(r, m), line: m.line, message: m.message });
+      } else if (m.severity === 2) out.others.push(`${file}:${m.line}:${m.column} ${m.message} (${m.ruleId})`);
+    }
+    // A finding silenced by an eslint-disable comment is still held, in its own bucket.
+    for (const m of r.suppressedMessages ?? []) {
+      if (m.ruleId?.startsWith("stapel/"))
+        out.findings.push({ rule: m.ruleId, file, subject: subjectFor(r, m), suppressed: true, line: m.line, message: m.message });
+    }
+  }
+  return out;
+}
+
+const ignoredOnly = (r) => r.messages.length === 1 && r.messages[0].ruleId === null && /ignored/i.test(r.messages[0].message);
 
 async function main() {
   const opts = args(process.argv.slice(2), process.env);
@@ -139,21 +198,35 @@ async function main() {
   const shown = posix(relative(cwd, baselinePath)) || BASELINE;
   const rootArg = posix(relative(cwd, root)) || ".";
   const updateCommand = `npx stapel-lint-ratchet --update${opts.baseline ? ` --baseline ${shown}` : ""}${rootArg !== "." ? ` ${rootArg}` : ""}`;
+  const inGit = git(root, "rev-parse", "--is-inside-work-tree")?.trim() === "true";
+  const hasHead = inGit && git(root, "rev-parse", "--verify", "-q", "HEAD") !== null;
+  if ((opts.staged || opts.since) && !inGit) {
+    console.error(`stapel-lint-ratchet: ${opts.staged ? "--staged" : "--since"} needs a git work tree`);
+    return 2;
+  }
+  if (opts.since && git(root, "rev-parse", "--verify", "-q", `${opts.since}^{commit}`) === null) {
+    console.error(`stapel-lint-ratchet: --since: ${opts.since} is not a commit here`);
+    return 2;
+  }
 
+  // Under --staged the baseline is the one the commit will carry: the index's.
+  let baselineText = null;
+  if (opts.staged) {
+    baselineText = git(root, "show", `:./${basename(baselinePath)}`);
+    if (baselineText === null && existsSync(baselinePath))
+      console.log(`stapel-lint-ratchet: ${shown} is not in the index; the commit carries no baseline`);
+  } else if (existsSync(baselinePath)) baselineText = readFileSync(baselinePath, "utf8");
   let baseline = { schema: SCHEMA, entries: new Map() };
-  if (existsSync(baselinePath)) {
+  if (baselineText !== null) {
     try {
-      baseline = parse(readFileSync(baselinePath, "utf8"), shown);
+      baseline = parse(baselineText, shown);
     } catch (error) {
       console.error(`stapel-lint-ratchet: ${error.message}`);
       return 2;
     }
   }
   const legacy = baseline.schema !== SCHEMA;
-  const inGit = git(root, "rev-parse", "--is-inside-work-tree")?.trim() === "true";
-  const hasHead = inGit && git(root, "rev-parse", "--verify", "-q", "HEAD") !== null;
 
-  const collector = armCollector();
   const eslint = new ESLint({ cwd, errorOnUnmatchedPattern: false });
   /** ESLint would lint this file (a config matches it and nothing ignores it). */
   const lintable = async (abs) => {
@@ -168,27 +241,24 @@ async function main() {
   // ── What to lint ────────────────────────────────────────────────────────
   const partial = opts.staged || opts.paths.length > 0;
   let paths = opts.paths.length > 0 ? opts.paths : ["."];
+  let stagedFiles = null; // --staged: baseline-relative files whose index blobs are linted
   let full = null; // the reason a partial run became a full one
+  const indexFiles = opts.staged ? new Set((git(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) : null;
   if (opts.staged) {
-    if (!inGit) {
-      console.error("stapel-lint-ratchet: --staged needs a git work tree");
-      return 2;
-    }
-    const staged = nameStatus(git(root, "diff", "--cached", "--name-status", "-M", "-z", "--relative") ?? "");
     const baselineRel = posix(relative(root, baselinePath));
     const files = [];
-    for (const s of staged) {
+    for (const s of nameStatus(git(root, "diff", "--cached", "--name-status", "-M", "-z", "--relative") ?? "")) {
       if (s.path === baselineRel || s.from === baselineRel) full ??= `${baselineRel} is staged`;
       else if (s.status === "D" || s.status === "R") {
         const gone = s.status === "D" ? s.path : s.from;
         if (await lintable(join(root, gone))) full ??= `${gone} is ${s.status === "D" ? "deleted" : "renamed"}`;
         if (s.status === "R" && (await lintable(join(root, s.path)))) files.push(s.path);
-      } else if (existsSync(join(root, s.path)) && (await lintable(join(root, s.path)))) files.push(s.path);
+      } else if (await lintable(join(root, s.path))) files.push(s.path);
     }
-    paths = files.map((f) => posix(relative(cwd, join(root, f))));
-    if (paths.length === 0 && !full) {
+    stagedFiles = files;
+    if (files.length === 0 && !full) {
       console.log("stapel-lint-ratchet: no lintable file is staged; nothing to check");
-      return gate(opts, root, baselinePath, shown);
+      return gate(opts, root, baselinePath, shown, baselineText);
     }
   } else if (opts.paths.length > 0) {
     const listed = [];
@@ -207,11 +277,12 @@ async function main() {
     paths = listed;
     if (paths.length === 0 && regularOnly && !full) {
       console.log(`stapel-lint-ratchet: none of the ${opts.paths.length} listed file(s) is lintable; nothing to check`);
-      return gate(opts, root, baselinePath, shown);
+      return gate(opts, root, baselinePath, shown, null);
     }
   }
   if (partial && !full) {
-    const gone = [...baseline.entries.values()].find((e) => !existsSync(join(root, e.file)));
+    const present = (file) => (indexFiles ? indexFiles.has(file) : existsSync(join(root, file)));
+    const gone = [...baseline.entries.values()].find((e) => !present(e.file));
     if (gone) full = `${gone.file}, held in ${shown}, no longer exists`;
   }
   // Migrating rewrites every entry, so it sees every file (also from a subdirectory).
@@ -220,60 +291,40 @@ async function main() {
   if (full) {
     console.log(`stapel-lint-ratchet: full run (${full})`);
     paths = [rootArg];
+    if (opts.staged) {
+      stagedFiles = [];
+      for (const f of indexFiles) if (await lintable(join(root, f))) stagedFiles.push(f);
+    }
   }
 
+  const collector = armCollector();
   let results;
   try {
-    results = await eslint.lintFiles(paths);
+    if (opts.staged) {
+      // The commit's content: each staged file's index blob, linted under its real path.
+      results = [];
+      for (const f of stagedFiles) {
+        const text = git(root, "show", `:./${f}`);
+        if (text !== null) results.push(...(await eslint.lintText(text, { filePath: join(root, f) })));
+      }
+    } else results = await eslint.lintFiles(paths);
   } catch (error) {
     console.error(`stapel-lint-ratchet: ESLint failed: ${error.message}`);
     return 2;
   } finally {
     disarmCollector();
   }
-  const checked = results.filter(
-    (r) => !(r.messages.length === 1 && r.messages[0].ruleId === null && /ignored/i.test(r.messages[0].message))
-  );
-  console.log(`checked ${checked.length} files`);
+  const checked = results.filter((r) => !ignoredOnly(r));
+  console.log(`checked ${checked.length} files${opts.staged ? " (staged content)" : ""}`);
   if (checked.length === 0) {
     console.error("stapel-lint-ratchet: zero files checked — the gate saw nothing (wrong path or an ignore that covers everything)");
     return 2;
   }
 
-  let fallbackSubjects = 0;
-  const subjectFor = (r, m) => {
-    const rule = m.ruleId.slice(m.ruleId.indexOf("/") + 1);
-    const list = collector.subjects.get(subjectKey(posix(r.filePath), rule, m.line, m.column, m.messageId));
-    if (list && list.length > 0) return list.shift();
-    fallbackSubjects += 1;
-    return m.messageId ?? "message";
-  };
-
-  // Every stapel/* report is a finding, at error or at warn: a config that
-  // lowers a canon rule to warn cannot take it out of the ratchet.
-  const findings = [];
-  const others = [];
-  const notes = [];
-  let warnLevel = 0;
-  for (const r of checked) {
-    const file = posix(relative(root, r.filePath));
-    for (const m of r.messages) {
-      if (m.fatal || (m.ruleId === null && m.severity === 2)) others.push(`${file}:${m.line}:${m.column} ${m.message}`);
-      else if (m.ruleId === null) notes.push(`${file}:${m.line}:${m.column} ${m.message}`);
-      else if (m.ruleId.startsWith("stapel/")) {
-        if (m.severity === 1) warnLevel += 1;
-        findings.push({ rule: m.ruleId, file, subject: subjectFor(r, m), line: m.line, message: m.message });
-      } else if (m.severity === 2) others.push(`${file}:${m.line}:${m.column} ${m.message} (${m.ruleId})`);
-    }
-    // A finding silenced by an eslint-disable comment is still held, in its own bucket.
-    for (const m of r.suppressedMessages ?? []) {
-      if (m.ruleId?.startsWith("stapel/"))
-        findings.push({ rule: m.ruleId, file, subject: subjectFor(r, m), suppressed: true, line: m.line, message: m.message });
-    }
-  }
-  if (fallbackSubjects > 0)
+  const { findings, others, notes, warnLevel, fallback } = collect(checked, collector, root);
+  if (fallback > 0)
     console.warn(
-      `stapel-lint-ratchet: ${fallbackSubjects} finding(s) without a recorded subject (keyed by messageId): the config loads another copy of @stapel/eslint-plugin than this bin`
+      `stapel-lint-ratchet: ${fallback} finding(s) without a recorded subject (keyed by messageId): the config loads another copy of @stapel/eslint-plugin than this bin`
     );
   if (warnLevel > 0)
     console.log(`stapel-lint-ratchet: ${warnLevel} warn-level stapel/* finding(s) counted as findings (the ratchet holds every stapel/* rule as an error)`);
@@ -286,21 +337,71 @@ async function main() {
 
   // Only what this run looked at is compared: entries of files outside the
   // linted paths are neither stale nor rewritten.
-  const roots = paths.map((p) => {
-    const rel = posix(relative(root, resolve(cwd, p)));
-    return rel.startsWith("..") ? "" : rel;
-  });
+  const roots = opts.staged
+    ? full
+      ? [""]
+      : stagedFiles
+    : paths.map((p) => {
+        const rel = posix(relative(root, resolve(cwd, p)));
+        return rel.startsWith("..") ? "" : rel;
+      });
   const scoped = new Map([...baseline.entries].filter(([, e]) => inScope(e.file, roots)));
   const kept = [...baseline.entries.values()].filter((e) => !inScope(e.file, roots));
 
-  // A finding on a line the change added is new whatever its key holds (a swap).
-  let added = () => false;
-  if (partial && inGit && !legacy) {
-    if (hasHead) {
-      const lines = addedLines(git(root, "diff", "HEAD", "-U0", "-M", "--no-color", "--no-ext-diff", "--relative") ?? "");
-      added = (f) => lines.get(f.file)?.has(f.line) ?? false;
-    } else console.log("stapel-lint-ratchet: no HEAD commit yet; added lines are not told apart");
-  }
+  // ── Swaps: findings the change wrote, paired per hunk against the file's previous version ──
+  const swaps = new Set();
+  const diffArgs = opts.staged ? ["diff", "--cached", ...DIFF] : opts.since ? ["diff", opts.since, ...DIFF] : opts.paths.length > 0 && hasHead ? ["diff", "HEAD", ...DIFF] : null;
+  const baseRev = opts.since ?? "HEAD";
+  if (diffArgs && opts.staged && !hasHead) console.log("stapel-lint-ratchet: no HEAD commit yet; swaps are not told apart");
+  else if (diffArgs && !opts.update && !legacy) {
+    const hunks = parseHunks(git(root, ...diffArgs) ?? "");
+    const byFile = new Map();
+    for (const f of findings) if (hunks.has(f.file)) (byFile.get(f.file) ?? byFile.set(f.file, []).get(f.file)).push(f);
+    for (const [file, target] of byFile) {
+      const fileDiff = hunks.get(file);
+      const touched = fileDiff.hunks.some((h) => h.added.some((a) => target.some((t) => t.line === a.line)));
+      if (!touched) continue;
+      let base = [];
+      const text = fileDiff.from && (opts.since || hasHead) ? git(root, "show", `${baseRev}:./${fileDiff.from}`) : null;
+      if (text !== null) {
+        const baseCollector = armCollector();
+        try {
+          base = collect(await eslint.lintText(text, { filePath: join(root, file) }), baseCollector, root).findings;
+        } finally {
+          disarmCollector();
+        }
+      }
+      for (const f of unpairedAdded(target, base, fileDiff)) swaps.add(f);
+    }
+    // What the change accepted into the baseline (its count there grew against
+    // the baseline at the diff's base; the no-growth gate polices that) is not
+    // a swap: as many of a key's written findings as its count grew are held.
+    if (swaps.size > 0) {
+      const atBase = git(root, "show", `${opts.staged ? "HEAD" : baseRev}:./${basename(baselinePath)}`);
+      let before = { schema: SCHEMA, entries: new Map() };
+      try {
+        if (atBase !== null) before = parse(atBase, `${shown}@base`);
+      } catch {
+        /* an unreadable old baseline accepts nothing */
+      }
+      const sameFormat = before.schema === SCHEMA;
+      const beforeEntries = sameFormat ? before.entries : coarseEntries(before.entries);
+      const grown = new Map();
+      for (const [k, e] of baseline.entries) {
+        const was = beforeEntries.get(sameFormat ? k : keyString(coarse(e)))?.count ?? 0;
+        if (e.count > was) grown.set(k, e.count - was);
+      }
+      for (const f of [...swaps].sort((a, b) => b.line - a.line)) {
+        const k = keyString(f);
+        const n = grown.get(k) ?? 0;
+        if (n > 0) {
+          grown.set(k, n - 1);
+          swaps.delete(f);
+        }
+      }
+    }
+  } else if (opts.paths.length > 0 && inGit && !hasHead) console.log("stapel-lint-ratchet: no HEAD commit yet; swaps are not told apart");
+  const isSwap = (f) => swaps.has(f);
 
   let failed = false;
   if (legacy)
@@ -325,41 +426,42 @@ async function main() {
     );
   }
 
-  const { fresh, stale } = compare(keyed, held, added);
+  const { fresh, stale } = compare(keyed, held, isSwap);
   const renames = new Map();
   if (inGit) {
     for (const s of nameStatus(git(root, "diff", "--cached", "--name-status", "-M", "-z", "--relative") ?? ""))
       if (s.status === "R") renames.set(s.from, s.path);
     if (hasHead)
-      for (const s of nameStatus(git(root, "diff", "HEAD", "--name-status", "-M", "-z", "--relative") ?? ""))
+      for (const s of nameStatus(git(root, "diff", opts.since ?? "HEAD", "--name-status", "-M", "-z", "--relative") ?? ""))
         if (s.status === "R") renames.set(s.from, s.path);
   }
-  // Fresh findings on added lines are never a move: the change wrote them.
-  const movable = fresh.filter((f) => !added(f));
-  const paired = pairMoves(entriesOf(movable), stale, renames);
-  // What is left new once the moves are taken out (findings on added lines always).
+  // Swaps are never a move: the change wrote them.
+  const paired = pairMoves(entriesOf(fresh.filter((f) => !isSwap(f))), stale, renames);
   const budget = entryMap(paired.grown);
   const freshLeft = fresh.filter((f) => {
-    if (added(f)) return true;
+    if (isSwap(f)) return true;
     const b = budget.get(keyString(f));
     if (!b || b.count === 0) return false;
     b.count -= 1;
     return true;
   });
+  const deleted = (e) => (existsSync(join(root, e.file)) ? "" : " (file deleted)");
 
   if (opts.update) {
     for (const m of paired.moves) console.log(`  ~ moved ${m.from} → ${m.to} ${bucketOf(m)} "${m.subject}" ×${m.count}`);
     if (freshLeft.length > 0) {
-      const addedEntries = entriesOf(freshLeft);
       const migrating = legacy ? ` (migrating ${shown} from format ${baseline.schema}: these (rule, file) totals grew)` : "";
-      const head = opts.acceptNew
-        ? `stapel-lint-ratchet: --accept-new adds ${freshLeft.length} finding(s) to ${shown}${migrating}:`
-        : `stapel-lint-ratchet: --update would ADD ${freshLeft.length} finding(s) to ${shown}${migrating}; it only shrinks or restates. Fix them, or accept them explicitly with --update --accept-new:`;
-      (opts.acceptNew ? console.log : console.error)(head);
-      for (const a of addedEntries) (opts.acceptNew ? console.log : console.error)(`  + ${entryLine(a)}`);
-      if (!opts.acceptNew) return 1;
+      if (!opts.acceptNew) {
+        console.error(
+          `stapel-lint-ratchet: --update would ADD ${freshLeft.length} finding(s) to ${shown}${migrating}; it only shrinks or restates. Fix them, or accept them explicitly with --update --accept-new:`
+        );
+        for (const a of entriesOf(freshLeft)) console.error(`  + ${entryLine(a)}`);
+        return 1;
+      }
+      console.log(`stapel-lint-ratchet: --accept-new adds ${freshLeft.length} finding(s) to ${shown}${migrating}:`);
+      for (const a of entriesOf(freshLeft)) console.log(`  + ${entryLine(a)}`);
     }
-    for (const s of paired.shrunk) console.log(`  - ${entryLine(s)}`);
+    for (const s of paired.shrunk) console.log(`  - ${entryLine(s)}${deleted(s)}`);
     // Entries of files that no longer exist leave the baseline in any run.
     const keptLive = kept.filter((e) => {
       if (existsSync(join(root, e.file))) return true;
@@ -369,35 +471,56 @@ async function main() {
     if (legacy) console.log(`stapel-lint-ratchet: migrated ${shown} from format ${baseline.schema} to ${SCHEMA}`);
     writeFileSync(baselinePath, render(findings, legacy ? [] : keptLive));
     console.log(`stapel-lint-ratchet: wrote ${shown} (${findings.length + (legacy ? 0 : keptLive.reduce((n, e) => n + e.count, 0))} findings)`);
-    return (await gate(opts, root, baselinePath, shown)) || (failed ? 1 : 0);
+    return (await gate(opts, root, baselinePath, shown, null)) || (failed ? 1 : 0);
   }
 
-  if (fresh.length > 0) {
+  // --allow-swap lets through only what the count holds: a finding beyond the
+  // key's count is new by count, whatever the diff says.
+  const swapsAllowed = [];
+  if (opts.allowSwap !== null) {
+    const n = new Map();
+    for (const f of keyed) n.set(keyString(f), (n.get(keyString(f)) ?? 0) + 1);
+    const surplus = new Map([...n].map(([k, c]) => [k, Math.max(0, c - (held.get(k)?.count ?? 0))]));
+    const freshPerKey = new Map();
+    for (const f of fresh) freshPerKey.set(keyString(f), [...(freshPerKey.get(keyString(f)) ?? []), f]);
+    for (const [k, list] of freshPerKey) swapsAllowed.push(...list.filter(isSwap).slice(0, Math.max(0, list.length - (surplus.get(k) ?? 0))));
+  }
+  const failing = fresh.filter((f) => !swapsAllowed.includes(f));
+  if (failing.length > 0) {
     failed = true;
-    console.error(`stapel-lint-ratchet: ${fresh.length} new finding(s) the baseline does not hold:`);
-    for (const f of fresh) console.error(`  ${f.file}:${f.line} ${bucketOf(f)} ${f.message}${added(f) ? " (on a line this change added)" : ""}`);
+    console.error(`stapel-lint-ratchet: ${failing.length} new finding(s) the baseline does not hold:`);
+    for (const f of failing)
+      console.error(`  ${f.file}:${f.line} ${bucketOf(f)} ${f.message}${isSwap(f) ? " (written by this change: nothing of its key left the same hunk)" : ""}`);
+    if (failing.some(isSwap))
+      console.error(
+        '  A finding the change wrote cannot enter the baseline (its count holds): fix it, or let it pass visibly with --allow-swap "<reason>".'
+      );
+  }
+  if (swapsAllowed.length > 0) {
+    console.log(`stapel-lint-ratchet: ${swapsAllowed.length} finding(s) written by this change ALLOWED (--allow-swap): ${opts.allowSwap.trim()}`);
+    for (const f of swapsAllowed) console.log(`  ${f.file}:${f.line} ${bucketOf(f)} ${f.message}`);
   }
   if (stale.length > 0) {
     failed = true;
     console.error(`stapel-lint-ratchet: ${stale.length} baseline entr(y/ies) no longer occur — shrink the baseline with \`${updateCommand}\`:`);
-    for (const s of stale) console.error(`  ${entryLine(s)}${existsSync(join(root, s.file)) ? "" : " (file deleted)"}`);
+    for (const s of stale) console.error(`  ${entryLine(s)}${deleted(s)}`);
   }
   if (paired.moves.length > 0) {
     console.error(`stapel-lint-ratchet: ${paired.moves.length} of these look moved, not new; \`${updateCommand}\` restates them:`);
     for (const m of paired.moves) console.error(`  ~ ${m.from} → ${m.to} ${bucketOf(m)} "${m.subject}" ×${m.count}`);
   }
-  const gated = await gate(opts, root, baselinePath, shown);
+  const gated = await gate(opts, root, baselinePath, shown, opts.staged ? baselineText : null);
   if (gated === 2) return 2;
   if (!failed && gated === 0) console.log("stapel-lint-ratchet: OK");
   return failed || gated ? 1 : 0;
 }
 
 /**
- * The no-growth gate: the baseline on disk against its version at
- * `opts.noGrowthVs`. → 0 pass (or growth allowed), 1 growth, 2 an unknown ref
- * or a malformed baseline.
+ * The no-growth gate: the baseline (`nowText`, else the file on disk) against
+ * its version at `opts.noGrowthVs`. → 0 pass (or growth allowed), 1 growth,
+ * 2 an unknown ref or a malformed baseline.
  */
-async function gate(opts, root, baselinePath, shown) {
+async function gate(opts, root, baselinePath, shown, nowText) {
   if (!opts.noGrowthVs) return 0;
   const ref = opts.noGrowthVs;
   if (git(root, "rev-parse", "--verify", "-q", `${ref}^{commit}`) === null) {
@@ -413,7 +536,8 @@ async function gate(opts, root, baselinePath, shown) {
   let now;
   try {
     was = parse(atRef, `${shown}@${ref}`);
-    now = existsSync(baselinePath) ? parse(readFileSync(baselinePath, "utf8"), shown) : { schema: SCHEMA, entries: new Map() };
+    const text = nowText ?? (existsSync(baselinePath) ? readFileSync(baselinePath, "utf8") : null);
+    now = text !== null ? parse(text, shown) : { schema: SCHEMA, entries: new Map() };
   } catch (error) {
     console.error(`stapel-lint-ratchet: ${error.message}`);
     return 2;

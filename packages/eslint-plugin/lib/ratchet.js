@@ -13,9 +13,10 @@
 //     is held in its own bucket (`suppressed: true`), so a disable comment
 //     cannot add a finding the baseline does not hold;
 //   - a finding beyond what the baseline holds for its key fails (the newest
-//     by line when a key is partly held); so does a finding on a line the
-//     change ADDED (`added`), even when the key's count holds — that is a
-//     swap, one finding fixed and another written;
+//     by line when a key is partly held); in a diff-aware run so does a
+//     finding the change WROTE (`unpairedAdded`: on an added line, paired with
+//     no finding of the same key on the removed lines of its hunk), even when
+//     the key's count holds — a swap, one finding fixed and another written;
 //   - a baseline entry that occurs fewer times than held fails too, until the
 //     file is rewritten (`--update`): a fixed finding must shrink the file;
 //   - `--update` only shrinks or restates (a moved file's entries included);
@@ -102,7 +103,7 @@ export function coarseEntries(entries) {
 
 /**
  * → { fresh: finding[], stale: [{ ...key, count }] }.
- * `added(finding)` → true when the finding sits on a line the change added:
+ * `added(finding)` → true when the change wrote the finding (unpairedAdded):
  * such a finding is new whatever its key holds; the held count covers the
  * others (oldest first).
  */
@@ -203,53 +204,84 @@ export function inScope(file, roots) {
 }
 
 /**
- * Parses `git diff -U0` output → Map(file → Set(line)) of the lines the change
- * ADDED, net of moves: an added line whose trimmed text equals a removed line
- * of the same file (a moved or re-indented line) is not added.
+ * Parses `git diff -U0 -M` output → Map(new path → { from: old path | null, hunks:
+ * [{ removed: [{ line, text }], added: [{ line, text }] }] }), old line numbers
+ * on the removed side, new ones on the added side, text trimmed.
  */
-export function addedLines(diff) {
+export function parseHunks(diff) {
   const out = new Map();
-  let file = null;
-  let removed = [];
-  let added = [];
-  let next = 0;
-  const flush = () => {
-    if (file === null) return;
-    const pool = new Map();
-    for (const text of removed) pool.set(text, (pool.get(text) ?? 0) + 1);
-    const lines = new Set();
-    for (const { line, text } of added) {
-      const n = pool.get(text) ?? 0;
-      if (n > 0 && text !== "") pool.set(text, n - 1);
-      else lines.add(line);
-    }
-    out.set(file, lines);
-  };
+  let entry = null;
   let header = false;
+  let from = null;
+  let hunk = null;
+  let oldNext = 0;
+  let newNext = 0;
+  const unquote = (name) => name.replace(/^"(.*)"$/, "$1");
   for (const raw of diff.split("\n")) {
     if (raw.startsWith("diff --git ")) {
-      flush();
-      file = null;
-      removed = [];
-      added = [];
       header = true;
+      entry = null;
+      from = null;
+    } else if (header && raw.startsWith("--- ")) {
+      const name = unquote(raw.slice(4));
+      from = name === "/dev/null" ? null : name.replace(/^a\//, "");
     } else if (header && raw.startsWith("+++ ")) {
-      const name = raw.slice(4).replace(/^"(.*)"$/, "$1");
-      file = name === "/dev/null" ? null : name.replace(/^b\//, "");
+      const name = unquote(raw.slice(4));
+      if (name !== "/dev/null") {
+        entry = { from, hunks: [] };
+        out.set(name.replace(/^b\//, ""), entry);
+      }
     } else if (raw.startsWith("@@")) {
       header = false;
-      const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
-      if (m) next = Number(m[1]);
-    } else if (header) {
-      // index / mode / rename / `---` lines of the file header
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+      if (m && entry) {
+        oldNext = Number(m[1]);
+        newNext = Number(m[2]);
+        hunk = { removed: [], added: [] };
+        entry.hunks.push(hunk);
+      } else hunk = null;
+    } else if (header || !hunk) {
+      // index / mode / rename lines of a file header; a deleted file's hunks
     } else if (raw.startsWith("+")) {
-      added.push({ line: next, text: raw.slice(1).trim() });
-      next += 1;
+      hunk.added.push({ line: newNext++, text: raw.slice(1).trim() });
     } else if (raw.startsWith("-")) {
-      removed.push(raw.slice(1).trim());
+      hunk.removed.push({ line: oldNext++, text: raw.slice(1).trim() });
     }
   }
-  flush();
+  return out;
+}
+
+const pairKey = (f) => `${f.rule}\t${f.subject}\t${f.suppressed ? "s" : ""}`;
+
+/**
+ * The findings the change WROTE: of `target` (the file's findings now), those on
+ * an added line that no finding of `base` (the file before the change) on a
+ * removed line of the same hunk pairs with by key — a touched, re-wrapped or
+ * renamed line keeps its findings, a line that brings a new element does not.
+ * Left over after the hunks, an added finding still pairs with a removed one of
+ * the same key whose line has the same text (a block moved elsewhere in the
+ * file). → Set of `target` findings.
+ */
+export function unpairedAdded(target, base, fileDiff) {
+  const leftAdded = [];
+  const leftRemoved = [];
+  for (const h of fileDiff.hunks) {
+    const addedText = new Map(h.added.map((a) => [a.line, a.text]));
+    const removedText = new Map(h.removed.map((r) => [r.line, r.text]));
+    const removed = base.filter((f) => removedText.has(f.line)).map((f) => ({ f, text: removedText.get(f.line) }));
+    for (const f of target.filter((t) => addedText.has(t.line)).sort((a, b) => a.line - b.line)) {
+      const i = removed.findIndex((r) => pairKey(r.f) === pairKey(f));
+      if (i >= 0) removed.splice(i, 1);
+      else leftAdded.push({ f, text: addedText.get(f.line) });
+    }
+    leftRemoved.push(...removed);
+  }
+  const out = new Set();
+  for (const a of leftAdded) {
+    const i = leftRemoved.findIndex((r) => pairKey(r.f) === pairKey(a.f) && r.text === a.text && a.text !== "");
+    if (i >= 0) leftRemoved.splice(i, 1);
+    else out.add(a.f);
+  }
   return out;
 }
 

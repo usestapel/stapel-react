@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addedLines, growth, nameStatus, pairMoves, parse } from "../lib/ratchet.js";
+import { growth, nameStatus, pairMoves, parse, parseHunks, unpairedAdded } from "../lib/ratchet.js";
 
 const BIN = fileURLToPath(new URL("../bin/stapel-lint-ratchet.js", import.meta.url));
 const PLUGIN = fileURLToPath(new URL("../index.js", import.meta.url));
@@ -312,24 +312,6 @@ describe("--staged and file lists", () => {
     return p;
   }
 
-  it("a swap on the same element (count holds) is new when its line was added", async () => {
-    const p = await adopted();
-    p.write("src/s.jsx", screen(`    <button onClick={() => drop()} />`));
-    p.git("add", "src/s.jsx");
-    const staged = await p.run("--staged");
-    expect(staged.code).toBe(1);
-    expect(staged.out).toContain("(on a line this change added)");
-    expect((await p.run("src/s.jsx")).code).toBe(1);
-    // Inversion: a full run has no diff to read, and the count holds.
-    expect((await p.run()).code).toBe(0);
-    // A moved (re-indented) line is not added.
-    p.git("reset", "-q");
-    p.git("checkout", "--", ".");
-    p.write("src/s.jsx", `\n\n${screen(`        <button onClick={() => save()} />`)}`);
-    p.git("add", "src/s.jsx");
-    expect((await p.run("--staged")).code).toBe(0);
-  });
-
   it("nothing lintable staged is a pass; the baseline staged is a full run", async () => {
     const p = await adopted();
     p.write("README.md", "changed\n");
@@ -366,6 +348,9 @@ describe("--staged and file lists", () => {
     expect(listed.code).toBe(1);
     expect(listed.out).toContain("src/t.jsx, held in lint-baseline.json, no longer exists");
     expect((await p.run("--update")).code).toBe(0);
+    // The hook reads the staged baseline: the shrink counts once it is staged.
+    expect((await p.run("--staged")).code).toBe(1);
+    p.git("add", "lint-baseline.json");
     expect((await p.run("--staged")).code).toBe(0);
   });
 
@@ -375,6 +360,216 @@ describe("--staged and file lists", () => {
     const r = await runIn(join(p.dir, "src"), {});
     expect(r.code).toBe(1);
     expect(r.out).toContain("`npx stapel-lint-ratchet --update ..`");
+  });
+});
+
+describe("swaps: per-hunk pairing against the file's previous version", () => {
+  // Two components, each holding findings; the baseline is committed.
+  const BASE = [
+    "export const A = ({ save }) => (",
+    "  <section>",
+    '    <button onClick={() => save()} data-testid="a-save" />',
+    "  </section>",
+    ");",
+    "",
+    "export const B = ({ drop }) => (",
+    "  <section>",
+    '    <div onClick={() => drop()} data-testid="b-drop" />',
+    "  </section>",
+    ");",
+    "",
+  ].join("\n");
+
+  async function committed(text = BASE) {
+    const p = gitProject();
+    p.write("src/s.jsx", text);
+    expect((await p.run("--update", "--accept-new")).code).toBe(0);
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "adopt");
+    return p;
+  }
+  const stage = (p, text) => {
+    p.write("src/s.jsx", text);
+    p.git("add", "src/s.jsx");
+  };
+
+  it("a className added beside a held data-testid is a touch, not a new finding", async () => {
+    const p = await committed();
+    stage(p, BASE.replace('data-testid="a-save" />', 'data-testid="a-save" className="primary" />'));
+    const r = await p.run("--staged");
+    expect(r.out).toContain("stapel/no-literal-testid: held 2 (was 2)");
+    expect(r.code).toBe(0);
+    expect((await p.run("src/s.jsx")).code).toBe(0);
+  });
+
+  it("a multi-line re-wrap of the JSX (a formatter) keeps every finding", async () => {
+    const p = await committed();
+    stage(
+      p,
+      BASE.replace('    <button onClick={() => save()} data-testid="a-save" />', '    <button\n      onClick={() => save()}\n      data-testid="a-save"\n    />').replace(
+        '    <div onClick={() => drop()} data-testid="b-drop" />',
+        '    <div\n      onClick={() => drop()}\n      data-testid="b-drop"\n    />'
+      )
+    );
+    expect((await p.run("--staged")).code).toBe(0);
+  });
+
+  it("a variable renamed on a line holding findings keeps them", async () => {
+    const p = await committed();
+    stage(p, BASE.replaceAll("save", "persist").replace('"a-persist"', '"a-save"'));
+    expect((await p.run("--staged")).code).toBe(0);
+  });
+
+  it("fixing one finding on a line keeps the others held; the fix only shrinks the baseline", async () => {
+    const p = await committed();
+    stage(p, BASE.replace(' data-testid="a-save"', ""));
+    const r = await p.run("--staged");
+    expect(r.code).toBe(1);
+    expect(r.out).not.toContain("new finding");
+    expect(r.out).toContain('"literal:data-testid|a-save" ×1');
+    expect((await p.run("--update")).code).toBe(0);
+    p.git("add", "lint-baseline.json");
+    expect((await p.run("--staged")).code).toBe(0);
+  });
+
+  it("a pure reorder of components is not a swap", async () => {
+    const p = await committed();
+    const [a, b] = BASE.split("\n\n");
+    stage(p, `${b}\n\n${a}\n`);
+    expect((await p.run("--staged")).code).toBe(0);
+  });
+
+  it("a swap fails: a held element removed in one place, a new one of the same key written in another", async () => {
+    const p = await committed();
+    stage(
+      p,
+      BASE.replace('    <button onClick={() => save()} data-testid="a-save" />\n', "    <span />\n").replace(
+        "    <div onClick={() => drop()}",
+        '    <button onClick={() => drop()} data-testid="a-save" />\n    <div onClick={() => drop()}'
+      )
+    );
+    const r = await p.run("--staged");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("2 new finding(s)");
+    expect(r.out).toContain("written by this change");
+    // Inversion: a full run has no diff, and every count holds.
+    expect((await p.run()).code).toBe(0);
+    // --allow-swap lets it through, visibly; an empty reason is a usage error.
+    expect((await p.run("--staged", "--allow-swap", " ")).code).toBe(2);
+    const allowed = await p.run("--staged", "--allow-swap", "moved into B, ticket 7");
+    expect(allowed.code).toBe(0);
+    expect(allowed.out).toContain("ALLOWED (--allow-swap): moved into B, ticket 7");
+  });
+
+  it("a swap whose line text equals a removed line elsewhere still fails when the keys do not pair", async () => {
+    const multi = BASE.replace("    <button onClick={() => save()}", "    <div\n      onClick={() => save()}\n    />\n    <button");
+    const p = await committed(multi);
+    // The multi-line <div onClick> leaves A; a <button> with the same onClick line text arrives in B.
+    stage(
+      p,
+      multi.replace("    <div\n      onClick={() => save()}\n    />\n", "").replace("    <div onClick={() => drop()}", "    <button\n      onClick={() => save()}\n    />\n    <div onClick={() => drop()}")
+    );
+    const r = await p.run("--staged");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("written by this change");
+  });
+
+  it("--allow-swap never covers a finding beyond the count", async () => {
+    const p = await committed();
+    stage(p, `${BASE}export const C = () => <p data-testid="c" />;\n`);
+    const r = await p.run("--staged", "--allow-swap", "reason");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("1 new finding(s)");
+  });
+
+  it("a new finding accepted into the staged baseline is not a swap", async () => {
+    const p = await committed();
+    stage(p, `${BASE}export const C = () => <p data-testid="c" />;\n`);
+    expect((await p.run("--update", "--accept-new")).code).toBe(0);
+    p.git("add", "lint-baseline.json");
+    expect((await p.run("--staged")).code).toBe(0);
+    // …and the growth stays visible to the no-growth gate.
+    expect((await p.run("--staged", "--no-growth-vs", "HEAD")).code).toBe(1);
+  });
+
+  it("--since <ref> gives CI the same swap gate on a full run", async () => {
+    const p = await committed();
+    p.git("checkout", "-q", "-b", "feature");
+    stage(
+      p,
+      BASE.replace('    <button onClick={() => save()} data-testid="a-save" />\n', "    <span />\n").replace(
+        "    <div onClick={() => drop()}",
+        '    <button onClick={() => drop()} data-testid="a-save" />\n    <div onClick={() => drop()}'
+      )
+    );
+    p.git("commit", "-q", "-m", "swap");
+    const base = p.git("merge-base", "main", "HEAD").trim();
+    const r = await p.run("--since", base, "--no-growth-vs", base);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("written by this change");
+    expect((await p.run()).code).toBe(0);
+    expect((await p.run("--since", "no-such-ref")).code).toBe(2);
+    expect((await p.run("--since", base, "src")).code).toBe(2);
+  });
+});
+
+describe("--staged reads the index, not the working tree", () => {
+  async function committed() {
+    const p = gitProject();
+    p.write("src/s.jsx", screen(`    <div data-testid="save" />`));
+    expect((await p.run("--update", "--accept-new")).code).toBe(0);
+    p.git("add", "-A");
+    p.git("commit", "-q", "-m", "adopt");
+    return p;
+  }
+
+  it("a violation staged but reverted in the working tree fails", async () => {
+    const p = await committed();
+    p.write("src/s.jsx", screen(`    <div data-testid="save" />\n    <div data-testid="more" />`));
+    p.git("add", "src/s.jsx");
+    p.write("src/s.jsx", screen(`    <div data-testid="save" />`));
+    const r = await p.run("--staged");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("checked 1 files (staged content)");
+    expect(r.out).toContain("1 new finding(s)");
+    // Inversion: the working tree (a path list) is clean.
+    expect((await p.run("src/s.jsx")).code).toBe(0);
+  });
+
+  it("a clean staged change passes while the working tree holds an unstaged violation", async () => {
+    const p = await committed();
+    p.write("src/s.jsx", screen(`    <div data-testid="save" />\n    <span />`));
+    p.git("add", "src/s.jsx");
+    p.write("src/s.jsx", screen(`    <div data-testid="save" />\n    <span />\n    <div data-testid="more" />`));
+    expect((await p.run("--staged")).code).toBe(0);
+    expect((await p.run("src/s.jsx")).code).toBe(1);
+  });
+
+  it("the baseline is the staged one: an unstaged --update does not let a stale baseline through", async () => {
+    const p = await committed();
+    p.write("src/s.jsx", screen(`    <span />`));
+    p.git("add", "src/s.jsx");
+    expect((await p.run("--update")).code).toBe(0);
+    const r = await p.run("--staged");
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("no longer occur");
+    p.git("add", "lint-baseline.json");
+    expect((await p.run("--staged")).code).toBe(0);
+  });
+
+  it("--update with --staged or --since is a usage error", async () => {
+    const p = await committed();
+    expect((await p.run("--update", "--staged")).code).toBe(2);
+    expect((await p.run("--update", "--since", "HEAD")).code).toBe(2);
+  });
+
+  it("--update marks the entries of a deleted file", async () => {
+    const p = await committed();
+    rmSync(join(p.dir, "src/s.jsx"));
+    p.write("src/t.jsx", "export const t = 1;\n");
+    const r = await p.run("--update");
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('- src/s.jsx stapel/no-literal-testid "literal:data-testid|save" ×1 (file deleted)');
   });
 });
 
@@ -412,21 +607,41 @@ describe("warnings, inert rules and disable directives", () => {
 });
 
 describe("ratchet lib", () => {
-  it("addedLines: added lines net of moved ones; header lines are not content", () => {
+  it("parseHunks: old and new line numbers per hunk; header lines are not content", () => {
     const diff = [
-      "diff --git a/src/a.js b/src/a.js",
+      "diff --git a/src/a.js b/src/b.js",
+      "similarity index 90%",
+      "rename from src/a.js",
+      "rename to src/b.js",
       "--- a/src/a.js",
-      "+++ b/src/a.js",
+      "+++ b/src/b.js",
       "@@ -3 +3 @@",
       "-  old();",
       "+  fresh();",
       "@@ -10,0 +11,2 @@",
-      "+    moved();",
+      "+    added();",
       "+++x",
-      "@@ -20 +21,0 @@",
-      "-moved();",
     ].join("\n");
-    expect([...addedLines(diff).get("src/a.js")].sort((a, b) => a - b)).toEqual([3, 12]);
+    const f = parseHunks(diff).get("src/b.js");
+    expect(f.from).toBe("src/a.js");
+    expect(f.hunks).toEqual([
+      { removed: [{ line: 3, text: "old();" }], added: [{ line: 3, text: "fresh();" }] },
+      { removed: [], added: [{ line: 11, text: "added();" }, { line: 12, text: "++x" }] },
+    ]);
+  });
+
+  it("unpairedAdded: pairs by key within a hunk, across hunks only with the same line text", () => {
+    const k = (line, subject = "s") => ({ rule: "r", file: "f", subject, line });
+    const diff = { hunks: [{ removed: [{ line: 2, text: "a" }], added: [{ line: 2, text: "b" }] }, { removed: [{ line: 9, text: "x" }], added: [{ line: 20, text: "x" }] }] };
+    // Same key in the same hunk: a touch.
+    expect(unpairedAdded([k(2)], [k(2)], diff).size).toBe(0);
+    // Another key in the same hunk: written.
+    expect(unpairedAdded([k(2, "t")], [k(2)], diff).size).toBe(1);
+    // Across hunks: the same key AND the same text (a moved line).
+    expect(unpairedAdded([k(20)], [k(9)], diff).size).toBe(0);
+    expect(unpairedAdded([k(20)], [k(2)], diff).size).toBe(1);
+    // A finding on a line the change did not add is never in question.
+    expect(unpairedAdded([k(5)], [], diff).size).toBe(0);
   });
 
   it("nameStatus reads renames", () => {

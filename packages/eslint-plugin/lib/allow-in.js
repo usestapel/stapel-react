@@ -1,8 +1,8 @@
-// `allowIn`: exempt the literals of NAMED top-level declarations in matching
-// files — a data table that is code by design (a character-folding map, the
-// server strings the code compares against), without switching a rule off
-// for the whole file. Anything outside the named declarations is checked as
-// before.
+// `allowIn`: exempt the literals of NAMED top-level data declarations in
+// matching files — a table that is code by design (a character-folding map,
+// the server strings the code compares against), without switching a rule off
+// for the whole file. Only a variable whose initialiser is data qualifies
+// (isDataInitializer); anything else in the file is checked as before.
 //
 //   allowIn: [{ files: "src/search/fold.ts", declarations: ["FOLD"] }]
 import { projectPath } from "./jsx.js";
@@ -33,7 +33,40 @@ export function allowedDeclarations(context, allowIn) {
   return names;
 }
 
-/** The name of the top-level declaration `node` sits in (`const NAME = …`, `function NAME`, exported too), or null. */
+/**
+ * True when `init` is a data table: an object or array literal, possibly
+ * through `as const` / `satisfies` / a type assertion, or `new Set(…)` /
+ * `new Map(…)` / `Object.freeze(…)` of one. A function, class or component is
+ * never data: naming one would exempt all the copy it renders.
+ */
+export function isDataInitializer(init) {
+  if (!init) return false;
+  switch (init.type) {
+    case "ObjectExpression":
+    case "ArrayExpression":
+      return true;
+    case "TSAsExpression":
+    case "TSSatisfiesExpression":
+    case "TSTypeAssertion":
+    case "TSNonNullExpression":
+      return isDataInitializer(init.expression);
+    case "NewExpression":
+      return (
+        init.callee.type === "Identifier" &&
+        ["Set", "Map", "ReadonlySet", "ReadonlyMap"].includes(init.callee.name) &&
+        (init.arguments.length === 0 || isDataInitializer(init.arguments[0]))
+      );
+    case "CallExpression": {
+      const c = init.callee;
+      const frozen = c.type === "MemberExpression" && c.object.type === "Identifier" && c.object.name === "Object" && c.property.name === "freeze";
+      return frozen && isDataInitializer(init.arguments[0]);
+    }
+    default:
+      return false;
+  }
+}
+
+/** The name of the top-level data declaration `node` sits in (`const NAME = { … }`, exported too), or null. */
 export function topLevelDeclarationName(node) {
   let child = node;
   let parent = node.parent;
@@ -42,15 +75,11 @@ export function topLevelDeclarationName(node) {
     parent = parent.parent;
   }
   if (!parent) return null;
-  let decl = child;
-  if (decl.type === "ExportNamedDeclaration" || decl.type === "ExportDefaultDeclaration") decl = decl.declaration;
-  if (!decl) return null;
-  if (decl.type === "VariableDeclaration") {
-    const declarator = decl.declarations.find((d) => d.range[0] <= node.range[0] && node.range[1] <= d.range[1]);
-    return declarator?.id.type === "Identifier" ? declarator.id.name : null;
-  }
-  if (["FunctionDeclaration", "ClassDeclaration", "TSEnumDeclaration"].includes(decl.type)) return decl.id?.name ?? null;
-  return null;
+  const decl = child.type === "ExportNamedDeclaration" ? child.declaration : child;
+  if (decl?.type !== "VariableDeclaration") return null;
+  const declarator = decl.declarations.find((d) => d.range[0] <= node.range[0] && node.range[1] <= d.range[1]);
+  if (!declarator || declarator.id.type !== "Identifier" || !isDataInitializer(declarator.init)) return null;
+  return declarator.id.name;
 }
 
 /** True when `node` lies inside one of `names` (a Set from allowedDeclarations). */

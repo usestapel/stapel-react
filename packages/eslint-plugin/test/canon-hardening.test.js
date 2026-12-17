@@ -59,7 +59,8 @@ describe("canonConfig: every stapel/* rule at error", () => {
 describe("no-hardcoded-text option allowIn", () => {
   const allowIn = [
     { files: "src/search/fold.ts", declarations: ["FOLD"] },
-    { files: ["**/api/errors.ts"], declarations: ["SERVER_MESSAGES", "isQuota"] },
+    { files: ["**/api/errors.ts"], declarations: ["SERVER_MESSAGES", "QUOTA", "isQuota"] },
+    { files: ["**/Banner.tsx"], declarations: ["Banner"] },
   ];
   const options = [{ nonAscii: true, textPositions: "extended", allowIn }];
   tsxTester().run("stapel/no-hardcoded-text", hardcoded, {
@@ -68,11 +69,15 @@ describe("no-hardcoded-text option allowIn", () => {
       { code: `export const FOLD = { "ё": "е", "Ё": "Е" };`, filename: FOLD_FILE, options },
       // Server strings the code compares against, in a named const and a named function.
       { code: `const SERVER_MESSAGES = ["Пользователь не найден"];`, filename: "/p/src/api/errors.ts", options },
-      { code: `export function isQuota(m) { return m === "Превышена квота"; }`, filename: "/p/src/api/errors.ts", options },
+      { code: `export const QUOTA = new Set(["Превышена квота"]) satisfies ReadonlySet<string>;`, filename: "/p/src/api/errors.ts", options },
+      { code: `const SERVER_MESSAGES = { notFound: "Пользователь не найден" } as const;`, filename: "/p/src/api/errors.ts", options },
     ],
     invalid: [
       // Another declaration in the same file is checked.
       { code: `export const FOLD = { "ё": "е" };\nexport const LABEL = "Поиск";`, filename: FOLD_FILE, options, errors: [{ messageId: "nonAscii" }] },
+      // A named function or component is not a data table: its copy stays checked.
+      { code: `export function isQuota(m) { return m === "Превышена квота"; }`, filename: "/p/src/api/errors.ts", options, errors: [{ messageId: "nonAscii" }] },
+      { code: `export const Banner = () => <p>Привет</p>;`, filename: "/p/src/Banner.tsx", options, errors: [{ messageId: "nonAscii" }] },
       // The named declaration in a file the glob does not match is checked.
       { code: `export const FOLD = { "ё": "е" };`, filename: join(process.cwd(), "src/other/fold.ts"), options, errors: [{ messageId: "nonAscii" }] },
       // Without the option (the inversion) the table is reported.
