@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { renderHook } from "@testing-library/react";
@@ -177,24 +177,37 @@ describe("seam violations are assertable", () => {
   const pkg = resolve(here, "..");
   const require = createRequire(import.meta.url);
   const vitestBin = join(dirname(require.resolve("vitest/package.json")), "vitest.mjs");
-  const runFixture = (hook: "on" | "off") =>
-    spawnSync(process.execPath, [vitestBin, "run", "--config", "test/fixtures/vitest.violations.config.ts"], {
-      cwd: pkg,
-      env: { ...process.env, STAPEL_FIXTURE_HOOK: hook, NODE_ENV: "test", NO_COLOR: "1", FORCE_COLOR: "0" },
-      encoding: "utf8",
+  // Asynchronous on purpose: a synchronous spawn blocks this worker's event
+  // loop for the whole nested run, and vitest's RPC to the worker times out.
+  const runFixture = (hook: "on" | "off"): Promise<{ status: number | null; output: string }> =>
+    new Promise((done, fail) => {
+      const child = spawn(
+        process.execPath,
+        [vitestBin, "run", "--config", "test/fixtures/vitest.violations.config.ts"],
+        {
+          cwd: pkg,
+          env: { ...process.env, STAPEL_FIXTURE_HOOK: hook, NODE_ENV: "test", NO_COLOR: "1", FORCE_COLOR: "0" },
+        }
+      );
+      let output = "";
+      child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+      child.on("error", fail);
+      child.on("close", (status) => {
+        done({ status, output });
+      });
     });
 
-  it("a suite with failOnViolations(afterEach) fails the test whose click broke the seam; without it that test passes", () => {
-    const hooked = runFixture("on");
-    const hookedOut = hooked.stdout + hooked.stderr;
+  it("a suite with failOnViolations(afterEach) fails the test whose click broke the seam; without it that test passes", async () => {
+    const [hooked, bare] = await Promise.all([runFixture("on"), runFixture("off")]);
+    const hookedOut = hooked.output;
     expect(hooked.status).toBe(1);
     expect(hookedOut).toMatch(/Tests\s+1 failed/);
     expect(hookedOut).toContain("seam violation(s)");
     // Without the hook the test itself is green: the throw inside the React
     // event handler surfaces at most as an unattributed run error (vitest),
     // or nowhere (jest prints it to the virtual console).
-    const bare = runFixture("off");
-    expect(bare.stdout + bare.stderr).toMatch(/Tests\s+1 passed/);
+    expect(bare.output).toMatch(/Tests\s+1 passed/);
   }, 60_000);
 
   it("violations() lists, expectNoViolations() throws once and clears", () => {
