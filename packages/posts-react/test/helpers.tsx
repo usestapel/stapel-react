@@ -71,10 +71,10 @@ export function refusal(status: number, code: string, params: Record<string, unk
   return [status, { localizable_error: code, error: code, params }];
 }
 
-const NEW = { name: "new", label: "New", terminal: false, stops_due: false };
-const IN_WORK = { name: "in_work", label: "In work", terminal: false, stops_due: false };
-const ON_HOLD = { name: "on_hold", label: "On hold", terminal: false, stops_due: true };
-const DONE = { name: "done", label: "Done", terminal: true, stops_due: false };
+const NEW = { name: "new", label: "New", terminal: false, stops_due: false, finished: false };
+const IN_WORK = { name: "in_work", label: "In work", terminal: false, stops_due: false, finished: false };
+const ON_HOLD = { name: "on_hold", label: "On hold", terminal: false, stops_due: true, finished: false };
+const DONE = { name: "done", label: "Done", terminal: true, stops_due: false, finished: true };
 const TO_IN_WORK = { ...IN_WORK, note: "optional" as const };
 const TO_DONE = { ...DONE, note: "required" as const };
 
@@ -88,6 +88,9 @@ export const REQUEST_KIND: PostKind = {
   audience: false,
   discussion: true,
   extra: "none",
+  read: "post",
+  reach_default: "scope",
+  author_changes_reach: true,
   lifecycle: { name: "requests", initial: "new", states: [NEW, IN_WORK, ON_HOLD, DONE] },
   can_write: true,
   can_publish: false,
@@ -145,6 +148,8 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     status_reason: null,
     status_note: "",
     extra: null,
+    reach: "scope",
+    reach_editable: false,
     ...overrides,
   };
 }

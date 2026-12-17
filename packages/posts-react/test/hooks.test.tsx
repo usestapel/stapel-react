@@ -19,6 +19,7 @@ import {
   useDeletePost,
   useMovePublication,
   useOpenDiscussion,
+  useSetPostReach,
   usePost,
   usePostAssignees,
   usePostAssignments,
@@ -353,6 +354,56 @@ describe("edits, moves, assignment, discussion", () => {
       ["POST", "posts/7/discussion/", undefined],
     ]);
     expect(room).toEqual({ conversation_id: "c-1", created: true });
+  });
+});
+
+describe("per-post reach (stapel-posts 0.4.0)", () => {
+  it("useSetPostReach posts the value, settles the post and refetches the history", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    queryClient.setQueryData(postsQueryKeys.post(7), makePost({ reach_editable: true }));
+    const { result } = renderHook(() => useSetPostReach(), {
+      wrapper: wrapperFor(
+        { "POST posts/7/reach/": makePost({ reach: "author", reach_editable: true }) },
+        calls,
+        { queryClient }
+      ),
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ postId: 7, reach: "author" });
+    });
+    expect(calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", "posts/7/reach/", { reach: "author" }],
+    ]);
+    expect(queryClient.getQueryData<Post>(postsQueryKeys.post(7))?.reach).toBe("author");
+  });
+
+  it("a refusal rejects with the backend code and leaves the cached post alone", async () => {
+    const calls: Call[] = [];
+    const queryClient = makeClient();
+    queryClient.setQueryData(postsQueryKeys.post(7), makePost());
+    const { result } = renderHook(() => useSetPostReach(), {
+      wrapper: wrapperFor(
+        { "POST posts/7/reach/": refusal(400, "error.400.posts_reach_not_allowed") },
+        calls,
+        { queryClient }
+      ),
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ postId: 7, reach: "author" }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error?.code).toBe("error.400.posts_reach_not_allowed");
+    expect(queryClient.getQueryData<Post>(postsQueryKeys.post(7))?.reach).toBe("scope");
+  });
+
+  it("usePosts sends finished= as a boolean flag", async () => {
+    const calls: Call[] = [];
+    const { result } = renderHook(() => usePosts({ finished: false, limit: 5 }), {
+      wrapper: wrapperFor({ "GET posts/": page([makePost()], null) }, calls),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls[0]?.query.get("finished")).toBe("false");
   });
 });
 

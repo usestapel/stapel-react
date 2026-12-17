@@ -14,6 +14,7 @@ import type {
   PostCreateOutcome,
   PostDiscussion,
   PostPage,
+  PostReach,
   PostStatus,
   PostUpdateBody,
 } from "../api/types.js";
@@ -371,6 +372,33 @@ export function useAssignPost(): UseMutationResult<Post, StapelApiError, AssignP
     onSuccess: (post) => {
       settlePost(queryClient, post);
       void queryClient.invalidateQueries({ queryKey: postsQueryKeys.assignments(post.id) });
+    },
+  });
+}
+
+export interface SetPostReachVariables {
+  readonly postId: number;
+  /** `scope` or `author`. */
+  readonly reach: PostReach;
+}
+
+/**
+ * `POST posts/{id}/reach/` — change who reads the post (a kind with read
+ * policy `post`; offer it only while `post.reach_editable`). The current
+ * value is a no-op. A value outside `scope | author` answers 400
+ * `posts_reach_invalid`, a kind without per-post reach 400
+ * `posts_reach_not_allowed`. The answer replaces the post everywhere it is
+ * cached and the post's history (`axis=reach`) is refetched; a card the
+ * viewer can no longer read leaves the lists on the refetch.
+ */
+export function useSetPostReach(): UseMutationResult<Post, StapelApiError, SetPostReachVariables> {
+  const api = usePostsApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars) => api.setReach(vars.postId, { reach: vars.reach }),
+    onSuccess: (post) => {
+      settlePost(queryClient, post);
+      void queryClient.invalidateQueries({ queryKey: postsQueryKeys.histories(post.id) });
     },
   });
 }

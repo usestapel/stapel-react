@@ -1,6 +1,6 @@
 # @stapel/posts-react 0.2.2
 
-Headless React flow pair for stapel-posts (contract >=0.2 <0.3) — business + state, zero visual opinion.
+Headless React flow pair for stapel-posts (contract >=0.4 <0.5) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -17,7 +17,7 @@ verification-403 interception, i18n engine, analytics facade, TanStack Query lay
 api (typed client) · model (hooks, session) · flows (machines) · headless · i18n
 
 ## Documented flows (flows.json — canonical id, steps, endpoints)
-- posts.publish: GET /posts/api/v1/posts/, GET /posts/api/v1/posts/kinds/, GET /posts/api/v1/posts/audience/, POST /posts/api/v1/posts/, GET /posts/api/v1/posts/<int:post_id>/, POST /posts/api/v1/posts/<int:post_id>/publication/, PATCH /posts/api/v1/posts/<int:post_id>/, DELETE /posts/api/v1/posts/<int:post_id>/, POST /posts/api/v1/posts/<int:post_id>/discussion/
+- posts.publish: GET /posts/api/v1/posts/, GET /posts/api/v1/posts/kinds/, GET /posts/api/v1/posts/audience/, POST /posts/api/v1/posts/, GET /posts/api/v1/posts/<int:post_id>/, POST /posts/api/v1/posts/<int:post_id>/publication/, PATCH /posts/api/v1/posts/<int:post_id>/, DELETE /posts/api/v1/posts/<int:post_id>/, POST /posts/api/v1/posts/<int:post_id>/discussion/, POST /posts/api/v1/posts/<int:post_id>/reach/
 - posts.track: POST /posts/api/v1/posts/<int:post_id>/transition/, POST /posts/api/v1/posts/<int:post_id>/assign/, GET /posts/api/v1/posts/<int:post_id>/history/, GET /posts/api/v1/posts/<int:post_id>/assignments/, GET /posts/api/v1/posts/<int:post_id>/assignees/
 
 ## Operations (typed; use the named op, never a path string)
@@ -35,6 +35,7 @@ Paths are relative to `/posts/api/v1/`.
 - posts_list: GET /posts/
 - posts_partial_update: PATCH /posts/{post_id}/
 - posts_publication_create: POST /posts/{post_id}/publication/
+- posts_reach_create: POST /posts/{post_id}/reach/
 - posts_retrieve: GET /posts/{post_id}/
 - posts_transition_create: POST /posts/{post_id}/transition/
 
@@ -50,6 +51,7 @@ Paths are relative to `/posts/api/v1/`.
 - usePostAssignments (query) → assignments : UseQueryResult<readonly PostAssignment[], StapelApiError>
 - usePostHistory (query) → history : UseQueryResult<readonly PostStateChange[], StapelApiError>
 - usePostKinds (query) → kinds : UseQueryResult<readonly PostKind[], StapelApiError>
+- useSetPostReach (mutation) → setReach : UseMutationResult<Post, StapelApiError, SetPostReachVariables>
 - useTransitionPost (mutation) → transition : UseMutationResult< Post, StapelApiError, TransitionPostVariables >
 - useUpdatePost (mutation) → update : UseMutationResult< Post, StapelApiError, UpdatePostVariables, { readonly previous: Post | undefined } >
 
@@ -57,7 +59,7 @@ Paths are relative to `/posts/api/v1/`.
 - usePosts(options?: UsePostsOptions — 1 optional) → PostsQueryResult
 
 ## Errors (render t(code, params); UX from remediation)
-76 keys (full catalog: manifest.json §errors). By remediation: fix_input 41 · retry 16 · wait_and_retry 8 · verify 5 · contact_support 3 · reauthenticate 2 · bug 1.
+79 keys (full catalog: manifest.json §errors). By remediation: fix_input 44 · retry 16 · wait_and_retry 8 · verify 5 · contact_support 3 · reauthenticate 2 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -87,7 +89,7 @@ Param-bearing keys (interpolation slots matter):
   auto-instrumented flow funnels below)
 
 ## Flow funnels (auto-instrumented: flow.<id>.<step> {phase})
-- flow.posts.publish.<step> — 12 documented step(s)
+- flow.posts.publish.<step> — 14 documented step(s)
 - flow.posts.track.<step> — 8 documented step(s)
 
 ```tsx
