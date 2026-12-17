@@ -141,8 +141,8 @@ preset):
 2. **No hardcoded string.** `no-hardcoded-text` with `nonAscii: true` (any
    literal holding a letter outside ASCII, in any position, `.ts` included) and
    `textPositions: "extended"` (ASCII copy in every text position, short
-   capitalised words and copy keys of antd option / item / column objects
-   included); `no-mock-import` (product code cannot import from `fixtures/`,
+   capitalised words, copy keys of antd option / item / column objects and
+   English default texts of i18n calls included); `no-mock-import` (product code cannot import from `fixtures/`,
    `mocks/`, `__mocks__/`, `seed/`, `*.fixture.*`, `*.mock.*`, so copy cannot
    hide in a fixture).
 3. **English only in code and comments.** `no-cyrillic-source` with
@@ -163,7 +163,7 @@ Carve-outs are by path, and each turns off only what lives there by design
 | Files | Off |
 |---|---|
 | resource data files: `.ts` / `.js` / `.json` (and `.mts`, `.cts`, `.mjs`, `.cjs`) under `**/i18n/**`, `**/locales/**`, `**/scenarios/**` — a `.tsx` / `.jsx` component there is product code | `no-hardcoded-text`, `no-mock-import`; rule 3 checks comments and identifiers only |
-| mocks: `**/fixtures/**`, `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*` / `seed.*`, `*.fixture.*`, `*.mock.*` | the above, `no-raw-colors`, `no-literal-testid` (and `tailwind-token-classes`) |
+| mocks: `**/fixtures/**`, `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*`, `*.fixture.*`, `*.mock.*` | the above, `no-raw-colors`, `no-literal-testid` (and `tailwind-token-classes`) |
 | tests: `*.test.*`, `*.spec.*`, `test/`, `tests/`, `__tests__/`, e2e files | the above, `interaction-through-seam`, `event-literal-meta` |
 
 A language switcher in `i18n/` is still a screen: its handlers, ids and

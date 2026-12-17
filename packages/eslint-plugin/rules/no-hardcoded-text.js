@@ -13,11 +13,17 @@
 //       (TEXT_ATTRS), arguments of the text sinks (`toast.*`, `message.*`,
 //       `notification.*`) and `document.title = …`; reached only through
 //       rendered slots (contextOf): a comparison operand, a `?:` test, a case
-//       test or the object of a member call is read, not shown.
+//       test or the object of a member access is read, not shown. Under
+//       `textPositions: "extended"` also the DEFAULT TEXT of an i18n call
+//       (a string argument after the key, `defaultValue` / `defaultMessage`
+//       of its options object), when it is ASCII: the resources hold the
+//       copy, English too. Non-English defaults are rule 3's
+//       (no-cyrillic-source `literals`), not reported twice.
 //
-// Never reported: import / export sources, object keys, arguments of the i18n
-// functions (`settings.stapel.i18nFunctions`, default `t`, `i18n.t`,
-// `translate`, `formatMessage`), class strings, the technical attributes
+// Never reported: import / export sources, object keys, the key and the other
+// arguments of the i18n functions (`settings.stapel.i18nFunctions`, default
+// `t`, `i18n.t`, `translate`, `formatMessage`) but the default text above,
+// class strings, the technical attributes
 // (`data-*`, `id`, `key`, `type`, `role`, `name`, `href`, `to`, `src`, …),
 // `defineEvent` / `defineMark` metadata, literals matching
 // `^[a-z0-9_.:\-/#]+$`; under (b) only, ASCII arguments of `console.*` and
@@ -118,6 +124,8 @@ export const TEXT_KEYS = new Set([
 const TEXT_SINKS = new Set(["toast", "message", "notification"]);
 const SINK_KEYS = new Set(["content", "message", "description", "title"]);
 const DEFAULT_I18N = ["t", "i18n.t", "translate", "formatMessage"];
+/** Keys of an i18n call's options object whose value is a default text. */
+const DEFAULT_KEYS = new Set(["defaultValue", "defaultMessage"]);
 const DECLARERS = new Set(["defineEvent", "defineMark"]);
 const TECHNICAL_LITERAL = /^[a-z0-9_.:\-/#]+$/;
 const LETTER = /\p{L}/u;
@@ -192,6 +200,8 @@ export default {
     messages: {
       hardcoded:
         'Hardcoded user-facing text "{{text}}". Add an i18n key and render it via t("<key>") instead of a literal. Convention: @stapel/core/llms.txt §i18n.',
+      i18nDefault:
+        'Default text "{{text}}" in an i18n call. The resources hold the copy in every language, English too; drop the default and add the key to the resources. stapel/no-hardcoded-text',
       nonAscii:
         'Non-ASCII text "{{text}}" in source. Copy lives in the i18n resources (t("<key>")); mock data in a fixtures / mocks file. stapel/no-hardcoded-text',
     },
@@ -203,6 +213,10 @@ export default {
     const i18nFns = new Set(settings.i18nFunctions ?? DEFAULT_I18N);
     const nonAscii = options.nonAscii === true;
     const extended = options.textPositions === "extended";
+    const isI18nCall = (call) => {
+      const name = call?.type === "CallExpression" ? calleeName(call.callee) : null;
+      return Boolean(name) && (i18nFns.has(name) || i18nFns.has(name.slice(name.lastIndexOf(".") + 1)));
+    };
 
     function classicPosition(node) {
       if (node.type !== "Literal") return false;
@@ -235,6 +249,7 @@ export default {
       let blocked = false; // the walk crossed a slot whose value is read, not rendered
       let objectText = false; // the value of a copy key (label, title, …) of an object literal
       let ascii = false; // exempt only when the text is ASCII
+      let defaultVia = null; // the `defaultValue` / `defaultMessage` property of an i18n call's options
       const result = () => ({ textPosition: textPosition && !blocked, ascii });
       while (parent) {
         switch (parent.type) {
@@ -277,6 +292,10 @@ export default {
             // key's value (`value`, `key`, `status`) is read, not shown.
             const key = parent.key.type === "Identifier" ? parent.key.name : String(parent.key.value);
             const call = parent.parent?.parent;
+            if (!parent.computed && DEFAULT_KEYS.has(key) && isI18nCall(call) && call.arguments.includes(parent.parent)) {
+              defaultVia = parent;
+              break;
+            }
             const sinkKey =
               call?.type === "CallExpression" && SINK_KEYS.has(key) && isSink(calleeName(call.callee));
             if (sinkKey) textPosition = true;
@@ -311,7 +330,17 @@ export default {
             const name = calleeName(parent.callee);
             if (name) {
               const last = name.slice(name.lastIndexOf(".") + 1);
-              if (i18nFns.has(name) || i18nFns.has(last)) return { skip: true };
+              if (i18nFns.has(name) || i18nFns.has(last)) {
+                // The key is code. A default text — a string argument after
+                // the key, or `defaultValue` / `defaultMessage` of an options
+                // object — is copy held in code (extended only; non-English
+                // defaults are rule 3's, no-cyrillic-source `literals`).
+                const isDefault =
+                  parent.type === "CallExpression" &&
+                  !blocked &&
+                  (defaultVia ? defaultVia.parent === child : child !== parent.arguments[0] && child.type !== "ObjectExpression");
+                return extended && isDefault ? { textPosition: true, ascii, i18nDefault: true } : { skip: true };
+              }
               if (DECLARERS.has(name) || DECLARERS.has(last)) return { skip: true };
               if (parent.type === "CallExpression" && name.startsWith("console.")) ascii = true;
               if (parent.type === "NewExpression" && /Error$/.test(name)) ascii = true;
@@ -359,6 +388,10 @@ export default {
       const isJsxText = node.type === "JSXText";
       const where = isJsxText ? { textPosition: true, ascii: false } : contextOf(node);
       if (where.skip) return;
+      if (where.i18nDefault) {
+        if (!NON_ASCII_LETTER.test(text) && (looksLikeProse(text) || isCopyWord(text))) report(node, text, "i18nDefault");
+        return;
+      }
       const textPosition = isJsxText || (extended ? where.textPosition : classicPosition(node));
       // A technical literal (`a.b`, `loading...`, `close`) is exempt outside
       // text positions; in one (extended), what is shown is copy.

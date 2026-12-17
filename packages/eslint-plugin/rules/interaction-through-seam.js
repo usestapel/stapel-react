@@ -281,6 +281,27 @@ export default {
       return null;
     }
 
+    /** The binding a component function is declared as (`function Row`, `const Row = memo(…)`), or null. */
+    function componentVariable(fn) {
+      const name = componentName(fn);
+      if (!name) return null;
+      let decl = fn;
+      if (fn.type !== "FunctionDeclaration") {
+        decl = fn.parent;
+        while (decl?.type === "CallExpression") decl = decl.parent;
+      }
+      return source.getDeclaredVariables(decl).find((v) => v.name === name) ?? null;
+    }
+
+    /** The binding `name` refers to where `node` stands (lexical scope, not the file's names). */
+    function bindingAt(name, node) {
+      for (let scope = source.getScope(node); scope; scope = scope.upper) {
+        const v = scope.set.get(name);
+        if (v) return v;
+      }
+      return null;
+    }
+
     // ── shared value checks ────────────────────────────────────────────────
 
     /** Why a handler value needs no report: a literal, a forwarded parameter, decorative, from the seam. */
@@ -424,9 +445,9 @@ export default {
 
     // ── seam calls ─────────────────────────────────────────────────────────
 
-    /** Leaf components of this file that count a forwarded prop through ix: name -> Set(prop). */
+    /** Leaf components of this file that count a forwarded prop through ix: binding -> Set(prop). */
     const leafCounts = new Map();
-    /** Caller elements to check against leafCounts at the end: [{ opening, el, props: [[name, node]] }]. */
+    /** Caller elements to check against leafCounts at the end: [{ el, props: [[name, node]], at }]. */
     const callers = [];
     /** Forwarded, unchecked props handed to a component: reported unless that component counts the prop. */
     const pendingForwards = [];
@@ -464,11 +485,11 @@ export default {
         for (const p of h.properties) {
           if (p.type !== "Property") continue;
           const fn = forwardedParamFunction(p.value);
-          const name = fn && componentName(fn);
+          const binding = fn && componentVariable(fn);
           const prop = fn && forwardedPropName(p.value);
-          if (name && prop) {
-            if (!leafCounts.has(name)) leafCounts.set(name, new Set());
-            leafCounts.get(name).add(prop);
+          if (binding && prop) {
+            if (!leafCounts.has(binding)) leafCounts.set(binding, new Set());
+            leafCounts.get(binding).add(prop);
           }
         }
       }
@@ -597,7 +618,7 @@ export default {
         };
         // A same-file component that counts this prop itself is the leaf:
         // decided once every component of the file has been read.
-        if (/^[A-Z]/.test(el) && shownAs === el) pendingForwards.push({ el, prop, descriptor });
+        if (/^[A-Z]/.test(el) && shownAs === el) pendingForwards.push({ el, prop, descriptor, at: reportNode });
         else context.report(descriptor);
         return true;
       }
@@ -762,7 +783,7 @@ export default {
             const e = a.type === "JSXAttribute" && a.value?.type === "JSXExpressionContainer" ? a.value.expression : null;
             if (n && e && seam.value(e)) props.push([n, a]);
           }
-          if (props.length > 0) callers.push({ el, props });
+          if (props.length > 0) callers.push({ el, props, at: node });
         }
 
         if (checkOverflow) {
@@ -852,12 +873,14 @@ export default {
       },
 
       "Program:exit"() {
-        for (const { el, prop, descriptor } of pendingForwards) {
-          if (!leafCounts.get(el)?.has(prop)) context.report(descriptor);
+        // The component an element names is the binding in scope there: a
+        // nested local component shadowing a top-level one is another leaf.
+        for (const { el, prop, descriptor, at } of pendingForwards) {
+          if (!leafCounts.get(bindingAt(el, at))?.has(prop)) context.report(descriptor);
         }
         // A caller's ix and the same file's leaf ix on one forwarded prop.
-        for (const { el, props } of callers) {
-          const leaf = leafCounts.get(el);
+        for (const { el, props, at } of callers) {
+          const leaf = leafCounts.get(bindingAt(el, at));
           if (!leaf) continue;
           for (const [prop, at] of props) {
             if (leaf.has(prop))
