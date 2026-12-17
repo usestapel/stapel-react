@@ -86,7 +86,7 @@
 // `SkinTheme` that IS in the file but does not ENCLOSE the dialog element,
 // which no ancestor-in-file heuristic can see. A rule earns its place when the
 // substrate cannot state the rule for itself; this one now can.
-import { isDefaultSkin, isTestPath, normalizedFilename } from "../lib/jsx.js";
+import { isDefaultSkin, isTestPath, normalizedFilename, projectPath } from "../lib/jsx.js";
 
 const DIALOG_COMPONENTS = new Set(["Modal", "Drawer"]);
 const CONFIRM_COMPONENTS = ["Popconfirm"];
@@ -137,7 +137,7 @@ export default {
     // desktop modal from a product repo exactly as it does from a skin.
     if ((options.scope ?? "all") === "default-skin" && !isDefaultSkin(path)) return {};
     // A dialog fixture's job is to BE the forbidden shape.
-    if (isTestPath(path)) return {};
+    if (isTestPath(projectPath(context))) return {};
 
     const allowed = new Set(options.allowNavigationDrawer ?? []);
     const base = path.slice(path.lastIndexOf("/") + 1);

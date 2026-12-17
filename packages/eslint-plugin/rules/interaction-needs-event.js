@@ -35,13 +35,13 @@
 // is both.
 import { stapelSettings } from "../lib/data.js";
 import {
-  COMPONENT_ONLY_PROPS,
   COMPONENT_PROPS,
-  DOM_CHANGE,
   GLOBAL_PROPS,
   HOOK_HANDLERS,
   HOTKEY_HOOKS,
   componentRow,
+  createClassifier,
+  isDecorativeHandler,
 } from "../lib/interactions.js";
 
 const DEFAULT_WRAPPERS = ["tracked", "trackedSubmit"];
@@ -93,38 +93,6 @@ function isTrackedCall(expr, wrappers) {
 function trackedCallOf(attr, wrappers) {
   const v = attr.value;
   return v && v.type === "JSXExpressionContainer" && isTrackedCall(v.expression, wrappers);
-}
-
-/** True if `fn`'s body does nothing but stopPropagation()/preventDefault(). */
-function isDecorativeHandler(fn) {
-  if (
-    !fn ||
-    (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression")
-  )
-    return false;
-  const isPlumbingCall = (node) =>
-    node &&
-    node.type === "CallExpression" &&
-    node.callee.type === "MemberExpression" &&
-    !node.callee.computed &&
-    node.callee.property.type === "Identifier" &&
-    (node.callee.property.name === "stopPropagation" ||
-      node.callee.property.name === "preventDefault");
-  const body = fn.body;
-  if (body.type === "CallExpression") return isPlumbingCall(body); // implicit return
-  if (body.type !== "BlockStatement") return false;
-  if (body.body.length === 0) return false;
-  return body.body.every(
-    (s) => s.type === "ExpressionStatement" && isPlumbingCall(s.expression)
-  );
-}
-
-/** Static `type` of an <input>: a string, or undefined when dynamic/absent-ly unknown. */
-function inputType(attributes) {
-  const attr = attributes.find((a) => attrName(a) === "type");
-  if (!attr) return "text"; // HTML default
-  const v = attrStringValue(attr);
-  return typeof v === "string" ? v.toLowerCase() : undefined;
 }
 
 export function createInteractionRule({ defaultScope = "all", legacyId = false } = {}) {
@@ -200,36 +168,7 @@ export function createInteractionRule({ defaultScope = "all", legacyId = false }
         return false;
       }
 
-      /** {kind, legacy} for `prop` on element `el`, or null. */
-      function classify(el, prop, attributes) {
-        if (ignore.has(prop)) return null;
-        const capture = prop.endsWith("Capture");
-        const base = capture ? prop.slice(0, -"Capture".length) : prop;
-        const mark = (row) =>
-          row ? { kind: row.kind, legacy: row.legacy === true && !capture } : null;
-        if (extra[base]) return mark(extra[base]);
-        const isDom = /^[a-z]/.test(el);
-        const row = isDom ? null : componentRow(el, componentTable);
-        // Leaf principle: a generic selection/action callback on one of the
-        // repo's own components is plumbing; it counts on DOM elements and on
-        // components of the explicit table.
-        const leafOk = (r) => !r.leaf || isDom || row !== null;
-        if (globalProps[base]) return leafOk(globalProps[base]) ? mark(globalProps[base]) : null;
-        if (isDom) {
-          if (base === "onChange" && el in DOM_CHANGE) {
-            if (el === "select") return { kind: "selection", legacy: false };
-            const type = inputType(attributes);
-            return type !== undefined && DOM_CHANGE.input.has(type)
-              ? { kind: "selection", legacy: false }
-              : null;
-          }
-          return null;
-        }
-        if (COMPONENT_ONLY_PROPS[base])
-          return leafOk(COMPONENT_ONLY_PROPS[base]) ? mark(COMPONENT_ONLY_PROPS[base]) : null;
-        if (row && Object.hasOwn(row, base)) return { kind: row[base], legacy: false };
-        return null;
-      }
+      const classify = createClassifier({ globalProps, extra, ignore, componentTable });
 
       function checkHookProperty(callee, prop, kind, valueNode) {
         if (!valueNode) return;

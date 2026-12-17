@@ -141,7 +141,7 @@ import {
   isColorProperty,
   isNamedColorValue,
 } from "../lib/colors.js";
-import { isDefaultSkin, isTestPath, normalizedFilename } from "../lib/jsx.js";
+import { isDefaultSkin, isTestPath, normalizedFilename, projectPath } from "../lib/jsx.js";
 
 /** Global twins of the shared single-match regexes, for scanning. */
 const HEX_G = new RegExp(HEX_RE.source, "g");
@@ -325,7 +325,7 @@ export default {
       include === null
         ? isDefaultSkin(filename)
         : include.some((fragment) => filename.includes(fragment));
-    if (!inScope || isTestPath(filename)) return {};
+    if (!inScope || isTestPath(projectPath(context))) return {};
 
     const sourceCode = context.sourceCode ?? context.getSourceCode();
 

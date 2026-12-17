@@ -1,0 +1,96 @@
+# `stapel/no-hardcoded-text`
+
+> User-facing text is an i18n key, never a literal (owner rule 2).
+
+- **Type:** problem
+- **Presets:** `recommended` / `strict` / `tailwind` (`error`, classic scope,
+  JSX files); `canon` (`error`, `{ nonAscii: true, textPositions: "extended" }`,
+  every source file). Off in test files; in `canon` also off in the resource
+  DATA files (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.json` under
+  `**/i18n/**`, `**/locales/**`, `**/scenarios/**` — only this rule and
+  `no-mock-import` are off there; a `.tsx` / `.jsx` component in those folders
+  is product code and is checked), the mock globs (`**/fixtures/**`,
+  `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*` / `seed.*`, `*.fixture.*`, `*.mock.*`)
+  and e2e files. `canon` also arms `stapel/no-mock-import`, so product code
+  cannot render copy imported from a fixture.
+- **Fixable:** no.
+
+## Two tests
+
+**(a) `nonAscii: true`.** Any string or template literal, and any JSX text,
+holding a letter outside ASCII (`\p{L}` minus `[A-Za-z]`), in any position. No
+prose heuristic: for a product whose copy is not English, this alone finds all
+of it — error tables, formatter patterns, config objects that no text position
+reaches. Mock data moves into a fixtures / mocks file; copy into the i18n
+resources.
+
+**(b) always.** ASCII text that reads as prose (a run of letters of any
+script with a space, or one word of four or more letters; a single camelCase
+or dotted token is a key, not copy) in a text position:
+
+- classic scope (default): JSX text, and string literals of `alt`, `title`,
+  `placeholder`, `aria-label`, `aria-description`, `aria-placeholder`,
+  `aria-valuetext`, `aria-roledescription`;
+- `textPositions: "extended"`: also JSX expression children (`{"…"}`, `{cond
+  ? "…" : "…"}`, `{busy && "…"}`, `{name ?? "…"}`, `{"Hello, " + name}`,
+  `` {`${n} items`} ``), template literals, the props `label`, `description`,
+  `helperText`, `hint`, `tooltip`, `caption`, `message`, `emptyText`,
+  `okText`, `cancelText`, `subtitle`, `subTitle`, `extra`, `addonBefore`,
+  `addonAfter`; the copy keys (`label`, `title`, `subTitle`, `description`,
+  `message`, `content`, `placeholder`, `tooltip`, `helperText`, `emptyText`,
+  `okText`, `cancelText`, `text`) of an object literal inside a JSX attribute
+  value (antd `options`, `items`, `menu`, `rules`, `columns`); arguments of
+  `toast.*`, `message.*`, `notification.*` (and their `content` / `message` /
+  `description` / `title` keys); `document.title = …`.
+
+  A literal reaches a text position only through slots whose value is
+  rendered: a direct JSX child, both branches of `?:`, the right side of `&&` /
+  `||` / `??`, a `+` operand, a template expression, an array element, the
+  value of a copy key, a type assertion. A value the code READS is never copy,
+  even inside a JSX child or a text attribute: the operands of `===` / `!==` /
+  `==` / `!=` (and the other comparisons), the `?:` test and the left side of
+  `&&` / `||` / `??`, the `typeof` comparison's string, `case` tests, the
+  object of a member access (`(["all", "paid"]).map(…)`), object keys, the
+  value of a non-copy key (`value`, `key`, `status`), and arguments of calls
+  that are not text sinks (`format(d, "Do MMMM")`).
+
+  In an extended text position what is shown is copy whatever its shape: the
+  technical-literal exemption (`^[a-z0-9_.:\-/#]+$`) does not apply
+  (`<p>loading...</p>`, `title="close"`, `` `${n} items` ``), and a short
+  capitalised word counts (`Yes`, `No`, `OK`, `Add`). A template that builds a
+  key (`` `fontSize.${name}` ``) and a single camelCase or dotted token stay
+  keys.
+
+Letters are `\p{L}`: a JSX text node written in Cyrillic, Greek or Han is
+prose exactly like Latin.
+
+## Never reported
+
+Import / export sources; object keys; arguments of the i18n functions (their
+non-English keys are rule 3's: `no-cyrillic-source` option `literals`)
+(`settings.stapel.i18nFunctions`, default `t`, `i18n.t`, `translate`,
+`formatMessage`); class strings and `cn` / `clsx` / `cx` / `classnames` /
+`twMerge` arguments; `css` / `styled` / `gql` / `sql` templates; the technical
+attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
+`href`, `to`, `src`, `rel`, `target`, `htmlFor`, `pattern`, `style`, …);
+`defineEvent` / `defineMark` arguments; literals matching
+`^[a-z0-9_.:\-/#]+$` outside an extended text position; under (b) only, ASCII arguments of `console.*` and
+`new *Error(…)` (non-ASCII there is reported by (a)); directives.
+
+## Cannot see
+
+- ASCII copy held in a constant or computed away from the JSX: a `const`
+  (`const TITLE = "Sign in"`), a module-level object (`const LABELS = { save:
+  "Save changes" }`), a lookup map (`{ paid: "Paid" }[status]`), a function's
+  return value, an antd `items` array built outside the JSX attribute,
+  `options={list.map((x) => ({ label: "…" }))}`, words joined by a call
+  (`["Sign", "in"].join(" ")`), copy passed through a helper that is not a
+  text sink (`fmt("Total amount")`). Non-English copy in any of these is
+  reported by (a).
+- Formatter patterns (`format(d, "dd MMMM yyyy")`) and locale tags passed to
+  formatters: they belong in the i18n directory, but nothing marks them.
+- Exception and log messages (`new Error("…")`, `console.*`) in ASCII.
+- Copy assembled at run time.
+- A non-English text that is written entirely in ASCII (transliteration).
+- Character tables a program needs (a Cyrillic `yo` → `ye` folding table) are reported by (a):
+  move them into a resource file or disable with a described reason.

@@ -18,6 +18,22 @@ export function normalizedFilename(context) {
 }
 
 /**
+ * The file's path relative to the project (`context.cwd`), with a leading
+ * `/` so a directory pattern (`/tests/`) also matches the first segment:
+ * `/src/tests/a.ts`. Path scopes are judged on this, never on the absolute
+ * filename — a checkout under `…/tests/…` or `…/analytics/…` must not change
+ * what a rule sees. A file outside `cwd` keeps its absolute path.
+ */
+export function projectPath(context) {
+  const filename = normalizedFilename(context);
+  const cwd = String(context.cwd ?? (typeof context.getCwd === "function" ? context.getCwd() : "") ?? "")
+    .replace(/\\/g, "/")
+    .replace(/\/+$/, "");
+  if (cwd && filename.startsWith(`${cwd}/`)) return filename.slice(cwd.length);
+  return filename;
+}
+
+/**
  * The DEFAULT-SKIN scope shared by the skin-tier rules.
  *
  * Why this scope and not "everywhere": a host app's own chrome is the host's

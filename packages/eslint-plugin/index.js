@@ -44,6 +44,12 @@ import noSkinColorLiteral from "./rules/no-skin-color-literal.js";
 import noPinnedCorpusFact from "./rules/no-pinned-corpus-fact.js";
 import noInertTypographyOverride from "./rules/no-inert-typography-override.js";
 import tailwindTokenClasses from "./rules/tailwind-token-classes.js";
+import interactionThroughSeam from "./rules/interaction-through-seam.js";
+import noLiteralTestid from "./rules/no-literal-testid.js";
+import e2eLocatorById from "./rules/e2e-locator-by-id.js";
+import noFixedWait from "./rules/no-fixed-wait.js";
+import noMockImport from "./rules/no-mock-import.js";
+import { withSubjects } from "./lib/subjects.js";
 
 const rules = {
   "no-raw-colors": noRawColors,
@@ -151,7 +157,19 @@ const rules = {
   // the `tailwind` preset; a manifest that is missing or empty is an error on
   // every file, never a silent pass.
   "tailwind-token-classes": tailwindTokenClasses,
+  // The UI interaction canon (owner rules 1-4, 2026-12-17), armed by `canon`:
+  // every user-reactive handler through the interaction seam, test ids only
+  // from the seam, and scenario tests that act by id and never sleep.
+  "interaction-through-seam": interactionThroughSeam,
+  "no-literal-testid": noLiteralTestid,
+  "e2e-locator-by-id": e2eLocatorById,
+  "no-fixed-wait": noFixedWait,
+  "no-mock-import": noMockImport,
 };
+
+// Each report also records its subject (rule data, not message wording) while
+// stapel-lint-ratchet runs; a plain ESLint run is untouched (lib/subjects.js).
+for (const [name, rule] of Object.entries(rules)) rules[name] = withSubjects(name, rule);
 
 // Read from package.json rather than typed: this is the version ESLint prints
 // for the plugin in `--debug` and in config inspector output — exactly what
@@ -805,8 +823,167 @@ function tailwindConfig(ruleOptions = {}) {
 
 const tailwind = tailwindConfig();
 
-plugin.configs = { recommended, strict, tailwind };
+// ── The canon (UI interaction and lint canon, 2026-12-17) ────────────────────
+//
+// Owner rules, React side: (1) no hardcoded colour, tokens only; (2) no
+// hardcoded string, i18n keys only; (3) English only in code and comments;
+// (4) everything that reacts to a person goes through the interaction seam,
+// which sends the analytics event and carries the test id. `canon` is
+// `strict` plus every rule that states them, at ERROR. A consumer adopts it in
+// one line and runs `stapel-lint-ratchet` as its lint command, so the findings
+// on the day of adoption become a committed baseline that can only shrink.
+
+/**
+ * Resource files: copy lives here by path (rule 2 is defined by path, not by
+ * judgment). ONLY the text rules are off here — a language switcher in
+ * `i18n/` is still a screen with handlers, ids and colours — and only in
+ * data files: a `.jsx` / `.tsx` component in these folders is product code.
+ */
+const RESOURCE_FILES = ["**/i18n/**", "**/locales/**", "**/scenarios/**"].map((dir) => `${dir}/*.{ts,mts,cts,js,mjs,cjs,json}`);
+
+/** Mock and seed data: copy, colours and literal ids are data here. */
+const MOCK_FILES = [
+  "**/fixtures/**",
+  "**/mocks/**",
+  "**/__mocks__/**",
+  "**/seed/**",
+  // …and a module of the same name (`finance/fixtures.ts`).
+  "**/{fixtures,mocks,seed}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "**/*.fixture.*",
+  "**/*.mock.*",
+];
+
+/** Unit and component tests: the only place the seam rule is off. */
+const CANON_TEST_FILES = [
+  "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "**/test/**",
+  "**/tests/**",
+  "**/__tests__/**",
+];
+
+/** End-to-end and scenario tests (the e2e rules' own scope). */
+const E2E_FILES = [
+  "**/e2e/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/tests/**/*.spec.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/*.e2e.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/playwright/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/tests-e2e/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+];
+
+/** Token sources and the generator's emissions: hex is born here. */
+const TOKEN_SOURCES = [
+  "**/theme/**",
+  "**/tokens/**",
+  "**/stapel-tokens/**",
+  "**/*.theme.{ts,tsx,js,mjs,cjs}",
+  "**/stapel.theme.{ts,tsx,js,mjs,cjs}",
+];
+
+const STORIES = ["**/*.stories.{ts,tsx,js,jsx}"];
+
+/** Rule 3 in product code: comments, identifiers, and the literals that are code (keys, i18n keys, declarations). */
+const ENGLISH = ["error", { scripts: "english", literals: true }];
+/** …and where data lives (resources, mocks, tests): comments and identifiers only. */
+const ENGLISH_CODE_ONLY = ["error", { scripts: "english" }];
+
+/**
+ * The canon preset. `ui`: "antd" (default, builds on `strict`) or "tailwind"
+ * (builds on `tailwindConfig({ manifest })`).
+ *
+ *   import stapel from "@stapel/eslint-plugin";
+ *   export default [ ...tseslint.configs.strict, ...stapel.configs.canon ];
+ *   export default [ ...tseslint.configs.strict, ...stapel.canonConfig({ ui: "tailwind" }) ];
+ *
+ * Path carve-outs (each turns off only what lives there by design):
+ *   resource files   (non-JSX) no-hardcoded-text, no-mock-import; rule 3 on code only
+ *   mock files       + no-raw-colors, no-literal-testid (and tailwind-token-classes)
+ *   test files       + interaction-through-seam, event-literal-meta
+ *   e2e files        as test files, plus e2e-locator-by-id and no-fixed-wait
+ */
+function canonConfig({ ui = "antd", manifest } = {}) {
+  if (ui !== "antd" && ui !== "tailwind") throw new Error(`canonConfig: ui must be "antd" or "tailwind", got ${ui}`);
+  const tailwindUi = ui === "tailwind";
+  const base = tailwindUi ? tailwindConfig(manifest ? { manifest } : {}) : strict;
+  const colors = tailwindUi ? { classNames: false } : {};
+  const off = (names) => Object.fromEntries(names.map((name) => [`stapel/${name}`, "off"]));
+  const tw = tailwindUi ? ["tailwind-token-classes"] : [];
+  return [
+    ...base,
+    {
+      files: TS_JS,
+      rules: {
+        // Rule 1: a literal that IS a colour, in any position (canvas paint,
+        // chart options, theme overrides).
+        "stapel/no-raw-colors": ["error", { ...colors, anywhere: true }],
+        // Rule 2: any non-ASCII letter in a literal, plus ASCII copy in a
+        // text position; .ts too (error tables, formatter patterns).
+        "stapel/no-hardcoded-text": ["error", { nonAscii: true, textPositions: "extended" }],
+        // …and product code never reads copy out of a fixture.
+        "stapel/no-mock-import": "error",
+        // Rule 3: only English letters in comments, identifiers, object keys,
+        // i18n keys and declaration metadata.
+        "stapel/no-cyrillic-source": ENGLISH,
+        // Rule 4: the seam, its test ids, and declarations the extractor reads.
+        "stapel/interaction-through-seam": "error",
+        "stapel/no-literal-testid": "error",
+        "stapel/event-literal-meta": ["error", { seam: true }],
+        // Superseded by interaction-through-seam (its free-text opt-out is
+        // exactly what the canon removes).
+        "stapel/interaction-needs-event": "off",
+        "stapel/clickable-needs-event": "off",
+      },
+    },
+    {
+      files: E2E_FILES,
+      rules: {
+        "stapel/e2e-locator-by-id": "error",
+        "stapel/no-fixed-wait": "error",
+      },
+    },
+    {
+      // Hex is born in the token sources; there only the colour CONTEXTS are
+      // checked, as in `strict`.
+      files: TOKEN_SOURCES,
+      rules: { "stapel/no-raw-colors": ["error", colors] },
+    },
+    {
+      files: STORIES,
+      rules: off(["no-raw-colors"]),
+    },
+    {
+      files: RESOURCE_FILES,
+      rules: { ...off(["no-hardcoded-text", "no-mock-import"]), "stapel/no-cyrillic-source": ENGLISH_CODE_ONLY },
+    },
+    {
+      files: MOCK_FILES,
+      rules: {
+        ...off(["no-hardcoded-text", "no-mock-import", "no-raw-colors", "no-literal-testid", ...tw]),
+        "stapel/no-cyrillic-source": ENGLISH_CODE_ONLY,
+      },
+    },
+    {
+      files: [...CANON_TEST_FILES, ...E2E_FILES],
+      rules: {
+        ...off([
+          "no-hardcoded-text",
+          "no-mock-import",
+          "no-raw-colors",
+          "no-literal-testid",
+          "interaction-through-seam",
+          "event-literal-meta",
+          ...tw,
+        ]),
+        "stapel/no-cyrillic-source": ENGLISH_CODE_ONLY,
+      },
+    },
+  ];
+}
+
+const canon = canonConfig();
+
+plugin.configs = { recommended, strict, tailwind, canon };
 plugin.tailwindConfig = tailwindConfig;
+plugin.canonConfig = canonConfig;
 
 export default plugin;
-export { rules, recommended, strict, tailwind, tailwindConfig };
+export { rules, recommended, strict, tailwind, tailwindConfig, canon, canonConfig };

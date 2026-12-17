@@ -70,6 +70,37 @@ const ANTD_PRESET_COLORS = new Set([
   "yellow", "volcano", "geekblue", "lime", "gold",
 ]);
 
+const WHOLE_HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const WHOLE_COLOR_FN = /^(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\s*\(.*\)$/is;
+
+/** True when the whole string is one colour. */
+function isWholeColor(value) {
+  const v = value.trim();
+  return WHOLE_HEX.test(v) || WHOLE_COLOR_FN.test(v);
+}
+
+/** A template literal's text with each `${…}` as `0` (`rgba(${r}, 0, 0, .5)` → a colour). */
+function templateShape(tpl) {
+  return tpl.quasis.map((q) => q.value.cooked ?? q.value.raw).join("0").trim();
+}
+
+/** Canvas 2D context properties whose value is a colour. */
+const CANVAS_COLOR_PROPS = new Set(["fillStyle", "strokeStyle", "shadowColor"]);
+
+/** Attributes whose string is an address or a key, never a colour (`href="#add"`). */
+const NON_COLOR_ATTRS = /^(?:href|to|id|key|src|name|htmlFor|data-.*|aria-.*)$/;
+
+function isExemptPosition(node) {
+  const parent = node.parent;
+  if (!parent) return false;
+  if (parent.type === "Property" && parent.key === node) return true;
+  if (parent.type === "ImportDeclaration" || parent.type === "ExportNamedDeclaration" || parent.type === "ExportAllDeclaration") return true;
+  let attr = parent;
+  if (attr.type === "JSXExpressionContainer") attr = attr.parent;
+  if (attr?.type === "JSXAttribute" && attr.name?.type === "JSXIdentifier" && NON_COLOR_ATTRS.test(attr.name.name)) return true;
+  return false;
+}
+
 export default {
   meta: {
     type: "problem",
@@ -90,6 +121,13 @@ export default {
           classNames: { type: "boolean" },
           /** Check colour-valued JSX attributes (SVG fill/stroke/stop-color, `*Color` props). Default true. */
           jsxColorAttributes: { type: "boolean" },
+          /**
+           * Any string or template literal that IS a colour as a whole — hex
+           * 3/4/6/8, rgb(a)/hsl(a)/oklch/oklab/lab/lch/color-mix — in any
+           * position: canvas paint, chart options, theme overrides. Default
+           * false; on in `canon`.
+           */
+          anywhere: { type: "boolean" },
         },
         additionalProperties: false,
       },
@@ -113,11 +151,25 @@ export default {
     },
   },
   create(context) {
+    const reported = new WeakSet();
+    const report = context.report.bind(context);
+    context = Object.create(context, {
+      report: {
+        value(descriptor) {
+          if (descriptor.node) {
+            if (reported.has(descriptor.node)) return;
+            reported.add(descriptor.node);
+          }
+          report(descriptor);
+        },
+      },
+    });
     const settings = stapelSettings(context);
     const catalog = loadTokenCatalog(settings);
     const ramps = catalog.ramps;
     const options = context.options[0] ?? {};
     const scanClassNames = options.classNames !== false;
+    const anywhere = options.anywhere === true;
     // In a default skin `stapel/no-skin-color-literal` owns colour props (with
     // its reasoned-marker escape); checking them here too would make one
     // defect two reports.
@@ -235,7 +287,26 @@ export default {
       return false;
     }
 
+    const wholeColorLiterals = [];
+
     return {
+      // Canvas paint (`ctx.fillStyle = "red"`): a colour context, named
+      // colours included; armed with `anywhere`.
+      AssignmentExpression(node) {
+        if (!anywhere) return;
+        const left = node.left;
+        if (left.type !== "MemberExpression" || left.computed || !CANVAS_COLOR_PROPS.has(left.property.name)) return;
+        const v = node.right;
+        const raw =
+          v.type === "Literal" && typeof v.value === "string"
+            ? v.value
+            : v.type === "TemplateLiteral"
+              ? templateShape(v)
+              : null;
+        if (raw !== null && (hasColorSyntax(raw) || isNamedColorValue(raw)))
+          reportColorValue(v, v.type === "Literal" ? v.value : context.sourceCode.getText(v));
+      },
+
       // Inline style objects, both JSX and plain.
       ObjectExpression(node) {
         for (const prop of node.properties) checkStyleProperty(prop);
@@ -271,9 +342,23 @@ export default {
         }
       },
 
+      "Program:exit"() {
+        if (!anywhere) return;
+        for (const node of wholeColorLiterals) {
+          if (reported.has(node)) continue;
+          if (isExemptPosition(node)) continue;
+          reportColorValue(node, node.type === "Literal" ? node.value : context.sourceCode.getText(node));
+        }
+      },
+
+      TemplateLiteral(node) {
+        if (anywhere && WHOLE_COLOR_FN.test(templateShape(node))) wholeColorLiterals.push(node);
+      },
+
       // Bare raw-ramp string references, e.g. "gray.500".
       Literal(node) {
         if (typeof node.value !== "string") return;
+        if (anywhere && isWholeColor(node.value)) wholeColorLiterals.push(node);
         const ramp = matchRampRef(node.value, ramps);
         if (ramp) {
           context.report({

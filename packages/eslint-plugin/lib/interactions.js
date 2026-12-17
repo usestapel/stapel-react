@@ -15,6 +15,8 @@
 //               drowns the funnel in noise (a drag emits hundreds of
 //               onDragOver) or records a keystroke instead of an intent.
 
+import { attrName, attrStringValue } from "./jsx.js";
+
 /**
  * Props valid on ANY element, DOM or component: prop -> interaction kind.
  * `leaf: true` marks the generic selection/action callbacks (`onConfirm`,
@@ -212,3 +214,173 @@ export function componentRow(name, table = COMPONENT_PROPS) {
   if (first !== name && Object.hasOwn(table, first)) return table[first];
   return null;
 }
+
+// ── Shared by interaction-needs-event and interaction-through-seam ─────────
+
+
+/** Static `type` of an <input>: a string, or undefined when dynamic. */
+export function inputType(attributes) {
+  const attr = attributes.find((a) => attrName(a) === "type");
+  if (!attr) return "text"; // HTML default
+  const v = attrStringValue(attr);
+  return typeof v === "string" ? v.toLowerCase() : undefined;
+}
+
+/** True if `fn`'s body does nothing but stopPropagation()/preventDefault(). */
+export function isDecorativeHandler(fn) {
+  if (!fn || (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression")) return false;
+  const isPlumbingCall = (node) =>
+    node &&
+    node.type === "CallExpression" &&
+    node.callee.type === "MemberExpression" &&
+    !node.callee.computed &&
+    node.callee.property.type === "Identifier" &&
+    (node.callee.property.name === "stopPropagation" || node.callee.property.name === "preventDefault");
+  const body = fn.body;
+  if (body.type === "CallExpression") return isPlumbingCall(body); // implicit return
+  if (body.type !== "BlockStatement") return false;
+  if (body.body.length === 0) return false;
+  return body.body.every((s) => s.type === "ExpressionStatement" && isPlumbingCall(s.expression));
+}
+
+/**
+ * Builds `classify(el, prop, attributes)` → `{ kind, legacy }` or null: whether
+ * `prop` on element `el` is a counting interaction, by the tables above.
+ */
+export function createClassifier({ globalProps = GLOBAL_PROPS, extra = {}, ignore = new Set(), componentTable = COMPONENT_PROPS } = {}) {
+  return function classify(el, prop, attributes) {
+    if (ignore.has(prop)) return null;
+    const capture = prop.endsWith("Capture");
+    const base = capture ? prop.slice(0, -"Capture".length) : prop;
+    const mark = (row) => (row ? { kind: row.kind, legacy: row.legacy === true && !capture } : null);
+    if (extra[base]) return mark(extra[base]);
+    const isDom = /^[a-z]/.test(el);
+    const row = isDom ? null : componentRow(el, componentTable);
+    // Leaf principle: a generic selection/action callback on one of the
+    // repo's own components is plumbing; it counts on DOM elements and on
+    // components of the explicit table.
+    const leafOk = (r) => !r.leaf || isDom || row !== null;
+    if (globalProps[base]) return leafOk(globalProps[base]) ? mark(globalProps[base]) : null;
+    if (isDom) {
+      if (base === "onChange" && el in DOM_CHANGE) {
+        if (el === "select") return { kind: "selection", legacy: false };
+        const type = inputType(attributes);
+        return type !== undefined && DOM_CHANGE.input.has(type) ? { kind: "selection", legacy: false } : null;
+      }
+      return null;
+    }
+    if (COMPONENT_ONLY_PROPS[base]) return leafOk(COMPONENT_ONLY_PROPS[base]) ? mark(COMPONENT_ONLY_PROPS[base]) : null;
+    if (row && Object.hasOwn(row, base)) return { kind: row[base], legacy: false };
+    return null;
+  };
+}
+
+// ── interaction-through-seam only ──────────────────────────────────────────
+//
+// The seam rule counts more than interaction-needs-event did: owner rule 4 is
+// "everything that reacts to a user action", so the streams, typing and
+// dismissals the old rule left out are counted too. Each has its seam form:
+// a stream or typing goes through `ix.untracked(mark, "stream" | "typing", …)`
+// or `ix.field`, a scroll container through `ix.scroll`.
+
+/** Continuous pointer / drag / wheel streams (option `streams`, default on). */
+export const STREAM_PROPS = {
+  onPointerMove: "stream",
+  onPointerEnter: "stream",
+  onPointerLeave: "stream",
+  onPointerOver: "stream",
+  onPointerOut: "stream",
+  onMouseMove: "stream",
+  onMouseEnter: "stream",
+  onMouseLeave: "stream",
+  onMouseOver: "stream",
+  onMouseOut: "stream",
+  onTouchMove: "stream",
+  onDrag: "stream",
+  onDragOver: "stream",
+  onDragEnter: "stream",
+  onDragLeave: "stream",
+  onWheel: "stream",
+};
+
+/** Text fields: their `onChange` / `onInput` is typing (`ix.field` or `ix.untracked(…, "typing")`). */
+export const TEXT_FIELDS = new Set([
+  "textarea",
+  "Input",
+  "Input.TextArea",
+  "Input.Search",
+  "Input.Password",
+  "Input.OTP",
+  "TextArea",
+  "InputNumber",
+  "AutoComplete",
+  "Mentions",
+]);
+
+/** `<input>` types whose change is not typing. */
+const NON_TEXT_INPUT = new Set([...DOM_CHANGE.input, "button", "submit", "reset", "hidden", "image", "range", "color"]);
+
+/** True for a text field element (`<input>` of a text type included). */
+export function isTextField(el, attributes) {
+  if (TEXT_FIELDS.has(el)) return true;
+  if (el !== "input") return false;
+  const type = inputType(attributes);
+  return type === undefined || !NON_TEXT_INPUT.has(type);
+}
+
+/** Dismissals, openings and picks the seam counts on allowlisted components (HANDLER_KINDS: click). */
+export const SEAM_COMPONENT_PROPS = {
+  Modal: { onOk: "action", onCancel: "action" },
+  Drawer: { onClose: "action" },
+  Dropdown: { onOpenChange: "action" },
+  Popover: { onOpenChange: "action" },
+  Popconfirm: { onOpenChange: "action" },
+  Carousel: { afterChange: "selection" },
+};
+
+/** Props the seam counts on any element besides GLOBAL_PROPS. */
+export const SEAM_GLOBAL_PROPS = {
+  onSortEnd: { kind: "drag" },
+  onOpenChange: { kind: "action", leaf: true },
+};
+
+/**
+ * Handler props inside an OBJECT a component takes (antd `menu={{ onClick }}`,
+ * `rowSelection={{ onChange }}`, `pagination={{ onChange }}`,
+ * `onRow={() => ({ onClick })}`): attribute -> the keys that count besides the
+ * GLOBAL_PROPS ones (which count in any object prop of a component).
+ */
+export const OBJECT_PROP_HANDLERS = {
+  menu: ["onSelect", "onDeselect"],
+  rowSelection: ["onChange", "onSelect", "onSelectAll"],
+  pagination: ["onChange", "onShowSizeChange"],
+  expandable: ["onExpand"],
+  onRow: [],
+  onHeaderRow: [],
+};
+
+/**
+ * Third-party hooks read by their import (`import { useDrag } from "…"`):
+ * source -> imported name -> how the handlers arrive.
+ *   { positional: i }    argument i is the handler
+ *   { object: [keys] }   argument 0 is an options object ("on*" = every on-key)
+ *   { spec: [keys] }     argument 0 is an object, or a function returning one
+ *   { last: true }       the last argument is the handler (hotkeys-js)
+ */
+export const IMPORTED_HOOKS = {
+  "@use-gesture/react": {
+    useDrag: { positional: 0, kind: "gesture" },
+    useMove: { positional: 0, kind: "stream" },
+    useHover: { positional: 0, kind: "stream" },
+    useScroll: { positional: 0, kind: "scroll" },
+    useWheel: { positional: 0, kind: "stream" },
+    usePinch: { positional: 0, kind: "gesture" },
+    useGesture: { object: "on*", kind: "gesture" },
+  },
+  "react-dnd": {
+    useDrag: { spec: ["end"], kind: "drag" },
+    useDrop: { spec: ["drop"], kind: "drag" },
+  },
+  "hotkeys-js": { default: { last: true, kind: "keyboard" } },
+  "react-hotkeys-hook": { useHotkeys: { positional: 1, kind: "keyboard" } },
+};

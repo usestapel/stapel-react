@@ -10,6 +10,9 @@
   },
   "type": "module",
   "main": "./index.js",
+  "bin": {
+    "stapel-lint-ratchet": "./bin/stapel-lint-ratchet.js"
+  },
   "exports": {
     ".": "./index.js",
     "./stylelint": "./stylelint/index.js",
@@ -18,6 +21,7 @@
   },
   "files": [
     "index.js",
+    "bin",
     "lib",
     "rules",
     "stylelint",
