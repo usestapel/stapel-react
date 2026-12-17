@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "events": [
+    {
+      "name": "orders.detail.status.shown",
+      "description": "Status chip",
+      "props": {},
+      "kind": "mark",
+      "file": "src/events.ts"
+    },
+    {
+      "name": "orders.list.item.opened",
+      "description": "An order row was opened",
+      "props": {
+        "state": {
+          "type": "string",
+          "description": "Order state",
+          "options": [
+            "new",
+            "done"
+          ]
+        }
+      },
+      "kind": "event",
+      "file": "src/events.ts"
+    },
+    {
+      "name": "orders.list.view.scrolled",
+      "description": "The order list was scrolled",
+      "props": {
+        "depth": {
+          "type": "number",
+          "description": "Depth bucket"
+        },
+        "reached_end": {
+          "type": "boolean",
+          "description": "End reached"
+        }
+      },
+      "kind": "event",
+      "file": "src/events.ts"
+    },
+    {
+      "name": "orders.note.draft.edited",
+      "description": "The order note draft changed",
+      "props": {},
+      "kind": "event",
+      "file": "src/events.ts"
+    }
+  ]
+}

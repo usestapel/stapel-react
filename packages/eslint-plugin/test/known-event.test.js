@@ -29,7 +29,7 @@ describe("known-event", () => {
       // Empty catalog → rule degrades to a no-op even for a made-up name.
       {
         code: `track("totally.made.up", {});`,
-        settings: { stapel: { eventNames: [] } },
+        settings: { stapel: { eventsCatalog: "no-such-events.json" } },
       },
     ],
     invalid: [
@@ -37,14 +37,14 @@ describe("known-event", () => {
       {
         code: `track("pricing.plan.deselected", { plan });`,
         settings: EVENT_SETTINGS,
-        errors: [{ messageId: "unknownEvent", data: { name: "pricing.plan.deselected" } }],
+        errors: [{ messageId: "unknownEvent", data: { what: "Event", name: "pricing.plan.deselected" } }],
       },
       // Identifier resolving to a defineEvent whose name is unknown (registry stale).
       {
         code: `const ev = defineEvent({ name: "billing.checkout.opened", description: "x" });
                tracked(ev, {}, open);`,
         settings: EVENT_SETTINGS,
-        errors: [{ messageId: "unknownEvent", data: { name: "billing.checkout.opened" } }],
+        errors: [{ messageId: "unknownEvent", data: { what: "Event", name: "billing.checkout.opened" } }],
       },
     ],
   });

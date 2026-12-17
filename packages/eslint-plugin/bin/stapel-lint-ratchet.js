@@ -65,6 +65,8 @@ import {
   keyString,
   nameStatus,
   pairMoves,
+  openRenames,
+  pairRenames,
   parse,
   parseHunks,
   perRule,
@@ -334,6 +336,8 @@ async function main() {
     console.log(`stapel-lint-ratchet: ${warnLevel} warn-level stapel/* finding(s) counted as findings (the ratchet holds every stapel/* rule as an error)`);
   for (const [rule, reason] of [...collector.inert].sort())
     console.log(`stapel-lint-ratchet: stapel/${rule} is inert in this run: ${reason}`);
+  for (const [, { count, text }] of [...collector.notices].sort(([a], [b]) => (a < b ? -1 : 1)))
+    console.log(`stapel-lint-ratchet: ${typeof text === "function" ? text(count) : text}`);
   if (notes.length > 0) {
     console.log(`stapel-lint-ratchet: ${notes.length} warning(s), not counted (an unused eslint-disable directive among them):`);
     for (const n of notes) console.log(`  ${n}`);
@@ -354,10 +358,13 @@ async function main() {
 
   // ── Swaps: findings the change wrote, paired per hunk against the file's previous version ──
   const swaps = new Set();
+  // Every finding the change wrote on an added line (before the accepted-growth
+  // exemption below): never restated as a rename, in any mode with a diff.
+  const written = new Set();
   const diffArgs = opts.staged ? ["diff", "--cached", ...DIFF] : opts.since ? ["diff", opts.since, ...DIFF] : opts.paths.length > 0 && hasHead ? ["diff", "HEAD", ...DIFF] : null;
   const baseRev = opts.since ?? "HEAD";
   if (diffArgs && opts.staged && !hasHead) console.log("stapel-lint-ratchet: no HEAD commit yet; swaps are not told apart");
-  else if (diffArgs && !opts.update && !legacy) {
+  else if (diffArgs && !legacy) {
     const hunks = parseHunks(git(root, ...diffArgs) ?? "");
     const byFile = new Map();
     for (const f of findings) if (hunks.has(f.file)) (byFile.get(f.file) ?? byFile.set(f.file, []).get(f.file)).push(f);
@@ -375,8 +382,10 @@ async function main() {
           disarmCollector();
         }
       }
-      for (const f of unpairedAdded(target, base, fileDiff)) swaps.add(f);
+      for (const f of unpairedAdded(target, base, fileDiff)) written.add(f);
     }
+    // --update rewrites the baseline whatever the diff says; it only needs `written`.
+    if (!opts.update) for (const f of written) swaps.add(f);
     // What the change accepted into the baseline (its count there grew against
     // the baseline at the diff's base; the no-growth gate polices that) is not
     // a swap: as many of a key's written findings as its count grew are held.
@@ -430,7 +439,24 @@ async function main() {
     );
   }
 
-  const { fresh, stale } = compare(keyed, held, isSwap);
+  const compared = compare(keyed, held, isSwap);
+  // A rule that renamed a message id re-keys held findings: restated, not new
+  // and not stale (lib/ratchet.js SUBJECT_RENAMES). Swaps are never restated.
+  const restated = legacy
+    ? { renames: [], shrunk: compared.stale }
+    : pairRenames(entriesOf(compared.fresh.filter((f) => !isSwap(f) && !written.has(f))), compared.stale, openRenames(baseline.renamesApplied));
+  const writtenCounts = new Map();
+  for (const f of written) writtenCounts.set(keyString(f), (writtenCounts.get(keyString(f)) ?? 0) + 1);
+  const restatedBudget = entryMap(restated.renames.map((r) => ({ rule: r.rule, file: r.file, subject: r.to, ...(r.suppressed ? { suppressed: true } : {}), count: r.count })));
+  const fresh = compared.fresh.filter((f) => {
+    if (isSwap(f)) return true;
+    const b = restatedBudget.get(keyString(f));
+    if (!b || b.count === 0) return true;
+    b.count -= 1;
+    return false;
+  });
+  const stale = restated.shrunk;
+  const renameLine = (r) => `${r.file} ${bucketOf(r)} "${r.from}" → "${r.to}" ×${r.count} (renamed in ${r.rule} ${r.since})`;
   const renames = new Map();
   if (inGit) {
     for (const s of nameStatus(git(root, "diff", "--cached", "--name-status", "-M", "-z", "--relative") ?? ""))
@@ -452,6 +478,7 @@ async function main() {
   const deleted = (e) => (existsSync(join(root, e.file)) ? "" : " (file deleted)");
 
   if (opts.update) {
+    for (const r of restated.renames) console.log(`  ~ renamed ${renameLine(r)}`);
     for (const m of paired.moves) console.log(`  ~ moved ${m.from} → ${m.to} ${bucketOf(m)} "${m.subject}" ×${m.count}`);
     if (freshLeft.length > 0) {
       const migrating = legacy ? ` (migrating ${shown} from format ${baseline.schema}: these (rule, file) totals grew)` : "";
@@ -475,7 +502,7 @@ async function main() {
     if (legacy) console.log(`stapel-lint-ratchet: migrated ${shown} from format ${baseline.schema} to ${SCHEMA}`);
     writeFileSync(baselinePath, render(findings, legacy ? [] : keptLive));
     console.log(`stapel-lint-ratchet: wrote ${shown} (${findings.length + (legacy ? 0 : keptLive.reduce((n, e) => n + e.count, 0))} findings)`);
-    return (await gate(opts, root, baselinePath, shown, null)) || (failed ? 1 : 0);
+    return (await gate(opts, root, baselinePath, shown, null, writtenCounts)) || (failed ? 1 : 0);
   }
 
   // --allow-swap lets through only what the count holds: a finding beyond the
@@ -509,11 +536,16 @@ async function main() {
     console.error(`stapel-lint-ratchet: ${stale.length} baseline entr(y/ies) no longer occur — shrink the baseline with \`${updateCommand}\`:`);
     for (const s of stale) console.error(`  ${entryLine(s)}${deleted(s)}`);
   }
+  if (restated.renames.length > 0) {
+    const n = restated.renames.reduce((sum, r) => sum + r.count, 0);
+    console.log(`stapel-lint-ratchet: ${n} finding(s) held under a message id a rule renamed; run \`${updateCommand}\` once to restate them (no --accept-new needed):`);
+    for (const r of restated.renames) console.log(`  ~ ${renameLine(r)}`);
+  }
   if (paired.moves.length > 0) {
     console.error(`stapel-lint-ratchet: ${paired.moves.length} of these look moved, not new; \`${updateCommand}\` restates them:`);
     for (const m of paired.moves) console.error(`  ~ ${m.from} → ${m.to} ${bucketOf(m)} "${m.subject}" ×${m.count}`);
   }
-  const gated = await gate(opts, root, baselinePath, shown, opts.staged ? baselineText : null);
+  const gated = await gate(opts, root, baselinePath, shown, opts.staged ? baselineText : null, writtenCounts);
   if (gated === 2) return 2;
   if (!failed && gated === 0) console.log("stapel-lint-ratchet: OK");
   return failed || gated ? 1 : 0;
@@ -522,9 +554,11 @@ async function main() {
 /**
  * The no-growth gate: the baseline (`nowText`, else the file on disk) against
  * its version at `opts.noGrowthVs`. → 0 pass (or growth allowed), 1 growth,
- * 2 an unknown ref or a malformed baseline.
+ * 2 an unknown ref or a malformed baseline. A rename restates an entry only
+ * when it is open for the baseline at the ref and the grown count was not
+ * written on an added line (`written`: Map keyString → count, diff-aware runs).
  */
-async function gate(opts, root, baselinePath, shown, nowText) {
+async function gate(opts, root, baselinePath, shown, nowText, written = new Map()) {
   if (!opts.noGrowthVs) return 0;
   const ref = opts.noGrowthVs;
   if (git(root, "rev-parse", "--verify", "-q", `${ref}^{commit}`) === null) {
@@ -551,10 +585,14 @@ async function gate(opts, root, baselinePath, shown, nowText) {
   const renames = new Map();
   for (const s of nameStatus(git(root, "diff", ref, "--name-status", "-M", "-z", "--relative") ?? ""))
     if (s.status === "R") renames.set(s.from, s.path);
-  const g = growth(same ? now.entries : coarseEntries(now.entries), same ? was.entries : coarseEntries(was.entries), renames);
+  const g = growth(same ? now.entries : coarseEntries(now.entries), same ? was.entries : coarseEntries(was.entries), renames, {
+    aliases: same ? openRenames(was.renamesApplied) : [],
+    ineligible: written,
+  });
   const grew = g.total.now > g.total.was || g.rules.length > 0 || g.keys.length > 0;
   if (!grew) {
-    console.log(`stapel-lint-ratchet: no-growth vs ${ref}: ${g.total.now} (was ${g.total.was})${same ? "" : ` (format ${was.schema} → ${now.schema}: compared by (rule, file) totals)`}`);
+    const restatedNote = g.renames.length > 0 ? ` (${g.renames.reduce((n, r) => n + r.count, 0)} restated by a renamed message id)` : "";
+    console.log(`stapel-lint-ratchet: no-growth vs ${ref}: ${g.total.now} (was ${g.total.was})${same ? "" : ` (format ${was.schema} → ${now.schema}: compared by (rule, file) totals)`}${restatedNote}`);
     return 0;
   }
   const say = opts.allowGrowth !== null ? console.log : console.error;

@@ -19,13 +19,18 @@
 //     the key's count holds — a swap, one finding fixed and another written;
 //   - a baseline entry that occurs fewer times than held fails too, until the
 //     file is rewritten (`--update`): a fixed finding must shrink the file;
-//   - `--update` only shrinks or restates (a moved file's entries included);
+//   - `--update` only shrinks or restates (a moved file's entries included,
+//     and findings a rule re-keyed by renaming its message id, SUBJECT_RENAMES);
 //     growing needs `--accept-new`, which prints every added key.
 //
 // `schema` is the subject vocabulary's version (SUBJECT_FORMAT). A baseline of
 // an older schema is compared by (rule, file, suppressed) totals only, until
 // `--update` rewrites it to the current keys.
+import { readFileSync } from "node:fs";
 import { SUBJECT_FORMAT } from "./subjects.js";
+
+/** The version of this plugin, stamped into every baseline it writes (`writtenBy`). */
+export const PLUGIN_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 export const SCHEMA = SUBJECT_FORMAT;
 /** Schemas `parse` reads: the current one, and the ones `--update` migrates from. */
@@ -52,6 +57,70 @@ export function entriesOf(findings) {
   return [...counts.values()];
 }
 
+/**
+ * Message-id renames: a rule release that re-keys existing findings (same
+ * file, same subject value, another message id). Append-only; `since` is the
+ * @stapel/eslint-plugin version that renamed. A baseline entry `<from>:<value>`
+ * that no longer occurs, next to as many new `<to>:<value>` findings of the
+ * same rule, file and bucket, is the same finding restated: a plain check
+ * holds it (and says to run --update once), --update rewrites it without
+ * --accept-new, and the no-growth gate does not count it as growth.
+ *
+ * The window is bounded twice. In time: a baseline records how many entries
+ * of this table its writer knew (`renamesApplied`, next to `writtenBy`, the
+ * plugin version; absent = older than every rename), and only the renames
+ * after that position apply to it (openRenames) — the first --update after
+ * the upgrade closes the window. In space: a finding on a line the change
+ * added (diff-aware runs) is never a rename, since a rename changes no line.
+ * The position, not the version number, is the bound: between a merge and
+ * the release train the package version still names the previous release.
+ */
+export const SUBJECT_RENAMES = [
+  // A local handler that only forwards a non-counting parameter (or a member of
+  // an object prop) was rawHandler; it is forwardedRaw since 0.22.0.
+  { since: "0.22.0", rule: "stapel/interaction-through-seam", from: "rawHandler", to: "forwardedRaw" },
+];
+
+/**
+ * Pairs shrunk entries with grown ones a rename in `aliases` restates (same
+ * rule, file and bucket; subject `<from>:<value>` → `<to>:<value>`), as many
+ * as both counts hold. → { renames: [{ rule, file, from, to, suppressed?, count, since }], grown, shrunk } (what is left).
+ */
+export function pairRenames(grown, shrunk, aliases = SUBJECT_RENAMES, ineligible = new Map()) {
+  // A grown count the change wrote on an added line (diff-aware) never pairs.
+  const locked = new Map(ineligible);
+  const g = grown.map((e) => {
+    const k = keyString(e);
+    const lock = Math.min(e.count, locked.get(k) ?? 0);
+    if (lock > 0) locked.set(k, (locked.get(k) ?? 0) - lock);
+    return { ...e, lock };
+  });
+  const s = shrunk.map((e) => ({ ...e }));
+  const renames = [];
+  for (const old of s) {
+    for (const a of aliases) {
+      if (old.count === 0) break;
+      if (old.rule !== a.rule || !old.subject.startsWith(`${a.from}:`)) continue;
+      const subject = `${a.to}:${old.subject.slice(a.from.length + 1)}`;
+      const to = g.find((e) => e.count - e.lock > 0 && e.rule === old.rule && e.file === old.file && Boolean(e.suppressed) === Boolean(old.suppressed) && e.subject === subject);
+      if (!to) continue;
+      const count = Math.min(old.count, to.count - to.lock);
+      renames.push({ rule: old.rule, file: old.file, from: old.subject, to: subject, ...(old.suppressed ? { suppressed: true } : {}), count, since: a.since });
+      old.count -= count;
+      to.count -= count;
+    }
+  }
+  const strip = (e) => {
+    const out = { ...e };
+    delete out.lock;
+    return out;
+  };
+  return { renames, grown: g.filter((e) => e.count > 0).map(strip), shrunk: s.filter((e) => e.count > 0) };
+}
+
+/** The renames still open for a baseline whose writer knew the first `renamesApplied` of them. */
+export const openRenames = (renamesApplied = 0) => SUBJECT_RENAMES.slice(renamesApplied);
+
 /** Map(keyString → entry) of counted entries, merging equal keys. */
 export function entryMap(entries) {
   const out = new Map();
@@ -67,17 +136,26 @@ export function entryMap(entries) {
 /** Baseline text: the counted `findings` plus the `kept` entries (outside this run's scope), sorted and stable. */
 export function render(findings, kept = []) {
   const entries = [...entryMap([...entriesOf(findings), ...kept]).values()].sort(compareKeys);
-  return JSON.stringify({ schema: SCHEMA, note: NOTE, findings: entries }, null, 2) + "\n";
+  return (
+    JSON.stringify(
+      { schema: SCHEMA, note: NOTE, writtenBy: `@stapel/eslint-plugin@${PLUGIN_VERSION}`, renamesApplied: SUBJECT_RENAMES.length, findings: entries },
+      null,
+      2
+    ) + "\n"
+  );
 }
 
 /**
- * Parses baseline text → { schema, entries: Map(keyString → { rule, file, subject, suppressed?, count }) }.
+ * Parses baseline text → { schema, entries: Map(keyString → { rule, file, subject, suppressed?, count }),
+ * writtenBy (string | null), renamesApplied (0 when absent: older than every rename) }.
  * Throws on a malformed file or an unknown schema.
  */
 export function parse(text, path = "lint-baseline.json") {
   const data = JSON.parse(text);
   if ((data.schema !== SCHEMA && !LEGACY_SCHEMAS.includes(data.schema)) || !Array.isArray(data.findings))
     throw new Error(`${path}: not a stapel lint baseline (schema ${[...LEGACY_SCHEMAS, SCHEMA].join(" or ")}, findings[])`);
+  if (data.renamesApplied !== undefined && (!Number.isInteger(data.renamesApplied) || data.renamesApplied < 0))
+    throw new Error(`${path}: malformed renamesApplied ${JSON.stringify(data.renamesApplied)}`);
   const entries = new Map();
   for (const e of data.findings) {
     if (
@@ -93,7 +171,7 @@ export function parse(text, path = "lint-baseline.json") {
     if (entries.has(k)) throw new Error(`${path}: duplicate entry ${JSON.stringify(e)}`);
     entries.set(k, e);
   }
-  return { schema: data.schema, entries };
+  return { schema: data.schema, entries, writtenBy: typeof data.writtenBy === "string" ? data.writtenBy : null, renamesApplied: data.renamesApplied ?? 0 };
 }
 
 /** A legacy baseline's entries folded onto coarse keys. */
@@ -166,10 +244,12 @@ export function pairMoves(grown, shrunk, renames = new Map()) {
 }
 
 /**
- * Growth of `now` (Map of entries) over `was` (Map of entries, same schema):
- * → { total: { now, was }, rules: [{ rule, now, was }] that grew, keys: entries that grew (net of moves), moves }.
+ * Growth of `now` (Map of entries) over `was` (Map of entries, same schema);
+ * `aliases`: the renames open for `was`; `ineligible`: Map(keyString → count)
+ * of grown counts the change wrote on added lines, which never pair as a rename:
+ * → { total: { now, was }, rules: [{ rule, now, was }] that grew, keys: entries that grew (net of renames and moves), moves, renames }.
  */
-export function growth(now, was, renames = new Map()) {
+export function growth(now, was, renames = new Map(), { aliases = SUBJECT_RENAMES, ineligible = new Map() } = {}) {
   const sum = (m) => [...m.values()].reduce((n, e) => n + e.count, 0);
   const rules = perRule([...now.values()].flatMap((e) => Array.from({ length: e.count }, () => e)), was).filter((r) => r.now > r.was);
   const grown = [];
@@ -182,8 +262,9 @@ export function growth(now, was, renames = new Map()) {
     const have = now.get(k)?.count ?? 0;
     if (have < e.count) shrunk.push({ ...e, count: e.count - have });
   }
-  const paired = pairMoves(grown, shrunk, renames);
-  return { total: { now: sum(now), was: sum(was) }, rules, keys: paired.grown.sort(compareKeys), moves: paired.moves };
+  const restated = pairRenames(grown, shrunk, aliases, ineligible);
+  const paired = pairMoves(restated.grown, restated.shrunk, renames);
+  return { total: { now: sum(now), was: sum(was) }, rules, keys: paired.grown.sort(compareKeys), moves: paired.moves, renames: restated.renames };
 }
 
 /** The bucket a finding or an entry is printed under: the rule, or "<rule> (suppressed)". */

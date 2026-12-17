@@ -6,7 +6,7 @@
 // overridable via `settings.stapel` so consumers (and RuleTester) stay
 // deterministic.
 import { createRequire } from "node:module";
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -190,27 +190,6 @@ export function loadI18nRegistry(settings = {}) {
 // section degrades the rule to a no-op (empty catalog), never a crash — exactly
 // like the token and i18n loaders above (§2.1: one source, all projections).
 
-function discoverWorkspaceEventManifests(from) {
-  const root = workspaceRoot(from);
-  if (!root) return [];
-  const pkgsDir = join(root, "packages");
-  if (!existsSync(pkgsDir)) return [];
-  const out = [];
-  let entries = [];
-  try {
-    entries = readdirSync(pkgsDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-  } catch {
-    return [];
-  }
-  for (const name of entries) {
-    const manifest = readJson(join(pkgsDir, name, "manifest.json"));
-    if (manifest && manifest.events) out.push(manifest);
-  }
-  return out;
-}
-
 /** Strip the `<step>` / `*` placeholder tail off a flow event pattern. */
 function flowBaseOf(eventPattern) {
   return String(eventPattern)
@@ -218,18 +197,118 @@ function flowBaseOf(eventPattern) {
     .replace(/\.\*$/, "");
 }
 
+/** The app projection's schema versions this plugin reads (`stapel-events gen` writes `schema`). */
+export const EVENTS_SCHEMAS = [1];
+
+/**
+ * One events document, normalised to the manifest shape. Two shapes exist:
+ * - a package manifest's `events` section, `{ events: { defined: [...], flows: [...] } }`;
+ * - the app projection the `stapel-events` bin of `@stapel/analytics` writes,
+ *   `{ schema: 1, events: [{ name, description, props, kind, flow?, file }] }`.
+ * Anything else is null (never guessed).
+ */
+export function normalizeEventsDoc(doc) {
+  if (!doc || typeof doc !== "object") return null;
+  if (Array.isArray(doc.events)) {
+    if (!EVENTS_SCHEMAS.includes(doc.schema)) return null;
+    return {
+      events: {
+        defined: doc.events
+          .filter((e) => e && typeof e.name === "string")
+          .map((e) => ({ name: e.name, kind: e.kind === "mark" ? "mark" : "event" })),
+        flows: [],
+      },
+    };
+  }
+  if (doc.events && typeof doc.events === "object") return doc;
+  return null;
+}
+
+/**
+ * An events document from disk (either shape) → `{ doc, unsupported }`: `doc`
+ * normalised or null; `unsupported` the `schema` of an app projection this
+ * plugin version does not read (so the caller can say so), else null.
+ */
+function readEventsFile(path) {
+  const raw = readJson(path);
+  const doc = normalizeEventsDoc(raw);
+  const unsupported = !doc && raw && Array.isArray(raw.events) ? raw.schema ?? "(none)" : null;
+  return { doc, unsupported };
+}
+
+/** `mtime:size` of a file, or "-" when it is absent: a cache key that moves when the file is rewritten. */
+function fileStamp(path) {
+  try {
+    const st = statSync(path);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return "-";
+  }
+}
+
+/**
+ * The files discovery reads from `cwd`, cached per working directory (the
+ * listing; each file's content is keyed by its stamp): the workspace's
+ * `packages/*\/manifest.json`, the app's `events.json` next to its
+ * package.json (`stapel-events gen` writes it there by default; listed even
+ * before it exists), and the installed `@stapel/*` manifests, whose events an
+ * app may track too (read only when the app projection exists).
+ */
+const _eventSourcesByCwd = new Map();
+function discoverEventSources(cwd) {
+  if (_eventSourcesByCwd.has(cwd)) return _eventSourcesByCwd.get(cwd);
+  const workspace = [];
+  const root = workspaceRoot(cwd);
+  if (root) {
+    const pkgsDir = join(root, "packages");
+    try {
+      for (const d of readdirSync(pkgsDir, { withFileTypes: true })) if (d.isDirectory()) workspace.push(join(pkgsDir, d.name, "manifest.json"));
+    } catch {
+      /* no packages */
+    }
+  }
+  const appDir = findUp("package.json", cwd);
+  const app = appDir ? join(appDir, "events.json") : null;
+  const installed = [];
+  if (appDir) {
+    const scope = join(appDir, "node_modules", "@stapel");
+    try {
+      for (const name of readdirSync(scope)) installed.push(join(scope, name, "manifest.json"));
+    } catch {
+      /* nothing installed */
+    }
+  }
+  const sources = { workspace, app, installed };
+  _eventSourcesByCwd.set(cwd, sources);
+  return sources;
+}
+
 function buildEventsCatalog(manifests, extraNames) {
   const defined = new Set(extraNames ?? []);
   const flowBases = new Set();
-  for (const m of manifests) {
-    const ev = m.events;
-    if (!ev) continue;
-    for (const d of ev.defined ?? []) if (d && d.name) defined.add(d.name);
+  /** name -> "event" | "mark", when a document says. */
+  const kinds = new Map();
+  for (const raw of manifests) {
+    const m = normalizeEventsDoc(raw) ?? raw;
+    const ev = m?.events;
+    if (!ev || Array.isArray(ev)) continue;
+    for (const d of ev.defined ?? []) {
+      if (!d || !d.name) continue;
+      defined.add(d.name);
+      if (d.kind === "mark" || d.kind === "event") kinds.set(d.name, d.kind);
+    }
     for (const f of ev.flows ?? []) {
       if (f && f.event) flowBases.add(flowBaseOf(f.event));
       if (f && f.flow) flowBases.add(`flow.${f.flow}`);
     }
   }
+  const isKnown = (name) => {
+    if (defined.has(name)) return true;
+    for (const base of flowBases) {
+      if (name === base || name.startsWith(base + ".")) return true;
+    }
+    return false;
+  };
   return {
     defined,
     flowBases,
@@ -238,32 +317,122 @@ function buildEventsCatalog(manifests, extraNames) {
      * known funnel base (`flow.<id>.<step>`) — flow steps are open-ended, so we
      * match by prefix rather than enumerating every step.
      */
-    isKnown: (name) => {
-      if (defined.has(name)) return true;
-      for (const base of flowBases) {
-        if (name === base || name.startsWith(base + ".")) return true;
-      }
-      return false;
-    },
+    isKnown,
+    /** "event" | "mark" when the catalog records the declaration's kind, else undefined. */
+    kindOf: (name) => kinds.get(name),
     loaded: defined.size > 0 || flowBases.size > 0,
+    /** App projections that were found but carry a schema this plugin does not read: [{ path, schema }]. */
+    unsupported: [],
+    /** Names of `settings.eventNames` the documents already have (the setting is redundant for them). */
+    redundantEventNames: [],
   };
 }
 
-let _eventsCatalogDefault;
+/** Documents of `paths` → `{ docs, unsupported: [{ path, schema }] }`. */
+function readEventFiles(paths) {
+  const docs = [];
+  const unsupported = [];
+  for (const path of paths) {
+    const { doc, unsupported: schema } = readEventsFile(path);
+    if (doc) docs.push(doc);
+    else if (schema !== null) unsupported.push({ path, schema });
+  }
+  return { docs, unsupported };
+}
+
+/** The built catalog per source key, with the stamp of every file it read: `key -> { stamp, catalog }`. */
+const _eventsCatalogCache = new Map();
+
+/** A catalog of `docs` with `settings.eventNames` added (see loadEventsCatalog). */
+function catalogOf(docs, unsupported, settings) {
+  const extra = settings.extraEventNames ?? [];
+  const names = settings.eventNames ?? [];
+  const fromDocs = buildEventsCatalog(docs, extra);
+  let catalog = fromDocs;
+  if (names.length > 0) {
+    catalog = buildEventsCatalog(docs, [...extra, ...names]);
+    if (fromDocs.loaded) catalog.redundantEventNames = names.filter((n) => fromDocs.isKnown(n));
+  }
+  catalog.unsupported = unsupported;
+  return catalog;
+}
+
+/**
+ * The events catalog. Its documents, by precedence: `settings.eventsManifests`
+ * (documents of either shape); `settings.eventsCatalog` (a path or a list of
+ * paths to `events.json` files of either shape, relative to the working
+ * directory); else discovery (discoverEventSources). A file is re-read when
+ * its mtime or size changes, so a long-running editor ESLint server sees a
+ * regenerated catalog.
+ *
+ * `settings.eventNames` only ADDS names: the documents win for kinds (a mark
+ * stays a mark). Without any document the names alone are the catalog (they
+ * carry no kinds). `extraEventNames` adds names the same way.
+ */
 export function loadEventsCatalog(settings = {}) {
-  if (settings.eventNames) {
-    return buildEventsCatalog([], settings.eventNames);
+  if (settings.eventsManifests) return catalogOf(settings.eventsManifests, [], settings);
+  const cwd = process.cwd ? process.cwd() : HERE;
+  let key;
+  let read;
+  if (settings.eventsCatalog) {
+    const paths = (Array.isArray(settings.eventsCatalog) ? settings.eventsCatalog : [settings.eventsCatalog]).map((p) => resolve(cwd, p));
+    key = `files\0${paths.join("\0")}`;
+    read = { paths, run: () => readEventFiles(paths) };
+  } else {
+    const { workspace, app, installed } = discoverEventSources(cwd);
+    const paths = [...workspace, ...(app ? [app, ...installed] : [])];
+    key = `discover\0${cwd}`;
+    read = {
+      paths,
+      run: () => {
+        const ws = readEventFiles(workspace);
+        const own = readEventFiles(app ? [app] : []);
+        // The installed manifests count for an app that has its own projection.
+        const deps = own.docs.length > 0 ? readEventFiles(installed) : { docs: [], unsupported: [] };
+        return { docs: [...ws.docs, ...own.docs, ...deps.docs], unsupported: [...ws.unsupported, ...own.unsupported] };
+      },
+    };
   }
-  if (settings.eventsManifests) {
-    return buildEventsCatalog(settings.eventsManifests, settings.extraEventNames);
+  const names = [...(settings.eventNames ?? []), "\0", ...(settings.extraEventNames ?? [])].join("\0");
+  const stamp = `${read.paths.map(fileStamp).join("\0")}\0\0${names}`;
+  const hit = _eventsCatalogCache.get(key);
+  if (hit && hit.stamp === stamp) return hit.catalog;
+  const { docs, unsupported } = read.run();
+  const catalog = catalogOf(docs, unsupported, settings);
+  _eventsCatalogCache.set(key, { stamp, catalog });
+  return catalog;
+}
+
+// ── installed @stapel/analytics ──────────────────────────────────────────────
+
+const _analyticsVersionByCwd = new Map();
+/**
+ * The version of `@stapel/analytics` the linted project has installed (read
+ * once per working directory from `node_modules/@stapel/analytics/package.json`
+ * up from it), or null. `settings.analyticsVersion` overrides it.
+ */
+export function installedAnalyticsVersion(settings = {}, cwd = process.cwd ? process.cwd() : HERE) {
+  if (typeof settings.analyticsVersion === "string") return settings.analyticsVersion;
+  if (!_analyticsVersionByCwd.has(cwd)) {
+    const manifest = join("node_modules", "@stapel", "analytics", "package.json");
+    const dir = findUp(manifest, cwd);
+    const version = dir ? readJson(join(dir, manifest))?.version : null;
+    _analyticsVersionByCwd.set(cwd, typeof version === "string" ? version : null);
   }
-  if (!_eventsCatalogDefault) {
-    _eventsCatalogDefault = buildEventsCatalog(
-      discoverWorkspaceEventManifests(process.cwd ? process.cwd() : HERE),
-      undefined
-    );
-  }
-  return _eventsCatalogDefault;
+  return _analyticsVersionByCwd.get(cwd);
+}
+
+/** True when semver `version` is at least `min` (a prerelease of `min` is below it); false for null. */
+export function versionAtLeast(version, min) {
+  const parse = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(String(v).trim());
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ? 0 : 1] : null;
+  };
+  const a = version == null ? null : parse(version);
+  const b = parse(min);
+  if (!a || !b) return false;
+  for (let i = 0; i < 4; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return true;
 }
 
 // ── operation-path catalog (manifest.operations) ─────────────────────────────
@@ -496,7 +665,9 @@ export function stapelSettings(context) {
 export function __resetCaches() {
   _tokenCatalogDefault = undefined;
   _i18nDefault = undefined;
-  _eventsCatalogDefault = undefined;
+  _eventsCatalogCache.clear();
+  _eventSourcesByCwd.clear();
+  _analyticsVersionByCwd.clear();
   _operationCatalogDefault = undefined;
   _reservedPathCatalogDefault = undefined;
   _scaleCatalogDefault = undefined;

@@ -27,7 +27,7 @@ const SINK = Symbol.for("stapel.lint.collector");
 
 /** Arms (and returns) a fresh collector for one ratchet run. */
 export function armCollector() {
-  const c = { subjects: new Map(), e2eFiles: new Set(), inert: new Map() };
+  const c = { subjects: new Map(), e2eFiles: new Set(), inert: new Map(), notices: new Map() };
   globalThis[SINK] = c;
   return c;
 }
@@ -55,6 +55,19 @@ export function noteE2eFile(context) {
 export function noteInert(context, rule, reason) {
   const c = collector();
   if (c && !c.inert.has(rule)) c.inert.set(rule, reason);
+}
+
+/**
+ * A fact about the run that is not a finding (never fails it), printed once
+ * by the ratchet: `key` dedupes; `count` adds up across files and `text(n)`
+ * renders the total. Unarmed it is a no-op, like noteInert.
+ */
+export function noteOnce(key, text, count = 1) {
+  const c = collector();
+  if (!c) return;
+  const held = c.notices.get(key);
+  if (held) held.count += count;
+  else c.notices.set(key, { count, text });
 }
 
 export const subjectKey = (file, rule, line, column, messageId) => `${file}\0${rule}\0${line}:${column}\0${messageId ?? ""}`;

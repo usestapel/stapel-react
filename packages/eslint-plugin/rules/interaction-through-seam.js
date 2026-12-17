@@ -28,13 +28,19 @@
 //                       same-file object spread, or in createElement /
 //                       cloneElement props
 //   forwardedRaw        the same, with a forwarded parameter whose name does
-//                       not count at the caller (rename to onX or count here)
+//                       not count at the caller (rename to onX or count here),
+//                       or that is not a direct prop (`search.onChange`)
+//   forwardedOtherEvent a counting prop forwarded from another event (a hover
+//                       or scroll handed to the caller's onClick)
 //   rawLink             a link (`<a href>`, `<Link to>`) with no seam spread
 //   optOut              a data-analytics / data-analytics-reason attribute
 //   hookRaw             a gesture / dnd / hotkey hook given raw handlers
 //   rawListener         addEventListener(<user event>) or `el.onclick = …`
 //                       outside listenerFiles
-//   overflow            a scroll container (overflow-auto / -scroll) with no ix.scroll
+//   overflow            a scroll container (overflow-auto / -scroll) with no ix.scroll,
+//                       no forwarded or seam onScroll and no closed opt-out
+//   passthroughUnwired  ix.untracked(…, "passthrough") on such a container
+//                       whose JSX renders no wired inner scroller
 //   badReason           ix.untracked with a reason outside the four
 //   twoCounting         two handlers in one ix(…) call
 //   propsReadsInput     an ix props function reading an input value
@@ -46,7 +52,7 @@
 //                       same file's leaf component that wraps that prop in ix
 //
 // Docs and blind spots: docs/rules/interaction-through-seam.md.
-import { stapelSettings } from "../lib/data.js";
+import { installedAnalyticsVersion, stapelSettings, versionAtLeast } from "../lib/data.js";
 import { matchesAny } from "../lib/glob.js";
 import { attrName, attrStringValue, jsxElementName, projectPath } from "../lib/jsx.js";
 import {
@@ -67,6 +73,13 @@ import {
 import { UNTRACKED_REASONS, handlersArg, objectKeys, optionsArg, seamResolver } from "../lib/seam.js";
 
 const ID = "stapel/interaction-through-seam";
+
+/**
+ * The first @stapel/analytics release whose `ix.scroll` takes
+ * `{ anchor: "end" }` (depth measured from the bottom). The overflow message
+ * names the option only when the linted project has at least this version.
+ */
+export const ANCHOR_END_SINCE = "0.4.0";
 
 /**
  * Files allowed to bind user events with addEventListener / `el.onX =`: none
@@ -97,6 +110,9 @@ const LINK_RE = /^(?:a|Link|NavLink|(?:.+\.)Link)$/;
 
 /** `on<event>` DOM properties assigned directly: `el.onclick = f`. */
 const DOM_HANDLER_PROP_RE = /^on([a-z]+)$/;
+
+/** Kinds that are not one deliberate act: a forward between one of these and another kind is another event. */
+const CONTINUOUS_KINDS = new Set(["stream", "scroll"]);
 
 const FORMS = new Set(["form", "Form"]);
 const SUBMIT_BUTTONS = new Set(["button", "Button"]);
@@ -138,21 +154,25 @@ export default {
     subject: {
       rawHandler: ["el", "prop"],
       forwardedRaw: ["el", "prop"],
+      forwardedOtherEvent: ["el", "prop"],
       rawLink: ["el", "attr"],
       doubleCount: ["el", "prop"],
       hookRaw: ["callee", "prop"],
       textFieldNeedsField: ["el", "prop"],
       overflow: ["el", "cls"],
+      passthroughUnwired: ["el", "cls"],
       twoCounting: "second",
     },
     messages: {
       rawHandler: `"{{prop}}" ({{kind}}) on <{{el}}> is a raw handler: it records no analytics event and carries no test id. Write {{fix}}. ${ID}`,
       forwardedRaw: `"{{param}}" of <{{comp}}> reaches "{{prop}}" ({{kind}}) on <{{el}}> raw, and a caller's "{{param}}" is never checked: it is not a counting handler name, so this act is counted nowhere. Rename the prop to a counting name (onClick, onPress, onSubmit, …) so every caller goes through the seam, or count it here: {{fix}}. ${ID}`,
+      forwardedOtherEvent: `"{{prop}}" ({{kind}}) on <{{el}}> hands the act to "{{param}}" of <{{comp}}>, which its caller counts as {{otherKind}}: the caller's event would record another act than this one. Forward the prop of the same event (or a counting name of its own), or count it here: {{fix}}. ${ID}`,
       optOut: `"{{attr}}" is not an outcome any more: record nothing through ix.untracked(mark, reason, handlers) with reason "typing" | "stream" | "passthrough" | "overflow", or a flow step through ix.flow(mark, handlers). ${ID}`,
       hookRaw: `"{{callee}}" binds "{{prop}}" ({{kind}}) raw. Hand it a handler from the seam: ix.handlers(event, { … }) for an options object, its member (ix.handlers(event, { onX: fn }).onX) for a positional handler, ix.untracked(mark, "stream", …) for a per-move stream. ${ID}`,
       rawListener: `addEventListener("{{event}}") binds a user event outside the seam. Use a JSX handler through ix, or name the project's seam files in option listenerFiles. ${ID}`,
       rawDomHandler: `"{{event}}" assigned on a DOM node binds a user event outside the seam. Use a JSX handler through ix, or name the project's seam files in option listenerFiles. ${ID}`,
-      overflow: `"{{cls}}" makes <{{el}}> a scroll container that records nothing. Spread {...ix.scroll(event)} on it, or {...ix.untracked(mark, "overflow", {})} when its scrolling is not worth recording. ${ID}`,
+      overflow: `"{{cls}}" makes <{{el}}> a scroll container that records nothing. Spread {...ix.scroll(event)} on it{{anchor}}, forward onScroll to the caller, {...ix.untracked(mark, "passthrough", {})} when an inner scroll container it renders is the wired scroller, or {...ix.untracked(mark, "overflow", {})} when its scrolling is not worth recording. ${ID}`,
+      passthroughUnwired: `<{{el}}> ("{{cls}}") passes its scroll through, but no element it renders is a wired scroller: put {...ix.scroll(event)} (or a forwarded onScroll) on the inner element that scrolls, or record this one with ix.scroll. ${ID}`,
       rawLink: `<{{el}} {{attr}}> navigates without the seam: which link a person used is an act. Spread {...ix(event, { onClick })} on it (or {...ix.mark(mark)} when the route event is enough). ${ID}`,
       propsNotInline: `"{{name}}" passed as an ix props function by name: what it reads cannot be checked here. Write the props function inline, reading only ids and closed values. ${ID}`,
       badReason: `ix.untracked reason "{{reason}}" is not one of "typing", "stream", "passthrough", "overflow" (a string literal). ${ID}`,
@@ -171,6 +191,10 @@ export default {
     const checkOverflow = opts.overflow !== false;
     const seam = seamResolver(context);
     const source = context.sourceCode;
+    const analytics = installedAnalyticsVersion(settings);
+    const anchorAdvice = versionAtLeast(analytics, ANCHOR_END_SINCE)
+      ? ` (ix.scroll(event, { anchor: "end" }) for bottom-anchored live content such as a chat thread)`
+      : ` (bottom-anchored live content such as a chat thread the app scrolls to its end: {...ix.untracked(mark, "overflow", {})} until @stapel/analytics ${ANCHOR_END_SINCE}, whose ix.scroll measures it with { anchor: "end" }; installed: ${analytics ?? "none found"})`;
 
     const extra = Object.fromEntries(Object.entries(opts.extraProps ?? {}).map(([k, v]) => [k, { kind: v }]));
     const ignore = new Set(opts.ignoreProps ?? []);
@@ -255,30 +279,250 @@ export default {
      * plumbing at the caller, and the act would be counted nowhere.
      */
     function forwardedIsChecked(expr) {
+      return forwardedKind(expr) !== null;
+    }
+
+    /** The kind the caller of a forwarded direct prop counts it as, else null (not checked there). */
+    function forwardedKind(expr) {
       const fn = forwardedParamFunction(expr);
       const prop = fn && forwardedPropName(expr);
-      return Boolean(prop && classify(componentClassName(fn), prop, []));
+      return (prop && classify(componentClassName(fn), prop, [])?.kind) ?? null;
+    }
+
+    /**
+     * A checked forward from another event: `onMouseEnter={(e) => onClick?.(e)}`
+     * makes the caller's click event record a hover. Hover / move streams and
+     * scroll are never the same act as a counting prop of another kind (a key
+     * that activates, `onKeyDown` → `onClick`, is the same act). → `{ param,
+     * comp, otherKind }`, else null.
+     */
+    function otherEventForward(kind, value) {
+      const target = forwardTarget(value);
+      if (!target) return null;
+      const otherKind = forwardedKind(target);
+      if (otherKind === null || otherKind === kind) return null;
+      if (!CONTINUOUS_KINDS.has(kind) && !CONTINUOUS_KINDS.has(otherKind)) return null;
+      return { param: forwardedPropName(target), comp: componentName(forwardedParamFunction(target)) ?? "this component", otherKind };
     }
 
     /** A forwarded parameter whose callers are not checked: `{ param, comp }`, else null. */
-    function uncheckedForward(expr) {
-      if (!expr || !isForwardedParam(expr) || forwardedIsChecked(expr)) return null;
+    function uncheckedForward(value) {
+      const expr = forwardTarget(value);
+      if (!expr || forwardedIsChecked(expr)) return null;
       const fn = forwardedParamFunction(expr);
       return { param: forwardedPropName(expr) ?? source.getText(expr).slice(0, 40), comp: componentName(fn) ?? "this component" };
     }
 
-    /** The prop name a forwarded parameter stands for: `{ onPress }` → onPress, `props.onPress` → onPress. */
-    function forwardedPropName(expr) {
-      if (expr.type === "MemberExpression" && !expr.computed && expr.property.type === "Identifier") return expr.property.name;
-      if (expr.type !== "Identifier") return null;
-      const def = seam.variableOf(expr)?.defs[0];
-      const p = def?.name?.parent;
-      if (p?.type === "Property" && p.value === def.name) return p.key.type === "Identifier" ? p.key.name : null;
-      if (p?.type === "AssignmentPattern" && p.parent?.type === "Property") {
-        const k = p.parent.key;
-        return k.type === "Identifier" ? k.name : null;
+    // ── guarded forwards ───────────────────────────────────────────────────
+    //
+    // A kit leaf may refuse an act before handing it on: a Button that does
+    // nothing while disabled or loading. The act is still counted once, at the
+    // caller, because the forwarded prop IS the caller's seam handler; the
+    // guard only decides whether it runs. Accepted shapes (nothing else may
+    // happen in the handler, so no act of the leaf's own goes uncounted):
+    //
+    //   onClick={disabled ? undefined : onClick}          (either branch empty)
+    //   onClick={(e) => onClick?.(e)}                     (arrow, expression body)
+    //   onClick={(e) => !busy && onClick(e)}
+    //   const handle = (e) => { if (disabled || loading) return; e.preventDefault(); onClick?.(e); };
+    //   const handle = useCallback((e) => { if (!disabled) onClick?.(e); }, [disabled, onClick]);
+    //   function handle(e) { if (disabled) return; return onClick?.(e); }
+    //
+    // Tests and arguments are side-effect free (no calls, assignments,
+    // updates, delete, await, new, tagged templates); statements besides the guards are only
+    // `preventDefault()` / `stopPropagation()` on the handler's own argument.
+
+    /** No call, new, assignment, update, delete, await, yield, tagged template or nested function inside. */
+    function isPure(node) {
+      if (!node || typeof node.type !== "string") return true;
+      switch (node.type) {
+        case "CallExpression":
+        case "NewExpression":
+        case "AssignmentExpression":
+        case "UpdateExpression":
+        case "AwaitExpression":
+        case "YieldExpression":
+        case "ArrowFunctionExpression":
+        case "FunctionExpression":
+        case "TaggedTemplateExpression":
+        case "ImportExpression":
+          return false;
+        case "UnaryExpression":
+          if (node.operator === "delete") return false;
+          break;
+        default:
+          break;
+      }
+      for (const key of Object.keys(node)) {
+        if (key === "parent") continue;
+        const child = node[key];
+        if (Array.isArray(child)) {
+          if (!child.every((c) => isPure(c))) return false;
+        } else if (child && typeof child.type === "string" && !isPure(child)) return false;
+      }
+      return true;
+    }
+
+    const isEmptyValue = (n) =>
+      !n || n.type === "Literal" || (n.type === "Identifier" && n.name === "undefined");
+
+    /** `f(…)` / `f?.(…)` / `void f(…)` of a forwarded parameter with pure arguments → `f`, else null. */
+    function forwardCall(expr) {
+      let e = expr;
+      if (e?.type === "UnaryExpression" && e.operator === "void") e = e.argument;
+      if (e?.type === "ChainExpression") e = e.expression;
+      if (e?.type !== "CallExpression") return null;
+      let callee = e.callee;
+      if (callee.type === "ChainExpression") callee = callee.expression;
+      if (!isForwardedParam(callee)) return null;
+      return e.arguments.every((a) => isPure(a)) ? callee : null;
+    }
+
+    /** `forwardCall`, `test && forwardCall`, `test ? <empty> : forwardCall` → the forwarded callee. */
+    function guardedCallExpr(expr) {
+      if (!expr) return null;
+      const direct = forwardCall(expr);
+      if (direct) return direct;
+      if (expr.type === "LogicalExpression" && expr.operator === "&&" && isPure(expr.left)) return forwardCall(expr.right);
+      if (expr.type === "ConditionalExpression" && isPure(expr.test)) {
+        if (isEmptyValue(expr.consequent)) return forwardCall(expr.alternate);
+        if (isEmptyValue(expr.alternate)) return forwardCall(expr.consequent);
       }
       return null;
+    }
+
+    /** `e.preventDefault()` / `e.stopPropagation()` on a parameter of `fn`. */
+    function isPlumbing(stmt, fn) {
+      if (stmt.type !== "ExpressionStatement") return false;
+      let e = stmt.expression;
+      if (e.type === "ChainExpression") e = e.expression;
+      if (e.type !== "CallExpression" || e.arguments.length > 0) return false;
+      let c = e.callee;
+      if (c.type === "ChainExpression") c = c.expression;
+      if (c.type !== "MemberExpression" || c.computed || c.object.type !== "Identifier") return false;
+      if (!["preventDefault", "stopPropagation"].includes(c.property.name)) return false;
+      return fn.params.some((p) => p.type === "Identifier" && p.name === c.object.name);
+    }
+
+    /** `if (test) return;` with a pure test and no else. */
+    function isGuard(stmt) {
+      if (stmt.type !== "IfStatement" || stmt.alternate || !isPure(stmt.test)) return false;
+      let c = stmt.consequent;
+      if (c.type === "BlockStatement") {
+        if (c.body.length !== 1) return false;
+        c = c.body[0];
+      }
+      return c.type === "ReturnStatement" && isEmptyValue(c.argument);
+    }
+
+    /** The forwarded callee a guarded handler function hands the act to, else null. */
+    function guardedFunctionTarget(fn) {
+      const target = guardedFunctionCallee(fn);
+      if (!target) return null;
+      // The forwarded parameter belongs to a component around the handler,
+      // never to the handler itself (`(e) => e.stopPropagation()`).
+      const owner = forwardedParamFunction(target);
+      for (let p = fn.parent; p; p = p.parent) if (p === owner) return target;
+      return null;
+    }
+
+    function guardedFunctionCallee(fn) {
+      if (!fn || (fn.type !== "ArrowFunctionExpression" && fn.type !== "FunctionExpression" && fn.type !== "FunctionDeclaration")) return null;
+      if (fn.async || fn.generator) return null;
+      if (!fn.params.every((p) => p.type === "Identifier")) return null;
+      if (fn.body.type !== "BlockStatement") return guardedCallExpr(fn.body);
+      const body = fn.body.body.filter((st) => !isPlumbing(st, fn));
+      if (body.length === 0) return null;
+      const last = body[body.length - 1];
+      if (!body.slice(0, -1).every(isGuard)) return null;
+      if (last.type === "ExpressionStatement") return guardedCallExpr(last.expression);
+      if (last.type === "ReturnStatement") return guardedCallExpr(last.argument);
+      if (last.type === "IfStatement" && !last.alternate && isPure(last.test)) {
+        let c = last.consequent;
+        if (c.type === "BlockStatement") {
+          if (c.body.length !== 1) return null;
+          c = c.body[0];
+        }
+        if (c.type === "ExpressionStatement") return forwardCall(c.expression);
+      }
+      return null;
+    }
+
+    const isFunctionNode = (n) => n?.type === "ArrowFunctionExpression" || n?.type === "FunctionExpression";
+
+    /** `useCallback(fn, deps)` / `React.useCallback(fn, deps)` → fn. */
+    function unwrapCallback(expr) {
+      if (expr?.type === "CallExpression" && /^(?:React\.)?useCallback$/.test(calleeText(expr.callee) ?? "")) return expr.arguments[0];
+      return expr;
+    }
+
+    /**
+     * The forwarded parameter a handler value hands the act to: the parameter
+     * itself, or a guarded forward (above) written inline or as a same-file
+     * `const` / function declaration. null for anything else.
+     */
+    function forwardTarget(value, depth = 0) {
+      if (!value || depth > 2) return null;
+      if (isForwardedParam(value)) return value;
+      if (value.type === "ConditionalExpression" && isPure(value.test)) {
+        if (isEmptyValue(value.consequent)) return forwardTarget(value.alternate, depth + 1);
+        if (isEmptyValue(value.alternate)) return forwardTarget(value.consequent, depth + 1);
+        return null;
+      }
+      if (value.type === "Identifier") {
+        const def = seam.variableOf(value)?.defs[0];
+        if (def?.type === "FunctionName") return guardedFunctionTarget(def.node);
+        if (def?.type === "Variable" && def.parent?.kind === "const" && def.node.id.type === "Identifier" && def.node.init) {
+          const init = unwrapCallback(def.node.init);
+          // `const h = disabled ? undefined : onClick` / `const h = onClick`: the value itself.
+          return isFunctionNode(init) ? guardedFunctionTarget(init) : forwardTarget(init, depth + 1);
+        }
+        return null;
+      }
+      return guardedFunctionTarget(unwrapCallback(value));
+    }
+
+    /** The props pattern of a component function: its first parameter, without a default (`(props = {})`). */
+    function propsParam(fn) {
+      const p = fn?.params?.[0];
+      return p?.type === "AssignmentPattern" ? p.left : p ?? null;
+    }
+
+    /**
+     * True when `id` is the props object itself: the first parameter
+     * (`function Row(props)`), or the rest of its destructuring
+     * (`function Row({ id, ...rest })`).
+     */
+    function isPropsObject(id) {
+      const def = seam.variableOf(id)?.defs[0];
+      if (def?.type !== "Parameter") return false;
+      const top = propsParam(def.node);
+      if (top === def.name) return true;
+      const rest = def.name.parent;
+      return rest?.type === "RestElement" && rest.argument === def.name && rest.parent === top && top.type === "ObjectPattern";
+    }
+
+    /**
+     * The prop name a forwarded parameter stands for — a DIRECT prop only: a
+     * destructured `{ onPress }` (also `{ onPress = noop }`) of the props
+     * parameter, or `props.onPress` one level off the props object. A member
+     * of a destructured object prop (`search.onChange`), a nested destructuring
+     * or a deeper chain is not a prop of this component (its caller hands an
+     * object, which nothing checks): null.
+     */
+    function forwardedPropName(expr) {
+      if (expr.type === "MemberExpression") {
+        if (expr.computed || expr.property.type !== "Identifier" || expr.object.type !== "Identifier") return null;
+        return isPropsObject(expr.object) ? expr.property.name : null;
+      }
+      if (expr.type !== "Identifier") return null;
+      const def = seam.variableOf(expr)?.defs[0];
+      if (def?.type !== "Parameter") return null;
+      let n = def.name;
+      if (n.parent?.type === "AssignmentPattern" && n.parent.left === n) n = n.parent;
+      const p = n.parent;
+      if (p?.type !== "Property" || p.value !== n || p.computed || p.parent !== propsParam(def.node)) return null;
+      return p.key.type === "Identifier" ? p.key.name : p.key.type === "Literal" ? String(p.key.value) : null;
     }
 
     /** The name of the component a function is (`function Row`, `const Row = memo(() => …)`), or null. */
@@ -318,7 +562,8 @@ export default {
       if (!v) return true;
       if (v.type === "JSXEmptyExpression") return true;
       if (v.type === "Literal" || (v.type === "Identifier" && v.name === "undefined")) return true;
-      if (isForwardedParam(v)) return forwardedIsChecked(v);
+      const target = forwardTarget(v);
+      if (target) return forwardedIsChecked(target);
       if (isDecorativeHandler(v)) return true;
       if (seam.value(v)) return true;
       return false;
@@ -450,6 +695,69 @@ export default {
         }
       }
       return null;
+    }
+
+    // ── scroll wiring (overflow containers) ─────────────────────────────────
+
+    /** A handler value that hands scroll to the seam: a seam value, or a forward whose caller is checked. */
+    function scrollHandlerWired(v) {
+      if (!v) return false;
+      const sv = seam.value(v);
+      if (sv) return sv.method === "scroll";
+      const target = forwardTarget(v);
+      return Boolean(target && forwardedKind(target) === "scroll");
+    }
+
+    /**
+     * The element's scroll is recorded somewhere: an `ix.scroll` spread, an
+     * `onScroll` from the seam (`onScroll={s.onScroll}`), or an `onScroll`
+     * forwarded to the caller (`function ScrollArea({ onScroll }) { return
+     * <div className="overflow-auto" onScroll={onScroll} />; }`, whose callers
+     * are checked because `onScroll` counts on a component), also inside an
+     * `ix.untracked(mark, "passthrough", { onScroll })` spread.
+     */
+    function scrollWired(opening) {
+      for (const a of opening.attributes) {
+        if (a.type === "JSXSpreadAttribute") {
+          const s = seam.value(a.argument);
+          if (!s || s.key) continue;
+          if (s.method === "scroll") return true;
+          if (s.method === "untracked" && untrackedReason(s) === "passthrough") {
+            const p = objectKeys(handlersObject(s)).get("onScroll");
+            if (p && scrollHandlerWired(p.value)) return true;
+          }
+          continue;
+        }
+        if (attrName(a) !== "onScroll" || a.value?.type !== "JSXExpressionContainer") continue;
+        if (scrollHandlerWired(a.value.expression)) return true;
+      }
+      return false;
+    }
+
+    /**
+     * An element below `opening` (same JSX tree) that is itself a scroll
+     * container (the overflow test above) and whose scroll is wired (see
+     * scrollWired). An inner `onScroll` or `ix.scroll` on an element that is
+     * not seen to scroll records nothing while the outer one scrolls.
+     */
+    function innerScrollWired(opening) {
+      const element = opening.parent;
+      if (element?.type !== "JSXElement") return false;
+      const seen = new Set();
+      const visit = (node) => {
+        if (!node || typeof node.type !== "string" || seen.has(node)) return false;
+        seen.add(node);
+        if (node.type === "JSXOpeningElement") return overflowOf(node) !== null && scrollWired(node);
+        for (const key of Object.keys(node)) {
+          if (key === "parent") continue;
+          const child = node[key];
+          if (Array.isArray(child)) {
+            if (child.some(visit)) return true;
+          } else if (child && typeof child.type === "string" && visit(child)) return true;
+        }
+        return false;
+      };
+      return element.children.some(visit);
     }
 
     // ── seam calls ─────────────────────────────────────────────────────────
@@ -617,6 +925,15 @@ export default {
     function checkHandler(el, prop, value, reportNode, attributes, fixFor, shownAs = el) {
       const info = classify(el, prop, attributes);
       if (!info) return false;
+      const other = otherEventForward(info.kind, value);
+      if (other) {
+        context.report({
+          node: reportNode,
+          messageId: "forwardedOtherEvent",
+          data: { ...other, prop, kind: info.kind, el: shownAs, fix: suggestion(info.kind, prop) },
+        });
+        return true;
+      }
       if (exempt(value)) return false;
       const fwd = uncheckedForward(value);
       if (fwd) {
@@ -797,11 +1114,11 @@ export default {
 
         if (checkOverflow) {
           const cls = overflowOf(node);
-          if (
-            cls &&
-            !spreads.some((s) => s.method === "scroll" || (s.method === "untracked" && untrackedReason(s) === "overflow"))
-          )
-            context.report({ node, messageId: "overflow", data: { cls, el } });
+          if (cls && !spreads.some((s) => s.method === "untracked" && untrackedReason(s) === "overflow") && !scrollWired(node)) {
+            const passthrough = spreads.some((s) => s.method === "untracked" && untrackedReason(s) === "passthrough");
+            if (!passthrough) context.report({ node, messageId: "overflow", data: { cls, el, anchor: anchorAdvice } });
+            else if (!innerScrollWired(node)) context.report({ node, messageId: "passthroughUnwired", data: { cls, el } });
+          }
         }
       },
 

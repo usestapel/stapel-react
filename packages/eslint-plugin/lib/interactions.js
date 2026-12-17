@@ -341,6 +341,9 @@ export const SEAM_COMPONENT_PROPS = {
 /** Props the seam counts on any element besides GLOBAL_PROPS. */
 export const SEAM_GLOBAL_PROPS = {
   onSortEnd: { kind: "drag" },
+  // Scroll counts on every element: a component that forwards onScroll to the
+  // element that scrolls leaves the act to its caller, which is then checked.
+  onScroll: { kind: "scroll" },
   onOpenChange: { kind: "action", leaf: true },
 };
 
