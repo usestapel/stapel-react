@@ -67,10 +67,30 @@ export function memoryStorage(): PersistStorage {
   };
 }
 
-export function defaultPersistStorage(): PersistStorage {
-  if (typeof indexedDB !== "undefined") return idbStorage();
-  if (typeof localStorage !== "undefined") {
-    return localStorageAdapter(localStorage);
+/**
+ * `localStorage`, or undefined where there is none or it is blocked: its
+ * getter throws `SecurityError` with cookies blocked or in a sandboxed
+ * third-party frame, so even `typeof localStorage` throws there.
+ */
+export function reachableLocalStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
   }
-  return memoryStorage();
+}
+
+/** Whether `indexedDB` exists and its getter does not throw (see {@link reachableLocalStorage}). */
+export function hasIndexedDB(): boolean {
+  try {
+    return typeof indexedDB !== "undefined";
+  } catch {
+    return false;
+  }
+}
+
+export function defaultPersistStorage(): PersistStorage {
+  if (hasIndexedDB()) return idbStorage();
+  const area = reachableLocalStorage();
+  return area !== undefined ? localStorageAdapter(area) : memoryStorage();
 }

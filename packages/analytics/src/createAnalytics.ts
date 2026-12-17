@@ -1,8 +1,8 @@
-import { createRepository, defaultPersistStorage } from "@stapel/core";
+import { createRepository, defaultPersistStorage, memoryStorage } from "@stapel/core";
 import type { PersistStorage } from "@stapel/core";
 import { guardFreeText, guardPii } from "./pii.js";
 import { userHashOf } from "./hash.js";
-import { devEnabled } from "./env.js";
+import { devEnabled, online } from "./env.js";
 import type { AnyEventDef } from "@stapel/core";
 import type {
   Analytics,
@@ -151,6 +151,19 @@ function randomId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/**
+ * A store, or memory where building it throws: the `localStorage` getter
+ * throws `SecurityError` with cookies blocked or in a sandboxed frame, and
+ * analytics never stops an app from starting.
+ */
+function orMemory(make: () => PersistStorage): PersistStorage {
+  try {
+    return make();
+  } catch {
+    return memoryStorage();
+  }
+}
+
 /** A call parked behind a user hash; `hash` marks the identify that computes one. */
 type Step = (() => unknown) & { hash?: boolean };
 
@@ -171,7 +184,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     options.registry !== undefined ? new Set(options.registry) : null;
   const piiMode = options.piiGuard ?? "strip";
   const persistKey = options.persistKey ?? "stapel-analytics";
-  const storage: PersistStorage = options.storage ?? defaultPersistStorage();
+  const storage: PersistStorage = options.storage ?? orMemory(defaultPersistStorage);
   const maxSize = options.batch?.maxSize ?? 20;
   const flushIntervalMs = options.batch?.flushIntervalMs ?? 10_000;
   const maxAttempts = options.batch?.maxAttempts ?? 5;
@@ -201,7 +214,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
    * (`reset()` rotates the subject, it does not drop undelivered events).
    */
   const queueStore: PersistStorage =
-    options.storage ?? createRepository("analytics", { scope: "app", storage: "local" });
+    options.storage ?? orMemory(() => createRepository("analytics", { scope: "app", storage: "local" }));
   const consentKey = `${persistKey}:consent`;
   const anonKey = `${persistKey}:anon`;
 
@@ -960,7 +973,8 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         const cut = own.findIndex((item) => isReset(item.event));
         const part = cut < 0 ? own : own.slice(0, cut);
         let sent = part.length === 0;
-        if (!sent && provider.beacon !== undefined) {
+        // Offline, an accepted beacon would be a receipt for nothing: the events stay for the next page.
+        if (!sent && provider.beacon !== undefined && online()) {
           try {
             sent = provider.beacon(stamped(part));
           } catch {

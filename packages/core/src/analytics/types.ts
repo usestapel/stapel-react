@@ -193,7 +193,12 @@ export interface AnalyticsOptions {
   readonly batch?: AnalyticsBatchOptions;
   /** Storage key prefix for the offline queue + consent. Default `"stapel-analytics"`. */
   readonly persistKey?: string;
-  /** Storage override (tests, custom stores). Default: IndexedDB → localStorage → memory. */
+  /**
+   * Storage override (tests, custom stores); when given it holds everything,
+   * the queue included. Default: consent and the anonymous id in IndexedDB →
+   * localStorage → memory; the delivery queue in localStorage (a page-hide
+   * write must land synchronously), memory where it is blocked.
+   */
   readonly storage?: PersistStorage;
 }
 

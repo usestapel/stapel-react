@@ -1,4 +1,5 @@
 import type { AnalyticsEvent, AnalyticsProvider, StapelClient } from "@stapel/core";
+import { online } from "./env.js";
 
 /** Dev provider: logs every event via console.debug. Never throws. */
 export function consoleProvider(): AnalyticsProvider {
@@ -100,7 +101,8 @@ export function stapelCollectorProvider(
       typeof document !== "undefined" &&
       document.visibilityState === "hidden" &&
       typeof navigator !== "undefined" &&
-      typeof navigator.sendBeacon === "function";
+      typeof navigator.sendBeacon === "function" &&
+      online();
     if (teardown) {
       const accepted = navigator.sendBeacon(
         endpoint,

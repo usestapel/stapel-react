@@ -410,6 +410,27 @@ describe("(d) a retry after a network error", () => {
   });
 });
 
+describe("offline at page hide", () => {
+  it("does not beacon (an accepted beacon would be the receipt); the next page delivers once", async () => {
+    const first = open({ net: { arrive: false, answer: "lost" } });
+    first.a.track("cart.item.added", {});
+    first.a.page("home");
+    await wait(300);
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    try {
+      await first.hide();
+    } finally {
+      Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+    }
+    expect(server.ids).toEqual([]);
+    const next = open();
+    await next.a.flush();
+    await wait(30_000);
+    expect(server.distinct()).toBe(2);
+    expect(server.dupes()).toEqual([]);
+  });
+});
+
 describe("(e) the back/forward cache", () => {
   it("a page hidden into the cache and shown again delivers each event once", async () => {
     const page = open();
@@ -477,7 +498,9 @@ describe("the persisted queue", () => {
     });
     await a.flush();
     a.track("cart.item.added", {});
-    const keys = (): string[] => Object.keys(localStorage).filter((k) => k.includes("stapel-analytics:q:"));
+    // The real default (no storage passed): core's app-scope repository over localStorage.
+    const keys = (): string[] =>
+      Object.keys(localStorage).filter((k) => k.startsWith("stapel:repo:analytics:stapel-analytics:q:"));
     window.dispatchEvent(new Event("pagehide")); // consent pending: nothing beaconed, the queue is released
     expect(keys()).toHaveLength(1);
     const record = JSON.parse(localStorage.getItem(keys()[0] ?? "") ?? "{}") as { r?: number; q: unknown[] };

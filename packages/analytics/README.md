@@ -261,7 +261,21 @@ lease (closed, crashed) is taken over by another one, under a Web Lock
 IndexedDB would lose it); consent and the anonymous id stay in the core
 persist store. A `storage` you pass holds all of it: give an asynchronous
 store and a beacon sent while the page unloads may be repeated once after
-the lease. What stays at-least-once, always with the same id: a request
+the lease. While the browser reports itself offline (`navigator.onLine === false`) a
+page hide sends no beacon (an accepted beacon would be a receipt for nothing)
+and the released queue goes with the next page. Where storage is blocked
+(cookies off, a sandboxed frame: the `localStorage` getter throws) the queue
+is kept in memory and nothing breaks.
+
+What a beacon cannot tell: the browser accepting it is the receipt, so a
+beacon the collector refused or never received (429, 5xx, a dropped
+connection) is not sent again. The exposure is the tail not yet flushed at
+a hide: at most one batch, about `batch.flushIntervalMs` (10 s) of events.
+Once the collector drops an already stored (source, event id) at write time,
+a beacon can be kept in flight for the lease and sent once more with the
+same id, closing this.
+
+What stays at-least-once, always with the same id: a request
 that reached the collector but whose answer never arrived (a network error
 after the write, a page that unloaded or was killed while the request was in
 flight) is sent again. A collector that drops an already stored
