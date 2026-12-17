@@ -17,8 +17,9 @@
 //   const { "data-testid": id, ...h } = ix(volumeSet, { onChangeComplete });
 //   <div data-testid={id}><Slider {...h} /></div>
 // — a forwarded parameter (`data-testid={props.testId}`), `testId(def, key)`,
-// and every other computed value (it cannot be read; see the docs).
-import { isTestPath, normalizedFilename } from "../lib/jsx.js";
+// and every other computed value (it cannot be read; see the docs). A
+// same-file `const TID = "save"` behind the value is a literal.
+import { isTestPath, projectPath } from "../lib/jsx.js";
 import { seamResolver } from "../lib/seam.js";
 
 const NAMES = new Set(["data-testid", "testId", "dataTestId", "data-test-id", "data-test"]);
@@ -48,13 +49,21 @@ export default {
     },
   },
   create(context) {
-    if (isTestPath(normalizedFilename(context))) return {};
+    if (isTestPath(projectPath(context))) return {};
     const seam = seamResolver(context);
     const source = context.sourceCode;
 
+    /** `const TID = "save"` behind an identifier → that literal. */
+    function constLiteral(expr) {
+      if (expr?.type !== "Identifier") return null;
+      const def = seam.variableOf(expr)?.defs[0];
+      if (def?.type !== "Variable" || def.parent?.kind !== "const" || def.node.id.type !== "Identifier") return null;
+      return literalOf(def.node.init);
+    }
+
     function check(name, valueExpr, node) {
       if (seam.value(valueExpr)) return;
-      const lit = literalOf(valueExpr);
+      const lit = literalOf(valueExpr) ?? constLiteral(valueExpr);
       if (!lit) return;
       context.report({ node, messageId: "literal", data: { name, value: source.getText(lit).slice(0, 40) } });
     }

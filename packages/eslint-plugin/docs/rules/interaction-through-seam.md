@@ -4,13 +4,20 @@
 > sends the analytics event and carries the test id in one place.
 
 - **Type:** problem
-- **Presets:** `canon` (`error`). Not in `recommended` / `strict` / `tailwind`.
+- **Presets:** `canon` (`error`), off only in test files (`*.test.*`,
+  `*.spec.*`, `test/`, `tests/`, `__tests__/`, e2e files) — on in resource and
+  mock files: a language switcher in `i18n/` is still a screen. Not in
+  `recommended` / `strict` / `tailwind`.
 - **Supersedes (in `canon`):** `interaction-needs-event` and its alias
   `clickable-needs-event`, which are off there. Their free-text opt-out
   (`data-analytics="none"` + any reason) is what this rule removes.
 - **Fixable:** only `onX={tracked(event, props, handler)}` →
-  `{...ix(event, { onX: handler }, { props })}`, and only when a binding named
-  `ix` is in scope.
+  `{...ix(event, { onX: handler }, { props })}`, and only when the `ix` in
+  scope is initialised by `useInteraction()` (a `.map((item, ix) => …)` index
+  or a local function named `ix` is never called by a fix), the handler is not
+  a text field's `onChange`, a stream or a scroll (their seam form is not
+  `ix(…)`), and the element has no explicit `data-testid` (the generated
+  spread would replace it silently).
 
 ## The seam
 
@@ -21,15 +28,52 @@ const ix = useInteraction();
 <button {...ix.flow(signInSubmit, { onClick: submit })} />          // the flow machine records
 <textarea {...ix.untracked(replyDraft, "typing", { onChange })} />  // records nothing, closed reason
 <div className="overflow-y-auto" {...ix.scroll(listScrolled)} />
+<a href="/help" {...ix(helpOpened, { onClick: noop })}>…</a>        // which link was used
+<Dropdown menu={{ items, ...ix.handlers(itemPicked, { onClick: pick }) }} />
 useSwipeable(ix.handlers(rowSwiped, { onSwipedLeft: archive }))
 useHotkeys("mod+k", ix.handlers(paletteOpened, { onKeyDown: open }).onKeyDown)
 ```
 
-`ix` is any binding initialised by `useInteraction()` (setting
-`interactionHook`), and any identifier named `ix` (setting
-`interactionNames`) — a component that receives the seam as a prop. A value
-taken from a seam result in the same file also counts: `const h = ix(…)` then
-`onClick={h.onClick}`, or the rest of `const { "data-testid": id, ...h } = ix(…)`.
+`ix` is a binding initialised by `useInteraction()` (setting
+`interactionHook`), or — the seam handed down as a prop — a name of the
+setting `interactionNames` (default `ix`) destructured from a component's
+first parameter (`function Row({ ix })`). A bare name is never enough: a map
+index or a local fake called `ix` is not the seam, and what it returns is not
+a seam value. A value taken from a seam result in the same file also counts:
+`const h = ix(…)` then `onClick={h.onClick}`, or the rest of
+`const { "data-testid": id, ...h } = ix(…)`.
+
+## Exactly once: the leaf principle
+
+An act is counted where a handler that is **not a forwarded parameter** first
+meets JSX. Three shapes:
+
+```tsx
+// 1. The leaf forwards its parameter: clean, on a DOM element too.
+function MyButton({ onClick, children }) {
+  return <button onClick={onClick}>{children}</button>;
+}
+// 2. The caller passes a local handler raw: reported (never zero).
+<MyButton onClick={save} />
+// 3. The caller goes through the seam: clean.
+<MyButton {...ix(saved, { onClick: save })} />
+```
+
+A forwarded parameter is a parameter (or a member of one, `props.onClick`) of
+a component-like function — a function declaration, a function assigned to a
+variable, or one wrapped in `memo` / `forwardRef` / `observer`. A parameter of
+a callback handed to another call (`items.map((item) => <button
+onClick={item.open} />)`) is not forwarded: it is reported.
+
+Never twice (`doubleCount`): two counting `ix(…)` spreads on one element; a
+caller whose `ix` reaches a prop that the same file's leaf component already
+wraps in `ix` (`<MyButton {...ix(saved, { onClick: save })} />` when
+`MyButton` does `ix(pressed, { onClick })`); a form's submit and its submit
+button; a switch's `onChange` and `onClick`.
+
+Generic callbacks on the repo's own components (`onConfirm`, `onToggle`,
+`onSave`, `onOpenChange`, …; `leaf: true` in `lib/interactions.js`) stay
+plumbing: the element inside the component that receives the act carries it.
 
 ## What counts
 
@@ -38,53 +82,92 @@ reacts to a user action"):
 
 | Kind | Props | Seam form |
 |---|---|---|
-| pointer, keyboard, submit, drag, gesture, scroll action, selection, action | the `interaction-needs-event` tables (`onClick`, `onKeyDown`, `onSubmit`, `onFinish`, `onDrop`, `onSwiped*`, `onLoadMore`, antd `Switch`/`Select`/… `onChange`, `Popconfirm` `onConfirm`, …) | `ix(…)` |
-| action (dismissals) | `Modal` `onOk` / `onCancel`, `Drawer` `onClose` | `ix(…)` |
+| pointer, keyboard, submit, drag, gesture, scroll action, selection, action | the `interaction-needs-event` tables (`onClick`, `onKeyDown`, `onSubmit`, `onFinish`, `onDrop`, `onSwiped*`, `onLoadMore`, antd `Switch`/`Select`/… `onChange`, `Popconfirm` `onConfirm`, …), `onSortEnd` | `ix(…)` |
+| action (dismissals, openings) | `Modal` `onOk` / `onCancel`, `Drawer` `onClose`, `Dropdown` / `Popover` / `Popconfirm` `onOpenChange`; `Carousel` `afterChange` | `ix(…)` |
+| handlers inside an object prop of a component | any counting key above in an object literal (or a function returning one) passed to a component: `Dropdown menu={{ onClick }}`, `Table onRow={() => ({ onClick })}`; plus `onChange` / `onSelect` / `onSelectAll` / `onShowSizeChange` / `onExpand` under `menu`, `rowSelection`, `pagination`, `expandable` | `...ix.handlers(event, { … })` in the object |
 | typing | `onChange` / `onInput` of a text field: `<input>` of a text type, `<textarea>`, `Input`, `Input.*`, `TextArea`, `InputNumber`, `AutoComplete`, `Mentions` | `ix.field(…)` or `ix.untracked(mark, "typing", …)` |
 | scroll | `onScroll` on a DOM element or a listed component | `ix.scroll(event)` or `ix.untracked(mark, "passthrough" \| "stream", …)` |
 | stream (option `streams`, default on) | `onPointerMove/Enter/Leave/Over/Out`, `onMouseMove/Enter/Leave/Over/Out`, `onTouchMove`, `onDrag`, `onDragOver/Enter/Leave`, `onWheel` | `ix.untracked(mark, "stream", …)` |
+| navigation | `<a href>`, `<Link to/href>`, `<NavLink>`, `<X.Link href>` | any seam spread on the link (`ix(…)`, or `ix.mark(…)` when the route event is enough) |
 
-The leaf principle, the forwarded-parameter exemption and the decorative
-handler exemption are those of `interaction-needs-event`: a generic callback
-(`onConfirm`, `onToggle`, …) on one of the repo's own components is plumbing;
-a prop that only forwards a parameter of the enclosing function to an own
-component is carried by the leaf; a handler whose whole body is
-`e.stopPropagation()` / `e.preventDefault()` is exempt. Focus and blur are not
-counted (`ix.field` takes them).
+The same props are read from an inline object spread (`{...{ onClick: f }}`),
+a same-file `const` object spread (`const handlers = { onClick: save };
+<button {...handlers} />`, reported at the spread), and the props object of
+`createElement` / `React.createElement`.
+
+Third-party hooks are read by their import:
+
+| Import | Handler |
+|---|---|
+| `@use-gesture/react` `useDrag` / `useMove` / `useHover` / `useScroll` / `useWheel` / `usePinch` | the first argument |
+| `@use-gesture/react` `useGesture` | every `on*` key of the options |
+| `react-dnd` `useDrag` / `useDrop` | the spec's `end` / `drop` (object or function returning one) |
+| `hotkeys-js` (default import) | the last argument |
+| `react-hotkeys-hook` `useHotkeys` | the second argument |
+
+Without an import (or for other sources) the name tables apply
+(`useSwipeable`, `useSwipe`, `useDrag`, `useGesture`, `useLongPress`,
+`usePress`, `useInfiniteScroll`, `usePullToRefresh`, `useDndMonitor`,
+`useHotkeys`, …). A handler satisfies a hook when it comes from the seam
+(`ix.handlers(event, { onX: fn }).onX`, `ix.untracked(mark, "stream", { onDrag }).onDrag`).
+
+Focus and blur are not counted (`ix.field` takes them).
 
 ## Reports
 
 | Message | When |
 |---|---|
-| `rawHandler` | a counting handler written as an attribute (each one, also next to a seam spread) |
+| `rawHandler` | a counting handler written as an attribute, inside an object prop, in an inline or same-file object spread, or in `createElement` props (each one, also next to a seam spread) |
+| `rawLink` | a link with no seam spread (not reported again when the link already has a `rawHandler`); a link that receives a forwarded `{...rest}` spread is exempt (the seam can arrive there) |
 | `optOut` | a `data-analytics` or `data-analytics-reason` attribute, whatever its value |
-| `hookRaw` | `useSwipeable` / `useDrag` / `useGesture` / … given an options object with raw handlers; `useHotkeys` / `useHotkey` / `useKeyboardShortcut` given a raw handler |
-| `rawListener` | `addEventListener` with a literal user event (`click`, `dblclick`, `auxclick`, `contextmenu`, `pointer*`, `mousedown`, `mouseup`, `touch*`, `key*`, `wheel`, `scroll`, `drag*`, `drop`) outside `listenerFiles` (default `**/analytics/**`, `**/hooks/use*.{ts,tsx}`) |
-| `overflow` | an element whose static class holds `overflow-(x-\|y-)?(auto\|scroll)` (variants and `!` stripped), or whose inline `style` sets `overflow` / `overflowX` / `overflowY` to `auto` / `scroll`, with no `ix.scroll` and no `ix.untracked(…, "overflow", …)` spread |
+| `hookRaw` | a third-party hook given a raw handler (tables above) |
+| `rawListener` | `addEventListener` with a user event (`click`, `dblclick`, `auxclick`, `contextmenu`, `pointer*`, `mousedown`, `mouseup`, `touch*`, `key*`, `wheel`, `scroll`, `drag*`, `drop`) as a literal or a same-file `const`, outside `listenerFiles` |
+| `rawDomHandler` | `el.onclick = …` (and the other `on<user event>` properties) outside `listenerFiles` |
+| `overflow` | an element whose static class (also the keys of a `clsx` / `cn` object) holds `overflow-(x-\|y-)?(auto\|scroll)` (variants and `!` stripped), or whose inline `style` sets `overflow` / `overflowX` / `overflowY` to `auto` / `scroll`, with no `ix.scroll` and no `ix.untracked(…, "overflow", …)` spread |
 | `badReason` | `ix.untracked` whose reason is not one of the literals `"typing"`, `"stream"`, `"passthrough"`, `"overflow"` |
-| `twoCounting` | a second handler in one `ix(…)` handlers object (the seam counts one and passes the rest through unrecorded); `ix.handlers` may take several |
-| `propsReadsInput` | inside the `props` function of `ix` / `ix.handlers` / `ix.field` / …, a read of `.value`, `.target`, `.currentTarget`, `.clipboardData`, `.dataTransfer`, `.textContent`, `.innerText`, or a destructuring of them |
+| `twoCounting` | a second handler in one `ix(…)` handlers object (literal or same-file `const`); `ix.handlers` may take several |
+| `propsReadsInput` | inside the `props` function of a seam call: a read of `.value`, `.target`, `.currentTarget`, `.clipboardData`, `.dataTransfer`, `.textContent`, `.innerText` on anything; `.key`, `.code`, `.nativeEvent`, `.data` or a computed member (`e[name]`) on the function's own arguments (also destructured); a call of `getSelection` or `new FormData(…)` |
+| `propsNotInline` | a `props` given by name that is not a same-file object (`props: mk`): what it reads cannot be checked |
 | `textFieldNeedsField` | a text field's `onChange` / `onInput` passed to `ix(…)` (records a keystroke) |
-| `doubleCount` | a `form` / `Form` whose `onSubmit` / `onFinish` goes through `ix` and a submit button inside it (`<button>` without a type or `type="submit"`, `<Button htmlType="submit">`) whose `onClick` goes through `ix` too; a `Switch` / `Checkbox` / `Radio` with both `onChange` and `onClick` through `ix` |
+| `doubleCount` | see "Exactly once" above |
 
-Options: `listenerFiles`, `streams` (default `true`), `overflow` (default
-`true`), `extraProps`, `components`, `ignoreProps` (as in
-`interaction-needs-event`).
+Options: `listenerFiles` (default **none**: a project names its own seam files,
+by option or `settings.stapel.listenerFiles`; globs are matched against the
+path relative to the ESLint working directory, so where the checkout lives
+changes nothing), `streams` (default `true`), `overflow` (default `true`),
+`extraProps`, `components`, `ignoreProps` (as in `interaction-needs-event`).
 
 ## Cannot see
 
-- Props spread from a variable that is not a same-file seam result
-  (`{...rest}`, `{...props}`): neither its handlers nor whether it came from
-  `ix`.
-- Handlers attached through a ref by a third-party library, and
-  `React.createElement`.
+- Props spread from a variable that is not a same-file seam result or `const`
+  object literal (`{...rest}`, `{...props}`, `{...bind()}`): neither its
+  handlers nor whether it came from `ix`. Gesture bindings are caught where
+  the hook is called, not where `bind()` is spread.
+- Handlers attached through a ref by a third-party library, and listeners
+  added inside libraries; `addEventListener` with an event name computed at
+  run time.
 - An unlisted third-party component's `onChange` / `onSelect` (add a row with
-  `components`), and a callback named outside the tables.
+  `components`), a callback named outside the tables, and third-party hooks
+  imported from other packages (`useSortable`, `useDroppable`, `useLongPress`
+  from an unlisted source fall back to the name tables).
+- Object props of the repo's own components that are not object literals in
+  place (`menu={menuConfig}`), and `onRow` functions that build the object
+  elsewhere; antd `Upload` `customRequest` / `beforeUpload` and
+  `Form` `onValuesChange` (data callbacks, not counted).
 - Overflow set in a `.css` file, by a class computed at run time, or inside a
   third-party component.
-- `addEventListener` with a computed event name, and listeners added by
-  libraries.
-- Whether an `ix` handlers object built elsewhere (`ix(ev, handlers)`) has two
-  handlers; a props function passed by name.
-- A submit button rendered by another component than the form's own JSX.
+- A forwarded `on*` callback invoked inside an inline arrow at the leaf
+  (`onClick={() => onSave(values)}`) is a leaf decision; if the caller also
+  wraps `onSave` in `ix`, the double count spans two acts this rule cannot
+  tell apart, and across files it is invisible.
+- A caller/leaf double count across files (only one file is read).
+- A link component of the repo's own (`<MyLink to>`) whose name is not
+  `Link` / `NavLink`: its caller is not reported.
+- Privacy: **typed text held in state, props or a ref**. A props function
+  `() => ({ q: query })` where `query` came from an input's `onChange`, or
+  `() => ({ q: draft.title })`, reads typed text through a closure that the
+  rule cannot trace. Only the reads listed above are seen. The runtime guard of
+  `@stapel/analytics` (string props are closed: `prop.oneOf` / `prop.id`
+  pattern, 64 characters, no whitespace) is the backstop; a single typed word
+  that matches the id pattern still passes it.
 - That the event passed to `ix` is the right one for the act.

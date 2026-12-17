@@ -44,7 +44,7 @@
 // `EventSource` is included for the same reason and with the same argument: it
 // is a stream with a reconnect policy and an auth story, and it has neither
 // until someone writes them twice.
-import { isTestPath, normalizedFilename, packageNameFor } from "../lib/jsx.js";
+import { isTestPath, normalizedFilename, packageNameFor, projectPath } from "../lib/jsx.js";
 
 const DEFAULT_CONSTRUCTORS = ["WebSocket", "EventSource"];
 const DEFAULT_ALLOW_PACKAGES = ["@stapel/realtime"];
@@ -94,7 +94,7 @@ export default {
   create(context) {
     const path = normalizedFilename(context);
     // A test's job includes driving the real transport and faking it.
-    if (isTestPath(path)) return {};
+    if (isTestPath(projectPath(context))) return {};
 
     const options = context.options[0] ?? {};
     const constructors = new Set(options.constructors ?? DEFAULT_CONSTRUCTORS);

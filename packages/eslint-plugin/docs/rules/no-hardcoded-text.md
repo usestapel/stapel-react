@@ -5,10 +5,12 @@
 - **Type:** problem
 - **Presets:** `recommended` / `strict` / `tailwind` (`error`, classic scope,
   JSX files); `canon` (`error`, `{ nonAscii: true, textPositions: "extended" }`,
-  every source file). Off in test files; in `canon` also off in the resource and
-  mock globs (`**/i18n/**`, `**/locales/**`, `**/fixtures/**`, `**/mocks/**`,
-  `**/__mocks__/**`, `**/seed/**`, `**/scenarios/**`, `*.fixture.*`,
-  `*.mock.*`) and e2e files.
+  every source file). Off in test files; in `canon` also off in the resource
+  globs (`**/i18n/**`, `**/locales/**`, `**/scenarios/**` — only this rule and
+  `no-mock-import` are off there), the mock globs (`**/fixtures/**`,
+  `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, `*.fixture.*`, `*.mock.*`)
+  and e2e files. `canon` also arms `stapel/no-mock-import`, so product code
+  cannot render copy imported from a fixture.
 - **Fixable:** no.
 
 ## Two tests
@@ -30,29 +32,46 @@ or dotted token is a key, not copy) in a text position:
 - `textPositions: "extended"`: also JSX expression children (`{"…"}`, `{cond
   ? "…" : "…"}`), template literals, the props `label`, `description`,
   `helperText`, `hint`, `tooltip`, `caption`, `message`, `emptyText`,
-  `okText`, `cancelText`, `subtitle`, `extra`, `addonBefore`, `addonAfter`;
-  arguments of `toast.*`, `message.*`, `notification.*` (and their `content` /
-  `message` / `description` / `title` keys); `document.title = …`.
+  `okText`, `cancelText`, `subtitle`, `subTitle`, `extra`, `addonBefore`,
+  `addonAfter`; the copy keys (`label`, `title`, `subTitle`, `description`,
+  `message`, `content`, `placeholder`, `tooltip`, `helperText`, `emptyText`,
+  `okText`, `cancelText`, `text`) of an object literal inside a JSX attribute
+  value (antd `options`, `items`, `menu`, `rules`, `columns`); arguments of
+  `toast.*`, `message.*`, `notification.*` (and their `content` / `message` /
+  `description` / `title` keys); `document.title = …`.
+
+  In an extended text position what is shown is copy whatever its shape: the
+  technical-literal exemption (`^[a-z0-9_.:\-/#]+$`) does not apply
+  (`<p>loading...</p>`, `title="close"`, `` `${n} items` ``), and a short
+  capitalised word counts (`Yes`, `No`, `OK`, `Add`). A template that builds a
+  key (`` `fontSize.${name}` ``) and a single camelCase or dotted token stay
+  keys.
 
 Letters are `\p{L}`: a JSX text node written in Cyrillic, Greek or Han is
 prose exactly like Latin.
 
 ## Never reported
 
-Import / export sources; object keys; arguments of the i18n functions
+Import / export sources; object keys; arguments of the i18n functions (their
+non-English keys are rule 3's: `no-cyrillic-source` option `literals`)
 (`settings.stapel.i18nFunctions`, default `t`, `i18n.t`, `translate`,
 `formatMessage`); class strings and `cn` / `clsx` / `cx` / `classnames` /
 `twMerge` arguments; `css` / `styled` / `gql` / `sql` templates; the technical
 attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
 `href`, `to`, `src`, `rel`, `target`, `htmlFor`, `pattern`, `style`, …);
 `defineEvent` / `defineMark` arguments; literals matching
-`^[a-z0-9_.:\-/#]+$`; under (b) only, ASCII arguments of `console.*` and
+`^[a-z0-9_.:\-/#]+$` outside an extended text position; under (b) only, ASCII arguments of `console.*` and
 `new *Error(…)` (non-ASCII there is reported by (a)); directives.
 
 ## Cannot see
 
-- ASCII copy outside a text position (a `const`, a config object, an antd
-  `items` array).
+- ASCII copy outside a text position: a `const` (`const TITLE = "Sign in"`),
+  a module-level object (`const LABELS = { save: "Save changes" }`), a
+  function's return value, an antd `items` array built outside the JSX
+  attribute, `options={list.map((x) => ({ label: "…" }))}`.
+- Formatter patterns (`format(d, "dd MMMM yyyy")`) and locale tags passed to
+  formatters: they belong in the i18n directory, but nothing marks them.
+- Exception and log messages (`new Error("…")`, `console.*`) in ASCII.
 - Copy assembled at run time.
 - A non-English text that is written entirely in ASCII (transliteration).
 - Character tables a program needs (a Cyrillic `yo` → `ye` folding table) are reported by (a):

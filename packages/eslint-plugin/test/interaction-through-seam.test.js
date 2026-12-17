@@ -41,8 +41,9 @@ describe("interaction-through-seam", () => {
       // Overflow hidden is not a scroll container.
       `const x = <div className="overflow-hidden" />;`,
       // Listener files.
-      { code: `el.addEventListener("click", h);`, filename: "/app/src/hooks/useOutside.ts" },
-      { code: `el.addEventListener("click", h);`, filename: "/app/src/analytics/collector.ts" },
+      // Listener files are named by the project (no default).
+      { code: `el.addEventListener("click", h);`, filename: "/app/src/hooks/useOutside.ts", options: [{ listenerFiles: ["**/hooks/useOutside.ts"] }] },
+      { code: `el.addEventListener("click", h);`, filename: "/app/src/analytics/collector.ts", options: [{ listenerFiles: ["**/analytics/**"] }] },
       // Non-user events are fine anywhere.
       `window.addEventListener("resize", h); window.addEventListener("storage", s);`,
       // Streams off.

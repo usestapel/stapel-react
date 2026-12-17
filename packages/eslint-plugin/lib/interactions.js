@@ -328,8 +328,59 @@ export function isTextField(el, attributes) {
   return type === undefined || !NON_TEXT_INPUT.has(type);
 }
 
-/** Dismissals the seam counts on allowlisted components (HANDLER_KINDS: click). */
+/** Dismissals, openings and picks the seam counts on allowlisted components (HANDLER_KINDS: click). */
 export const SEAM_COMPONENT_PROPS = {
   Modal: { onOk: "action", onCancel: "action" },
   Drawer: { onClose: "action" },
+  Dropdown: { onOpenChange: "action" },
+  Popover: { onOpenChange: "action" },
+  Popconfirm: { onOpenChange: "action" },
+  Carousel: { afterChange: "selection" },
+};
+
+/** Props the seam counts on any element besides GLOBAL_PROPS. */
+export const SEAM_GLOBAL_PROPS = {
+  onSortEnd: { kind: "drag" },
+  onOpenChange: { kind: "action", leaf: true },
+};
+
+/**
+ * Handler props inside an OBJECT a component takes (antd `menu={{ onClick }}`,
+ * `rowSelection={{ onChange }}`, `pagination={{ onChange }}`,
+ * `onRow={() => ({ onClick })}`): attribute -> the keys that count besides the
+ * GLOBAL_PROPS ones (which count in any object prop of a component).
+ */
+export const OBJECT_PROP_HANDLERS = {
+  menu: ["onSelect", "onDeselect"],
+  rowSelection: ["onChange", "onSelect", "onSelectAll"],
+  pagination: ["onChange", "onShowSizeChange"],
+  expandable: ["onExpand"],
+  onRow: [],
+  onHeaderRow: [],
+};
+
+/**
+ * Third-party hooks read by their import (`import { useDrag } from "…"`):
+ * source -> imported name -> how the handlers arrive.
+ *   { positional: i }    argument i is the handler
+ *   { object: [keys] }   argument 0 is an options object ("on*" = every on-key)
+ *   { spec: [keys] }     argument 0 is an object, or a function returning one
+ *   { last: true }       the last argument is the handler (hotkeys-js)
+ */
+export const IMPORTED_HOOKS = {
+  "@use-gesture/react": {
+    useDrag: { positional: 0, kind: "gesture" },
+    useMove: { positional: 0, kind: "stream" },
+    useHover: { positional: 0, kind: "stream" },
+    useScroll: { positional: 0, kind: "scroll" },
+    useWheel: { positional: 0, kind: "stream" },
+    usePinch: { positional: 0, kind: "gesture" },
+    useGesture: { object: "on*", kind: "gesture" },
+  },
+  "react-dnd": {
+    useDrag: { spec: ["end"], kind: "drag" },
+    useDrop: { spec: ["drop"], kind: "drag" },
+  },
+  "hotkeys-js": { default: { last: true, kind: "keyboard" } },
+  "react-hotkeys-hook": { useHotkeys: { positional: 1, kind: "keyboard" } },
 };

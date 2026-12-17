@@ -39,6 +39,7 @@ export const TEXT_ATTRS = new Set([
   "okText",
   "cancelText",
   "subtitle",
+  "subTitle",
   "extra",
   "addonBefore",
   "addonAfter",
@@ -90,6 +91,28 @@ const TECHNICAL_ATTRS = new Set([
   "style",
 ]);
 
+/**
+ * Keys of an object literal inside a JSX attribute value whose string is
+ * shown (antd `options`, `items`, `rules`, `columns`, `menu`): text positions
+ * under `textPositions: "extended"`.
+ */
+export const TEXT_KEYS = new Set([
+  "label",
+  "title",
+  "subTitle",
+  "subtitle",
+  "description",
+  "message",
+  "content",
+  "placeholder",
+  "tooltip",
+  "helperText",
+  "emptyText",
+  "okText",
+  "cancelText",
+  "text",
+]);
+
 const TEXT_SINKS = new Set(["toast", "message", "notification"]);
 const SINK_KEYS = new Set(["content", "message", "description", "title"]);
 const DEFAULT_I18N = ["t", "i18n.t", "translate", "formatMessage"];
@@ -108,12 +131,17 @@ function looksLikeProse(raw) {
   if (/^[\d\s.,:;!?%$#@/\\|()[\]{}<>=+*~`^&-]+$/.test(s)) return false;
   if (!/\s/.test(s) && /^[a-z][A-Za-z0-9]*$/.test(s) && s.length < 4) return false;
   // A single camelCase or dotted token is a key or an identifier, not copy.
-  if (!/\s/.test(s) && (/^[a-z]+[A-Z][A-Za-z0-9]*$/.test(s) || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]*$/.test(s))) return false;
+  if (!/\s/.test(s) && (/^[a-z]+[A-Z][A-Za-z0-9]*$/.test(s) || /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/.test(s))) return false;
   if (!/\s/.test(s)) {
     const letters = (s.match(/\p{L}/gu) || []).length;
     return letters >= 4 && letters / s.length > 0.6;
   }
   return true;
+}
+
+/** In a text position a short capitalised word is copy too: "Yes", "No", "OK", "Add". */
+function isCopyWord(raw) {
+  return /^[A-Z][A-Za-z]+[.,:!?]?$/.test(raw.trim());
 }
 
 function calleeName(callee) {
@@ -188,6 +216,7 @@ export default {
       let child = node;
       let parent = node.parent;
       let textPosition = false;
+      let objectText = false; // the value of a copy key (label, title, …) of an object literal
       let ascii = false; // exempt only when the text is ASCII
       while (parent) {
         switch (parent.type) {
@@ -211,7 +240,7 @@ export default {
             const name = parent.name?.type === "JSXIdentifier" ? parent.name.name : null;
             if (!name) return { skip: true };
             if (TECHNICAL_ATTRS.has(name) || name.startsWith("data-") || /ClassName$/.test(name)) return { skip: true };
-            if (TEXT_ATTRS.has(name)) textPosition = true;
+            if (TEXT_ATTRS.has(name) || objectText) textPosition = true;
             return { textPosition, ascii };
           }
           case "JSXExpressionContainer":
@@ -257,6 +286,7 @@ export default {
         // An object literal passed to a text sink: its copy keys are text.
         if (parent.type === "Property" && parent.value === child) {
           const key = parent.key.type === "Identifier" ? parent.key.name : String(parent.key.value);
+          if (!parent.computed && TEXT_KEYS.has(key)) objectText = true;
           const obj = parent.parent;
           const call = obj?.parent;
           if (call?.type === "CallExpression" && SINK_KEYS.has(key)) {
@@ -274,16 +304,24 @@ export default {
       const text = literalText(node);
       if (text === null || !LETTER.test(text)) return;
       if (ignore.has(text.trim())) return;
-      if (TECHNICAL_LITERAL.test(text.trim())) return;
+      // A template that builds a key (`fontSize.${name}`) is not copy.
+      if (node.type === "TemplateLiteral" && node.expressions.length > 0) {
+        const shape = node.quasis.map((q) => q.value.cooked ?? q.value.raw).join("x");
+        if (/^[A-Za-z0-9_-]+(?:[.:/][A-Za-z0-9_-]+)+$/.test(shape)) return;
+      }
       const isJsxText = node.type === "JSXText";
       const where = isJsxText ? { textPosition: true, ascii: false } : contextOf(node);
       if (where.skip) return;
+      const textPosition = isJsxText || (extended ? where.textPosition : classicPosition(node));
+      // A technical literal (`a.b`, `loading...`, `close`) is exempt outside
+      // text positions; in one (extended), what is shown is copy.
+      if (TECHNICAL_LITERAL.test(text.trim()) && !(extended && textPosition)) return;
       if (nonAscii && NON_ASCII_LETTER.test(text)) {
         report(node, text, "nonAscii");
         return;
       }
-      const textPosition = isJsxText || (extended ? where.textPosition : classicPosition(node));
-      if (textPosition && !where.ascii && looksLikeProse(text)) report(node, text, "hardcoded");
+      if (!textPosition || where.ascii) return;
+      if (looksLikeProse(text) || (extended && isCopyWord(text))) report(node, text, "hardcoded");
     }
 
     return {

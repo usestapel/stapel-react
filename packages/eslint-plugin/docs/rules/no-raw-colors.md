@@ -5,8 +5,11 @@
 - **Type:** problem
 - **Presets:** every preset (`error`); `tailwind` with `classNames: false`;
   `canon` with `anywhere: true`. Off in test files; in `canon` also off in
-  stories and e2e / resource files, and without `anywhere` in token sources
-  (`**/theme/**`, `**/tokens/**`, `**/stapel-tokens/**`, `*.theme.*`).
+  stories, e2e and mock files (`**/fixtures/**`, `**/mocks/**`,
+  `**/__mocks__/**`, `**/seed/**`, `*.fixture.*`, `*.mock.*`) — NOT in
+  resource files (`i18n/`, `locales/`, `scenarios/`) — and without `anywhere`
+  in token sources (`**/theme/**`, `**/tokens/**`, `**/stapel-tokens/**`,
+  `*.theme.*`).
 
 ## What it reports
 
@@ -24,10 +27,15 @@ overrides. Object keys, import sources and the values of `href`, `to`, `id`,
 `key`, `src`, `name`, `htmlFor`, `data-*`, `aria-*` are not colours
 (`href="#add"`). One defect is one report.
 
+Also with `anywhere`: canvas paint is a colour context — an assignment to
+`fillStyle`, `strokeStyle` or `shadowColor` is reported for a named colour
+too (`ctx.strokeStyle = "red"`).
+
 ## Cannot see
 
 - A colour computed from numbers, or read from data.
 - A colour embedded inside a longer string outside the colour contexts
   (`"1px solid #000"` passed to a canvas API).
-- Named colours outside colour contexts (`"red"` is a word everywhere else).
+- Named colours outside colour contexts (`"red"` is a word everywhere else):
+  `{ line: "white" }` in a chart options object passes.
 - CSS files (the stylelint preset's job).

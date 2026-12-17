@@ -35,19 +35,22 @@ function toRegExp(glob) {
   return new RegExp(`^${re}$`);
 }
 
-/** True when the `/`-separated `path` matches any of `globs`. */
+/**
+ * True when the `/`-separated `path` matches any of `globs`. Pass the
+ * project-relative path (`projectPath(context)` of lib/jsx.js): a leading `/`
+ * is ignored, and nothing is tried against the absolute filename, so where
+ * the checkout lives never changes the answer.
+ */
 export function matchesAny(path, globs) {
-  const base = path.slice(path.lastIndexOf("/") + 1);
+  const subjectPath = path.replace(/^\/+/, "");
+  const base = subjectPath.slice(subjectPath.lastIndexOf("/") + 1);
   for (const glob of globs) {
     let re = cache.get(glob);
     if (!re) {
       re = toRegExp(glob);
       cache.set(glob, re);
     }
-    const subject = glob.includes("/") ? path : base;
-    if (re.test(subject)) return true;
-    // `**/x/**` against an absolute path: try every suffix after a `/`.
-    if (glob.startsWith("**/") && re.test(path.replace(/^\/+/, ""))) return true;
+    if (re.test(glob.includes("/") ? subjectPath : base)) return true;
   }
   return false;
 }

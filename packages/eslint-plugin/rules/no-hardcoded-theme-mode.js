@@ -56,7 +56,7 @@
 //    tests — and those are carved out here in the rule (not only in the
 //    preset), so a consumer who never spreads our config still gets the same
 //    answer.
-import { isDefaultSkin, isTestPath, normalizedFilename, attrName, attrStringValue } from "../lib/jsx.js";
+import { isDefaultSkin, isTestPath, normalizedFilename, attrName, attrStringValue, projectPath } from "../lib/jsx.js";
 
 const DEFAULT_PROP_NAMES = ["mode", "themeMode", "colorMode", "theme"];
 /**
@@ -150,7 +150,7 @@ export default {
     // side. `<Foo mode="light"/>` in a host app is the same rendered defect as
     // a skin's own default, which is why this half is not scoped to the skins.
     const callSiteVisitors =
-      isTestPath(path) || isDemoOrStory(path)
+      isTestPath(projectPath(context)) || isDemoOrStory(path)
         ? {}
         : {
             JSXAttribute(node) {

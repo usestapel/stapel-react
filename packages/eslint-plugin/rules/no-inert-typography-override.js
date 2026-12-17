@@ -84,7 +84,7 @@
 // `docs/rules/no-inert-typography-override.md` for the full table of what this
 // cannot see — starting with "which element the class lands on", which is why
 // the property list is the discriminator and not the tag name.
-import { isTestPath, normalizedFilename } from "../lib/jsx.js";
+import { isTestPath, projectPath } from "../lib/jsx.js";
 
 /**
  * One interpolation whose value could not be resolved, as a character that can
@@ -513,12 +513,11 @@ export default {
   },
 
   create(context) {
-    const filename = normalizedFilename(context);
     // Tests and fixtures legitimately BUILD the losing selector — this rule's
     // own suite is a sheet of them — and the preset carves them out too; the
     // rule carries the scope itself so a consumer who never spreads the preset
     // still gets the right answer.
-    if (isTestPath(filename)) return {};
+    if (isTestPath(projectPath(context))) return {};
 
     const options = context.options[0] ?? {};
     const graded =

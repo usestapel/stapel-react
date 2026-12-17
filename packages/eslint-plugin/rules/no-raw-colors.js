@@ -84,6 +84,9 @@ function templateShape(tpl) {
   return tpl.quasis.map((q) => q.value.cooked ?? q.value.raw).join("0").trim();
 }
 
+/** Canvas 2D context properties whose value is a colour. */
+const CANVAS_COLOR_PROPS = new Set(["fillStyle", "strokeStyle", "shadowColor"]);
+
 /** Attributes whose string is an address or a key, never a colour (`href="#add"`). */
 const NON_COLOR_ATTRS = /^(?:href|to|id|key|src|name|htmlFor|data-.*|aria-.*)$/;
 
@@ -287,6 +290,23 @@ export default {
     const wholeColorLiterals = [];
 
     return {
+      // Canvas paint (`ctx.fillStyle = "red"`): a colour context, named
+      // colours included; armed with `anywhere`.
+      AssignmentExpression(node) {
+        if (!anywhere) return;
+        const left = node.left;
+        if (left.type !== "MemberExpression" || left.computed || !CANVAS_COLOR_PROPS.has(left.property.name)) return;
+        const v = node.right;
+        const raw =
+          v.type === "Literal" && typeof v.value === "string"
+            ? v.value
+            : v.type === "TemplateLiteral"
+              ? templateShape(v)
+              : null;
+        if (raw !== null && (hasColorSyntax(raw) || isNamedColorValue(raw)))
+          reportColorValue(v, v.type === "Literal" ? v.value : context.sourceCode.getText(v));
+      },
+
       // Inline style objects, both JSX and plain.
       ObjectExpression(node) {
         for (const prop of node.properties) checkStyleProperty(prop);

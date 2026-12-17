@@ -48,6 +48,8 @@ import interactionThroughSeam from "./rules/interaction-through-seam.js";
 import noLiteralTestid from "./rules/no-literal-testid.js";
 import e2eLocatorById from "./rules/e2e-locator-by-id.js";
 import noFixedWait from "./rules/no-fixed-wait.js";
+import noMockImport from "./rules/no-mock-import.js";
+import { withSubjects } from "./lib/subjects.js";
 
 const rules = {
   "no-raw-colors": noRawColors,
@@ -162,7 +164,12 @@ const rules = {
   "no-literal-testid": noLiteralTestid,
   "e2e-locator-by-id": e2eLocatorById,
   "no-fixed-wait": noFixedWait,
+  "no-mock-import": noMockImport,
 };
+
+// Each report also records its subject (rule data, not message wording) while
+// stapel-lint-ratchet runs; a plain ESLint run is untouched (lib/subjects.js).
+for (const [name, rule] of Object.entries(rules)) rules[name] = withSubjects(name, rule);
 
 // Read from package.json rather than typed: this is the version ESLint prints
 // for the plugin in `--debug` and in config inspector output — exactly what
@@ -826,22 +833,35 @@ const tailwind = tailwindConfig();
 // one line and runs `stapel-lint-ratchet` as its lint command, so the findings
 // on the day of adoption become a committed baseline that can only shrink.
 
-/** Copy and mock data live here by path (rule 2 is defined by path, not by judgment). */
-const RESOURCE_FILES = [
-  "**/i18n/**",
-  "**/locales/**",
+/**
+ * Resource files: copy lives here by path (rule 2 is defined by path, not by
+ * judgment). ONLY the text rules are off here — a language switcher in
+ * `i18n/` is still a screen with handlers, ids and colours.
+ */
+const RESOURCE_FILES = ["**/i18n/**", "**/locales/**", "**/scenarios/**"];
+
+/** Mock and seed data: copy, colours and literal ids are data here. */
+const MOCK_FILES = [
   "**/fixtures/**",
   "**/mocks/**",
   "**/__mocks__/**",
   "**/seed/**",
-  "**/scenarios/**",
   "**/*.fixture.*",
   "**/*.mock.*",
+];
+
+/** Unit and component tests: the only place the seam rule is off. */
+const CANON_TEST_FILES = [
+  "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+  "**/test/**",
+  "**/tests/**",
+  "**/__tests__/**",
 ];
 
 /** End-to-end and scenario tests (the e2e rules' own scope). */
 const E2E_FILES = [
   "**/e2e/**/*.{ts,tsx,js,jsx,mjs,cjs}",
+  "**/tests/**/*.spec.{ts,tsx,js,jsx,mjs,cjs}",
   "**/*.e2e.{ts,tsx,js,jsx,mjs,cjs}",
   "**/playwright/**/*.{ts,tsx,js,jsx,mjs,cjs}",
   "**/tests-e2e/**/*.{ts,tsx,js,jsx,mjs,cjs}",
@@ -858,6 +878,11 @@ const TOKEN_SOURCES = [
 
 const STORIES = ["**/*.stories.{ts,tsx,js,jsx}"];
 
+/** Rule 3 in product code: comments, identifiers, and the literals that are code (keys, i18n keys, declarations). */
+const ENGLISH = ["error", { scripts: "english", literals: true }];
+/** …and where data lives (resources, mocks, tests): comments and identifiers only. */
+const ENGLISH_CODE_ONLY = ["error", { scripts: "english" }];
+
 /**
  * The canon preset. `ui`: "antd" (default, builds on `strict`) or "tailwind"
  * (builds on `tailwindConfig({ manifest })`).
@@ -865,6 +890,12 @@ const STORIES = ["**/*.stories.{ts,tsx,js,jsx}"];
  *   import stapel from "@stapel/eslint-plugin";
  *   export default [ ...tseslint.configs.strict, ...stapel.configs.canon ];
  *   export default [ ...tseslint.configs.strict, ...stapel.canonConfig({ ui: "tailwind" }) ];
+ *
+ * Path carve-outs (each turns off only what lives there by design):
+ *   resource files   no-hardcoded-text, no-mock-import; rule 3 on code only
+ *   mock files       + no-raw-colors, no-literal-testid (and tailwind-token-classes)
+ *   test files       + interaction-through-seam, event-literal-meta
+ *   e2e files        as test files, plus e2e-locator-by-id and no-fixed-wait
  */
 function canonConfig({ ui = "antd", manifest } = {}) {
   if (ui !== "antd" && ui !== "tailwind") throw new Error(`canonConfig: ui must be "antd" or "tailwind", got ${ui}`);
@@ -872,6 +903,7 @@ function canonConfig({ ui = "antd", manifest } = {}) {
   const base = tailwindUi ? tailwindConfig(manifest ? { manifest } : {}) : strict;
   const colors = tailwindUi ? { classNames: false } : {};
   const off = (names) => Object.fromEntries(names.map((name) => [`stapel/${name}`, "off"]));
+  const tw = tailwindUi ? ["tailwind-token-classes"] : [];
   return [
     ...base,
     {
@@ -880,11 +912,14 @@ function canonConfig({ ui = "antd", manifest } = {}) {
         // Rule 1: a literal that IS a colour, in any position (canvas paint,
         // chart options, theme overrides).
         "stapel/no-raw-colors": ["error", { ...colors, anywhere: true }],
-        // Rule 2: any non-ASCII letter in a literal, plus ASCII prose in a
+        // Rule 2: any non-ASCII letter in a literal, plus ASCII copy in a
         // text position; .ts too (error tables, formatter patterns).
         "stapel/no-hardcoded-text": ["error", { nonAscii: true, textPositions: "extended" }],
-        // Rule 3: every non-Latin script in comments and identifiers.
-        "stapel/no-cyrillic-source": ["error", { scripts: "non-latin" }],
+        // …and product code never reads copy out of a fixture.
+        "stapel/no-mock-import": "error",
+        // Rule 3: only English letters in comments, identifiers, object keys,
+        // i18n keys and declaration metadata.
+        "stapel/no-cyrillic-source": ENGLISH,
         // Rule 4: the seam, its test ids, and declarations the extractor reads.
         "stapel/interaction-through-seam": "error",
         "stapel/no-literal-testid": "error",
@@ -913,10 +948,29 @@ function canonConfig({ ui = "antd", manifest } = {}) {
       rules: off(["no-raw-colors"]),
     },
     {
-      files: [...TEST_FILES, ...E2E_FILES, ...RESOURCE_FILES],
+      files: RESOURCE_FILES,
+      rules: { ...off(["no-hardcoded-text", "no-mock-import"]), "stapel/no-cyrillic-source": ENGLISH_CODE_ONLY },
+    },
+    {
+      files: MOCK_FILES,
       rules: {
-        ...off(["no-hardcoded-text", "no-raw-colors", "no-literal-testid", "interaction-through-seam", "event-literal-meta"]),
-        ...(tailwindUi ? off(["tailwind-token-classes"]) : {}),
+        ...off(["no-hardcoded-text", "no-mock-import", "no-raw-colors", "no-literal-testid", ...tw]),
+        "stapel/no-cyrillic-source": ENGLISH_CODE_ONLY,
+      },
+    },
+    {
+      files: [...CANON_TEST_FILES, ...E2E_FILES],
+      rules: {
+        ...off([
+          "no-hardcoded-text",
+          "no-mock-import",
+          "no-raw-colors",
+          "no-literal-testid",
+          "interaction-through-seam",
+          "event-literal-meta",
+          ...tw,
+        ]),
+        "stapel/no-cyrillic-source": ENGLISH_CODE_ONLY,
       },
     },
   ];

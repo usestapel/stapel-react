@@ -299,9 +299,10 @@ describe("clickable-needs-event (deprecated alias)", () => {
     ],
   });
   it("is registered and flagged as deprecated", () => {
-    expect(plugin.rules["clickable-needs-event"]).toBe(legacyRule);
+    // Registered rules are wrapped for the ratchet's subjects (lib/subjects.js); the meta is the rule's own.
+    expect(plugin.rules["clickable-needs-event"].meta).toBe(legacyRule.meta);
     expect(legacyRule.meta.deprecated).toBeTruthy();
-    expect(plugin.rules["interaction-needs-event"]).toBe(rule);
+    expect(plugin.rules["interaction-needs-event"].meta).toBe(rule.meta);
   });
 });
 

@@ -61,6 +61,37 @@ describe("canon preset", () => {
     expect(await lintAs("src/a.ts", `// 説明\nexport const a = 1;`)).toEqual(["stapel/no-cyrillic-source@2"]);
   });
 
+  it("resource files turn off only the text rules; mocks also colours and ids; tests also the seam", async () => {
+    const screen = `export const S = ({ set }) => { const go = () => set("ru"); return <button onClick={go} data-testid="lang" style={{ color: "#f00" }}>RU</button>; };`;
+    // A language switcher in i18n/ is still a screen.
+    expect(await lintAs("src/i18n/LanguageSwitcher.tsx", screen)).toEqual([
+      "stapel/interaction-through-seam@2",
+      "stapel/no-literal-testid@2",
+      "stapel/no-raw-colors@2",
+    ]);
+    expect(await lintAs("src/locales/Switch.tsx", screen)).toHaveLength(3);
+    // Inversion: the same file outside a resource directory also has its copy reported.
+    expect(await lintAs("src/LanguageSwitcher.tsx", screen)).toContain("stapel/no-hardcoded-text@2");
+    // A mock may hold colours and literal ids, not raw handlers.
+    expect(await lintAs("src/mocks/Row.tsx", screen)).toEqual(["stapel/interaction-through-seam@2"]);
+    expect(await lintAs("src/Row.fixture.tsx", screen)).toEqual(["stapel/interaction-through-seam@2"]);
+    // Tests are the only place the seam rule is off.
+    expect(await lintAs("src/Row.test.tsx", screen)).toEqual([]);
+  });
+
+  it("product code cannot import copy from a fixture; tests and mocks can", async () => {
+    const code = `import { COPY } from "./fixtures/copy.fixture";\nexport const U = () => <h1>{COPY.title}</h1>;`;
+    expect(await lintAs("src/Uses.tsx", code)).toEqual(["stapel/no-mock-import@2"]);
+    expect(await lintAs("src/Uses.test.tsx", code)).toEqual([]);
+    expect(await lintAs("src/mocks/index.ts", `export * from "../fixtures/rows";`)).toEqual([]);
+  });
+
+  it("rule 3 holds in resource, mock and test files for comments and identifiers, not for literal keys", async () => {
+    expect(await lintAs("src/i18n/ru.ts", `export default { "Сохранить": "Сохранить" };`)).toEqual([]);
+    expect(await lintAs("src/a.ts", `export default { "Сохранить": 1 };`)).toEqual(["stapel/no-cyrillic-source@2"]);
+    expect(await lintAs("src/i18n/ru.ts", `const café = 1;\nexport default café;`)).toEqual(["stapel/no-cyrillic-source@2"]);
+  });
+
   it("is silent where the subject lives by path", async () => {
     expect(await lintAs("src/i18n/ru.ts", `export default { save: "Сохранить" };`)).toEqual([]);
     expect(await lintAs("src/mocks/appeals.ts", `export const a = [{ title: "Протечка" }];`)).toEqual([]);
@@ -68,6 +99,10 @@ describe("canon preset", () => {
     expect(await lintAs("src/theme/palette.ts", `export const brand = "#4657d9";`)).toEqual([]);
     // …but the script canon still holds in tests.
     expect(await lintAs("src/Row.test.tsx", `// Проверка\nconst x = 1;`)).toContain("stapel/no-cyrillic-source@2");
+  });
+
+  it("arms the e2e rules in Playwright's default tests/ directory", async () => {
+    expect(await lintAs("tests/appeals.spec.ts", `await page.getByText("Save").click();`)).toEqual(["stapel/e2e-locator-by-id@2"]);
   });
 
   it("arms the e2e rules on e2e files", async () => {
@@ -86,3 +121,57 @@ describe("canon preset", () => {
     expect(() => canonConfig({ ui: "mui" })).toThrow(/ui must be/);
   });
 });
+
+// What `canon` enforces, as ESLint computes it for a product file: the list the
+// documentation and the PR description quote.
+describe("canon: the effective rules of a product file", () => {
+  it("lists every stapel rule at its level", async () => {
+    const eslint = new ESLint({ cwd: PKG_ROOT, overrideConfigFile: true, overrideConfig: canon });
+    const config = await eslint.calculateConfigForFile(virtual("src/Screen.tsx"));
+    const on = Object.entries(config.rules)
+      .filter(([k, v]) => k.startsWith("stapel/") && (Array.isArray(v) ? v[0] : v) !== 0)
+      .map(([k]) => k.slice("stapel/".length))
+      .sort();
+    expect(on).toEqual(CANON_PRODUCT_RULES);
+  });
+});
+
+const CANON_PRODUCT_RULES = [
+  "antd-alert-title",
+  "demo-literal-meta",
+  "event-literal-meta",
+  "i18n-key-exists",
+  "i18n-locale-parity",
+  "icon-button-needs-label",
+  "interaction-through-seam",
+  "known-event",
+  "no-adhoc-401",
+  "no-adhoc-socket",
+  "no-bare-dialog",
+  "no-boolean-disabled",
+  "no-cyrillic-source",
+  "no-direct-analytics-provider",
+  "no-double-count",
+  "no-flattened-load-state",
+  "no-hardcoded-text",
+  "no-hardcoded-theme-mode",
+  "no-inert-typography-override",
+  "no-literal-testid",
+  "no-local-skin-theme",
+  "no-mixed-script-word",
+  "no-mock-import",
+  "no-raw-colors",
+  "no-raw-dimensions",
+  "no-raw-error-shape",
+  "no-raw-fetch",
+  "no-raw-storage",
+  "no-raw-token-import",
+  "no-reserved-backend-route",
+  "no-self-measuring-ref",
+  "no-silent-slot",
+  "no-string-paths",
+  "no-tooltip-in-skin",
+  "query-keys-from-factory",
+  "require-disable-description",
+  "valid-token-name",
+];

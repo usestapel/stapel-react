@@ -22,20 +22,45 @@
 // `eslint-disable` line) placed before the whole block; both work as long as
 // the reported location is accurate, which is what this rule guarantees.
 //
-// Option `scripts`: "cyrillic" (default) or "non-latin" — every letter that is
-// not of the Latin script (Greek, Cyrillic, Han, Arabic, …); Latin with
-// diacritics passes. `canon` sets "non-latin" (owner rule 3: English only).
+// Option `scripts`: "cyrillic" (default); "non-latin" — every letter that is
+// not of the Latin script (Greek, Cyrillic, Han, Arabic, …), Latin with
+// diacritics passes; "english" — every letter outside A–Z / a–z, so `café`
+// and `naïve` are reported too (`canon`: owner rule 3, "only English
+// characters in code and comments").
+//
+// Option `literals` (on in `canon` outside resource, mock and test files):
+// the string literals that are code rather than copy are checked with the
+// same script — object keys, the key argument of an i18n function
+// (`settings.stapel.i18nFunctions`, default `t`, `i18n.t`, `translate`,
+// `formatMessage`) and every literal inside a `defineEvent` / `defineMark`
+// call (names, descriptions, prop descriptions).
 const SCRIPTS = {
   cyrillic: { one: /[\u0400-\u04FF]/, run: /[\u0400-\u04FF]+/g },
   "non-latin": { one: /(?!\p{Script=Latin})\p{L}/u, run: /(?:(?!\p{Script=Latin})\p{L})+/gu },
+  english: {
+    one: /(?![A-Za-z])[\p{L}\p{M}]/u,
+    // The whole word around a non-English letter: "café", not "é".
+    run: /[\p{L}\p{M}]*(?:(?![A-Za-z])[\p{L}\p{M}])[\p{L}\p{M}]*/gu,
+  },
 };
-let CYRILLIC = SCRIPTS.cyrillic.one;
-let CYRILLIC_RUN = SCRIPTS.cyrillic.run;
 
-function reportCyrillicRuns(context, lineText, baseLine, baseColumn) {
-  CYRILLIC_RUN.lastIndex = 0;
+const DEFAULT_I18N = ["t", "i18n.t", "translate", "formatMessage"];
+const DECLARERS = new Set(["defineEvent", "defineMark"]);
+
+function calleeName(callee) {
+  if (!callee) return null;
+  if (callee.type === "Identifier") return callee.name;
+  if (callee.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier") {
+    const head = calleeName(callee.object);
+    return head ? `${head}.${callee.property.name}` : callee.property.name;
+  }
+  return null;
+}
+
+function reportCyrillicRuns(context, script, lineText, baseLine, baseColumn) {
+  const run = new RegExp(script.run.source, script.run.flags);
   let m;
-  while ((m = CYRILLIC_RUN.exec(lineText)) !== null) {
+  while ((m = run.exec(lineText)) !== null) {
     const start = baseColumn + m.index;
     context.report({
       loc: {
@@ -48,9 +73,11 @@ function reportCyrillicRuns(context, lineText, baseLine, baseColumn) {
   }
 }
 
+const SCRIPT_OF = new WeakMap();
+
 function checkIdentifierName(context, node) {
   if (!node || node.type !== "Identifier") return;
-  if (!CYRILLIC.test(node.name)) return;
+  if (!SCRIPT_OF.get(context).one.test(node.name)) return;
   context.report({ node, messageId: "cyrillicIdentifier", data: { name: node.name } });
 }
 
@@ -99,7 +126,7 @@ export default {
     schema: [
       {
         type: "object",
-        properties: { scripts: { enum: ["cyrillic", "non-latin"] } },
+        properties: { scripts: { enum: ["cyrillic", "non-latin", "english"] }, literals: { type: "boolean" } },
         additionalProperties: false,
       },
     ],
@@ -108,15 +135,54 @@ export default {
         'Non-English letters in a comment: "{{text}}". Source comments/JSDoc are English-only fleet-wide — move Russian copy to an i18n catalog, or rewrite the comment in English.',
       cyrillicIdentifier:
         'Non-English letters in identifier "{{name}}". Identifiers are English-only fleet-wide — rename it.',
+      nonEnglishLiteral:
+        'Non-English letters in {{where}} "{{text}}". Keys, i18n keys and event declarations are code, English only; copy goes into the i18n resources. stapel/no-cyrillic-source',
     },
   },
   create(context) {
     const sourceCode = context.sourceCode;
     const script = SCRIPTS[context.options[0]?.scripts ?? "cyrillic"];
-    CYRILLIC = script.one;
-    CYRILLIC_RUN = script.run;
+    SCRIPT_OF.set(context, script);
+    const literals = context.options[0]?.literals === true;
+    const i18nFns = new Set(context.settings?.stapel?.i18nFunctions ?? DEFAULT_I18N);
+
+    /** Where a string literal is code: "an object key", "an i18n key", "an event declaration", or null. */
+    function codePosition(node) {
+      const parent = node.parent;
+      if (parent?.type === "Property" && parent.key === node && parent.parent?.type === "ObjectExpression") return "an object key";
+      if ((parent?.type === "TSPropertySignature" || parent?.type === "PropertyDefinition") && parent.key === node) return "an object key";
+      if (parent?.type === "CallExpression" && parent.arguments[0] === node) {
+        const name = calleeName(parent.callee);
+        if (name && (i18nFns.has(name) || i18nFns.has(name.slice(name.lastIndexOf(".") + 1)))) return "an i18n key";
+      }
+      for (let p = parent; p; p = p.parent) {
+        if (p.type === "CallExpression") {
+          const name = calleeName(p.callee);
+          if (name && DECLARERS.has(name.slice(name.lastIndexOf(".") + 1))) return "an event declaration";
+        }
+        if (p.type.startsWith("Function") || p.type === "ArrowFunctionExpression") break;
+      }
+      return null;
+    }
+
+    function checkLiteral(node, text) {
+      if (!script.one.test(text)) return;
+      const where = codePosition(node);
+      if (where)
+        context.report({ node, messageId: "nonEnglishLiteral", data: { text: text.replace(/\s+/g, " ").trim().slice(0, 40), where } });
+    }
 
     return {
+      ...(literals
+        ? {
+            Literal(node) {
+              if (typeof node.value === "string") checkLiteral(node, node.value);
+            },
+            TemplateLiteral(node) {
+              checkLiteral(node, node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(" "));
+            },
+          }
+        : {}),
       Program() {
         for (const comment of sourceCode.getAllComments()) {
           const lines = comment.value.split("\n");
@@ -127,7 +193,7 @@ export default {
             // offset; interior lines of a block comment start at column 0
             // of their own source line.
             const baseColumn = i === 0 ? comment.loc.start.column + 2 : 0;
-            reportCyrillicRuns(context, lineText, baseLine, baseColumn);
+            reportCyrillicRuns(context, script, lineText, baseLine, baseColumn);
           });
         }
       },

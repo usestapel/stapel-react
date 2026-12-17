@@ -24,6 +24,7 @@ const asList = (v, fallback) => (v == null ? fallback : Array.isArray(v) ? v : [
  * A resolver bound to one rule context.
  * - `call(expr)` → `{ method, node }` when `expr` is a seam call (`method` is
  *   "" for `ix(…)` itself), else null.
+ * - `isRoot(id)` → the identifier is the seam (see below).
  * - `value(expr)` → the same for a value that comes from a seam call: the call
  *   itself, a same-file `const` initialised by one (also a destructured part or
  *   the rest of it), or a member of either. `key` names the destructured or
@@ -35,15 +36,17 @@ export function seamResolver(context) {
   const names = new Set(asList(settings.interactionNames, DEFAULT_NAMES));
   const source = context.sourceCode;
 
-  function variableOf(id) {
-    let scope = source.getScope(id);
+  function lookup(name, node) {
+    let scope = source.getScope(node);
     while (scope) {
-      const v = scope.set.get(id.name);
+      const v = scope.set.get(name);
       if (v) return v;
       scope = scope.upper;
     }
     return null;
   }
+
+  const variableOf = (id) => lookup(id.name, id);
 
   function isHookCall(expr) {
     if (!expr || expr.type !== "CallExpression") return false;
@@ -52,13 +55,33 @@ export function seamResolver(context) {
     return c.type === "MemberExpression" && !c.computed && hooks.has(c.property.name);
   }
 
-  function isRoot(id) {
-    if (id.type !== "Identifier") return false;
-    if (names.has(id.name)) return true;
-    const v = variableOf(id);
+  /** A variable initialised by `useInteraction()` (`const ix = useInteraction()`). */
+  const isHookBinding = (v) => {
     const def = v?.defs[0];
     return Boolean(def && def.type === "Variable" && def.node.id.type === "Identifier" && isHookCall(def.node.init));
+  };
+
+  /**
+   * The seam's root: a binding initialised by the hook, or — the seam handed
+   * down as a prop — a name of `interactionNames` destructured from the first
+   * parameter (`function Row({ ix })`). A bare name is never enough: a
+   * `.map((item, ix) => …)` index or a local `const ix = (e, h) => h` is not
+   * the seam.
+   */
+  function isRoot(id) {
+    if (id.type !== "Identifier") return false;
+    const v = variableOf(id);
+    if (isHookBinding(v)) return true;
+    const def = v?.defs[0];
+    if (!def || def.type !== "Parameter" || !names.has(id.name)) return false;
+    const p = def.name.parent;
+    return Boolean(
+      p?.type === "Property" && p.value === def.name && p.parent?.type === "ObjectPattern" && def.node.params?.[0] === p.parent
+    );
   }
+
+  /** True when `name`, seen from `node`, is a hook-initialised seam binding (the autofix's test). */
+  const hookBindingInScope = (name, node) => isHookBinding(lookup(name, node));
 
   function call(expr) {
     if (!expr || expr.type !== "CallExpression") return null;
@@ -113,7 +136,7 @@ export function seamResolver(context) {
     return null;
   }
 
-  return { call, value, variableOf };
+  return { call, value, variableOf, isRoot, hookBindingInScope };
 }
 
 /** `{ name → Property }` of an object literal's static keys. */

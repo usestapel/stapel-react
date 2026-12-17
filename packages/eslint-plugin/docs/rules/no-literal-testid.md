@@ -3,7 +3,10 @@
 > A test id comes from the interaction seam, never from a literal.
 
 - **Type:** problem
-- **Presets:** `canon` (`error`); off in test files (also inside the rule).
+- **Presets:** `canon` (`error`); off in test and mock files (`fixtures/`,
+  `mocks/`, `__mocks__/`, `seed/`, `*.fixture.*`, `*.mock.*`); on in resource
+  files. The rule itself skips test paths, judged relative to the ESLint
+  working directory (a checkout under `…/tests/…` is not a test).
 - **Fixable:** no.
 
 The seam derives the id from the declared event or mark (`name`, or
@@ -16,7 +19,7 @@ id nothing declares, that ships to production and that no scenario can name.
 - `data-testid`, `testId`, `dataTestId`, `data-test-id`, `data-test` as a JSX
   attribute or an object-literal key whose value is a string or template
   literal — also as a branch of `?:`, `??`, `||`, `&&`, or under `as` /
-  `satisfies`.
+  `satisfies`, or a same-file `const` holding one (`const TID = "save"`).
 
 ## Accepted
 
@@ -36,6 +39,7 @@ id nothing declares, that ships to production and that no scenario can name.
 ## Cannot see
 
 - An id computed from a non-seam value (`data-testid={makeId(x)}`,
-  `data-testid={ids.save}` of a constants file).
+  `data-testid={ids.save}` of a constants file, a constant imported from
+  another file).
 - An id set through a ref or `setAttribute`.
 - Ids inside third-party components.
