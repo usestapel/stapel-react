@@ -266,10 +266,10 @@ describe("no-cyrillic-source: english script and code literals", () => {
       { code: `const a = t("auth.sign_in"); const e = defineEvent({ name: "a.b.c", description: "Opened" });`, options: LIT },
     ],
     invalid: [
-      { code: `const café = 1;`, options: EN, errors: [{ messageId: "cyrillicIdentifier", data: { name: "café" } }] },
-      { code: `// a naïve note\nconst a = 1;`, options: EN, errors: [{ messageId: "cyrillicComment", data: { text: "naïve" } }] },
-      { code: `const a = t("Сохранить");`, options: LIT, errors: [{ messageId: "nonEnglishLiteral", data: { text: "Сохранить", where: "an i18n key" } }] },
-      { code: `const m = { "Привет": 1 };`, options: LIT, errors: [{ messageId: "nonEnglishLiteral", data: { text: "Привет", where: "an object key" } }] },
+      { code: `const café = 1;`, options: EN, errors: [{ messageId: "nonEnglishIdentifier", data: { name: "café", script: "Latin with diacritics" } }] },
+      { code: `// a naïve note\nconst a = 1;`, options: EN, errors: [{ messageId: "nonEnglishComment", data: { text: "naïve", script: "Latin with diacritics" } }] },
+      { code: `const a = t("Сохранить");`, options: LIT, errors: [{ messageId: "nonEnglishLiteral", data: { text: "Сохранить", where: "an i18n key", script: "Cyrillic" } }] },
+      { code: `const m = { "Привет": 1 };`, options: LIT, errors: [{ messageId: "nonEnglishLiteral", data: { text: "Привет", where: "an object key", script: "Cyrillic" } }] },
       {
         code: `const e = defineEvent({ name: "a.b.c", description: "Открыто", props: { s: prop.oneOf(["a"], "Состояние") } });`,
         options: LIT,

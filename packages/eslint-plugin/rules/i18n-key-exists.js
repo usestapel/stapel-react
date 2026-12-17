@@ -37,6 +37,7 @@
 // the RUNTIME backstop is what covers this residue: a translator that records
 // unresolved keys where an operator can read them.
 import { loadI18nRegistry, stapelSettings } from "../lib/data.js";
+import { noteInert } from "../lib/subjects.js";
 
 const DEFAULT_CALLEES = ["t", "translate"];
 /** Plural helpers select a CLDR form; the catalogued key is the family. */
@@ -51,6 +52,7 @@ const PLURAL_FLOOR = "other";
 export default {
   meta: {
     type: "problem",
+    subject: "key",
     docs: {
       description:
         "Disallow translation keys that are absent from the generated i18n registry.",
@@ -93,7 +95,11 @@ export default {
     const options = context.options[0] ?? {};
 
     if (!registry.loaded) {
-      if (!options.requireRegistry) return {}; // no catalog → no-op, never guess
+      if (!options.requireRegistry) {
+        // No catalog → no-op, never guess; said once by the ratchet.
+        noteInert(context, "i18n-key-exists", "no i18n key registry was found, so no key is checked (option requireRegistry makes this an error)");
+        return {};
+      }
       // One finding per file, on the program node: the configuration is wrong,
       // not the code.
       return {

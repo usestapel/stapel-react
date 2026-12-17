@@ -12,6 +12,7 @@
 // defineEvent({ name: "…" }) — anything else is skipped, so this rule never
 // false-positives on an event it cannot statically read.
 import { loadEventsCatalog, stapelSettings } from "../lib/data.js";
+import { noteInert } from "../lib/subjects.js";
 
 const DEFAULT_EMITTERS = ["track", "tracked", "trackedSubmit"];
 const DEFAULT_DEFINERS = ["defineEvent"];
@@ -47,6 +48,7 @@ function calleeName(callee) {
 export default {
   meta: {
     type: "suggestion",
+    subject: "name",
     docs: {
       description:
         "Warn when a tracked event name is absent from the generated events.json (registry drift — run gen:events).",
@@ -69,7 +71,11 @@ export default {
   create(context) {
     const settings = stapelSettings(context);
     const catalog = loadEventsCatalog(settings);
-    if (!catalog.loaded) return {}; // no catalog → no-op, never guess
+    if (!catalog.loaded) {
+      // No catalog → no-op, never guess; said once by the ratchet.
+      noteInert(context, "known-event", "no events catalog (the `events` section of a package manifest.json, or settings.stapel.eventNames) was found, so no event name is checked");
+      return {};
+    }
 
     const emitters = new Set(
       context.options[0]?.emitters ?? settings.eventEmitters ?? DEFAULT_EMITTERS

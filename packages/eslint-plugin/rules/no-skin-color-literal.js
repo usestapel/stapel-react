@@ -280,6 +280,7 @@ function cssNamedColorIn(text) {
 export default {
   meta: {
     type: "problem",
+    subject: ["property", "value"],
     docs: {
       description:
         "Disallow raw colour literals in a default skin's sources; a skin's colours come from theme tokens.",

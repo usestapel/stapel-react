@@ -42,6 +42,7 @@ const DEFAULT_PROVIDERS = ["ConfigProvider"];
 export default {
   meta: {
     type: "problem",
+    subject: "provider",
     docs: {
       description:
         "Disallow a per-pair src/default/theme.tsx that builds its own antd ConfigProvider; use the shared SkinTheme from @stapel/tokens-antd/skin.",

@@ -104,6 +104,7 @@ function isExemptPosition(node) {
 export default {
   meta: {
     type: "problem",
+    subject: { rawColor: "color", rawColorAttribute: ["attr", "color"], arbitraryColor: "color", arbitraryInterpolation: "color", rawRamp: "value" },
     docs: {
       description:
         "Disallow raw colour literals and Tailwind arbitrary colour values; use design tokens.",
@@ -200,7 +201,7 @@ export default {
         context.report({
           node: target,
           messageId: "rawColorAttribute",
-          data: { value: v.slice(0, 40), attr: name },
+          data: { value: v.slice(0, 40), attr: name, color: v },
         });
       }
     }
@@ -209,7 +210,7 @@ export default {
       context.report({
         node,
         messageId: "rawColor",
-        data: { value: String(raw).slice(0, 40), suggest: "brand" },
+        data: { value: String(raw).slice(0, 40), suggest: "brand", color: String(raw) },
       });
     }
 
@@ -247,7 +248,7 @@ export default {
           context.report({
             node,
             messageId: "arbitraryColor",
-            data: { value: bad.slice(0, 40) },
+            data: { value: bad.slice(0, 40), color: bad },
           });
         }
       } else if (node.type === "TemplateLiteral") {
@@ -256,7 +257,7 @@ export default {
           context.report({
             node,
             messageId: "arbitraryInterpolation",
-            data: { value: context.sourceCode.getText(node).slice(0, 40) },
+            data: { value: context.sourceCode.getText(node).slice(0, 40), color: context.sourceCode.getText(node) },
           });
           return;
         }
@@ -267,7 +268,7 @@ export default {
             context.report({
               node,
               messageId: "arbitraryColor",
-              data: { value: bad.slice(0, 40) },
+              data: { value: bad.slice(0, 40), color: bad },
             });
             break;
           }

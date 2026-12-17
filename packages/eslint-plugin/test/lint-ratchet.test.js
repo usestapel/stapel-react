@@ -167,7 +167,9 @@ describe("stapel-lint-ratchet", () => {
     expect((await run("--bogus")).code).toBe(2);
     expect((await run("--accept-new")).code).toBe(2);
     const good = readFileSync(join(dir, "lint-baseline.json"), "utf8");
-    write("lint-baseline.json", `{"schema":1,"findings":[{"rule":"x"}]}`);
+    write("lint-baseline.json", `{"schema":2,"findings":[{"rule":"x"}]}`);
+    expect((await run()).code).toBe(2);
+    write("lint-baseline.json", `{"schema":7,"findings":[]}`);
     expect((await run()).code).toBe(2);
     write("lint-baseline.json", good);
   });
@@ -176,17 +178,17 @@ describe("stapel-lint-ratchet", () => {
 describe("ratchet semantics (lib)", () => {
   const f = (rule, file, subject, line) => ({ rule, file, subject, line });
   it("keys never carry the line; the newest occurrences are the new ones", async () => {
-    const baseline = parse(render([f("r", "a", "s", 1)]));
+    const baseline = parse(render([f("r", "a", "s", 1)])).entries;
     const { fresh, stale } = compare([f("r", "a", "s", 9), f("r", "a", "s", 3)], baseline);
     expect(fresh.map((x) => x.line)).toEqual([9]);
     expect(stale).toEqual([]);
   });
   it("stale counts the surplus", async () => {
-    const baseline = parse(render([f("r", "a", "s", 1), f("r", "a", "s", 2), f("r", "a", "s", 3)]));
+    const baseline = parse(render([f("r", "a", "s", 1), f("r", "a", "s", 2), f("r", "a", "s", 3)])).entries;
     expect(compare([f("r", "a", "s", 5)], baseline).stale).toEqual([{ rule: "r", file: "a", subject: "s", count: 2 }]);
   });
   it("a key holds the suppressed bucket apart", async () => {
-    const baseline = parse(render([{ ...f("r", "a", "s", 1), suppressed: true }]));
+    const baseline = parse(render([{ ...f("r", "a", "s", 1), suppressed: true }])).entries;
     expect(compare([f("r", "a", "s", 1)], baseline).fresh).toHaveLength(1);
     expect(compare([{ ...f("r", "a", "s", 4), suppressed: true }], baseline).fresh).toHaveLength(0);
   });
@@ -203,7 +205,11 @@ describe("subjects come from report data, not message wording", () => {
     expect(subjectOf({ subject: { raw: "el" } }, "raw", { prop: "onClick", el: "button" })).toBe("raw:button");
     expect(subjectOf({}, "raw", { value: "#fff", suggest: "brand" })).toBe("raw:#fff");
     expect(subjectOf({}, "raw", undefined)).toBe("raw");
-    expect(subjectOf({}, "raw", { text: "a".repeat(80) }).length).toBe("raw:".length + 60);
+    // Composite subjects, and a long value keeps its head plus a hash of the whole.
+    expect(subjectOf({ subject: { raw: ["el", "prop"] } }, "raw", { prop: "onClick", el: "button" })).toBe("raw:button|onClick");
+    const long = subjectOf({}, "raw", { text: "a".repeat(80) });
+    expect(long).toMatch(/^raw:a{48}…#[0-9a-f]{8}$/);
+    expect(subjectOf({}, "raw", { text: `${"a".repeat(80)}b` })).not.toBe(long);
   });
 
   it("rewording a message keeps the baseline valid", async () => {

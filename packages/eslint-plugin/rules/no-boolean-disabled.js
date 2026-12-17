@@ -84,6 +84,7 @@ const PASSTHROUGH_RE = /^(?:props\.)?disabled$/;
 export default {
   meta: {
     type: "suggestion",
+    subject: ["name", "source"],
     docs: {
       description:
         "Disallow a Button disabled by a bare boolean in a default skin; disable through an ActionAvailability gate and show the reason beside the control (GatedControl).",

@@ -90,6 +90,41 @@ attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
 `^[a-z0-9_.:\-/#]+$` outside an extended text position; under (b) only, ASCII arguments of `console.*` and
 `new *Error(…)` (non-ASCII there is reported by (a)); directives.
 
+## Data tables: option `allowIn`
+
+Some literals with letters are data the code reads, never copy it shows, and
+moving them to the i18n resources would be wrong. Exempt them by naming the
+declaration, not by switching the rule off for the file:
+
+```js
+"stapel/no-hardcoded-text": ["error", {
+  nonAscii: true,
+  textPositions: "extended",
+  allowIn: [
+    { files: "src/search/fold.ts", declarations: ["FOLD"] },
+    { files: ["src/api/serverErrors.ts"], declarations: ["SERVER_MESSAGES", "isQuotaError"] },
+  ],
+}],
+```
+
+`files` is a glob (or a list), relative to the ESLint working directory; a
+glob without `/` matches the base name. `declarations` names top-level
+declarations of those files — `const` / `let` / `var`, `function`, `class`,
+`enum`, exported or not. Only literals inside them are exempt; every other
+literal in the file is checked as before. The two shapes this is for:
+
+1. **A character-folding map** — search normalisation that folds letters
+   (`const FOLD = { "ё": "е", "й": "и" }`). The letters are the algorithm.
+   If its keys are non-English, `no-cyrillic-source` takes the same option
+   (it exempts the literals only; comments and identifiers there stay
+   checked).
+2. **Server strings the code compares against** — a backend that answers
+   with a fixed text the client matches (`if (m === "Превышена квота")`).
+   The string is the protocol, not copy; what the user sees still comes from
+   the resources.
+
+Anything that is shown belongs in the resources, whatever file it is in.
+
 ## Cannot see
 
 - ASCII copy held in a constant or computed away from the JSX: a `const`

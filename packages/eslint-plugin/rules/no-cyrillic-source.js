@@ -35,7 +35,11 @@
 // `formatMessage`), every literal in its OTHER arguments (a default text:
 // `t("save", "…")`, `t("save", { defaultValue: "…" })`), and every literal
 // inside a `defineEvent` / `defineMark` call (names, descriptions, prop
-// descriptions).
+// descriptions). Option `allowIn` exempts the literals (only the literals:
+// comments and identifiers stay checked) of named top-level declarations in
+// matching files — the keys of a character-folding map.
+import { ALLOW_IN_SCHEMA, allowedDeclarations, inAllowedDeclaration } from "../lib/allow-in.js";
+
 const SCRIPTS = {
   cyrillic: { one: /[\u0400-\u04FF]/, run: /[\u0400-\u04FF]+/g },
   "non-latin": { one: /(?!\p{Script=Latin})\p{L}/u, run: /(?:(?!\p{Script=Latin})\p{L})+/gu },
@@ -45,6 +49,29 @@ const SCRIPTS = {
     run: /[\p{L}\p{M}]*(?:(?![A-Za-z])[\p{L}\p{M}])[\p{L}\p{M}]*/gu,
   },
 };
+
+/** Named scripts, in the order a letter is tried against them. */
+const SCRIPT_NAMES = [
+  ["Cyrillic", /\p{Script=Cyrillic}/u],
+  ["Latin with diacritics", /\p{Script=Latin}/u],
+  ["Greek", /\p{Script=Greek}/u],
+  ["Han", /\p{Script=Han}/u],
+  ["Arabic", /\p{Script=Arabic}/u],
+  ["Hebrew", /\p{Script=Hebrew}/u],
+  ["Japanese kana", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ["Hangul", /\p{Script=Hangul}/u],
+  ["Armenian", /\p{Script=Armenian}/u],
+  ["Georgian", /\p{Script=Georgian}/u],
+  ["Devanagari", /\p{Script=Devanagari}/u],
+  ["Thai", /\p{Script=Thai}/u],
+];
+
+/** The script of the first non-English letter in `text` ("Cyrillic", "Latin with diacritics", …), for the message. */
+export function scriptOf(text) {
+  const letter = [...text].find((ch) => /[\p{L}\p{M}]/u.test(ch) && !/[A-Za-z]/.test(ch));
+  if (!letter) return "non-English";
+  return SCRIPT_NAMES.find(([, re]) => re.test(letter))?.[0] ?? "non-English";
+}
 
 const DEFAULT_I18N = ["t", "i18n.t", "translate", "formatMessage"];
 const DECLARERS = new Set(["defineEvent", "defineMark"]);
@@ -69,8 +96,8 @@ function reportCyrillicRuns(context, script, lineText, baseLine, baseColumn) {
         start: { line: baseLine, column: start },
         end: { line: baseLine, column: start + m[0].length },
       },
-      messageId: "cyrillicComment",
-      data: { text: m[0] },
+      messageId: "nonEnglishComment",
+      data: { text: m[0], script: scriptOf(m[0]) },
     });
   }
 }
@@ -80,7 +107,7 @@ const SCRIPT_OF = new WeakMap();
 function checkIdentifierName(context, node) {
   if (!node || node.type !== "Identifier") return;
   if (!SCRIPT_OF.get(context).one.test(node.name)) return;
-  context.report({ node, messageId: "cyrillicIdentifier", data: { name: node.name } });
+  context.report({ node, messageId: "nonEnglishIdentifier", data: { name: node.name, script: scriptOf(node.name) } });
 }
 
 // Walk a binding pattern (destructuring included) and check every bound name
@@ -121,6 +148,7 @@ function checkKey(context, node) {
 export default {
   meta: {
     type: "problem",
+    subject: { nonEnglishComment: "text", nonEnglishIdentifier: "name", nonEnglishLiteral: ["where", "literal"] },
     docs: {
       description:
         "Disallow Cyrillic in comments, JSDoc, and identifiers — fleet source is English-only (owner ruling 2026-08-09). Plain string literals are deliberately exempt (i18n catalogs, fixtures).",
@@ -128,17 +156,17 @@ export default {
     schema: [
       {
         type: "object",
-        properties: { scripts: { enum: ["cyrillic", "non-latin", "english"] }, literals: { type: "boolean" } },
+        properties: { scripts: { enum: ["cyrillic", "non-latin", "english"] }, literals: { type: "boolean" }, allowIn: ALLOW_IN_SCHEMA },
         additionalProperties: false,
       },
     ],
     messages: {
-      cyrillicComment:
-        'Non-English letters in a comment: "{{text}}". Source comments/JSDoc are English-only fleet-wide — move Russian copy to an i18n catalog, or rewrite the comment in English.',
-      cyrillicIdentifier:
-        'Non-English letters in identifier "{{name}}". Identifiers are English-only fleet-wide — rename it.',
+      nonEnglishComment:
+        'Non-English letter ({{script}}) in a comment: "{{text}}". Source comments/JSDoc are English-only fleet-wide — move copy to an i18n catalog, or rewrite the comment in English. stapel/no-cyrillic-source',
+      nonEnglishIdentifier:
+        'Non-English letter ({{script}}) in identifier "{{name}}". Identifiers are English-only fleet-wide — rename it. stapel/no-cyrillic-source',
       nonEnglishLiteral:
-        'Non-English letters in {{where}} "{{text}}". Keys, i18n keys and their default texts, and event declarations are code, English only; copy goes into the i18n resources. stapel/no-cyrillic-source',
+        'Non-English letter ({{script}}) in {{where}} "{{text}}". Keys, i18n keys and their default texts, and event declarations are code, English only; copy goes into the i18n resources. stapel/no-cyrillic-source',
     },
   },
   create(context) {
@@ -146,6 +174,7 @@ export default {
     const script = SCRIPTS[context.options[0]?.scripts ?? "cyrillic"];
     SCRIPT_OF.set(context, script);
     const literals = context.options[0]?.literals === true;
+    const allowed = allowedDeclarations(context, context.options[0]?.allowIn);
     const i18nFns = new Set(context.settings?.stapel?.i18nFunctions ?? DEFAULT_I18N);
 
     /** Where a string literal is code: "an object key", "an i18n key", "an event declaration", or null. */
@@ -180,9 +209,14 @@ export default {
 
     function checkLiteral(node, text) {
       if (!script.one.test(text)) return;
+      if (inAllowedDeclaration(node, allowed)) return;
       const where = codePosition(node);
       if (where)
-        context.report({ node, messageId: "nonEnglishLiteral", data: { text: text.replace(/\s+/g, " ").trim().slice(0, 40), where } });
+        context.report({
+          node,
+          messageId: "nonEnglishLiteral",
+          data: { text: text.replace(/\s+/g, " ").trim().slice(0, 40), where, script: scriptOf(text), literal: text },
+        });
     }
 
     return {

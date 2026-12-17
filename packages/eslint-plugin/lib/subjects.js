@@ -8,16 +8,26 @@
 // (file, rule, line, column, messageId) — the coordinates ESLint puts on the
 // message. Unarmed (a plain `eslint` run, an editor), the wrapper is a no-op.
 //
-// Subject: `<messageId>:<value>`, where value is `data[meta.subject]` (a data
-// key, or a map messageId → data key) or else the first string data value;
-// `<messageId>` alone when the report has no data.
+// Subject (format 2, SUBJECT_FORMAT): `<messageId>:<value>`, where value is
+// taken from `meta.subject` — a data key, a list of data keys joined with `|`,
+// or a map messageId → either — or else the first string data value;
+// `<messageId>` alone when the report has no data. A subject names WHAT the
+// finding is about (the element and its handler, the literal, the colour), never
+// where it is, so it is stable under line shifts. Values are whitespace-
+// normalised; a value longer than SUBJECT_MAX keeps its head and a hash of the
+// whole, so two long texts that share a prefix are two keys.
+import { createHash } from "node:crypto";
 import { normalizedFilename } from "./jsx.js";
+
+/** The subject vocabulary's version; the baseline's `schema` follows it (lib/ratchet.js). */
+export const SUBJECT_FORMAT = 2;
+const SUBJECT_MAX = 60;
 
 const SINK = Symbol.for("stapel.lint.collector");
 
 /** Arms (and returns) a fresh collector for one ratchet run. */
 export function armCollector() {
-  const c = { subjects: new Map(), e2eFiles: new Set() };
+  const c = { subjects: new Map(), e2eFiles: new Set(), inert: new Map() };
   globalThis[SINK] = c;
   return c;
 }
@@ -37,17 +47,37 @@ export function noteE2eFile(context) {
   if (c) c.e2eFiles.add(normalizedFilename(context));
 }
 
+/**
+ * A rule that needs project data to mean anything (an events catalog, a token
+ * manifest, …) and found none says so: the ratchet prints it once per rule
+ * instead of letting an armed rule check nothing in silence.
+ */
+export function noteInert(context, rule, reason) {
+  const c = collector();
+  if (c && !c.inert.has(rule)) c.inert.set(rule, reason);
+}
+
 export const subjectKey = (file, rule, line, column, messageId) => `${file}\0${rule}\0${line}:${column}\0${messageId ?? ""}`;
 
-const clean = (v) => String(v).replace(/\s+/g, " ").trim().slice(0, 60);
+/** A subject value: whitespace collapsed; past SUBJECT_MAX its head, `…#` and 8 hex of the whole. */
+export function clean(v) {
+  const s = String(v).replace(/\s+/g, " ").trim();
+  if (s.length <= SUBJECT_MAX) return s;
+  const hash = createHash("sha256").update(s).digest("hex").slice(0, 8);
+  return `${s.slice(0, SUBJECT_MAX - 12)}…#${hash}`;
+}
 
 /** The subject of one report, from its data and the rule's `meta.subject`. */
 export function subjectOf(meta, messageId, data) {
   const id = messageId ?? "message";
   if (!data || typeof data !== "object") return id;
   const pick = meta?.subject;
-  const key = typeof pick === "string" ? pick : pick && typeof pick === "object" ? pick[id] : undefined;
-  if (key !== undefined && data[key] != null) return `${id}:${clean(data[key])}`;
+  const keys =
+    typeof pick === "string" || Array.isArray(pick) ? pick : pick && typeof pick === "object" && !Array.isArray(pick) ? pick[id] : undefined;
+  if (keys !== undefined) {
+    const parts = (Array.isArray(keys) ? keys : [keys]).filter((k) => data[k] != null && String(data[k]) !== "").map((k) => clean(data[k]));
+    if (parts.length > 0) return `${id}:${parts.join("|")}`;
+  }
   for (const v of Object.values(data)) {
     if (typeof v === "string" || typeof v === "number") return `${id}:${clean(v)}`;
   }

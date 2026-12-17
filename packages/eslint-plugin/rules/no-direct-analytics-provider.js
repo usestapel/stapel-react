@@ -35,6 +35,7 @@ const DEFAULT_PROVIDERS = [
 export default {
   meta: {
     type: "problem",
+    subject: "source",
     docs: {
       description:
         "Disallow importing analytics provider SDKs outside the core facade's provider adapters.",

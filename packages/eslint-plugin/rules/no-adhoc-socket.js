@@ -70,6 +70,7 @@ function constructorName(callee) {
 export default {
   meta: {
     type: "problem",
+    subject: "name",
     docs: {
       description:
         "Disallow constructing a WebSocket/EventSource outside @stapel/realtime; streams are reached through the shared signal client.",

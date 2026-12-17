@@ -99,6 +99,7 @@ function isDemoOrStory(path) {
 export default {
   meta: {
     type: "problem",
+    subject: { literalJsxMode: ["element", "name", "value"], hardcodedDefault: ["name", "value"], hardcodedFallback: "value", staleModeRead: "name", literalArgument: ["name", "value"] },
     docs: {
       description:
         'Disallow hardcoded theme-mode defaults (`mode = "light"`) and literal mode arguments in default skins, and a literal `mode="light"`/`themeMode`/`colorMode` JSX attribute in ANY source file; the mode comes from the document via useThemeMode()/SkinTheme.',

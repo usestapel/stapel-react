@@ -108,6 +108,7 @@ function underDevGuard(node, isGlobal) {
 export default {
   meta: {
     type: "problem",
+    subject: "source",
     docs: {
       description:
         "Product code does not import from fixtures, mocks, __mocks__, seed or *.fixture.* / *.mock.* files (copy and ids may live there only because nothing shipped reads them).",

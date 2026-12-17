@@ -27,6 +27,7 @@
 // checked (dynamic segments are unknowable — false-positive policy, same as
 // no-string-paths).
 import { loadReservedPathCatalog, stapelSettings } from "../lib/data.js";
+import { noteInert } from "../lib/subjects.js";
 
 const ROUTER_FACTORIES = new Set([
   "createBrowserRouter",
@@ -142,6 +143,7 @@ function isInRouterFactoryCall(objExpr) {
 export default {
   meta: {
     type: "problem",
+    subject: "path",
     docs: {
       description:
         "Disallow an SPA route path that falls into a reserved backend sub-path (/<mod>/api/…, /<mod>/swagger…, /admin, /staticfiles, /media). A bare module root is legitimate.",
@@ -171,7 +173,11 @@ export default {
         ? { reservedPaths: context.options[0].reservedPathPrefixes }
         : settings
     );
-    if (!catalog.loaded) return {}; // no reserved-paths.json → no-op, never guess
+    if (!catalog.loaded) {
+      // No reserved-paths.json → no-op, never guess; said once by the ratchet.
+      noteInert(context, "no-reserved-backend-route", "no reserved-paths.json was found, so no route is checked");
+      return {};
+    }
 
     function check(node, path) {
       const prefix = catalog.matches(path);

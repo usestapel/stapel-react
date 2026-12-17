@@ -144,6 +144,7 @@ function propertyKey(property) {
 export default {
   meta: {
     type: "problem",
+    subject: { missingLocale: "locale", untranslatedBundle: "locale", missingKey: ["key", "locale"], untranslated: ["key", "locale"], extraKey: ["key", "locale"] },
     docs: {
       description:
         "Require every key of a pair's English i18n bundle to exist, translated, in each locale bundle it ships (ru/es).",

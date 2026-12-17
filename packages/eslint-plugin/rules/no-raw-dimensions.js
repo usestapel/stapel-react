@@ -62,6 +62,7 @@
 // debt, but it lives outside a pair's `src/default/` and is tracked as G8.
 import { isDefaultSkin, normalizedFilename, tokensModuleFor } from "../lib/jsx.js";
 import { loadScaleCatalog, stapelSettings } from "../lib/data.js";
+import { noteInert } from "../lib/subjects.js";
 
 /** Style keys whose numeric value is a LENGTH from the spacing scale. */
 const SPACING_KEYS = new Set([
@@ -198,6 +199,7 @@ function isStyleObject(node) {
 export default {
   meta: {
     type: "problem",
+    subject: ["key", "value"],
     fixable: "code",
     docs: {
       description:
@@ -234,7 +236,11 @@ export default {
     const pixelProps = new Set(options.pixelProps ?? DEFAULT_PIXEL_PROPS);
     const reportOffScale = options.reportOffScale !== false;
     const scales = loadScaleCatalog(stapelSettings(context));
-    if (!scales.loaded) return {}; // no catalog → no-op, never a crash (§2.1)
+    if (!scales.loaded) {
+      // No catalog → no-op, never a crash (§2.1); said once by the ratchet.
+      noteInert(context, "no-raw-dimensions", "no token scale catalog was found, so no dimension is checked");
+      return {};
+    }
 
     const sourceCode = context.sourceCode ?? context.getSourceCode();
 

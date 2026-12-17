@@ -45,8 +45,8 @@ describe("no-cyrillic-source", () => {
       {
         code: `// Русский комментарий\nconst x = 1;`,
         errors: [
-          { messageId: "cyrillicComment", line: 1 },
-          { messageId: "cyrillicComment", line: 1 },
+          { messageId: "nonEnglishComment", line: 1 },
+          { messageId: "nonEnglishComment", line: 1 },
         ],
       },
       // Cyrillic on an INTERIOR line of a multi-line block comment (not the
@@ -63,32 +63,32 @@ describe("no-cyrillic-source", () => {
         // One report per Cyrillic run (word) on the line — all five words
         // of the sentence, all anchored to line 3, none collapsed onto
         // line 1 (the block's opening `/**`).
-        errors: new Array(5).fill({ messageId: "cyrillicComment", line: 3 }),
+        errors: new Array(5).fill({ messageId: "nonEnglishComment", line: 3 }),
       },
       // Cyrillic variable identifier.
       {
         code: `const русскоеИмя = 1;`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "русскоеИмя" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "русскоеИмя", script: "Cyrillic" } }],
       },
       // Cyrillic function name.
       {
         code: `function тестФункция() {}`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "тестФункция" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "тестФункция", script: "Cyrillic" } }],
       },
       // Cyrillic class name.
       {
         code: `class ТестКласс {}`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "ТестКласс" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "ТестКласс", script: "Cyrillic" } }],
       },
       // Cyrillic TS type alias name.
       {
         code: `type РусскийТип = string;`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "РусскийТип" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "РусскийТип", script: "Cyrillic" } }],
       },
       // Cyrillic test-name identifier (a variable holding a test's subject).
       {
         code: `const тестИмя = "expected value";`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "тестИмя" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "тестИмя", script: "Cyrillic" } }],
       },
       /* eslint-disable stapel/no-cyrillic-source, stapel/no-mixed-script-word -- the next fixture and the comment naming it ARE the homoglyph specimen under test; scoped to these lines only, the rest of this file stays covered. */
       // A mixed-script identifier (miттudei) is ALSO caught here — it
@@ -96,23 +96,23 @@ describe("no-cyrillic-source", () => {
       // literal-only sibling, not a replacement.
       {
         code: `const miттudei = 1;`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "miттudei" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "miттudei", script: "Cyrillic" } }],
       },
       /* eslint-enable stapel/no-cyrillic-source, stapel/no-mixed-script-word */
       // Destructured binding name.
       {
         code: `const { имяПоля } = obj;`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "имяПоля" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "имяПоля", script: "Cyrillic" } }],
       },
       // Function parameter name.
       {
         code: `function f(параметр) { return параметр; }`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "параметр" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "параметр", script: "Cyrillic" } }],
       },
       // Object-literal key (not a string key — those stay exempt).
       {
         code: `const o = { русскийКлюч: 1 };`,
-        errors: [{ messageId: "cyrillicIdentifier", data: { name: "русскийКлюч" } }],
+        errors: [{ messageId: "nonEnglishIdentifier", data: { name: "русскийКлюч", script: "Cyrillic" } }],
       },
     ],
   });

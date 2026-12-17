@@ -28,6 +28,7 @@ function parse(text) {
 export default {
   meta: {
     type: "suggestion",
+    subject: ["directive", "comment"],
     docs: {
       description:
         "Require a `-- reason` description on every eslint-disable directive.",
@@ -50,7 +51,7 @@ export default {
             context.report({
               loc: comment.loc,
               messageId: "missing",
-              data: { directive: parsed.directive },
+              data: { directive: parsed.directive, comment: comment.value },
             });
           }
         }

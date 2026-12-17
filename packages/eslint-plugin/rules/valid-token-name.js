@@ -19,6 +19,7 @@
 // `radius-*` / `space-*` / `breakpoint-*` / `elevation-*` — skipped by prefix
 // so a legitimate `cssVar("radius-md")` never false-positives.
 import { loadTokenCatalog, stapelSettings } from "../lib/data.js";
+import { noteInert } from "../lib/subjects.js";
 
 const LLMS = "@stapel/tokens/llms.txt §colors";
 
@@ -84,6 +85,7 @@ function closestName(name, names) {
 export default {
   meta: {
     type: "problem",
+    subject: "name",
     docs: {
       description:
         "Disallow cssVar()/var(--stapel-*) references to a colour-token role absent from the live @stapel/tokens catalog.",
@@ -106,7 +108,11 @@ export default {
   create(context) {
     const settings = stapelSettings(context);
     const catalog = loadTokenCatalog(settings);
-    if (!catalog.loaded) return {}; // no manifest → no-op, never guess
+    if (!catalog.loaded) {
+      // No manifest → no-op, never guess; said once by the ratchet.
+      noteInert(context, "valid-token-name", "no tokens manifest was found, so no token name is checked");
+      return {};
+    }
 
     const functions = new Set(
       context.options[0]?.functions ?? settings.cssVarFunctions ?? DEFAULT_FUNCTIONS

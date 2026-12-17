@@ -71,6 +71,7 @@ function errorShapeMembers(typeNode) {
 export default {
   meta: {
     type: "problem",
+    subject: { castCaught: "name", castErrorShape: "members", rawErrorProp: ["name", "prop"] },
     docs: {
       description:
         "Disallow casting a caught error or reading its envelope fields without narrowing through @stapel/core's guards.",

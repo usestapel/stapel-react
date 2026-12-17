@@ -888,6 +888,21 @@ const ENGLISH = ["error", { scripts: "english", literals: true }];
 /** …and where data lives (resources, mocks, tests): comments and identifiers only. */
 const ENGLISH_CODE_ONLY = ["error", { scripts: "english" }];
 
+/** A config block with every `stapel/*` rule at warn raised to error (options kept). */
+function raiseWarnings(block) {
+  if (!block.rules) return block;
+  const isWarn = (level) => level === "warn" || level === 1;
+  const rules = Object.fromEntries(
+    Object.entries(block.rules).map(([name, setting]) => {
+      if (!name.startsWith("stapel/")) return [name, setting];
+      if (isWarn(setting)) return [name, "error"];
+      if (Array.isArray(setting) && isWarn(setting[0])) return [name, ["error", ...setting.slice(1)]];
+      return [name, setting];
+    })
+  );
+  return { ...block, rules };
+}
+
 /**
  * The canon preset. `ui`: "antd" (default, builds on `strict`) or "tailwind"
  * (builds on `tailwindConfig({ manifest })`).
@@ -895,6 +910,9 @@ const ENGLISH_CODE_ONLY = ["error", { scripts: "english" }];
  *   import stapel from "@stapel/eslint-plugin";
  *   export default [ ...tseslint.configs.strict, ...stapel.configs.canon ];
  *   export default [ ...tseslint.configs.strict, ...stapel.canonConfig({ ui: "tailwind" }) ];
+ *
+ * Every `stapel/*` rule it arms is at error (the warn tiers of `strict` and
+ * `recommended` are raised), and an unused disable directive is an error.
  *
  * Path carve-outs (each turns off only what lives there by design):
  *   resource files   (non-JSX) no-hardcoded-text, no-mock-import; rule 3 on code only
@@ -910,7 +928,16 @@ function canonConfig({ ui = "antd", manifest } = {}) {
   const off = (names) => Object.fromEntries(names.map((name) => [`stapel/${name}`, "off"]));
   const tw = tailwindUi ? ["tailwind-token-classes"] : [];
   return [
-    ...base,
+    // Every stapel/* rule the canon arms is an ERROR: the ratchet is the gate,
+    // and a warning is a finding nobody is made to look at. `base` keeps some
+    // at warn (known-event, the worklist tiers of `recommended`); here each
+    // block is copied with those raised, so a carve-out's scope is unchanged.
+    ...base.map(raiseWarnings),
+    {
+      // A disable comment that silences nothing is an error too: it would
+      // otherwise outlive the finding it was written for.
+      linterOptions: { reportUnusedDisableDirectives: "error" },
+    },
     {
       files: TS_JS,
       rules: {

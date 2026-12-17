@@ -486,6 +486,7 @@ function displaySelector(selector) {
 export default {
   meta: {
     type: "problem",
+    subject: ["selector", "property"],
     docs: {
       description:
         "Disallow a typography declaration in a package's own stylesheet at a specificity antd's runtime-injected classes beat; the rule ships present but inert.",

@@ -131,7 +131,9 @@ export default [ ...tseslint.configs.strict, ...stapel.canonConfig({ ui: "tailwi
 ```
 
 Four owner rules, every one at `error`, on top of `strict` (or the `tailwind`
-preset):
+preset). Every `stapel/*` rule the preset arms is at `error` — the warn tiers
+of `recommended` / `strict` (`known-event`, …) are raised — and
+`linterOptions.reportUnusedDisableDirectives` is `"error"`:
 
 1. **No hardcoded colour.** `no-raw-colors` with `anywhere: true`: a literal
    that IS a colour, in any position (canvas paint — named colours too —,
@@ -182,33 +184,85 @@ npx stapel-lint-ratchet --update                # after a fix: shrinks the file 
 ```
 
 It runs ESLint with the project's own `eslint.config.*` and groups every
-`stapel/*` error by `(rule, file, subject)` with a count — never by line, so
-moving code changes nothing.
+`stapel/*` finding by `(rule, file, subject)` with a count — never by line,
+so moving code changes nothing.
 
 - `file` is relative to the baseline's directory. The baseline is the nearest
   `lint-baseline.json` up from the working directory (else it goes next to
   the nearest `eslint.config.*`; `--baseline <file>` overrides), so running
   from a subdirectory checks against the same file; entries of files outside
   the linted paths are neither stale nor rewritten.
-- `subject` comes from the rule's report data (`<messageId>:<value>`, the
-  prop, the literal, the callee), never from the message wording: rephrasing
-  a message does not reshuffle a baseline.
+- `subject` comes from the rule's report data, never from the message
+  wording: rephrasing a message does not reshuffle a baseline. It names what
+  the finding is about, finely enough that fixing one finding and writing
+  another of the same rule in the same file is a NEW finding, and stably
+  under line shifts: `interaction-through-seam` keys the element and the
+  handler prop (`rawHandler:button|onClick`), `no-literal-testid` the id
+  (`literal:data-testid|save`), `no-hardcoded-text` the normalised text,
+  `no-raw-colors` the colour, `no-cyrillic-source` the word or name, and so
+  on per rule (`meta.subject`). A value past 60 characters keeps its head and
+  a hash of the whole (`…#1a2b3c4d`).
 - A finding silenced by `// eslint-disable-next-line stapel/…` is still a
   finding, held in its own `suppressed` bucket like any other: a disable
   comment cannot add what the baseline does not hold.
+- Every `stapel/*` report counts, at `error` or at `warn`: a config that
+  lowers a canon rule to `warn` cannot take it out of the gate (the summary
+  prints how many warn-level findings it counted). A rule that needs project
+  data and found none (`known-event` without an events catalog,
+  `valid-token-name` without a tokens manifest, `i18n-key-exists` without a
+  registry, `no-reserved-backend-route` without `reserved-paths.json`, …) is
+  named once as inert instead of checking nothing in silence.
 - It fails (exit 1) on a finding the baseline does not hold (a second
   occurrence of a held key too), on a baseline entry that no longer occurs (a
-  fixed finding must shrink the file), on any non-stapel lint error and on a
-  parse error. Warnings — an unused `eslint-disable` directive among them —
-  are printed and never fail; set `linterOptions.reportUnusedDisableDirectives:
-  "error"` to make them errors (outside the ratchet).
-- `--update` only shrinks or restates. Growing the baseline takes
-  `--update --accept-new`, which prints every added key.
+  fixed finding must shrink the file; the message carries the exact
+  `--update` command, and an entry of a deleted file says so), on any
+  non-stapel lint error and on a parse error. Other warnings are printed and
+  never fail; `canon` sets `linterOptions.reportUnusedDisableDirectives:
+  "error"`, so there an unused `eslint-disable` directive fails the run.
+- `--update` only shrinks or restates. A file moved or renamed restates its
+  entries (git's rename detection first, else an entry with the same rule,
+  subject and count under another path), printed as `~ moved`. Growing the
+  baseline takes `--update --accept-new`, which prints every added key.
 - A project with a `playwright.config.*` next to its baseline fails when the
   e2e rules matched no file in the run (`--no-e2e-check` to opt out).
 - It prints `checked <n> files` and `<rule>: held N (was M)` per bucket; zero
   files checked, bad usage or a malformed baseline is exit 2. Never edit the
   baseline by hand. The semantics equal stapel-kmp's `lint-baseline.txt`.
+
+**The baseline must not grow.** `--accept-new` and a hand edit both grow the
+file; the no-growth gate catches either. `--no-growth-vs <git-ref>` (env
+`STAPEL_LINT_NO_GROWTH_VS`) reads the baseline at `<ref>` (`git show
+<ref>:<path>`) and fails when the total, a rule's count or any key's count
+is higher now (a moved file is not growth). A ref without the file is the
+first adoption and passes with a notice. Growth that is meant passes only
+with `--allow-growth "<reason>"` (env `STAPEL_LINT_ALLOW_GROWTH`), and the
+reason is printed; an empty reason is a usage error.
+
+```sh
+# pre-commit hook: the staged change against the last commit
+npx stapel-lint-ratchet --staged --no-growth-vs HEAD
+# CI: the branch against where it left the target branch
+npx stapel-lint-ratchet --no-growth-vs "$(git merge-base origin/main HEAD)"
+```
+
+**Partial runs.** `--staged` lints the staged lintable files; a list of
+paths (what lint-staged passes) lints those. Either becomes a full run when
+the change touches what the baseline says about other files: the baseline
+file itself is staged or listed, a lintable file is deleted or renamed, a
+listed path no longer exists, or a file the baseline holds is gone. A list
+with no lintable file (only `README.md`) checks nothing and passes. In a
+partial run a finding on a line the change ADDED (`git diff HEAD -U0`) is new
+even when its key's count holds — one `onClick` removed and another written
+on the same element is a swap, not a restatement. A line that moved (the same
+text removed elsewhere in the file, re-indented or not) is not added; an
+edited line that carries a held finding is, so editing it means fixing it.
+
+**Baseline format.** `schema` is the version of the subject vocabulary; this
+release writes `2`. A baseline of format `1` (0.20.x) still loads: it is
+compared by `(rule, file)` totals, with a notice, until `--update` rewrites
+it to the current keys. That rewrite needs no `--accept-new` when no
+`(rule, file)` total grows (it is a full run whatever paths are given);
+when one does, the grown totals are listed and `--accept-new` decides.
 
 ### Why i18n parity is a lint rule and not a test helper
 
@@ -243,7 +297,7 @@ and it is the only site that exists when the locale file does not.
 | `stapel/no-string-paths` | a hand-written API path — `client.get("/…")` on an http verb, or a bare literal/template that IS a catalogued operation path (`manifest.json §operations`) — outside the codegen api layer. Call the named operation instead. Off in `api/`, `*client.ts`, `generated/` |
 | `stapel/query-keys-from-factory` | an inline `queryKey`/`mutationKey` array literal in `useQuery`/`useMutation`/`queryClient.*` — keys come only from the module's `<module>QueryKeys` factory (drift from invalidations otherwise). Off in the factory file (`**/queryKeys.*`) |
 | `stapel/i18n-key-exists` | `t("…")` keys absent from the generated registry (only within a managed namespace — app-local keys are left alone). Also resolves the forms a real call site takes: every branch of a literal ternary; a plural family via `tPlural("…")` → `<key>.other` (`options.pluralFunctionNames`); and a template key `` t(`a.b.${x}`) `` by its static HEAD — no catalogued key under it is a renamed or deleted family. A key built from a variable cannot be resolved at all and is IGNORED by default, because reporting it would be a guess; `options.dynamicKeys: "report"` surfaces those under their own `dynamicKey` message instead. `options.requireRegistry: true` makes the rule fail when no catalogue is configured — without it a mis-wired project gets a silent no-op, which reads exactly like a passing gate |
-| `stapel/no-hardcoded-text` | user-facing JSX text and `alt`/`title`/`placeholder`/`aria-*` string literals that read as prose (letters of any script). Option `textPositions: "extended"`: also JSX expression children, `label` / `description` / `helperText` / `hint` / `tooltip` / `caption` / `message` / `emptyText` / `okText` / `cancelText` and friends, `toast.*` / `message.*` / `notification.*` arguments, `document.title =` — reached only through rendered slots (a comparison operand, `?:` test, `case` test or the object of a member call is read, not shown). Option `nonAscii: true`: any literal with a letter outside ASCII, in any position. Both on in `canon`. [Docs](docs/rules/no-hardcoded-text.md) |
+| `stapel/no-hardcoded-text` | user-facing JSX text and `alt`/`title`/`placeholder`/`aria-*` string literals that read as prose (letters of any script). Option `textPositions: "extended"`: also JSX expression children, `label` / `description` / `helperText` / `hint` / `tooltip` / `caption` / `message` / `emptyText` / `okText` / `cancelText` and friends, `toast.*` / `message.*` / `notification.*` arguments, `document.title =` — reached only through rendered slots (a comparison operand, `?:` test, `case` test or the object of a member call is read, not shown). Option `nonAscii: true`: any literal with a letter outside ASCII, in any position. Both on in `canon`. Option `allowIn: [{ files, declarations: ["NAME", …] }]`: the literals of the named top-level declarations in matching files are exempt (a character-folding map, the server strings the code compares against), nothing else there. [Docs](docs/rules/no-hardcoded-text.md) |
 | `stapel/interaction-through-seam` | (`canon`) a user-reactive handler — click, key, submit, drag, swipe, selection, typing, scroll, pointer stream, dismissal — written as a raw prop instead of arriving through the interaction seam (`{...ix(…)}`, `ix.field`, `ix.flow`, `ix.untracked(mark, "typing" \| "stream" \| "passthrough" \| "overflow", …)`, `ix.scroll`, `ix.handlers` for hooks); `data-analytics` opt-outs; handlers inside antd object props (`menu`, `onRow`, `rowSelection`, `pagination`), inline / same-file object spreads and `createElement` props; raw links (`<a href>`, `<Link to>`); gesture / dnd / hotkey hooks by their import; `addEventListener(<user event>)` and `el.onclick =` outside `listenerFiles` (none by default); an `overflow-auto/scroll` container with no `ix.scroll`; an unknown untracked reason; two handlers in one `ix` call; a props function reading input, the event's `key` / `nativeEvent` / `data`, or passed by name; a text field's `onChange` through `ix(…)`; one act counted twice; `cloneElement` props. A forwarded parameter is exempt only when its prop name counts at the caller (`onClick`, `onPress`, …); any other name (`action`, `select`, `onToggle`) is reported at the leaf (`forwardedRaw`: rename to a counting name or count there). Autofixes `onX={tracked(e, p, h)}` when the `ix` in scope is the hook's. [Docs](docs/rules/interaction-through-seam.md) |
 | `stapel/no-literal-testid` | (`canon`) a literal or template `data-testid` / `testId` (also through a same-file `const`) outside tests and mocks — ids come from the seam (`ix`, `ix.mark`), with the documented wrapper for components that drop a spread id. [Docs](docs/rules/no-literal-testid.md) |
 | `stapel/no-mock-import` | (`canon`) product code importing from `fixtures/`, `mocks/`, `__mocks__/`, `seed/`, `*.fixture.*`, `*.mock.*`. [Docs](docs/rules/no-mock-import.md) |
@@ -254,7 +308,7 @@ and it is the only site that exists when the locale file does not.
 | `stapel/interaction-needs-event` | ANY user interaction without an analytics outcome — press/context-menu/long-press, drag and drop, swipe/pan/pinch, submit, selection-control change/toggle (antd + native + the fleet's own callbacks), key actions, scroll-driven actions (load more, pull to refresh), and hook-style gesture/dnd/hotkey APIs. Needs `tracked()`/`trackedSubmit()` (props may be a function of the handler's args), `data-analytics="flow"`, or `data-analytics="none"` + a reason. Data-driven (`lib/interactions.js`); streams, typing, dismissals and state reports are excluded — see [the rule doc](docs/rules/interaction-needs-event.md). `warn` for the added kinds in `recommended`, `error` in `strict` |
 | `stapel/no-double-count` | `tracked()`/`trackedSubmit()` over a handler that also steps a flow machine (`run`/`step`/`submit*`, or `data-analytics="flow"` on the same element) — the funnel already auto-emits (hard ban, Q12a / §3.2) |
 | `stapel/event-literal-meta` | `defineEvent()` with a non-literal argument (dynamic `name`/`description`, non-`prop.*` props) — breaks static extraction into `events.json` (§3.1). Option `seam: true` (on in `canon`): `defineMark` too, a declarer used other than as a direct call (aliased into a variable, passed as a value, re-exported under another name), a missing `name`, the reserved prop name `kind`, props on a mark. [Docs](docs/rules/event-literal-meta.md) |
-| `stapel/known-event` (warn) | `track()`/`tracked()` with an event name absent from the generated `events.json` — registry drift; run `pnpm gen:events` (§3) |
+| `stapel/known-event` (warn; error in `canon`) | `track()`/`tracked()` with an event name absent from the generated `events.json` — registry drift; run `pnpm gen:events` (§3). Without an events catalog it checks nothing, and the ratchet says so |
 | `stapel/no-direct-analytics-provider` | importing an analytics vendor SDK (posthog-js, mixpanel, `@amplitude/*`, `@segment/*`, …) outside the core facade's provider adapters (`analytics/providers.*`) — bypasses consent/PII/queue (§3). Extend the vendor list via `options.providers` or `settings.stapel.providerModules` |
 | `stapel/demo-literal-meta` | `defineDemo()` with non-literal meta (dynamic `id`/`title`/`description`/`covers`) — breaks static extraction into `demos.json`/`manifest.demos` (§4.2) |
 | `stapel/no-raw-storage` | direct `localStorage`/`sessionStorage`/`indexedDB` (bare or via `window.`/`globalThis.`/`self.`) or importing `idb-keyval` outside `@stapel/core`'s repository layer — raw storage is neither wiped on logout nor encrypted; persist through `createRepository()` (frontend-core-architecture-v2 §43.4). Off in core's `storage.ts`/`repository.ts`/`query.ts` (the one legal home) and in tests. Extend the banned module list via `options.modules` or `settings.stapel.storageModules` |
@@ -262,7 +316,7 @@ and it is the only site that exists when the locale file does not.
 | `stapel/no-raw-error-shape` | `as`-casting a caught value, casting anything to a hand-written error shape (`{ status?: number }`, `{ localizable_error?: string }`, …), or reading `.status`/`.code`/`.localizable_error` off an un-narrowed caught value. A thrown value comes in TWO dialects — `StapelApiError` (has `.status`) and the RAW envelope `{localizable_error, error, params}` the parsed response body IS (has none) — so `(e as { status?: number })?.status === 404` is a branch that can never be true on the second one, and the cast silences the only check that would have caught it. Narrow with `isStapelApiError` / `hasErrorCode` / a named `errorCodePredicate(…)` from `@stapel/core`, or fold once at the transport with `toStapelApiError(body, response.status)`. Off in the transport/error layer (`**/api/**`, `*client.*`, `errors.*`, `scripts/`, `bin/`) and in tests. Tune via `options.properties` / `options.errorClasses` |
 | `stapel/no-flattened-load-state` | Defaulting a query's `data` to an EMPTY COLLECTION — `query.data ?? []`, `x.data?.rows ?? []`, `data || {}`. It collapses three different answers (still loading / loaded and genuinely empty / the request failed) into one value, after which every skin downstream can only ask `.length === 0`. On 2026-08-09 that line rendered a total 404 outage as "you have no workspaces", with a greyed-out upload button, for hours. Hand out `loadStateFromQuery(query)` from `@stapel/core` and render it with `matchList`, whose four arms are all required, so the empty branch is reachable only from a load that succeeded; for a genuinely non-discriminating consumer use `loadedRowsOrEmpty(state)`. `?? null` and `?? 0` are untouched — only manufactured empty collections lie. Off in the api/transport layer (`**/api/**`, `*client.*`, `generated/`, `scripts/`, `bin/`) and in tests. Tune via `options.dataProperties` |
 | `stapel/no-reserved-backend-route` | an SPA route (`<Route path="…">`, a `createBrowserRouter`/`createHashRouter`/`createMemoryRouter` array literal, or any `{ path: "…", element/Component/children/index/errorElement/loader/action/lazy: … }` RouteObject) whose path falls INTO a reserved backend sub-path — `/<mod>/api/…`, `/<mod>/swagger…`, or the project-wide `/admin`, `/staticfiles`, `/media` (§57 nginx canon). A **bare module root** (`/calendar`) is legitimate and never flagged — roots belong to the frontend; only sub-paths collide. Data-driven: reads the flat `reservedPathPrefixes` array from `reserved-paths.json` (emitted by stapel-tools' project generator) at the workspace root, or `settings.stapel.reservedPathsFile`/`reservedPaths`. No catalog → no-op (never a crash) |
-| `stapel/no-cyrillic-source` | Cyrillic in a comment, a JSDoc block, or an identifier (variable/function/class/type/property name) — fleet source is English-only (owner ruling 2026-08-09). Reports on the exact line the Cyrillic sits on (never collapsed onto a block comment's opening line), so `eslint-disable-next-line`/`eslint-disable` land where they can actually suppress it. Plain string literals are **deliberately never scanned** — that is the whole design: Russian UI copy in i18n catalogs, fixtures, and sample content stays untouched, so the rule needs no path allowlist. Option `scripts: "non-latin"`: every non-Latin script (Greek, Han, Arabic, …), Latin with diacritics passes; `scripts: "english"` (on in `canon`): every letter outside A–Z (`café` too); option `literals` (on in `canon` product files): non-English object keys, i18n keys and event declarations. [Docs](docs/rules/no-cyrillic-source.md) |
+| `stapel/no-cyrillic-source` | Cyrillic in a comment, a JSDoc block, or an identifier (variable/function/class/type/property name) — fleet source is English-only (owner ruling 2026-08-09). Reports on the exact line the Cyrillic sits on (never collapsed onto a block comment's opening line), so `eslint-disable-next-line`/`eslint-disable` land where they can actually suppress it. Plain string literals are **deliberately never scanned** — that is the whole design: Russian UI copy in i18n catalogs, fixtures, and sample content stays untouched, so the rule needs no path allowlist. Option `scripts: "non-latin"`: every non-Latin script (Greek, Han, Arabic, …), Latin with diacritics passes; `scripts: "english"` (on in `canon`): every letter outside A–Z (`café` too); option `literals` (on in `canon` product files): non-English object keys, i18n keys and event declarations; option `allowIn` (as in `no-hardcoded-text`) exempts the literals of named data tables. The message and the subject name the script of the letter found (`Cyrillic`, `Latin with diacritics`, `Greek`, …): messages `nonEnglishComment` / `nonEnglishIdentifier` / `nonEnglishLiteral`. [Docs](docs/rules/no-cyrillic-source.md) |
 | `stapel/no-mixed-script-word` | a single word inside a string or template literal that mixes Latin and Cyrillic letters — a homoglyph (`miттudei`, `Q12а`) that reads as one script and greps as neither. The literal-scanning counterpart to `no-cyrillic-source`: pure-Cyrillic text (real i18n copy) is untouched, only a word straddling both scripts fires. Scans the *parsed* string/template value (so a `\n` escape can't glue onto the following Cyrillic run) and skips regex literals outright (pattern syntax like `\b` or `[a-zА-Я]` is not prose); a 4-character floor keeps adjacent regex-range-boundary letters like `zА` silent |
 | `stapel/antd-alert-title` | `message` on an `Alert` imported from **antd** — antd 6 deprecates the prop in favour of `title`. A prop a major version stops reading fails silently: the alert renders with no heading, on the one component whose whole job is to be read. **Autofixable** (`message` → `title`) and at `error` in `recommended`, because this is a vendor rename, not doctrine — there is nothing to sequence. A local or design-system `Alert` (no antd import) is never touched, and an element that already passes `title` is reported WITHOUT a fix (renaming would pass the same prop twice and let source order pick the heading) |
 | `stapel/no-self-measuring-ref` | a measuring hook's ref (`useNarrow`, `useElementWidth`, `useSplitLayout`, `useImageSlot`, `useElementBox`, `useRailEdges`, `useRailFits`, … — both call shapes: the hook hands back a ref, or the hook takes one) attached to an element whose OWN WIDTH that same measurement decides, in the same component. Three shapes: a width-affecting style property read off the answer; a whole `style={measured ? A : B}` whose two object literals differ in a width-affecting property; a `className` chosen by the answer; or the element being rendered only inside a branch taken on it. A measurement that feeds itself has no fixed point — 1440 says card, the card is 360, 360 says full-screen, full-screen is 1440 — so the layout flips every animation frame and React rebuilds the subtree, which makes every control inside **unclickable** (a press and a release land on two different DOM nodes, so no `click` is ever dispatched). That is video-react 0.3.6's `<IncomingCallOverlay>`: desktop calls never connected, while 390 worked because the phone happened to sit on the stable arm. "Width-affecting" is an **allowlist**, not a denylist — `aspectRatio` on a `width: 100%` frame moves the height only, which is `CallPanel`'s legitimate shape, and a denylist would have flagged it and got the rule switched off. The `className` case is the one deliberate over-approximation (the CSS is not visible from here). **`warn` in `recommended` pending the fleet-wide sweep, `error` in `strict`.** Tune with `hooks` / `hooksOverride`. Cross-file refs, constant classes whose CSS varies, shrink-to-fit boxes and opaque `style={f(x)}` are out of reach and said so in [the rule's docs page](docs/rules/no-self-measuring-ref.md) |

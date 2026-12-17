@@ -33,6 +33,16 @@ and every literal inside a `defineEvent` / `defineMark` call (names,
 descriptions, prop descriptions). Message `nonEnglishLiteral`. Only the key is
 the i18n call's own: an English default (`t("save", "Save")`) passes.
 
+Option `allowIn: [{ files, declarations: ["NAME", …] }]`: the literals (only
+the literals) inside the named top-level declarations of matching files are
+not checked — the keys of a character-folding map. See
+[no-hardcoded-text](no-hardcoded-text.md#data-tables-option-allowin).
+
+Messages `nonEnglishComment`, `nonEnglishIdentifier` and `nonEnglishLiteral`
+name the script of the first letter found — `Cyrillic`, `Latin with
+diacritics` (`Ø`, `é` under `scripts: "english"`), `Greek`, `Han`, … — never
+"Cyrillic" for a letter that is not. The rule keeps its name.
+
 ## Cannot see
 
 - A non-English object key, i18n key or i18n default in a resource data

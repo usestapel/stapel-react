@@ -91,6 +91,7 @@ function readsQueryData(node, watched, depth = 0) {
 export default {
   meta: {
     type: "problem",
+    subject: ["expr", "operator"],
     docs: {
       description:
         "Disallow defaulting a query's data to an empty array/object, which makes a failed load indistinguishable from an empty result.",
@@ -124,6 +125,7 @@ export default {
           messageId: "flattened",
           data: {
             source: source.length > 48 ? `${source.slice(0, 45)}...` : source,
+            expr: source,
             operator: node.operator,
             fallback: node.right.type === "ArrayExpression" ? "[]" : "{}",
           },

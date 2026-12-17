@@ -52,6 +52,7 @@ function isDefiner(callee) {
 export default {
   meta: {
     type: "problem",
+    subject: "key",
     docs: {
       description:
         "Require defineDemo() to be called with a literal object (literal id/title/description, a component reference, an object-literal variants map) so the demo registry stays statically extractable.",

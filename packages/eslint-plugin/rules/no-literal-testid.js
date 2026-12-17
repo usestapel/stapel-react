@@ -38,6 +38,7 @@ function literalOf(expr) {
 export default {
   meta: {
     type: "problem",
+    subject: ["name", "id"],
     docs: {
       description:
         "Disallow literal test ids: data-testid comes from the interaction seam (ix, ix.mark), derived from a declared event or mark.",
@@ -65,7 +66,9 @@ export default {
       if (seam.value(valueExpr)) return;
       const lit = literalOf(valueExpr) ?? constLiteral(valueExpr);
       if (!lit) return;
-      context.report({ node, messageId: "literal", data: { name, value: source.getText(lit).slice(0, 40) } });
+      // `id`: the literal's own value (a template's text with `${…}` kept), the ratchet's subject.
+      const id = lit.type === "Literal" ? String(lit.value) : source.getText(lit).slice(1, -1);
+      context.report({ node, messageId: "literal", data: { name, value: source.getText(lit).slice(0, 40), id } });
     }
 
     return {
