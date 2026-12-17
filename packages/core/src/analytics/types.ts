@@ -140,7 +140,9 @@ export interface AnalyticsOptions {
   /**
    * Delete the persisted queue at start when there is no provider ("off"
    * also clears what an earlier page left). Default false: the queue stays
-   * for the first `register`.
+   * for the first `register`. Do not set it when another tab or surface
+   * shares the same `persistKey`: a tab without providers would delete the
+   * queue of one that has them.
    */
   readonly purgeWhenOff?: boolean;
   /**

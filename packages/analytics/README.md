@@ -256,7 +256,9 @@ moment after start does not leave the visit anonymous; other calls made
 while off are dropped. A queue an earlier page persisted is left alone (it
 may belong to another tab) and is restored and delivered on the first
 `register`; `purgeWhenOff: true` deletes it at start instead, for apps where
-off also means clear. Unregistering the last provider drops what was held
+off also means clear. Do not set `purgeWhenOff` when another tab or surface
+shares the same `persistKey`: a tab without providers that has it deletes
+the queue of a tab that has them. Unregistering the last provider drops what was held
 and deletes the persisted queue. The consent choice is still kept (it is not
 identity).
 

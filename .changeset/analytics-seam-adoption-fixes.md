@@ -16,8 +16,8 @@ Fixes from the first consumer adopting the interaction seam.
 Upgrading:
 
 - Give providers to `createAnalytics({ providers })` at creation when you can. A provider registered later still gets the last identify and page and the persisted queue, but other calls made before it are dropped.
-- Apps that want "no providers" to also clear what an earlier page stored: `purgeWhenOff: true`.
+- Apps that want "no providers" to also clear what an earlier page stored: `purgeWhenOff: true`, but not when another tab or surface shares the same `persistKey` (an unarmed tab with it deletes an armed tab's queue).
 - Spread the whole `ix.scroll(…)` result on the scrolling element (the capture-phase input props, not only `onScroll`).
 - Tests that fire `scroll` must send an input event (a wheel, a key) first, or the scroll counts as the app's and is not recorded. The app's own scroll is no longer recorded: a thread the app pins to its end on open records no depth 100 / `reached_end` until the person scrolls there.
 - Stateful adapters (an SDK that keeps a user): `reset` now arrives after the events made before the facade's `reset()` and before the ones after it; events right after `identify` carry the user hash.
-- Release train: the version commit must raise this package's `@stapel/core` peer to `>=0.36.0 <1.0.0` (the options and provider types it reads, `hashSalt`, `purgeWhenOff`, `AnalyticsProvider.reset`, `OptionalPropKeys`, ship in core 0.36.0).
+- Peer: `@stapel/core >=0.36.0 <1.0.0` (the options and provider types it reads, `hashSalt`, `purgeWhenOff`, `AnalyticsProvider.reset`, `OptionalPropKeys`, ship in core 0.36.0). Until the version commit bumps the workspace core to 0.36.0, pnpm and `changeset status` print an unmet-peer / "must depend on the current version" warning locally; that is expected.
