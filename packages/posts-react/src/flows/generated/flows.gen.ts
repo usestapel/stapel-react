@@ -148,6 +148,25 @@ export const POSTS_FLOWS = {
         "noteKey": "flow.posts.publish.step.12.note",
         "ref": "posts.post.published",
         "endpoints": []
+      },
+      {
+        "kind": "http",
+        "order": 13,
+        "noteKey": "flow.posts.publish.step.13.note",
+        "ref": "stapel_posts.views.PostReachView.post",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/posts/api/v1/posts/<int:post_id>/reach/"
+          }
+        ]
+      },
+      {
+        "kind": "action",
+        "order": 14,
+        "noteKey": "flow.posts.publish.step.14.note",
+        "ref": "posts.post.reach_changed",
+        "endpoints": []
       }
     ]
   },

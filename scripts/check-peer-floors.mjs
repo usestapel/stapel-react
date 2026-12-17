@@ -83,7 +83,18 @@ function pendingReleases() {
     const cacheDir = join(ROOT, "node_modules", ".cache");
     mkdirSync(cacheDir, { recursive: true });
     const tmp = join(cacheDir, "peer-floors-changeset-status.json");
-    execFileSync("pnpm", ["exec", "changeset", "status", "--output", tmp], {
+    // A pull-request checkout has no local `main` (only origin/main), and
+    // `changeset status` compares against the config's baseBranch by name.
+    let sinceArgs = [];
+    try {
+      execFileSync("git", ["rev-parse", "--verify", "--quiet", "refs/heads/main"], {
+        cwd: ROOT,
+        stdio: "ignore",
+      });
+    } catch {
+      sinceArgs = ["--since=origin/main"];
+    }
+    execFileSync("pnpm", ["exec", "changeset", "status", ...sinceArgs, "--output", tmp], {
       cwd: ROOT,
       stdio: "ignore",
     });

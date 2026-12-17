@@ -20,6 +20,7 @@ import type {
   PostKind,
   PostOrdering,
   PostPresencePolicy,
+  PostReach,
   PostState,
   PostStatus,
   PostStatusReason,
@@ -33,6 +34,8 @@ export interface PostActions {
   readonly delete: boolean;
   readonly discuss: boolean;
   readonly assign: boolean;
+  /** May this viewer change who reads the post (`POST reach/`). */
+  readonly setReach: boolean;
   /** Lifecycle moves this viewer may take (server order), each with its
    * `note` policy. */
   readonly transitions: readonly PostTransition[];
@@ -46,6 +49,7 @@ export function postActions(post: Post): PostActions {
     delete: post.deletable,
     discuss: post.discussable,
     assign: post.assignable,
+    setReach: post.reach_editable === true,
     transitions: availableTransitions(post),
     publication: availablePublicationMoves(post),
   };
@@ -76,6 +80,31 @@ export function canTransition(post: Post, toState: string): boolean {
 
 export function isTerminal(post: Post): boolean {
   return post.state?.terminal === true;
+}
+
+/** The work is over: a terminal state, or a finished one that may still be
+ * left (a reopen). Mirrors the list filter `finished=`. A server older than
+ * stapel-posts 0.4.0 sends no `finished`; then only `terminal` counts. */
+export function isFinished(post: Post): boolean {
+  const state = post.state;
+  if (state === null || state === undefined) return false;
+  return state.finished ?? state.terminal;
+}
+
+/** Who reads the post as the server rendered it (`scope | author`). A server
+ * older than 0.4.0 sends no `reach`; read as `scope`. */
+export function postReach(post: Post): PostReach {
+  return post.reach ?? "scope";
+}
+
+const REACH_KEYS: Readonly<Record<PostReach, string>> = {
+  scope: POSTS_I18N_KEYS.reachScope,
+  author: POSTS_I18N_KEYS.reachAuthor,
+};
+
+/** The i18n key of a reach value; an unknown one falls back to the scope label's sibling `reachUnknown`. */
+export function postReachKey(reach: string): string {
+  return (REACH_KEYS as Record<string, string>)[reach] ?? POSTS_I18N_KEYS.reachUnknown;
 }
 
 /**

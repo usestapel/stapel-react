@@ -34,6 +34,9 @@ export const POSTS_I18N_KEYS = {
   reasonWithdrawn: "posts.status_reason.withdrawn",
   reasonBlocked: "posts.status_reason.blocked",
   reasonUnknown: "posts.status_reason.unknown",
+  reachScope: "posts.reach.scope",
+  reachAuthor: "posts.reach.author",
+  reachUnknown: "posts.reach.unknown",
 } as const;
 
 export type PostsI18nKey =
@@ -69,6 +72,9 @@ export const postsI18nBundleEn: I18nDictionary = {
   "posts.status_reason.withdrawn": "Withdrawn by the author",
   "posts.status_reason.blocked": "Blocked by a moderator",
   "posts.status_reason.unknown": "Status changed",
+  "posts.reach.scope": "Everyone in the space",
+  "posts.reach.author": "Only the author and handlers",
+  "posts.reach.unknown": "Unknown audience",
 };
 
 /**

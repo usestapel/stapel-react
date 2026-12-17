@@ -80,6 +80,16 @@
           "order": 12,
           "kind": "action",
           "noteKey": "flow.posts.publish.step.12.note"
+        },
+        {
+          "order": 13,
+          "kind": "http",
+          "noteKey": "flow.posts.publish.step.13.note"
+        },
+        {
+          "order": 14,
+          "kind": "action",
+          "noteKey": "flow.posts.publish.step.14.note"
         }
       ],
       "source": "flows.json"

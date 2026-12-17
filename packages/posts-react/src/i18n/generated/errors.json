@@ -251,6 +251,20 @@
     "en": "Give a reason for this change"
   },
   {
+    "code": "error.400.posts_reach_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Choose who reads the post: the whole space or only its handlers"
+  },
+  {
+    "code": "error.400.posts_reach_not_allowed",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Who reads this kind of post is not chosen per post"
+  },
+  {
     "code": "error.400.posts_status_not_allowed",
     "status": 400,
     "params": [
@@ -438,6 +452,13 @@
     "params": [],
     "remediation": "fix_input",
     "en": "Resource already exists"
+  },
+  {
+    "code": "error.409.posts_client_key_reused",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This request key was already used elsewhere; send a new one"
   },
   {
     "code": "error.409.posts_not_assignable",

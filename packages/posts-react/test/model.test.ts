@@ -15,7 +15,10 @@ import {
   listPaging,
   memoryClientKeyStorage,
   normalizeListFilter,
+  isFinished,
   postActions,
+  postReach,
+  postReachKey,
   postStateLabel,
   postStatusKey,
   writableKinds,
@@ -99,7 +102,7 @@ describe("labels", () => {
 
   it("states are labelled by the kind config, the name is the fallback", () => {
     expect(postStateLabel(STATES.IN_WORK)).toBe("In work");
-    expect(postStateLabel({ name: "x", label: "", terminal: false, stops_due: false })).toBe("x");
+    expect(postStateLabel({ name: "x", label: "", terminal: false, stops_due: false, finished: false })).toBe("x");
     expect(postStateLabel(null)).toBeNull();
   });
 });
@@ -133,5 +136,29 @@ describe("client keys", () => {
     clearClientKeys(storage);
     expect(storage.getItem("stapel.posts.client_key:d-1")).toBeNull();
     expect(storage.getItem("other")).toBe("keep");
+  });
+});
+
+describe("reach and finished (stapel-posts 0.4.0)", () => {
+  it("postActions.setReach follows reach_editable, never a role", () => {
+    expect(postActions(makePost()).setReach).toBe(false);
+    expect(postActions(makePost({ reach_editable: true })).setReach).toBe(true);
+  });
+
+  it("postReach reads the wire value and falls back to scope on an older server", () => {
+    expect(postReach(makePost({ reach: "author" }))).toBe("author");
+    expect(postReach({ ...makePost(), reach: undefined } as unknown as Post)).toBe("scope");
+    expect(postReachKey("author")).toBe(POSTS_I18N_KEYS.reachAuthor);
+    expect(postReachKey("scope")).toBe(POSTS_I18N_KEYS.reachScope);
+    expect(postReachKey("galaxy")).toBe(POSTS_I18N_KEYS.reachUnknown);
+  });
+
+  it("isFinished follows the state's finished flag, terminal on an older server", () => {
+    const base = makePost();
+    const state = { name: "done", label: "Done", terminal: false, stops_due: false };
+    expect(isFinished(makePost({ state: null }))).toBe(false);
+    expect(isFinished({ ...base, state: { ...state, finished: true } })).toBe(true);
+    expect(isFinished({ ...base, state: { ...state, finished: false } })).toBe(false);
+    expect(isFinished({ ...base, state: { ...state, terminal: true } as never })).toBe(true);
   });
 });
