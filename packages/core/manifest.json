@@ -161,6 +161,7 @@
       "AnalyticsEventKind",
       "AnalyticsOptions",
       "AnalyticsProvider",
+      "AnalyticsProviderStatus",
       "AnalyticsRateLimit",
       "AnyEventDef",
       "AuthSeam",

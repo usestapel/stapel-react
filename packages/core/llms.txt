@@ -151,6 +151,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - AnalyticsEventKind
 - AnalyticsOptions
 - AnalyticsProvider
+- AnalyticsProviderStatus
 - AnalyticsRateLimit
 - AnyEventDef
 - AuthSeam
