@@ -6,7 +6,7 @@ export { cdnErrorBundleEs } from "./generated/errors.es.gen.js";
 /**
  * Spanish bundle for cdn-react — the `@stapel/cdn-react/i18n/es` subpath.
  * Same two sources as `./ru`: the generated bundle carries the cross-cutting
- * keys stapel-core localizes, and the 11 keys stapel-cdn owns are authored
+ * keys stapel-core localizes, and the 14 keys stapel-cdn owns are authored
  * here until upstream ships `translations/errors.es.json`.
  *
  * The UI copy is translated too, not only the errors. An upload control is
@@ -24,6 +24,10 @@ export const cdnI18nBundleEs: I18nDictionary = {
   "error.400.invalid_hash": "Hash de archivo no válido",
   "error.400.invalid_image_type": "Tipo de imagen desconocido",
   "error.400.image_type_required": "Falta el tipo de imagen",
+  "error.400.image_not_sanitizable":
+    "No se ha podido procesar esta imagen de forma segura; prueba a exportarla de nuevo",
+  "error.400.image_too_many_pixels":
+    "La imagen tiene demasiados píxeles ({width}x{height}; el máximo es {max})",
   "error.400.too_many_refs":
     "Demasiadas referencias en una sola petición ({count}; el máximo es {max})",
   "error.400.missing_fields": "Faltan campos obligatorios",
@@ -34,6 +38,8 @@ export const cdnI18nBundleEs: I18nDictionary = {
   "error.413.file_too_large": "El archivo es demasiado grande",
   "error.503.image_decoder_unavailable":
     "Este servidor no puede procesar imágenes {extension} ahora mismo",
+  "error.503.image_sanitizer_busy":
+    "El procesamiento de imágenes está ocupado; inténtalo de nuevo en breve",
 
   // UI copy.
   "cdn.error.unknown": "Algo ha fallado en esta subida",

@@ -859,7 +859,7 @@ export interface components {
         ImageUploadRequest: {
             /**
              * Format: binary
-             * @description The file to upload. Images: jpg, jpeg, png, gif, webp, avif, heic, heif. Videos: mp4, webm, mov, avi, mkv, 3gp, m4v.
+             * @description The file to upload. Images: jpg, jpeg, png, gif, webp, avif, heic, heif, hif. Videos: mp4, webm, mov, avi, mkv, 3gp, m4v.
              */
             file: string;
             /** @description Asset type, one of STAPEL_CDN['ASSET_TYPES']. Required when the deployment has several types and no DEFAULT_UPLOAD_TYPE. */

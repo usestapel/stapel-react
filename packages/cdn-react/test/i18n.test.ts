@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CDN_ERROR_CODES,
+  CDN_ERRORS,
   CDN_I18N_KEYS,
   cdnI18nBundleEn,
   explainCdnError,
@@ -30,7 +31,7 @@ describe("backend error codes", () => {
     });
   }
 
-  it("the 11 keys stapel-cdn owns are carried by the pair itself", () => {
+  it("the 14 keys stapel-cdn owns are carried by the pair itself", () => {
     // Upstream ships no `translations/` at all, so the generated ru/es bundles
     // cannot cover these. When it does, these lines are deleted and the keys
     // do not move — which is only safe if a test proves the coverage now.
@@ -46,8 +47,11 @@ describe("backend error codes", () => {
       CDN_I18N_KEYS.errorNoImages,
       CDN_I18N_KEYS.errorFileTooLarge,
       CDN_I18N_KEYS.errorImageDecoderUnavailable,
+      CDN_I18N_KEYS.errorImageNotSanitizable,
+      CDN_I18N_KEYS.errorImageTooManyPixels,
+      CDN_I18N_KEYS.errorImageSanitizerBusy,
     ];
-    expect(owned).toHaveLength(11);
+    expect(owned).toHaveLength(14);
     for (const code of owned) {
       for (const bundle of Object.values(LOCALES)) {
         expect(typeof bundle[code]).toBe("string");
@@ -61,6 +65,18 @@ describe("backend error codes", () => {
     expect(explainCdnError("error.503.image_decoder_unavailable")).toBe(
       "contact_support"
     );
+    // The sanitiser keys (stapel-cdn 0.34/0.35): a busy sanitiser is
+    // retryable (the server also sends Retry-After); a refused image is
+    // terminal for that file, so a skin must not offer "retry" on it.
+    expect(explainCdnError("error.503.image_sanitizer_busy")).toBe("retry");
+    expect(explainCdnError("error.400.image_not_sanitizable")).toBe("fix_input");
+    expect(explainCdnError("error.400.image_too_many_pixels")).toBe("fix_input");
+    expect(CDN_ERRORS["error.400.image_too_many_pixels"].params).toEqual([
+      "width",
+      "height",
+      "max",
+    ]);
+    expect(CDN_ERRORS["error.503.image_sanitizer_busy"].status).toBe(503);
     // A code this module does not own has no remediation to offer.
     expect(explainCdnError("cdn.upload.blocked.full")).toBeUndefined();
   });
