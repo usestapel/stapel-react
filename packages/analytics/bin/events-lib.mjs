@@ -79,6 +79,11 @@ function parsePropSpec(node) {
   if (!callExpr || !ts.isCallExpression(callExpr)) return null;
   const builder = builderOf(callExpr.expression);
   const args = callExpr.arguments;
+  if (builder === "optional") {
+    // prop.optional(prop.<type>(…)): the inner spec, marked optional (absent = required).
+    const inner = args.length === 1 ? parsePropSpec(args[0]) : null;
+    return inner === null || inner.optional ? null : { ...inner, optional: true };
+  }
   if (builder === "oneOf") {
     const optionsNode = unwrap(args[0]);
     const description = literalText(args[1]);

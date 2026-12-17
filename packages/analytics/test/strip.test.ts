@@ -21,6 +21,18 @@ describe("stapelStrip: declaration metadata out of production bundles", () => {
     expect(out).not.toContain("Status chip");
   });
 
+  it("blanks the description inside prop.optional(…)", async () => {
+    const src = `import { defineEvent, prop } from "@stapel/analytics";
+export const dropped = defineEvent({
+  name: "board.card.dropped",
+  description: "A card was dropped",
+  props: { to: prop.optional(prop.oneOf(["a", "b"], "Target column when dropped on one")) },
+});`;
+    const out = (await stripDeclarations(src, "src/board.ts")) ?? "";
+    expect(out).toContain('prop.optional(prop.oneOf(["a", "b"], ""))');
+    expect(out).not.toContain("Target column");
+  });
+
   it("is a no-op while test ids are on, for node_modules, and for files without declarations", async () => {
     const on = stapelStrip({ testIds: true });
     expect(await on.transform(SRC, "/app/src/events.ts")).toBeNull();

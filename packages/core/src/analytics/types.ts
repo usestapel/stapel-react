@@ -25,7 +25,13 @@ export interface AnalyticsEvent {
   readonly name: string;
   /** track/page props or identify traits, after the PII guard. */
   readonly props: Record<string, unknown>;
-  /** SHA-256 hex of the user id (identify events only). */
+  /**
+   * The pseudonymous user: SHA-256 hex of the salted user id
+   * (`AnalyticsOptions.hashSalt`), on every event after `identify` until
+   * `reset`. Pseudonymous, not anonymous: whoever knows the salt (it ships in
+   * the bundle) can test a guessed id, so a short or sequential id is
+   * recoverable.
+   */
   readonly userHash?: string;
   /** Anonymous device id (persisted; rotated by `reset`). */
   readonly anonId?: string;
@@ -51,6 +57,8 @@ export interface AnalyticsProvider {
   ): void | Promise<void>;
   page?(name: string, props?: Record<string, unknown>): void | Promise<void>;
   flush?(): void | Promise<void>;
+  /** Called synchronously by the facade's `reset()` (sign-out), for providers that keep a user. */
+  reset?(): void;
   /**
    * Called synchronously for every event the facade accepts (after consent,
    * rate cap and the prop guards), before batching. For in-process
@@ -114,8 +122,24 @@ export interface AnalyticsRateLimit {
 }
 
 export interface AnalyticsOptions {
-  /** Initial named providers (more via `register`/`unregister`). */
+  /**
+   * Initial named providers (more via `register`/`unregister`). An empty
+   * list is off: nothing is queued, persisted or identified (no anonymous
+   * id is created), and a queue an earlier build persisted is deleted at
+   * start, never replayed. The first provider registered later starts
+   * recording from that moment.
+   */
   readonly providers?: Record<string, AnalyticsProvider>;
+  /**
+   * Per-app namespace of the user hash: `userHash` is SHA-256 of
+   * `<hashSalt>\n<userId>`, so two apps never share a hash and one app keeps
+   * it across devices. Use one stable value per app (the app id); changing
+   * it changes every user's hash. Not a secret (it ships in the bundle):
+   * for short or sequential user ids, identify with an opaque id the backend
+   * issues instead. Default: the page origin, with a development warning;
+   * `""` hashes the bare id (the unsalted hash of earlier releases).
+   */
+  readonly hashSalt?: string;
   /**
    * Event registry (analytics-standard §1.1): `track` with a name outside
    * it logs a dev console.warn but still delivers — the hard gate is the
@@ -173,7 +197,9 @@ export interface Analytics {
   track<E extends AnyEventDef>(event: E, props: EventProps<E>): void;
   /**
    * Queue an identify. The raw `userId` never leaves the facade: providers
-   * see its SHA-256 hex. Traits pass the PII guard.
+   * see its salted SHA-256 hex (`hashSalt`). Traits pass the PII guard.
+   * Calls made while the hash is computed wait for it and carry it; a
+   * `reset()` before it settles keeps it off every later event.
    */
   identify(userId: string, traits?: Record<string, unknown>): void;
   /** Queue a page view. */
@@ -193,7 +219,8 @@ export interface Analytics {
   unregister(name: string): void;
   /**
    * Sign-out: forget the user hash, rotate the anonymous id and the
-   * session. Optional on the seam; `@stapel/analytics` implements it.
+   * session. An `identify` still hashing is discarded for later events.
+   * Optional on the seam; `@stapel/analytics` implements it.
    */
   reset?(): void;
   /** Per-provider delivery state. Optional on the seam. */

@@ -282,7 +282,7 @@ describe("held events", () => {
       },
     };
     vi.useFakeTimers();
-    const a = createAnalytics({ storage, rateLimit: false });
+    const a = createAnalytics({ providers: { later: { track: () => undefined } }, storage, rateLimit: false });
     for (let i = 0; i < 50; i += 1) a.track("a.b.c", { i });
     await vi.advanceTimersByTimeAsync(2_000);
     expect(writes).toBeLessThanOrEqual(2);

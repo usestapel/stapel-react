@@ -57,12 +57,18 @@ export const prop: {
   ): OneOfSpec<T[number]>;
   /** An entity id, enum value or slug: `[A-Za-z0-9_-]{1,64}`. */
   id(description: string): IdSpec;
+  /**
+   * A prop that may be absent: `prop.optional(prop.oneOf([…], "…"))`. An emit
+   * omits it instead of inventing a sentinel value.
+   */
+  optional<S extends PropSpec<unknown>>(spec: S): S & { readonly optional: true };
 } = {
   string: (description) => ({ type: "string", description }),
   number: (description) => ({ type: "number", description }),
   boolean: (description) => ({ type: "boolean", description }),
   oneOf: (options, description) => ({ type: "string", description, options }),
   id: (description) => ({ type: "string", description, pattern: ID_PATTERN }),
+  optional: (spec) => ({ ...spec, optional: true }),
 };
 
 /** The prop names of `P` declared as free text. */

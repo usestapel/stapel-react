@@ -20,7 +20,7 @@ import {
   HANDLER_KINDS,
   interactionKindOf,
 } from "../src/index.js";
-import type { Interaction } from "../src/index.js";
+import type { Interaction, ScrollProps } from "../src/index.js";
 import { liveSlotCount } from "../src/useInteraction.js";
 import { memoryProvider } from "../src/testing.js";
 import type { MemoryProvider } from "../src/testing.js";
@@ -659,6 +659,19 @@ function scroller(height: { value: number }, viewport: number): HTMLDivElement {
   return el;
 }
 
+/** The person scrolls `el` to `top` with the wheel. */
+function wheelTo(props: ScrollProps, el: HTMLDivElement, top: number): void {
+  props.onWheelCapture({ currentTarget: el, deltaX: 0, deltaY: top >= el.scrollTop ? 40 : -40 });
+  el.scrollTop = top;
+  props.onScroll({ currentTarget: el });
+}
+
+/** The app scrolls `el` to `top` (no input). */
+function appScrollTo(props: ScrollProps, el: HTMLDivElement, top: number): void {
+  el.scrollTop = top;
+  props.onScroll({ currentTarget: el });
+}
+
 describe("(d) ix.scroll sampling", () => {
   it("a full pass records at most the four buckets; a second pass records nothing", () => {
     vi.useFakeTimers();
@@ -667,8 +680,7 @@ describe("(d) ix.scroll sampling", () => {
     const el = scroller({ value: 1100 }, 100);
     const pass = (): void => {
       for (let top = 0; top <= 1000; top += 10) {
-        el.scrollTop = top;
-        props.onScroll({ currentTarget: el });
+        wheelTo(props, el, top);
         vi.advanceTimersByTime(200);
       }
     };
@@ -679,8 +691,7 @@ describe("(d) ix.scroll sampling", () => {
       { depth: 75, reached_end: false, kind: "scroll" },
       { depth: 100, reached_end: true, kind: "scroll" },
     ]);
-    el.scrollTop = 0;
-    props.onScroll({ currentTarget: el });
+    wheelTo(props, el, 0);
     pass();
     expect(rec.events).toHaveLength(4);
   });
@@ -690,8 +701,7 @@ describe("(d) ix.scroll sampling", () => {
     const { analytics, rec } = armed();
     const props = ix({ analytics }).scroll(scrolled);
     const el = scroller({ value: 1100 }, 100);
-    el.scrollTop = 600;
-    props.onScroll({ currentTarget: el });
+    wheelTo(props, el, 600);
     vi.advanceTimersByTime(149);
     expect(rec.events).toHaveLength(0);
     vi.advanceTimersByTime(1);
@@ -704,8 +714,7 @@ describe("(d) ix.scroll sampling", () => {
     const props = ix({ analytics }).scroll(scrolled);
     const height = { value: 1100 };
     const el = scroller(height, 100);
-    el.scrollTop = 1000; // the end, as measured now
-    props.onScroll({ currentTarget: el });
+    wheelTo(props, el, 1000); // the end, as measured now
     height.value = 2100; // a page of results arrived before the settle
     vi.advanceTimersByTime(200);
     expect(rec.events.map((e) => e.props["depth"])).toEqual([50]);
@@ -716,8 +725,7 @@ describe("(d) ix.scroll sampling", () => {
     const { analytics, rec } = armed();
     const props = ix({ analytics }).scroll(scrolled);
     for (const el of [scroller({ value: 1100 }, 100), scroller({ value: 1100 }, 100)]) {
-      el.scrollTop = 1000;
-      props.onScroll({ currentTarget: el });
+      wheelTo(props, el, 1000);
       vi.advanceTimersByTime(200);
     }
     expect(rec.events.map((e) => e.props["depth"])).toEqual([100, 100]);
@@ -732,13 +740,17 @@ describe("(d) ix.scroll sampling", () => {
     renderHook(() => {
       useScreenScroll(scrolled);
     }, { wrapper: wrapper({ analytics }) });
-    const scrollTo = (top: number, wait = 200): void => {
+    const scrollTo = (top: number, wait = 200, user = true): void => {
       root.scrollTop = top;
       act(() => {
+        if (user) window.dispatchEvent(new WheelEvent("wheel", { deltaY: 40 }));
         window.dispatchEvent(new Event("scroll"));
       });
       vi.advanceTimersByTime(wait);
     };
+    scrollTo(1000, 200, false); // the app restored a position: not the person's
+    expect(rec.events).toHaveLength(0);
+    window.history.pushState({}, "", "/first");
     scrollTo(1000);
     scrollTo(1000);
     expect(rec.events.map((e) => e.props["depth"])).toEqual([100]);
@@ -751,5 +763,167 @@ describe("(d) ix.scroll sampling", () => {
     vi.advanceTimersByTime(500);
     expect(rec.events).toHaveLength(2);
     window.history.pushState({}, "", "/");
+  });
+});
+
+describe("(d2) ix.scroll counts only the person's scrolling", () => {
+  it("a thread the app pins to the bottom on open records nothing", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    appScrollTo(props, el, 1000);
+    vi.advanceTimersByTime(1000);
+    expect(rec.events).toHaveLength(0);
+    // The baseline it set is not recorded later either; deeper than it is.
+    wheelTo(props, el, 990);
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(0);
+  });
+
+  it("anchor end: scrolling up into history from the pinned bottom records depth from the end", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled, { anchor: "end" });
+    const el = scroller({ value: 1100 }, 100);
+    appScrollTo(props, el, 1000); // pinned to the newest message
+    vi.advanceTimersByTime(200);
+    for (const top of [700, 400, 0]) {
+      wheelTo(props, el, top);
+      vi.advanceTimersByTime(200);
+    }
+    expect(rec.events.map((e) => e.props)).toEqual([
+      { depth: 25, reached_end: false, kind: "scroll" },
+      { depth: 50, reached_end: false, kind: "scroll" },
+      { depth: 100, reached_end: true, kind: "scroll" },
+    ]);
+  });
+
+  it("anchor start (the default) never records scrolling up from a pinned bottom", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    appScrollTo(props, el, 1000);
+    for (const top of [700, 400, 0]) {
+      wheelTo(props, el, top);
+      vi.advanceTimersByTime(200);
+    }
+    expect(rec.events).toHaveLength(0);
+  });
+
+  it("the mark lasts one settle window: a later app scroll is not the person's", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    props.onWheelCapture({ currentTarget: el, deltaX: 0, deltaY: 40 }); // a wheel that moved nothing
+    vi.advanceTimersByTime(500);
+    appScrollTo(props, el, 600);
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(0);
+  });
+
+  it("touch: a gesture along the axis counts, with its momentum; a sideways one does not", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    const touch = (x: number, y: number) => ({ currentTarget: el, touches: [{ clientX: x, clientY: y }] });
+    // A swipe-to-reply on a row: sideways first, then drifts down.
+    props.onTouchStartCapture(touch(100, 100));
+    props.onTouchMoveCapture(touch(140, 102));
+    props.onTouchMoveCapture(touch(150, 130));
+    appScrollTo(props, el, 300);
+    props.onTouchEndCapture();
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(0);
+    // A drag up the list, released mid-flight: the fling keeps scrolling.
+    props.onTouchStartCapture(touch(100, 300));
+    props.onTouchMoveCapture(touch(101, 250));
+    appScrollTo(props, el, 500);
+    props.onTouchEndCapture();
+    for (const top of [600, 700, 800]) {
+      vi.advanceTimersByTime(16);
+      appScrollTo(props, el, top);
+    }
+    vi.advanceTimersByTime(200);
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([75]);
+  });
+
+  it("keys: PageDown counts, a key typed into a field inside does not", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    const input = document.createElement("input");
+    props.onKeyDownCapture({ currentTarget: el, key: " ", target: input });
+    appScrollTo(props, el, 300);
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(0);
+    props.onKeyDownCapture({ currentTarget: el, key: "PageDown", target: el });
+    appScrollTo(props, el, 600);
+    vi.advanceTimersByTime(200);
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([50]);
+  });
+
+  it("a horizontal container counts a sideways wheel, and a vertical-only wheel (it scrolls it too)", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = document.createElement("div");
+    Object.defineProperty(el, "scrollHeight", { value: 0 });
+    Object.defineProperty(el, "clientHeight", { value: 0 });
+    Object.defineProperty(el, "scrollWidth", { value: 1100 });
+    Object.defineProperty(el, "clientWidth", { value: 100 });
+    props.onWheelCapture({ currentTarget: el, deltaX: 0, deltaY: 40 });
+    el.scrollLeft = 600;
+    props.onScroll({ currentTarget: el });
+    vi.advanceTimersByTime(200);
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([50]);
+  });
+
+  it("a press on the scrollbar counts until the button is released", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    props.onPointerDownCapture({ currentTarget: el, target: el });
+    vi.advanceTimersByTime(400); // the drag paused
+    appScrollTo(props, el, 600);
+    vi.advanceTimersByTime(200);
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([50]);
+    window.dispatchEvent(new MouseEvent("pointermove", { buttons: 0 }));
+    vi.advanceTimersByTime(400);
+    appScrollTo(props, el, 1000);
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(1);
+    // A press on a child (a row) is not the scrollbar.
+    const row = document.createElement("div");
+    props.onPointerDownCapture({ currentTarget: el, target: row });
+    vi.advanceTimersByTime(400);
+    appScrollTo(props, el, 1000);
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(1);
+  });
+});
+
+describe("(e) optional props", () => {
+  const dropped = defineEvent({
+    name: "board.card.dropped",
+    description: "A card was dropped; outside any column when to is absent",
+    props: { to: prop.optional(prop.id("Target column id")) },
+  });
+
+  it("an absent optional prop is omitted, a present one is checked like any other", () => {
+    const { analytics, rec } = armed();
+    const seam = ix({ analytics });
+    seam(dropped, { onDragEnd: () => undefined }).onDragEnd();
+    seam(dropped, { onDragEnd: () => undefined }, { props: { to: "col-2" } }).onDragEnd();
+    expect(rec.events.map((e) => e.props)).toEqual([{ kind: "drag" }, { to: "col-2", kind: "drag" }]);
+    expect(() => {
+      seam(dropped, { onDragEnd: () => undefined }, { props: { to: "not an id" } }).onDragEnd();
+    }).toThrow(/does not match/);
+    expect(dropped.props["to"]?.optional).toBe(true);
   });
 });

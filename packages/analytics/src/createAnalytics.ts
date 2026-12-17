@@ -1,7 +1,7 @@
 import { defaultPersistStorage } from "@stapel/core";
 import type { PersistStorage } from "@stapel/core";
 import { guardFreeText, guardPii } from "./pii.js";
-import { sha256Hex } from "./hash.js";
+import { userHashOf } from "./hash.js";
 import { devEnabled } from "./env.js";
 import type { AnyEventDef } from "@stapel/core";
 import type {
@@ -28,9 +28,16 @@ export const DEFAULT_MAX_QUEUED = 1000;
 /** Delay that coalesces queue writes to storage, ms. */
 const PERSIST_DEBOUNCE_MS = 250;
 
+/** The anonymous id of one subject; a new one on every `reset()`. */
+interface Subject {
+  anonId?: string;
+}
+
 /** One event held until every provider that may still receive it is done with it. */
 interface Held {
   readonly event: AnalyticsEvent;
+  /** The subject it was captured under (absent when restored from storage). */
+  readonly subject?: Subject;
   /** Providers done with this event: delivered (track or beacon) or given up. */
   readonly settled: Set<string>;
 }
@@ -96,6 +103,26 @@ function randomId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+let warnedSalt = false;
+
+/**
+ * The salt when the host gave none: the page origin, so two apps never share
+ * a user hash and one app keeps it across devices. Logged once in
+ * development: the origin differs between hosts of one app (a brand domain,
+ * staging), which splits users; set `hashSalt` per app.
+ */
+function defaultSalt(): string {
+  const origin = (globalThis as { location?: { origin?: string } }).location?.origin ?? "";
+  if (devEnabled() && !warnedSalt) {
+    warnedSalt = true;
+    console.warn(
+      `stapel.analytics hashSalt is not set: user ids are hashed with the page origin "${origin}"; ` +
+        "set createAnalytics({ hashSalt }) to one stable value per app"
+    );
+  }
+  return origin;
+}
+
 /**
  * The analytics facade (analytics-standard §2): a list of providers, each a
  * thin adapter, isolated from the others (a throw, a rejection or a timeout
@@ -156,14 +183,37 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   let trackedScopeName: string | null = null;
   /** In-flight async work (identify hashing, persist writes) awaited by flush. */
   let pendingOps: Promise<unknown>[] = [];
-  /** Serializes identify hashing so enqueue order matches call order. */
-  let identifyChain: Promise<void> = Promise.resolve();
+  /**
+   * While an identify of the current generation is hashing: the chain every
+   * later call of that generation waits on, resolving to the hash the calls
+   * are stamped with. Null when nothing is pending.
+   */
+  let waiting: Promise<string | undefined> | null = null;
+  /** Bumped by `reset()`: a hash that settles for an older generation is never the subject. */
+  let generation = 0;
+  let hashSalt = options.hashSalt;
 
   /** The subject stamped on every event. */
   let userHash: string | undefined;
-  let anonId: string | undefined;
+  let subject: Subject = {};
   let sessionId = randomId();
   let lastActivity = Date.now();
+
+  /**
+   * Load (or create) and persist the anonymous id; only while some provider
+   * exists. A subject a `reset()` replaced meanwhile is filled in but not
+   * persisted: the reset persists its own.
+   */
+  async function loadAnon(): Promise<void> {
+    const target = subject;
+    try {
+      const stored = await storage.get(anonKey);
+      target.anonId ??= typeof stored === "string" && stored !== "" ? stored : randomId();
+      if (target === subject && stored !== target.anonId) await storage.set(anonKey, target.anonId);
+    } catch {
+      target.anonId ??= randomId();
+    }
+  }
 
   const ready: Promise<void> = (async () => {
     try {
@@ -174,6 +224,13 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         storedConsent === "pending"
       ) {
         consent = storedConsent;
+      }
+      // No provider: analytics is off. Nothing is queued or persisted, and a
+      // queue an earlier build left behind is purged, never replayed.
+      if (providers.size === 0) {
+        await storage.del(eventsKey);
+        await storage.del(settledKey);
+        return;
       }
       const storedEvents = await storage.get(eventsKey);
       const storedSettled = await storage.get(settledKey);
@@ -193,17 +250,10 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         held = [...restored, ...held];
         evictOverflow();
       }
-      const storedAnon = await storage.get(anonKey);
-      if (typeof storedAnon === "string" && storedAnon !== "") {
-        anonId = storedAnon;
-      } else {
-        anonId = randomId();
-        await storage.set(anonKey, anonId);
-      }
     } catch {
       // Storage unavailable — degrade to in-memory only.
-      anonId ??= randomId();
     }
+    if (providers.size > 0) await loadAnon();
   })();
 
   function stateOf(name: string): ProviderState {
@@ -229,9 +279,8 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     return false;
   }
 
-  /** Whether any provider can still ever receive an event. */
+  /** Whether any provider can still ever receive an event (none registered: off). */
   function anyOpen(): boolean {
-    if (providers.size === 0) return consent !== "denied";
     for (const provider of providers.values()) {
       if (consentFor(provider) !== "denied") return true;
     }
@@ -253,11 +302,9 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
 
   /**
    * Forget the events no provider can still receive: every provider that is
-   * granted or pending is done with them. With no provider registered yet the
-   * events wait for one.
+   * granted or pending is done with them. With no provider left, all of them.
    */
   function prune(): void {
-    if (providers.size === 0) return;
     const open = [...providers.entries()].filter(([, p]) => consentFor(p) !== "denied");
     held = held.filter((item) => open.some(([name]) => !item.settled.has(name)));
   }
@@ -281,11 +328,12 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     evicted += gone.length;
   }
 
-  /** Fill the anonymous id an event was enqueued without (before restore). */
+  /** Fill the anonymous id an event was captured without (before restore): its own subject's. */
   function stamped(items: readonly Held[]): AnalyticsEvent[] {
-    return items.map(({ event }) =>
-      event.anonId === undefined && anonId !== undefined ? { ...event, anonId } : event
-    );
+    return items.map(({ event, subject: own }) => {
+      const anonId = (own ?? subject).anonId;
+      return event.anonId === undefined && anonId !== undefined ? { ...event, anonId } : event;
+    });
   }
 
   async function persistQueue(): Promise<void> {
@@ -337,26 +385,67 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     lastActivity = now;
   }
 
+  /** The subject and time of a call, taken when it is made. */
+  interface Snapshot {
+    readonly subject: Subject;
+    readonly sessionId: string;
+    readonly ts: number;
+  }
+
+  function snapshot(): Snapshot {
+    const now = Date.now();
+    touchSession(now);
+    return { subject, sessionId, ts: now };
+  }
+
+  /**
+   * Accept one call. While an identify of this generation is still hashing,
+   * the call waits for it (in call order) and carries the new hash; after
+   * `reset()` it never waits on the previous user's identify.
+   */
+  function accept(kind: AnalyticsEventKind, name: string, props: Record<string, unknown>): void {
+    const at = snapshot();
+    const pending = waiting;
+    if (pending === null) {
+      enqueue(kind, name, props, at, userHash);
+      return;
+    }
+    const next = pending.then((hash) => {
+      enqueue(kind, name, props, at, hash);
+      return hash;
+    });
+    chain(next);
+  }
+
+  /** Make `next` the chain later calls of this generation wait on. */
+  function chain(work: Promise<string | undefined>): void {
+    const next = work.catch(() => undefined);
+    waiting = next;
+    pendingOps.push(next);
+    void next.then(() => {
+      if (waiting === next) waiting = null;
+    });
+  }
+
   function enqueue(
     kind: AnalyticsEventKind,
     name: string,
     props: Record<string, unknown>,
-    identifyHash?: string
+    at: Snapshot,
+    hash: string | undefined
   ): void {
-    const now = Date.now();
-    touchSession(now);
-    const hash = identifyHash ?? userHash;
+    if (providers.size === 0) return;
     const event: AnalyticsEvent = {
       id: randomId(),
       kind,
       name,
       props,
       ...(hash !== undefined ? { userHash: hash } : {}),
-      ...(anonId !== undefined ? { anonId } : {}),
-      sessionId,
-      ts: now,
+      ...(at.subject.anonId !== undefined ? { anonId: at.subject.anonId } : {}),
+      sessionId: at.sessionId,
+      ts: at.ts,
     };
-    held.push({ event, settled: new Set<string>() });
+    held.push({ event, subject: at.subject, settled: new Set<string>() });
     fresh += 1;
     evictOverflow();
     for (const provider of providers.values()) {
@@ -555,35 +644,51 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
       warnedFreeText
     );
     if (!admit(name)) return;
-    enqueue("track", name, guarded);
+    accept("track", name, guarded);
   }
 
   function page(name: string, props?: Record<string, unknown>): void {
     if (!anyOpen()) return;
-    enqueue("page", name, guardPii(name, props ?? {}, piiMode, warnedPii));
+    accept("page", name, guardPii(name, props ?? {}, piiMode, warnedPii));
   }
 
   function identify(userId: string, traits?: Record<string, unknown>): void {
     if (!anyOpen()) return;
     const guarded = guardPii("identify", traits ?? {}, piiMode, warnedPii);
-    identifyChain = identifyChain
-      .then(() => sha256Hex(userId))
-      .then((hash) => {
-        userHash = hash;
-        enqueue("identify", "identify", guarded, hash);
-      });
-    pendingOps.push(identifyChain);
+    const gen = generation;
+    const at = snapshot();
+    // A failed digest (no WebCrypto) identifies nobody; later calls go on without a hash.
+    const hashed = (waiting ?? Promise.resolve(undefined))
+      .then(() => userHashOf(userId, (hashSalt ??= defaultSalt())))
+      .catch(() => undefined);
+    chain(
+      hashed.then((hash) => {
+        if (gen === generation) userHash = hash;
+        if (hash === undefined) return undefined;
+        enqueue("identify", "identify", guarded, at, hash);
+        return hash;
+      })
+    );
   }
 
   function reset(): void {
+    generation += 1;
+    waiting = null;
     userHash = undefined;
-    anonId = randomId();
+    const next = randomId();
+    subject = { anonId: next };
     sessionId = randomId();
     lastActivity = Date.now();
-    const next = anonId;
+    for (const provider of providers.values()) {
+      try {
+        provider.reset?.();
+      } catch {
+        // A provider never breaks the facade.
+      }
+    }
+    if (providers.size === 0) return;
     pendingOps.push(
       ready.then(async () => {
-        anonId = next;
         try {
           await storage.set(anonKey, next);
         } catch {
@@ -666,10 +771,19 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     setConsent,
     getConsent: () => consent,
     register: (name, provider) => {
+      const first = providers.size === 0;
       providers.set(name, provider);
+      // The first provider turns analytics on from this moment.
+      if (first) pendingOps.push(ready.then(loadAnon));
     },
     unregister: (name) => {
       providers.delete(name);
+      if (providers.size === 0) {
+        held = [];
+        batch = null;
+        clearRetryTimer();
+        schedulePersist();
+      }
     },
     reset,
     getStatus: (): readonly AnalyticsProviderStatus[] =>

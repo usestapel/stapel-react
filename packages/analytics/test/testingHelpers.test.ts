@@ -82,6 +82,41 @@ describe("memoryProvider", () => {
     for (let i = 0; i < 5; i += 1) a.track(`a.b.e${String(i)}`, {});
     expect(mem.events.map((e) => e.name)).toEqual(["a.b.e2", "a.b.e3", "a.b.e4"]);
   });
+
+  it("logs identify, page and reset with the envelope a test asserts on", async () => {
+    const mem = memoryProvider();
+    const a = createAnalytics({ providers: { mem }, consent: "granted", storage: memoryStorage(), hashSalt: "app" });
+    await a.flush(); // the stored anonymous id is read; events captured earlier carry none
+    a.track("a.b.anonymous", {});
+    a.identify("user-1");
+    a.page("home");
+    await a.flush();
+    a.reset?.();
+    a.track("a.b.signed_out", {});
+    await a.flush();
+    expect(mem.log.map((e) => `${e.kind}:${e.name}`)).toEqual([
+      "track:a.b.anonymous",
+      "identify:identify",
+      "page:home",
+      "reset:reset",
+      "track:a.b.signed_out",
+    ]);
+    const [anonymous, identified, paged, , signedOut] = mem.log;
+    expect(anonymous?.userHash).toBeUndefined();
+    expect(identified?.userHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(paged?.userHash).toBe(identified?.userHash);
+    expect(paged?.anonId).toBe(anonymous?.anonId);
+    expect(paged?.sessionId).toBe(anonymous?.sessionId);
+    expect(signedOut?.userHash).toBeUndefined();
+    expect(signedOut?.anonId).not.toBe(anonymous?.anonId);
+    expect(signedOut?.sessionId).not.toBe(anonymous?.sessionId);
+    // The track-only view keeps its shape and gains the envelope.
+    expect(mem.events.map((e) => e.name)).toEqual(["a.b.anonymous", "a.b.signed_out"]);
+    expect(mem.events[0]).toMatchObject({ name: "a.b.anonymous", props: {}, ts: expect.any(Number) });
+    expect(mem.events[1]?.id).toMatch(/^[0-9a-f-]{36}$/);
+    mem.clear();
+    expect(mem.log).toEqual([]);
+  });
 });
 
 describe("act / see / tid", () => {

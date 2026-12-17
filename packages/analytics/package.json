@@ -42,9 +42,21 @@
   },
   "size-limit": [
     {
-      "name": "index -- facade + interaction seam. Measured 2.73 KB at 0.2.0. RAISED 6 -> 7.25 KB, measured 7.06 KB: the seam (stable per-slot wrappers, structural prop validation, ix.field, scroll sampler, test ids) and the adapter facade (per-provider timeout and status, per-provider consent, page-hide beacon, subject stamping and reset, rate cap, recursive free-text guard). Each was otherwise going to be re-derived per app. RAISED 7.25 -> 7.75 KB, measured 7.68 KB (brotli, per module): createAnalytics +399 B (delivery tracked per provider per event so page hide neither loses nor duplicates, the settled state persisted, UUID ids with a getRandomValues fallback, the 1000-event cap, debounced persistence), useInteraction +254 B (slots applied and pruned in the commit phase, the 7+ digit warning), violations 137 B (the log the testing entry asserts on).",
+      "name": "index -- facade + interaction seam. Measured 2.73 KB at 0.2.0. RAISED 6 -> 7.25 KB, measured 7.06 KB: the seam (stable per-slot wrappers, structural prop validation, ix.field, scroll sampler, test ids) and the adapter facade (per-provider timeout and status, per-provider consent, page-hide beacon, subject stamping and reset, rate cap, recursive free-text guard). Each was otherwise going to be re-derived per app. RAISED 7.25 -> 7.75 KB, measured 7.68 KB (brotli, per module): createAnalytics +399 B (delivery tracked per provider per event so page hide neither loses nor duplicates, the settled state persisted, UUID ids with a getRandomValues fallback, the 1000-event cap, debounced persistence), useInteraction +254 B (slots applied and pruned in the commit phase, the 7+ digit warning), violations 137 B (the log the testing entry asserts on). RAISED 7.75 -> 8.8 KB, measured 8.74 KB: user-only scroll (wheel/touch with a per-gesture axis/keys/scrollbar, settle-window marks, baselines, anchor end) +524 B in scrollSampler and +308 B in useInteraction (the capture-phase input props of ix.scroll, page input listeners), the facade +296 B (off without providers, the identify generation and the wait for the hash, the per-app salt). Not split into subpaths: every app imports both halves (the facade to record, the seam to render), so a split moves bytes between budgets without removing any from an app; the two import budgets below attribute future growth to its half.",
       "path": "dist/index.js",
-      "limit": "7.75 KB"
+      "limit": "8.8 KB"
+    },
+    {
+      "name": "facade half -- import { createAnalytics, stapelCollectorProvider }, tree-shaken. Measured 4.36 KB at 0.4.0.",
+      "path": "dist/index.js",
+      "import": "{ createAnalytics, stapelCollectorProvider }",
+      "limit": "4.4 KB"
+    },
+    {
+      "name": "seam half -- import { useInteraction, useScreenScroll, defineEvent, defineMark, prop }, tree-shaken. Measured 4.25 KB at 0.4.0.",
+      "path": "dist/index.js",
+      "import": "{ useInteraction, useScreenScroll, defineEvent, defineMark, prop }",
+      "limit": "4.3 KB"
     },
     {
       "name": "testing -- e2e helpers over the seam (memoryProvider, act/see/scenario/coverage), never in an app bundle. RAISED 1 -> 1.25 KB, measured 1.04 KB with the ring-buffer memoryProvider moved here from the main entry; 1.16 KB with violations / expectNoViolations / failOnViolations.",

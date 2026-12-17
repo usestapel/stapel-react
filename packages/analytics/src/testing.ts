@@ -1,7 +1,7 @@
 // @stapel/analytics/testing: e2e helpers over the interaction seam (canon
 // §5.2). No Playwright dependency: `page` is taken structurally, so the same
 // helpers serve any driver with `getByTestId` and `evaluate`.
-import type { AnalyticsProvider } from "@stapel/core";
+import type { AnalyticsEventKind, AnalyticsProvider } from "@stapel/core";
 import { devEnabled } from "./env.js";
 import { testId } from "./marks.js";
 import { violationLog } from "./violations.js";
@@ -12,12 +12,30 @@ export interface RecordedInteraction {
   readonly name: string;
   readonly props: Record<string, unknown>;
   readonly ts: number;
+  /** The facade's event id. */
+  readonly id?: string;
+  /** The salted user hash, present after `identify` until `reset`. */
+  readonly userHash?: string;
+  readonly anonId?: string;
+  readonly sessionId?: string;
+}
+
+/** One entry of {@link MemoryProvider.log}: any accepted call, or a `reset`. */
+export interface RecordedCall extends RecordedInteraction {
+  readonly kind: AnalyticsEventKind | "reset";
 }
 
 /** The in-memory log of {@link memoryProvider}. */
 export interface MemoryProvider extends AnalyticsProvider {
   /** Accepted `track` events, oldest first (at most `capacity`). */
   readonly events: readonly RecordedInteraction[];
+  /**
+   * Every accepted `track`, `page` and `identify` with its envelope, and each
+   * `reset()` (name `"reset"`, empty props), oldest first (at most `capacity`).
+   * Captured as accepted: an event accepted before the stored anonymous id
+   * was read has no `anonId` here (delivery fills it in).
+   */
+  readonly log: readonly RecordedCall[];
   /** Forget what was recorded. */
   clear(): void;
 }
@@ -40,19 +58,29 @@ export interface MemoryProviderOptions {
 export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvider {
   const capacity = Math.max(1, options.capacity ?? 1000);
   const events: RecordedInteraction[] = [];
+  const log: RecordedCall[] = [];
+  const keep = <T>(list: T[], entry: T): void => {
+    list.push(entry);
+    if (list.length > capacity) list.splice(0, list.length - capacity);
+  };
   if (options.expose === true && devEnabled() && typeof window !== "undefined") {
     (window as unknown as { __stapelInteractions?: RecordedInteraction[] }).__stapelInteractions =
       events;
   }
   return {
     events,
+    log,
     clear: () => {
       events.length = 0;
+      log.length = 0;
     },
     capture: (event) => {
-      if (event.kind !== "track") return;
-      events.push({ name: event.name, props: event.props, ts: event.ts });
-      if (events.length > capacity) events.splice(0, events.length - capacity);
+      const { kind, ...entry } = event;
+      keep(log, event);
+      if (kind === "track") keep(events, entry);
+    },
+    reset: () => {
+      keep(log, { kind: "reset", name: "reset", props: {}, ts: Date.now() });
     },
     track: () => undefined,
   };

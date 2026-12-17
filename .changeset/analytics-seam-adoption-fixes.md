@@ -1,0 +1,14 @@
+---
+"@stapel/analytics": minor
+---
+
+Fixes from the first consumer adopting the interaction seam.
+
+- **No providers is off.** `createAnalytics` with an empty provider list no longer queues or persists events, creates or stores no anonymous id and never hashes a user; at start it deletes a queue an earlier build persisted instead of replaying it. The first provider registered later starts from that moment; unregistering the last one drops what was held. Consent is still restored. Existing consumers: a facade created without providers that relied on a later `register` to receive earlier events no longer does.
+- **identify against reset.** A hash that settles after `reset()` no longer lands on the rotated anonymous id. Calls made while `identify` is hashing wait for the hash (in call order, with their own timestamp and subject) and carry it; a failed hash no longer stalls every later identify. Existing consumers: events right after `identify` now carry the user hash (they went without, or with the previous user's).
+- **Salted user hash.** New `hashSalt` option: `userHash` is SHA-256 of `<hashSalt>\n<userId>`. Default: the page origin, with a development warning; `""` keeps the unsalted hash. Documented as pseudonymous data. Existing consumers: every user hash changes unless `hashSalt: ""` is set; set one stable value per app.
+- **User-only scroll, anchor end.** `ix.scroll` and `useScreenScroll` count only the person's scrolling (wheel/trackpad along the axis, a touch gesture decided along the axis once per gesture, scroll keys outside text fields, a scrollbar press; one settle window, extended by every scroll inside it). An app-made scroll moves the baseline and is never recorded. `ix.scroll(event, { anchor: "end" })` measures depth from the bottom. `ix.scroll` returns capture-phase input props next to `onScroll`; spread them all. New exports `createUserScroll`, `ScrollAnchor`, `UserScrollEvents`; `ScrollSampler.rebase`. Existing consumers: a container the app scrolls on open (a thread pinned to its end) stops recording depth 100 / `reached_end`.
+- **memoryProvider** gains `log` (track, page, identify with `kind` and the envelope, and each `reset`) and the envelope fields (`id`, `userHash`, `anonId`, `sessionId`) on `events`; the existing fields are unchanged.
+- **Field handler types.** `ix.field(…)` returns wrappers typed as the handlers given (or taking any arguments), so a wrapper can pass the DOM event through. New types `FieldHandler`, `FieldHandlers`; `FieldProps` takes the handlers as a type parameter (default kept).
+- **Optional props.** `prop.optional(spec)`: an emit may omit the prop; the extractor projects `optional: true` (absent = required; schema stays 1) and the production strip blanks the inner description.
+- Size: the index budget is raised 7.75 → 8.8 KB (measured 8.74 KB) with two import budgets for the facade and seam halves; see the package's size-limit notes.
