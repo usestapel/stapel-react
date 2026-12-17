@@ -88,7 +88,10 @@ describe("interaction-through-seam: the leaf principle, exactly once", () => {
     ],
     invalid: [
       // Shape 2: a local handler meets JSX at the caller — never zero.
-      { code: LEAF_RAW + `function Page({ go }) { const save = () => go(1); return <MyButton onClick={save} />; }`, errors: [{ messageId: "rawHandler" }] },
+      { code: LEAF_RAW + `function Page() { const save = () => persist(1); return <MyButton onClick={save} />; }`, errors: [{ messageId: "rawHandler" }] },
+      // A local handler that only hands the act to a parameter whose name does
+      // not count: the act is counted nowhere, reported as a forward.
+      { code: LEAF_RAW + `function Page({ go }) { const save = () => go(1); return <MyButton onClick={save} />; }`, errors: [{ messageId: "forwardedRaw" }] },
       // A callback's parameter is not a forwarded prop.
       { code: `const x = items.map((it) => <button onClick={it.open} />);`, errors: [{ messageId: "rawHandler" }] },
       // Never twice: the caller's ix and the leaf's ix on the same prop…

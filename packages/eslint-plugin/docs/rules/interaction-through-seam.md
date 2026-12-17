@@ -79,6 +79,39 @@ a nested local `MyButton` that does not count shadows a top-level one that
 does, and earns no credit from it (both for this exemption and for
 `doubleCount` below).
 
+### Guarded forwards: a kit leaf that refuses an act
+
+A design-system leaf often decides whether an act happens at all — a Button
+does nothing while `disabled` or `loading`. It stays clean as long as the only
+thing its handler does is hand the act to the forwarded counting prop: the
+caller's seam handler then runs (and records) exactly when the act happens.
+
+```tsx
+function Button({ onClick, disabled, loading, ...rest }) {
+  const handle = (e) => {
+    if (disabled || loading) return;
+    onClick?.(e);
+  };
+  return <button onClick={handle} {...rest} />;
+}
+<Button {...ix(saved, { onClick: save })} disabled={busy} />  // the caller counts
+```
+
+Accepted shapes, written inline or as a same-file `const` (also through
+`useCallback`) or function declaration inside the component:
+`disabled ? undefined : onClick` (either branch empty), `(e) => onClick?.(e)`,
+`(e) => !busy && onClick(e)`, and a block of `if (<test>) return;` guards
+followed by one `onClick?.(…)` call (or `return onClick?.(…)`, or a final
+`if (<test>) onClick?.(…)`), with `e.preventDefault()` /
+`e.stopPropagation()` on the handler's own argument allowed anywhere. Tests
+and call arguments must be free of side effects (no calls, assignments,
+updates, `await`). Anything else in the handler — another call, an `async`
+handler, a branch that does its own work — is an act of the leaf and is
+reported as before (`rawHandler`). The forwarded prop is judged like a plain
+forward: a counting name is exempt (its caller is checked), any other name is
+`forwardedRaw`. A handler's own argument is never a forwarded prop
+(`(e) => e.open()` is reported).
+
 A forwarded parameter is a parameter (or a member of one, `props.onClick`) of
 a component-like function — a function declaration, a function assigned to a
 variable, or one wrapped in `memo` / `forwardRef` / `observer`. A parameter of
@@ -107,7 +140,7 @@ reacts to a user action"):
 | action (dismissals, openings) | `Modal` `onOk` / `onCancel`, `Drawer` `onClose`, `Dropdown` / `Popover` / `Popconfirm` `onOpenChange`; `Carousel` `afterChange` | `ix(…)` |
 | handlers inside an object prop of a component | any counting key above in an object literal (or a function returning one) passed to a component: `Dropdown menu={{ onClick }}`, `Table onRow={() => ({ onClick })}`; plus `onChange` / `onSelect` / `onSelectAll` / `onShowSizeChange` / `onExpand` under `menu`, `rowSelection`, `pagination`, `expandable` | `...ix.handlers(event, { … })` in the object |
 | typing | `onChange` / `onInput` of a text field: `<input>` of a text type, `<textarea>`, `Input`, `Input.*`, `TextArea`, `InputNumber`, `AutoComplete`, `Mentions` | `ix.field(…)` or `ix.untracked(mark, "typing", …)` |
-| scroll | `onScroll` on a DOM element or a listed component | `ix.scroll(event)` or `ix.untracked(mark, "passthrough" \| "stream", …)` |
+| scroll | `onScroll` on any element (a DOM element, a listed component, and any capitalised component, so a scroll area that forwards `onScroll` leaves the act to a checked caller) | `ix.scroll(event)` (`ix.scroll(event, { anchor: "end" })` for bottom-anchored live content) or `ix.untracked(mark, "passthrough" \| "stream", …)` |
 | stream (option `streams`, default on) | `onPointerMove/Enter/Leave/Over/Out`, `onMouseMove/Enter/Leave/Over/Out`, `onTouchMove`, `onDrag`, `onDragOver/Enter/Leave`, `onWheel` | `ix.untracked(mark, "stream", …)` |
 | navigation | `<a href>`, `<Link to/href>`, `<NavLink>`, `<X.Link href>` | any seam spread on the link (`ix(…)`, or `ix.mark(…)` when the route event is enough) |
 
@@ -147,7 +180,8 @@ Focus and blur are not counted (`ix.field` takes them).
 | `hookRaw` | a third-party hook given a raw handler (tables above) |
 | `rawListener` | `addEventListener` with a user event (`click`, `dblclick`, `auxclick`, `contextmenu`, `pointer*`, `mousedown`, `mouseup`, `touch*`, `key*`, `wheel`, `scroll`, `drag*`, `drop`) as a literal or a same-file `const`, outside `listenerFiles` |
 | `rawDomHandler` | `el.onclick = …` (and the other `on<user event>` properties) outside `listenerFiles` |
-| `overflow` | an element whose static class (also the keys of a `clsx` / `cn` object) holds `overflow-(x-\|y-)?(auto\|scroll)` (variants and `!` stripped), or whose inline `style` sets `overflow` / `overflowX` / `overflowY` to `auto` / `scroll`, with no `ix.scroll` and no `ix.untracked(…, "overflow", …)` spread |
+| `overflow` | an element whose static class (also the keys of a `clsx` / `cn` object) holds `overflow-(x-\|y-)?(auto\|scroll)` (variants and `!` stripped), or whose inline `style` sets `overflow` / `overflowX` / `overflowY` to `auto` / `scroll`, and whose scroll is not recorded: no `ix.scroll` spread, no `onScroll` from the seam (`onScroll={s.onScroll}`), no `onScroll` forwarded to a checked caller (a counting parameter, also a guarded forward), and no `ix.untracked(…, "overflow" \| "passthrough", …)` spread. `"stream"` does not satisfy it: bottom-anchored live content (a chat thread pinned to its end) takes `ix.scroll(event, { anchor: "end" })` |
+| `passthroughUnwired` | such a container spreads `ix.untracked(mark, "passthrough", …)` but neither its own `onScroll` (in that spread) nor any element it renders in the same JSX is a wired scroller (`ix.scroll` spread, seam `onScroll`, or a forwarded counting `onScroll`) |
 | `badReason` | `ix.untracked` whose reason is not one of the literals `"typing"`, `"stream"`, `"passthrough"`, `"overflow"` |
 | `twoCounting` | a second handler in one `ix(…)` handlers object (literal or same-file `const`); `ix.handlers` may take several |
 | `propsReadsInput` | inside the `props` function of a seam call: a read of `.value`, `.target`, `.currentTarget`, `.clipboardData`, `.dataTransfer`, `.textContent`, `.innerText` on anything; `.key`, `.code`, `.nativeEvent`, `.data` or a computed member (`e[name]`) on the function's own arguments (also destructured); a call of `getSelection` or `new FormData(…)` |
@@ -180,6 +214,14 @@ changes nothing), `streams` (default `true`), `overflow` (default `true`),
   `Form` `onValuesChange` (data callbacks, not counted).
 - Overflow set in a `.css` file, by a class computed at run time, or inside a
   third-party component.
+- A `passthrough` container whose wired scroller is rendered by another
+  component (`<div … passthrough><ThreadList /></div>` where `ThreadList` spreads
+  `ix.scroll` in its own file): only the JSX written inside the container is
+  read, so it is `passthroughUnwired`; hand the scroll handler down
+  (`<ThreadList {...ix.scroll(event)} />`) or put `ix.scroll` on the container.
+- A guarded forward whose guard reads a value through a call
+  (`if (isBlocked()) return;`) is reported: the rule cannot tell a guard from an
+  act. Read the value into a const first.
 - A forwarded `on*` callback invoked inside an inline arrow at the leaf
   (`onClick={() => onSave(values)}`) is a leaf decision; if the caller also
   wraps `onSave` in `ix`, the double count spans two acts this rule cannot

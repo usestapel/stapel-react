@@ -75,7 +75,7 @@ function runIn(cwd, env, ...args) {
   });
 }
 
-const screen = (body) => `export const S = ({ save, drop }) => (\n  <section>\n${body}\n  </section>\n);\n`;
+const screen = (body) => `export const S = () => (\n  <section>\n${body}\n  </section>\n);\n`;
 
 describe("subjects are fine enough that a swap is a new finding", () => {
   it("interaction-through-seam: the element and the handler prop are the subject", async () => {
@@ -488,7 +488,7 @@ describe("swaps: per-hunk pairing against the file's previous version", () => {
     "  </section>",
     ");",
     "",
-    "export const B = () => (",
+    "export const B = ({ send, index }) => (",
     "  <section>",
     "    <span />",
     "  </section>",

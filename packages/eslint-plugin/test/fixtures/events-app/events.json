@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "events": [
+    {
+      "name": "appeals.detail.status.shown",
+      "description": "Status chip",
+      "props": {},
+      "kind": "mark",
+      "file": "src/events.ts"
+    },
+    {
+      "name": "appeals.list.item.opened",
+      "description": "An appeal row was opened",
+      "props": {
+        "state": {
+          "type": "string",
+          "description": "Appeal state",
+          "options": [
+            "new",
+            "done"
+          ]
+        }
+      },
+      "kind": "event",
+      "file": "src/events.ts"
+    },
+    {
+      "name": "appeals.list.view.scrolled",
+      "description": "The appeal list was scrolled",
+      "props": {
+        "depth": {
+          "type": "number",
+          "description": "Depth bucket"
+        },
+        "reached_end": {
+          "type": "boolean",
+          "description": "End reached"
+        }
+      },
+      "kind": "event",
+      "file": "src/events.ts"
+    },
+    {
+      "name": "appeals.reply.draft.edited",
+      "description": "The reply draft changed",
+      "props": {},
+      "kind": "event",
+      "file": "src/events.ts"
+    }
+  ]
+}

@@ -218,13 +218,82 @@ function flowBaseOf(eventPattern) {
     .replace(/\.\*$/, "");
 }
 
+/**
+ * One events document, normalised to the manifest shape. Two shapes exist:
+ * - a package manifest's `events` section, `{ events: { defined: [...], flows: [...] } }`;
+ * - the app projection the `stapel-events` bin of `@stapel/analytics` writes,
+ *   `{ schema: 1, events: [{ name, description, props, kind, flow?, file }] }`,
+ *   whose `file` is relative to the projection's own directory (`dir`).
+ * Anything else is null (never guessed).
+ */
+export function normalizeEventsDoc(doc, dir = null) {
+  if (!doc || typeof doc !== "object") return null;
+  if (Array.isArray(doc.events)) {
+    if (doc.schema !== 1) return null;
+    return {
+      events: {
+        defined: doc.events
+          .filter((e) => e && typeof e.name === "string")
+          .map((e) => ({
+            name: e.name,
+            kind: e.kind === "mark" ? "mark" : "event",
+            ...(dir !== null && typeof e.file === "string" ? { file: resolve(dir, e.file) } : {}),
+          })),
+        flows: [],
+      },
+    };
+  }
+  if (doc.events && typeof doc.events === "object") return doc;
+  return null;
+}
+
+/** Read an events document from disk (either shape), or null. */
+function readEventsDoc(path) {
+  return normalizeEventsDoc(readJson(path), dirname(path));
+}
+
+/**
+ * The app's own projection next to its package.json (`stapel-events gen`
+ * writes `events.json` there by default), plus the manifests of the
+ * installed `@stapel/*` packages, whose events an app may track too.
+ */
+function discoverAppEventDocs(from) {
+  const appDir = findUp("package.json", from);
+  if (!appDir) return [];
+  const app = readEventsDoc(join(appDir, "events.json"));
+  if (!app) return [];
+  const out = [app];
+  const scope = join(appDir, "node_modules", "@stapel");
+  let names = [];
+  try {
+    names = readdirSync(scope);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    const manifest = readJson(join(scope, name, "manifest.json"));
+    if (manifest && manifest.events) out.push(manifest);
+  }
+  return out;
+}
+
 function buildEventsCatalog(manifests, extraNames) {
   const defined = new Set(extraNames ?? []);
   const flowBases = new Set();
-  for (const m of manifests) {
-    const ev = m.events;
-    if (!ev) continue;
-    for (const d of ev.defined ?? []) if (d && d.name) defined.add(d.name);
+  /** name -> "event" | "mark", when a document says. */
+  const kinds = new Map();
+  /** Absolute paths of the files the app projection names as declaring files. */
+  const files = new Set();
+  for (const raw of manifests) {
+    const m = normalizeEventsDoc(raw) ?? raw;
+    const ev = m?.events;
+    if (!ev || Array.isArray(ev)) continue;
+    for (const d of ev.defined ?? []) {
+      if (!d || !d.name) continue;
+      defined.add(d.name);
+      if (d.kind === "mark" || d.kind === "event") kinds.set(d.name, d.kind);
+      if (typeof d.file === "string") files.add(d.file);
+    }
     for (const f of ev.flows ?? []) {
       if (f && f.event) flowBases.add(flowBaseOf(f.event));
       if (f && f.flow) flowBases.add(`flow.${f.flow}`);
@@ -233,6 +302,7 @@ function buildEventsCatalog(manifests, extraNames) {
   return {
     defined,
     flowBases,
+    files,
     /**
      * A name is known if it is a declared event, OR it is a flow event under a
      * known funnel base (`flow.<id>.<step>`) — flow steps are open-ended, so we
@@ -245,11 +315,22 @@ function buildEventsCatalog(manifests, extraNames) {
       }
       return false;
     },
+    /** "event" | "mark" when the catalog records the declaration's kind, else undefined. */
+    kindOf: (name) => kinds.get(name),
     loaded: defined.size > 0 || flowBases.size > 0,
   };
 }
 
 let _eventsCatalogDefault;
+const _eventsCatalogByCwd = new Map();
+/**
+ * The events catalog, by precedence: `settings.eventNames`;
+ * `settings.eventsManifests` (documents of either shape); `settings.eventsCatalog`
+ * (a path or a list of paths to `events.json` files of either shape, relative to
+ * the working directory); else discovery: the workspace's `packages/*\/manifest.json`
+ * and, when the working directory's package has one, its `events.json`
+ * projection together with the installed `@stapel/*` manifests.
+ */
 export function loadEventsCatalog(settings = {}) {
   if (settings.eventNames) {
     return buildEventsCatalog([], settings.eventNames);
@@ -257,9 +338,19 @@ export function loadEventsCatalog(settings = {}) {
   if (settings.eventsManifests) {
     return buildEventsCatalog(settings.eventsManifests, settings.extraEventNames);
   }
+  const cwd = process.cwd ? process.cwd() : HERE;
+  if (settings.eventsCatalog) {
+    const paths = Array.isArray(settings.eventsCatalog) ? settings.eventsCatalog : [settings.eventsCatalog];
+    const key = `${cwd}\0${paths.join("\0")}`;
+    if (!_eventsCatalogByCwd.has(key)) {
+      const docs = paths.map((p) => readEventsDoc(resolve(cwd, p))).filter(Boolean);
+      _eventsCatalogByCwd.set(key, buildEventsCatalog(docs, settings.extraEventNames));
+    }
+    return _eventsCatalogByCwd.get(key);
+  }
   if (!_eventsCatalogDefault) {
     _eventsCatalogDefault = buildEventsCatalog(
-      discoverWorkspaceEventManifests(process.cwd ? process.cwd() : HERE),
+      [...discoverWorkspaceEventManifests(cwd), ...discoverAppEventDocs(cwd)],
       undefined
     );
   }
