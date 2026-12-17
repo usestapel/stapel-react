@@ -15,7 +15,8 @@ string rule would stay green.
 ## Reports
 
 An `import`, `export … from`, `import()` or `require()` whose source has a
-path segment `fixtures`, `mocks`, `__mocks__` or `seed`, or a file name with
+path segment `fixtures`, `mocks`, `__mocks__` or `seed` (a directory, or a
+module of that name: `./fixtures`, `./fixtures.js`), or a file name with
 `.fixture.` / `.mock.` in it.
 
 ## Cannot see

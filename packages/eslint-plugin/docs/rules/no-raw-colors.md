@@ -6,7 +6,7 @@
 - **Presets:** every preset (`error`); `tailwind` with `classNames: false`;
   `canon` with `anywhere: true`. Off in test files; in `canon` also off in
   stories, e2e and mock files (`**/fixtures/**`, `**/mocks/**`,
-  `**/__mocks__/**`, `**/seed/**`, `*.fixture.*`, `*.mock.*`) — NOT in
+  `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*` / `seed.*`, `*.fixture.*`, `*.mock.*`) — NOT in
   resource files (`i18n/`, `locales/`, `scenarios/`) — and without `anywhere`
   in token sources (`**/theme/**`, `**/tokens/**`, `**/stapel-tokens/**`,
   `*.theme.*`).

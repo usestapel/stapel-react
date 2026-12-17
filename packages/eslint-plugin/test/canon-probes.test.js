@@ -116,7 +116,10 @@ const TID = "save";
       "28 no-hardcoded-text:hardcoded",
       "29 interaction-through-seam:rawHandler",
       "29 no-hardcoded-text:hardcoded",
+      // 30, 31: `go` is forwarded, but its name counts nowhere at Probe's callers.
+      "30 interaction-through-seam:forwardedRaw",
       "30 no-hardcoded-text:hardcoded",
+      "31 interaction-through-seam:forwardedRaw",
       "31 no-hardcoded-text:hardcoded",
       "33 interaction-through-seam:doubleCount",
       "33 no-hardcoded-text:hardcoded",
@@ -234,7 +237,7 @@ console.log("Ошибка загрузки");
       "16 no-hardcoded-text:hardcoded",
       "16 no-hardcoded-text:hardcoded",
       "17 no-hardcoded-text:hardcoded",
-      "18 no-hardcoded-text:hardcoded",
+      // 18: words joined by a call (`[…].join(" ")`) are read, not shown — docs "cannot see".
       "19 no-hardcoded-text:hardcoded",
       "21 no-hardcoded-text:hardcoded",
       "22 no-hardcoded-text:hardcoded",
@@ -314,6 +317,8 @@ export const U = () => <h1>{PRODUCT_COPY.title}</h1>;
       "1 interaction-through-seam:rawHandler",
       "1 no-literal-testid:literal",
       "1 no-raw-colors:rawColor",
+      // A component in i18n/ is product code: its copy is reported.
+      "1 no-hardcoded-text:hardcoded",
     ],
   },
   "src/hooks/useShortcuts.js": {

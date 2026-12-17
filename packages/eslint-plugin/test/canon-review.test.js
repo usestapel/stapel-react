@@ -80,7 +80,7 @@ describe("interaction-through-seam: the leaf principle, exactly once", () => {
       // Shape 1: a forwarded parameter is exempt on a DOM element…
       LEAF_RAW,
       `const MyButton = memo(({ onPress }) => <button onClick={onPress} />);`,
-      `function Field(props) { return <input type="checkbox" onChange={props.onToggle} />; }`,
+      `function Field(props) { return <input type="checkbox" onChange={props.onClick} />; }`,
       // Shape 3: …and the caller counts it through the seam.
       LEAF_RAW + IX + `function Page({ go }) { const save = () => go(1); return <MyButton {...ix(saved, { onClick: save })} />; }`,
       // The leaf may count instead, when the caller forwards raw.

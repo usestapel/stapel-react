@@ -836,9 +836,10 @@ const tailwind = tailwindConfig();
 /**
  * Resource files: copy lives here by path (rule 2 is defined by path, not by
  * judgment). ONLY the text rules are off here — a language switcher in
- * `i18n/` is still a screen with handlers, ids and colours.
+ * `i18n/` is still a screen with handlers, ids and colours — and only in
+ * data files: a `.jsx` / `.tsx` component in these folders is product code.
  */
-const RESOURCE_FILES = ["**/i18n/**", "**/locales/**", "**/scenarios/**"];
+const RESOURCE_FILES = ["**/i18n/**", "**/locales/**", "**/scenarios/**"].map((dir) => `${dir}/*.{ts,mts,cts,js,mjs,cjs,json}`);
 
 /** Mock and seed data: copy, colours and literal ids are data here. */
 const MOCK_FILES = [
@@ -846,6 +847,8 @@ const MOCK_FILES = [
   "**/mocks/**",
   "**/__mocks__/**",
   "**/seed/**",
+  // …and a module of the same name (`finance/fixtures.ts`).
+  "**/{fixtures,mocks,seed}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
   "**/*.fixture.*",
   "**/*.mock.*",
 ];
@@ -892,7 +895,7 @@ const ENGLISH_CODE_ONLY = ["error", { scripts: "english" }];
  *   export default [ ...tseslint.configs.strict, ...stapel.canonConfig({ ui: "tailwind" }) ];
  *
  * Path carve-outs (each turns off only what lives there by design):
- *   resource files   no-hardcoded-text, no-mock-import; rule 3 on code only
+ *   resource files   (non-JSX) no-hardcoded-text, no-mock-import; rule 3 on code only
  *   mock files       + no-raw-colors, no-literal-testid (and tailwind-token-classes)
  *   test files       + interaction-through-seam, event-literal-meta
  *   e2e files        as test files, plus e2e-locator-by-id and no-fixed-wait

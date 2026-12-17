@@ -63,13 +63,20 @@ describe("canon preset", () => {
 
   it("resource files turn off only the text rules; mocks also colours and ids; tests also the seam", async () => {
     const screen = `export const S = ({ set }) => { const go = () => set("ru"); return <button onClick={go} data-testid="lang" style={{ color: "#f00" }}>RU</button>; };`;
-    // A language switcher in i18n/ is still a screen.
+    // A language switcher in i18n/ is still a screen: a component there is
+    // product code, its copy included (only data files are resources).
     expect(await lintAs("src/i18n/LanguageSwitcher.tsx", screen)).toEqual([
       "stapel/interaction-through-seam@2",
       "stapel/no-literal-testid@2",
       "stapel/no-raw-colors@2",
+      "stapel/no-hardcoded-text@2",
     ]);
-    expect(await lintAs("src/locales/Switch.tsx", screen)).toHaveLength(3);
+    expect(await lintAs("src/locales/Switch.tsx", screen)).toHaveLength(4);
+    expect(await lintAs("src/scenarios/S2.jsx", `export const S2 = () => <h1>Войти в систему</h1>;`)).toEqual(["stapel/no-hardcoded-text@2"]);
+    expect(await lintAs("src/locales/L.tsx", `export const L = () => <p>{"Привет"}</p>;`)).toEqual(["stapel/no-hardcoded-text@2"]);
+    // Inversion: the copy in a resource DATA file of the same folders is silent.
+    expect(await lintAs("src/scenarios/signIn.ts", `export const s = { title: "Войти в систему" };`)).toEqual([]);
+    expect(await lintAs("src/locales/ru.js", `export default { hello: "Привет" };`)).toEqual([]);
     // Inversion: the same file outside a resource directory also has its copy reported.
     expect(await lintAs("src/LanguageSwitcher.tsx", screen)).toContain("stapel/no-hardcoded-text@2");
     // A mock may hold colours and literal ids, not raw handlers.

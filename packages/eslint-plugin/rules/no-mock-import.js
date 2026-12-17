@@ -6,7 +6,8 @@
 // would stay green.
 //
 // Reported: an import / export-from / dynamic `import()` / `require()` whose
-// source has a path segment `fixtures`, `mocks`, `__mocks__` or `seed`, or a
+// source has a path segment `fixtures`, `mocks`, `__mocks__` or `seed` (a
+// directory, or a module of that name: `./fixtures`, `./fixtures.js`), or a
 // file name with `.fixture.` / `.mock.` in it. The `canon` preset turns the
 // rule off in test, resource and mock files themselves.
 const SEGMENTS = new Set(["fixtures", "mocks", "__mocks__", "seed"]);
@@ -18,6 +19,7 @@ export function mockPart(source) {
   const parts = source.split("/");
   for (const p of parts) if (SEGMENTS.has(p)) return p;
   const last = parts[parts.length - 1];
+  if (SEGMENTS.has(last.replace(/\.[cm]?[jt]sx?$/, ""))) return last;
   return FILE_RE.test(last) ? last : null;
 }
 

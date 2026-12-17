@@ -26,14 +26,21 @@ Option `literals` (`canon`, product files): the string literals that are code,
 not copy, are checked with the same script — object keys
 (`{ "Привет": 1 }`), the key argument of an i18n function
 (`t("Сохранить")`; `settings.stapel.i18nFunctions`, default `t`, `i18n.t`,
-`translate`, `formatMessage`), and every literal inside a `defineEvent` /
-`defineMark` call (names, descriptions, prop descriptions). Message
-`nonEnglishLiteral`.
+`translate`, `formatMessage`), every literal in the OTHER arguments of an i18n
+function — a default text written in code (`t("save", "Сохранить")`,
+`t("save", { defaultValue: "Сохранить" })`, reported as "an i18n default") —
+and every literal inside a `defineEvent` / `defineMark` call (names,
+descriptions, prop descriptions). Message `nonEnglishLiteral`. Only the key is
+the i18n call's own: an English default (`t("save", "Save")`) passes.
 
 ## Cannot see
 
-- A non-English object key or i18n key in a resource, mock or test file
-  (`canon` turns `literals` off there: resource keys may be data).
+- A non-English object key, i18n key or i18n default in a resource data
+  file (`.ts` / `.js` / `.json` under `i18n/`, `locales/`, `scenarios/`), a
+  mock or a test file (`canon` turns `literals` off there: resource keys may
+  be data). A `.tsx` / `.jsx` component in a resource folder is product code.
+- A default text that reaches an i18n call through a variable
+  (`t(key, { defaultValue: FALLBACK })`).
 
 - Non-English words written in Latin letters (transliteration, other
   Latin-script languages).

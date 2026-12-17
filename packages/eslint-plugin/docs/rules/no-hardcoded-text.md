@@ -6,9 +6,11 @@
 - **Presets:** `recommended` / `strict` / `tailwind` (`error`, classic scope,
   JSX files); `canon` (`error`, `{ nonAscii: true, textPositions: "extended" }`,
   every source file). Off in test files; in `canon` also off in the resource
-  globs (`**/i18n/**`, `**/locales/**`, `**/scenarios/**` — only this rule and
-  `no-mock-import` are off there), the mock globs (`**/fixtures/**`,
-  `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, `*.fixture.*`, `*.mock.*`)
+  DATA files (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.json` under
+  `**/i18n/**`, `**/locales/**`, `**/scenarios/**` — only this rule and
+  `no-mock-import` are off there; a `.tsx` / `.jsx` component in those folders
+  is product code and is checked), the mock globs (`**/fixtures/**`,
+  `**/mocks/**`, `**/__mocks__/**`, `**/seed/**`, modules named `fixtures.*` / `mocks.*` / `seed.*`, `*.fixture.*`, `*.mock.*`)
   and e2e files. `canon` also arms `stapel/no-mock-import`, so product code
   cannot render copy imported from a fixture.
 - **Fixable:** no.
@@ -30,7 +32,8 @@ or dotted token is a key, not copy) in a text position:
   `placeholder`, `aria-label`, `aria-description`, `aria-placeholder`,
   `aria-valuetext`, `aria-roledescription`;
 - `textPositions: "extended"`: also JSX expression children (`{"…"}`, `{cond
-  ? "…" : "…"}`), template literals, the props `label`, `description`,
+  ? "…" : "…"}`, `{busy && "…"}`, `{name ?? "…"}`, `{"Hello, " + name}`,
+  `` {`${n} items`} ``), template literals, the props `label`, `description`,
   `helperText`, `hint`, `tooltip`, `caption`, `message`, `emptyText`,
   `okText`, `cancelText`, `subtitle`, `subTitle`, `extra`, `addonBefore`,
   `addonAfter`; the copy keys (`label`, `title`, `subTitle`, `description`,
@@ -39,6 +42,17 @@ or dotted token is a key, not copy) in a text position:
   value (antd `options`, `items`, `menu`, `rules`, `columns`); arguments of
   `toast.*`, `message.*`, `notification.*` (and their `content` / `message` /
   `description` / `title` keys); `document.title = …`.
+
+  A literal reaches a text position only through slots whose value is
+  rendered: a direct JSX child, both branches of `?:`, the right side of `&&` /
+  `||` / `??`, a `+` operand, a template expression, an array element, the
+  value of a copy key, a type assertion. A value the code READS is never copy,
+  even inside a JSX child or a text attribute: the operands of `===` / `!==` /
+  `==` / `!=` (and the other comparisons), the `?:` test and the left side of
+  `&&` / `||` / `??`, the `typeof` comparison's string, `case` tests, the
+  object of a member access (`(["all", "paid"]).map(…)`), object keys, the
+  value of a non-copy key (`value`, `key`, `status`), and arguments of calls
+  that are not text sinks (`format(d, "Do MMMM")`).
 
   In an extended text position what is shown is copy whatever its shape: the
   technical-literal exemption (`^[a-z0-9_.:\-/#]+$`) does not apply
@@ -65,10 +79,14 @@ attributes (`className`, `data-*`, `id`, `key`, `type`, `role`, `name`,
 
 ## Cannot see
 
-- ASCII copy outside a text position: a `const` (`const TITLE = "Sign in"`),
-  a module-level object (`const LABELS = { save: "Save changes" }`), a
-  function's return value, an antd `items` array built outside the JSX
-  attribute, `options={list.map((x) => ({ label: "…" }))}`.
+- ASCII copy held in a constant or computed away from the JSX: a `const`
+  (`const TITLE = "Sign in"`), a module-level object (`const LABELS = { save:
+  "Save changes" }`), a lookup map (`{ paid: "Paid" }[status]`), a function's
+  return value, an antd `items` array built outside the JSX attribute,
+  `options={list.map((x) => ({ label: "…" }))}`, words joined by a call
+  (`["Sign", "in"].join(" ")`), copy passed through a helper that is not a
+  text sink (`fmt("Total amount")`). Non-English copy in any of these is
+  reported by (a).
 - Formatter patterns (`format(d, "dd MMMM yyyy")`) and locale tags passed to
   formatters: they belong in the i18n directory, but nothing marks them.
 - Exception and log messages (`new Error("…")`, `console.*`) in ASCII.

@@ -13,9 +13,11 @@
 // Supersedes interaction-needs-event in the `canon` preset and reuses its
 // tables (lib/interactions.js) and its decorative-handler exemption. The leaf
 // principle: an act is counted exactly once, where a handler that is NOT a
-// forwarded parameter first meets JSX. A forwarded parameter is exempt on any
-// element (`({ onClick }) => <button onClick={onClick} />`); its caller
-// (`<MyButton onClick={save} />`) is the place that goes through the seam.
+// forwarded parameter first meets JSX. A forwarded parameter is exempt when its
+// own prop name counts on a component (`({ onClick }) => <button
+// onClick={onClick} />`): its caller (`<MyButton onClick={save} />`) is the
+// place that goes through the seam. Any other name (`({ action }) => <button
+// onClick={action} />`) leaves every caller unchecked: reported at the leaf.
 // Free-text opt-outs
 // (`data-analytics="none"` + a reason) are gone: the four closed reasons of
 // `ix.untracked` are the only way to record nothing.
@@ -23,7 +25,10 @@
 // The checks, each with its own message:
 //   rawHandler          a counting handler written as an attribute, inside an
 //                       object prop (`menu={{ onClick }}`), in an inline or
-//                       same-file object spread, or in createElement props
+//                       same-file object spread, or in createElement /
+//                       cloneElement props
+//   forwardedRaw        the same, with a forwarded parameter whose name does
+//                       not count at the caller (rename to onX or count here)
 //   rawLink             a link (`<a href>`, `<Link to>`) with no seam spread
 //   optOut              a data-analytics / data-analytics-reason attribute
 //   hookRaw             a gesture / dnd / hotkey hook given raw handlers
@@ -130,9 +135,10 @@ export default {
         additionalProperties: false,
       },
     ],
-    subject: { rawLink: "el", doubleCount: "prop", twoCounting: "second", rawHandler: "prop" },
+    subject: { rawLink: "el", doubleCount: "prop", twoCounting: "second", rawHandler: "prop", forwardedRaw: "param" },
     messages: {
       rawHandler: `"{{prop}}" ({{kind}}) on <{{el}}> is a raw handler: it records no analytics event and carries no test id. Write {{fix}}. ${ID}`,
+      forwardedRaw: `"{{param}}" of <{{comp}}> reaches "{{prop}}" ({{kind}}) on <{{el}}> raw, and a caller's "{{param}}" is never checked: it is not a counting handler name, so this act is counted nowhere. Rename the prop to a counting name (onClick, onPress, onSubmit, …) so every caller goes through the seam, or count it here: {{fix}}. ${ID}`,
       optOut: `"{{attr}}" is not an outcome any more: record nothing through ix.untracked(mark, reason, handlers) with reason "typing" | "stream" | "passthrough" | "overflow", or a flow step through ix.flow(mark, handlers). ${ID}`,
       hookRaw: `"{{callee}}" binds "{{prop}}" ({{kind}}) raw. Hand it a handler from the seam: ix.handlers(event, { … }) for an options object, its member (ix.handlers(event, { onX: fn }).onX) for a positional handler, ix.untracked(mark, "stream", …) for a per-move stream. ${ID}`,
       rawListener: `addEventListener("{{event}}") binds a user event outside the seam. Use a JSX handler through ix, or name the project's seam files in option listenerFiles. ${ID}`,
@@ -226,6 +232,32 @@ export default {
     }
     const isForwardedParam = (expr) => forwardedParamFunction(expr) !== null;
 
+    /** The name a component is classified under: its own when capitalised, else a generic one. */
+    const componentClassName = (fn) => {
+      const name = componentName(fn);
+      return name && /^[A-Z]/.test(name) ? name : "Component";
+    };
+
+    /**
+     * True when the caller of a forwarded parameter is checked: the prop's own
+     * name counts on a component (`onClick`, `onPress`, `onSubmit`, …), so
+     * `<MyButton onClick={save} />` goes through the seam at the caller. Any
+     * other name (`action`, `select`, a leaf-only verb such as `onToggle`) is
+     * plumbing at the caller, and the act would be counted nowhere.
+     */
+    function forwardedIsChecked(expr) {
+      const fn = forwardedParamFunction(expr);
+      const prop = fn && forwardedPropName(expr);
+      return Boolean(prop && classify(componentClassName(fn), prop, []));
+    }
+
+    /** A forwarded parameter whose callers are not checked: `{ param, comp }`, else null. */
+    function uncheckedForward(expr) {
+      if (!expr || !isForwardedParam(expr) || forwardedIsChecked(expr)) return null;
+      const fn = forwardedParamFunction(expr);
+      return { param: forwardedPropName(expr) ?? source.getText(expr).slice(0, 40), comp: componentName(fn) ?? "this component" };
+    }
+
     /** The prop name a forwarded parameter stands for: `{ onPress }` → onPress, `props.onPress` → onPress. */
     function forwardedPropName(expr) {
       if (expr.type === "MemberExpression" && !expr.computed && expr.property.type === "Identifier") return expr.property.name;
@@ -256,7 +288,7 @@ export default {
       if (!v) return true;
       if (v.type === "JSXEmptyExpression") return true;
       if (v.type === "Literal" || (v.type === "Identifier" && v.name === "undefined")) return true;
-      if (isForwardedParam(v)) return true;
+      if (isForwardedParam(v)) return forwardedIsChecked(v);
       if (isDecorativeHandler(v)) return true;
       if (seam.value(v)) return true;
       return false;
@@ -396,6 +428,8 @@ export default {
     const leafCounts = new Map();
     /** Caller elements to check against leafCounts at the end: [{ opening, el, props: [[name, node]] }]. */
     const callers = [];
+    /** Forwarded, unchecked props handed to a component: reported unless that component counts the prop. */
+    const pendingForwards = [];
 
     function checkSeamCall(s) {
       if (s.method === "untracked") {
@@ -550,15 +584,28 @@ export default {
     // ── element checks ─────────────────────────────────────────────────────
 
     /** Reports a raw handler `prop` = `value` on element `el` (attribute, object prop, spread or createElement). */
-    function checkHandler(el, prop, value, reportNode, attributes, fixFor) {
+    function checkHandler(el, prop, value, reportNode, attributes, fixFor, shownAs = el) {
       const info = classify(el, prop, attributes);
       if (!info) return false;
       if (exempt(value)) return false;
+      const fwd = uncheckedForward(value);
+      if (fwd) {
+        const descriptor = {
+          node: reportNode,
+          messageId: "forwardedRaw",
+          data: { ...fwd, prop, kind: info.kind, el: shownAs, fix: suggestion(info.kind, prop) },
+        };
+        // A same-file component that counts this prop itself is the leaf:
+        // decided once every component of the file has been read.
+        if (/^[A-Z]/.test(el) && shownAs === el) pendingForwards.push({ el, prop, descriptor });
+        else context.report(descriptor);
+        return true;
+      }
       const fixText = fixFor ? trackedFix(fixFor.attr, prop, info.kind, fixFor.opening) : null;
       context.report({
         node: reportNode,
         messageId: "rawHandler",
-        data: { prop, kind: info.kind, el, fix: suggestion(info.kind, prop) },
+        data: { prop, kind: info.kind, el: shownAs, fix: suggestion(info.kind, prop) },
         ...(fixText ? { fix: (fixer) => fixer.replaceText(fixFor.attr, fixText) } : {}),
       });
       return true;
@@ -582,10 +629,12 @@ export default {
         if (!k || ignore.has(k)) continue;
         const counts = (Object.hasOwn(GLOBAL_PROPS, k) && !GLOBAL_PROPS[k].leaf) || listed.includes(k);
         if (!counts || exempt(p.value)) continue;
+        const fwd = uncheckedForward(p.value);
         context.report({
           node: p,
-          messageId: "rawHandler",
+          messageId: fwd ? "forwardedRaw" : "rawHandler",
           data: {
+            ...fwd,
             prop: `${attrNameValue}.${k}`,
             kind: GLOBAL_PROPS[k]?.kind ?? "selection",
             el,
@@ -773,6 +822,17 @@ export default {
           }
           return;
         }
+        // cloneElement(child, { onClick }): props added to an element made elsewhere.
+        if (cname === "cloneElement" || cname === "React.cloneElement") {
+          const [child, props] = node.arguments;
+          const obj = constObject(props);
+          const shown = `cloneElement(${child ? source.getText(child).slice(0, 30) : ""})`;
+          if (obj) for (const p of obj.properties) {
+            const k = propKey(p);
+            if (k) checkHandler("Component", k, p.value, p, [], null, shown);
+          }
+          return;
+        }
         if (callee.type !== "Identifier") return;
         // Third-party hooks, by their import first.
         const imp = imported.get(callee.name);
@@ -792,6 +852,9 @@ export default {
       },
 
       "Program:exit"() {
+        for (const { el, prop, descriptor } of pendingForwards) {
+          if (!leafCounts.get(el)?.has(prop)) context.report(descriptor);
+        }
         // A caller's ix and the same file's leaf ix on one forwarded prop.
         for (const { el, props } of callers) {
           const leaf = leafCounts.get(el);

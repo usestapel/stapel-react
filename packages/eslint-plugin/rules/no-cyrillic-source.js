@@ -32,8 +32,10 @@
 // the string literals that are code rather than copy are checked with the
 // same script — object keys, the key argument of an i18n function
 // (`settings.stapel.i18nFunctions`, default `t`, `i18n.t`, `translate`,
-// `formatMessage`) and every literal inside a `defineEvent` / `defineMark`
-// call (names, descriptions, prop descriptions).
+// `formatMessage`), every literal in its OTHER arguments (a default text:
+// `t("save", "…")`, `t("save", { defaultValue: "…" })`), and every literal
+// inside a `defineEvent` / `defineMark` call (names, descriptions, prop
+// descriptions).
 const SCRIPTS = {
   cyrillic: { one: /[\u0400-\u04FF]/, run: /[\u0400-\u04FF]+/g },
   "non-latin": { one: /(?!\p{Script=Latin})\p{L}/u, run: /(?:(?!\p{Script=Latin})\p{L})+/gu },
@@ -136,7 +138,7 @@ export default {
       cyrillicIdentifier:
         'Non-English letters in identifier "{{name}}". Identifiers are English-only fleet-wide — rename it.',
       nonEnglishLiteral:
-        'Non-English letters in {{where}} "{{text}}". Keys, i18n keys and event declarations are code, English only; copy goes into the i18n resources. stapel/no-cyrillic-source',
+        'Non-English letters in {{where}} "{{text}}". Keys, i18n keys and their default texts, and event declarations are code, English only; copy goes into the i18n resources. stapel/no-cyrillic-source',
     },
   },
   create(context) {
@@ -155,10 +157,21 @@ export default {
         const name = calleeName(parent.callee);
         if (name && (i18nFns.has(name) || i18nFns.has(name.slice(name.lastIndexOf(".") + 1)))) return "an i18n key";
       }
-      for (let p = parent; p; p = p.parent) {
+      let child = node;
+      for (let p = parent; p; child = p, p = p.parent) {
         if (p.type === "CallExpression") {
           const name = calleeName(p.callee);
           if (name && DECLARERS.has(name.slice(name.lastIndexOf(".") + 1))) return "an event declaration";
+          // Only the key of an i18n call is exempt here (it is checked above as
+          // a key); its other arguments — a default text, `{ defaultValue }` —
+          // are copy written in code: English, the resources hold the rest.
+          if (
+            name &&
+            p.arguments.includes(child) &&
+            p.arguments[0] !== child &&
+            (i18nFns.has(name) || i18nFns.has(name.slice(name.lastIndexOf(".") + 1)))
+          )
+            return "an i18n default";
         }
         if (p.type.startsWith("Function") || p.type === "ArrowFunctionExpression") break;
       }

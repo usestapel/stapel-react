@@ -46,7 +46,7 @@ a seam value. A value taken from a seam result in the same file also counts:
 ## Exactly once: the leaf principle
 
 An act is counted where a handler that is **not a forwarded parameter** first
-meets JSX. Three shapes:
+meets JSX. Four shapes:
 
 ```tsx
 // 1. The leaf forwards its parameter: clean, on a DOM element too.
@@ -57,7 +57,23 @@ function MyButton({ onClick, children }) {
 <MyButton onClick={save} />
 // 3. The caller goes through the seam: clean.
 <MyButton {...ix(saved, { onClick: save })} />
+// 4. The leaf forwards a parameter whose NAME does not count: reported at the
+//    leaf (forwardedRaw), since `<Btn action={save} />` is never checked.
+function Btn({ action }) { return <button onClick={action} />; }
 ```
+
+A forwarded parameter is exempt only when its own prop name counts on a
+component — `onClick`, `onPress`, `onSubmit`, `onKeyDown`, … (the tables of
+`lib/interactions.js`, read for a capitalised element) — because only then is
+the CALLER checked. Any other name (`action`, `select`, `go`, and the
+leaf-only verbs `onToggle`, `onSave`, `onConfirm`, … of the own-component
+table) is plumbing at the caller, and the act would be counted nowhere: the
+leaf is reported with `forwardedRaw`, telling the author to rename the prop to
+a counting name (then each caller is checked) or to count it at the leaf with
+`ix`. A renamed chain stays clean (`Mid({ onPress }) → <Leaf
+onClick={onPress} />`), and so does a raw forward onto a same-file component
+that counts that prop itself (`<MyButton onClick={go} />` when `MyButton`
+does `ix(pressed, { onClick })`).
 
 A forwarded parameter is a parameter (or a member of one, `props.onClick`) of
 a component-like function — a function declaration, a function assigned to a
@@ -73,7 +89,8 @@ button; a switch's `onChange` and `onClick`.
 
 Generic callbacks on the repo's own components (`onConfirm`, `onToggle`,
 `onSave`, `onOpenChange`, …; `leaf: true` in `lib/interactions.js`) stay
-plumbing: the element inside the component that receives the act carries it.
+plumbing: the element inside the component that receives the act carries it —
+through `ix` there, since a forwarded leaf-only verb is `forwardedRaw`.
 
 ## What counts
 
@@ -93,7 +110,9 @@ reacts to a user action"):
 The same props are read from an inline object spread (`{...{ onClick: f }}`),
 a same-file `const` object spread (`const handlers = { onClick: save };
 <button {...handlers} />`, reported at the spread), and the props object of
-`createElement` / `React.createElement`.
+`createElement` / `React.createElement` and `cloneElement` /
+`React.cloneElement` (`cloneElement(child, { onClick: go })`; the cloned
+element is read as a component).
 
 Third-party hooks are read by their import:
 
@@ -118,6 +137,7 @@ Focus and blur are not counted (`ix.field` takes them).
 | Message | When |
 |---|---|
 | `rawHandler` | a counting handler written as an attribute, inside an object prop, in an inline or same-file object spread, or in `createElement` props (each one, also next to a seam spread) |
+| `forwardedRaw` | a forwarded parameter whose prop name does not count at the caller (`action`, `select`, `onToggle`, …) reaching a counting handler (attribute, object prop, `createElement` / `cloneElement` props) |
 | `rawLink` | a link with no seam spread (not reported again when the link already has a `rawHandler`); a link that receives a forwarded `{...rest}` spread is exempt (the seam can arrive there) |
 | `optOut` | a `data-analytics` or `data-analytics-reason` attribute, whatever its value |
 | `hookRaw` | a third-party hook given a raw handler (tables above) |
@@ -160,10 +180,15 @@ changes nothing), `streams` (default `true`), `overflow` (default `true`),
   (`onClick={() => onSave(values)}`) is a leaf decision; if the caller also
   wraps `onSave` in `ix`, the double count spans two acts this rule cannot
   tell apart, and across files it is invisible.
-- A caller/leaf double count across files (only one file is read).
-- A link component of the repo's own (`<MyLink to>`) whose name is not
-  `Link` / `NavLink`: its caller is not reported.
-- Privacy: **typed text held in state, props or a ref**. A props function
+- A caller/leaf double count across files (only one file is read): a caller
+  that wraps `onClick` in `ix` for a leaf in another file that wraps it too is
+  counted twice; a raw forward onto a leaf in another file that counts the
+  prop itself is reported as `forwardedRaw` (rename the prop to a counting
+  name, or count at one place).
+- A link component of the repo's own whose name is not `Link` / `NavLink` /
+  `X.Link` (`<MyLink to>`, `<RouterAnchor href>`): neither it nor its caller
+  is reported as a link (its `onClick`, if any, is still a handler).
+- Privacy: **typed text read through a closure** (state, props or a ref). A props function
   `() => ({ q: query })` where `query` came from an input's `onChange`, or
   `() => ({ q: draft.title })`, reads typed text through a closure that the
   rule cannot trace. Only the reads listed above are seen. The runtime guard of

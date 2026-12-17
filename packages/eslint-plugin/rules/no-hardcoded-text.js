@@ -11,7 +11,9 @@
 //   (b) always: ASCII text that reads as prose in a TEXT POSITION — JSX text
 //       and JSX expression children, the copy attributes and props
 //       (TEXT_ATTRS), arguments of the text sinks (`toast.*`, `message.*`,
-//       `notification.*`) and `document.title = …`.
+//       `notification.*`) and `document.title = …`; reached only through
+//       rendered slots (contextOf): a comparison operand, a `?:` test, a case
+//       test or the object of a member call is read, not shown.
 //
 // Never reported: import / export sources, object keys, arguments of the i18n
 // functions (`settings.stapel.i18nFunctions`, default `t`, `i18n.t`,
@@ -155,6 +157,11 @@ function calleeName(callee) {
   return null;
 }
 
+/** `toast.success`, `message.error`, `notification.open`: a call whose arguments are shown. */
+function isSink(name) {
+  return Boolean(name) && name.includes(".") && TEXT_SINKS.has(name.split(".")[0]);
+}
+
 function literalText(node) {
   if (node.type === "Literal") return typeof node.value === "string" ? node.value : null;
   if (node.type === "TemplateLiteral") return node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(" ");
@@ -211,15 +218,48 @@ export default {
       context.report({ node, messageId, data: { text: text.trim().replace(/\s+/g, " ").slice(0, 40) } });
     }
 
-    /** Walks up from a literal: "skip" for an exempt context, "text" for a text position, else null. */
+    /**
+     * Walks up from a literal: `{ skip }` for an exempt context, else
+     * `{ textPosition, ascii }`. A literal reaches a text position only
+     * through slots whose value is rendered: a branch of `?:`, the right side
+     * of `&&` / `||` / `??`, a `+` operand, a template expression, an array
+     * element, the value of an object's copy key, a type assertion. Any other
+     * slot (a comparison operand, a `?:` test, a `switch` case, the object of
+     * a member access, a non-sink call argument) is a value the code reads,
+     * not one it shows: `blocked`.
+     */
     function contextOf(node) {
       let child = node;
       let parent = node.parent;
       let textPosition = false;
+      let blocked = false; // the walk crossed a slot whose value is read, not rendered
       let objectText = false; // the value of a copy key (label, title, …) of an object literal
       let ascii = false; // exempt only when the text is ASCII
+      const result = () => ({ textPosition: textPosition && !blocked, ascii });
       while (parent) {
         switch (parent.type) {
+          case "ConditionalExpression":
+            if (parent.test === child) blocked = true;
+            break;
+          case "LogicalExpression":
+            if (parent.left === child) blocked = true;
+            break;
+          case "BinaryExpression":
+            if (parent.operator !== "+") blocked = true;
+            break;
+          case "TemplateLiteral":
+          case "ArrayExpression":
+          case "ObjectExpression":
+          case "SpreadElement":
+          case "TSAsExpression":
+          case "TSSatisfiesExpression":
+          case "TSNonNullExpression":
+          case "TSTypeAssertion":
+          case "ChainExpression":
+            break;
+          case "JSXSpreadAttribute":
+            textPosition = objectText;
+            return result();
           case "ImportDeclaration":
           case "ExportAllDeclaration":
           case "ExportNamedDeclaration":
@@ -230,25 +270,44 @@ export default {
           case "TSImportType":
           case "TSModuleDeclaration":
             return { skip: true };
-          case "Property":
+          case "Property": {
             if (parent.key === child) return { skip: true };
+            // The value of a copy key (label, title, …) is text; an object or
+            // array value is structure the walk passes through; any other
+            // key's value (`value`, `key`, `status`) is read, not shown.
+            const key = parent.key.type === "Identifier" ? parent.key.name : String(parent.key.value);
+            const call = parent.parent?.parent;
+            const sinkKey =
+              call?.type === "CallExpression" && SINK_KEYS.has(key) && isSink(calleeName(call.callee));
+            if (sinkKey) textPosition = true;
+            else if (!parent.computed && TEXT_KEYS.has(key)) objectText = true;
+            else if (!objectText && child.type !== "ObjectExpression" && child.type !== "ArrayExpression") blocked = true;
             break;
+          }
           case "MemberExpression":
             if (parent.property === child && parent.computed) return { skip: true };
+            // `[…].map(…)`, `"a b".split(" ")`: the object is read.
+            blocked = true;
             break;
           case "JSXAttribute": {
             const name = parent.name?.type === "JSXIdentifier" ? parent.name.name : null;
             if (!name) return { skip: true };
             if (TECHNICAL_ATTRS.has(name) || name.startsWith("data-") || /ClassName$/.test(name)) return { skip: true };
             if (TEXT_ATTRS.has(name) || objectText) textPosition = true;
-            return { textPosition, ascii };
+            return result();
           }
           case "JSXExpressionContainer":
-            if (parent.parent?.type === "JSXElement" || parent.parent?.type === "JSXFragment") textPosition = true;
+            if (parent.parent?.type === "JSXElement" || parent.parent?.type === "JSXFragment") {
+              textPosition = true;
+              return result();
+            }
             break;
           case "CallExpression":
           case "NewExpression": {
-            if (parent.callee === child) break;
+            if (parent.callee === child) {
+              blocked = true;
+              break;
+            }
             const name = calleeName(parent.callee);
             if (name) {
               const last = name.slice(name.lastIndexOf(".") + 1);
@@ -257,18 +316,15 @@ export default {
               if (parent.type === "CallExpression" && name.startsWith("console.")) ascii = true;
               if (parent.type === "NewExpression" && /Error$/.test(name)) ascii = true;
               const head = name.split(".")[0];
-              if (parent.type === "CallExpression" && TEXT_SINKS.has(head) && name.includes(".")) {
-                if (child.type === "ObjectExpression") return { textPosition, ascii };
-                textPosition = true;
-              }
+              if (parent.type === "CallExpression" && isSink(name) && child.type !== "ObjectExpression") textPosition = true;
               if (head === "cn" || head === "clsx" || head === "cx" || head === "classnames" || head === "twMerge")
                 return { skip: true };
             }
-            return { textPosition, ascii };
+            return result();
           }
           case "AssignmentExpression":
             if (parent.right === child && calleeName(parent.left) === "document.title") textPosition = true;
-            return { textPosition, ascii };
+            return result();
           case "VariableDeclarator":
           case "ReturnStatement":
           case "ExpressionStatement":
@@ -276,28 +332,19 @@ export default {
           case "FunctionDeclaration":
           case "FunctionExpression":
           case "Program":
-            return { textPosition, ascii };
+            return result();
           case "TSLiteralType":
           case "TSEnumMember":
             return { textPosition: false, ascii };
           default:
+            // UnaryExpression, SwitchCase, IfStatement, …: read, not shown.
+            blocked = true;
             break;
-        }
-        // An object literal passed to a text sink: its copy keys are text.
-        if (parent.type === "Property" && parent.value === child) {
-          const key = parent.key.type === "Identifier" ? parent.key.name : String(parent.key.value);
-          if (!parent.computed && TEXT_KEYS.has(key)) objectText = true;
-          const obj = parent.parent;
-          const call = obj?.parent;
-          if (call?.type === "CallExpression" && SINK_KEYS.has(key)) {
-            const name = calleeName(call.callee);
-            if (name && TEXT_SINKS.has(name.split(".")[0]) && name.includes(".")) textPosition = true;
-          }
         }
         child = parent;
         parent = parent.parent;
       }
-      return { textPosition, ascii };
+      return result();
     }
 
     function check(node) {
