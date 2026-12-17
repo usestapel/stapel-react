@@ -30,10 +30,11 @@ export interface MemoryProvider extends AnalyticsProvider {
   /** Accepted `track` events, oldest first (at most `capacity`). */
   readonly events: readonly RecordedInteraction[];
   /**
-   * Every accepted `track`, `page` and `identify` with its envelope, and each
-   * `reset()` (name `"reset"`, empty props), oldest first (at most `capacity`).
-   * Captured as accepted: an event accepted before the stored anonymous id
-   * was read has no `anonId` here (delivery fills it in).
+   * What a stateful adapter sees, in delivery order: every `track`, `page`
+   * and `identify` with its envelope, and each `reset` (name `"reset"`, empty
+   * props) where the facade's `reset()` falls in call order, oldest first
+   * (at most `capacity`). Filled on delivery (consent granted, then `flush()`
+   * or a batch), unlike `events`.
    */
   readonly log: readonly RecordedCall[];
   /** Forget what was recorded. */
@@ -52,8 +53,8 @@ export interface MemoryProviderOptions {
 
 /**
  * An in-memory adapter: keeps every accepted `track` event at capture time
- * (no batching, no consent wait), so a test or a dev panel sees it at once.
- * Delivery to the other providers is unaffected.
+ * (no batching, no consent wait), so a test or a dev panel sees it at once;
+ * `log` is filled on delivery. Delivery to the other providers is unaffected.
  */
 export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvider {
   const capacity = Math.max(1, options.capacity ?? 1000);
@@ -76,13 +77,14 @@ export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvi
     },
     capture: (event) => {
       const { kind, ...entry } = event;
-      keep(log, event);
       if (kind === "track") keep(events, entry);
     },
     reset: () => {
       keep(log, { kind: "reset", name: "reset", props: {}, ts: Date.now() });
     },
-    track: () => undefined,
+    track: (event) => {
+      keep(log, event);
+    },
   };
 }
 

@@ -16,9 +16,10 @@ export async function sha256Hex(input: string): Promise<string> {
 }
 
 /**
- * The pseudonymous user hash: SHA-256 hex of `<salt>\n<userId>`, or of the
- * bare id when `salt` is `""` (the unsalted hash of releases before 0.4).
+ * The pseudonymous user hash: SHA-256 hex of `salt + userId` (UTF-8, plain
+ * concatenation), byte for byte the backend's `hash_user_id` with the same
+ * `USER_HASH_SALT`. With `salt` `""` it is the hash of the bare id.
  */
 export function userHashOf(userId: string, salt: string): Promise<string> {
-  return sha256Hex(salt === "" ? userId : `${salt}\n${userId}`);
+  return sha256Hex(salt + userId);
 }

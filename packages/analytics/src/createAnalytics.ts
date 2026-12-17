@@ -54,12 +54,28 @@ interface ProviderState {
   lastError?: string;
 }
 
+/** The kind of the barrier `reset()` places in the queue; never persisted or captured. */
+const RESET = "reset";
+
+const isReset = (event: AnalyticsEvent): boolean => (event.kind as string) === RESET;
+
+/** A provider's own `reset`; a throw never breaks the facade. */
+function resetOf(provider: AnalyticsProvider): void {
+  try {
+    provider.reset?.();
+  } catch {
+    // A provider never breaks the facade.
+  }
+}
+
 async function deliverToProvider(
   provider: AnalyticsProvider,
   events: readonly AnalyticsEvent[]
 ): Promise<void> {
   for (const event of events) {
-    if (event.kind === "identify" && provider.identify) {
+    if (isReset(event)) {
+      resetOf(provider);
+    } else if (event.kind === "identify" && provider.identify) {
       await provider.identify(event.userHash ?? "", event.props);
     } else if (event.kind === "page" && provider.page) {
       await provider.page(event.name, event.props);
@@ -70,13 +86,16 @@ async function deliverToProvider(
   await provider.flush?.();
 }
 
-/** Reject after `ms` so one provider that never settles cannot hold the rest. */
-function withTimeout(work: Promise<void>, ms: number, name: string): Promise<void> {
+/** How long `identify` waits for the user hash before going on without it, ms. */
+export const HASH_TIMEOUT_MS = 2_000;
+
+/** Reject after `ms` so work that never settles (a provider, a digest) cannot hold the rest. */
+function withTimeout<T>(work: Promise<T>, ms: number, name: string): Promise<T> {
   if (!Number.isFinite(ms) || ms <= 0) return work;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new Error(`provider ${name} did not settle within ${String(ms)} ms`));
+      reject(new Error(`${name} did not settle within ${String(ms)} ms`));
     }, ms);
     (timer as { unref?: () => void }).unref?.();
   });
@@ -103,25 +122,8 @@ function randomId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-let warnedSalt = false;
-
-/**
- * The salt when the host gave none: the page origin, so two apps never share
- * a user hash and one app keeps it across devices. Logged once in
- * development: the origin differs between hosts of one app (a brand domain,
- * staging), which splits users; set `hashSalt` per app.
- */
-function defaultSalt(): string {
-  const origin = (globalThis as { location?: { origin?: string } }).location?.origin ?? "";
-  if (devEnabled() && !warnedSalt) {
-    warnedSalt = true;
-    console.warn(
-      `stapel.analytics hashSalt is not set: user ids are hashed with the page origin "${origin}"; ` +
-        "set createAnalytics({ hashSalt }) to one stable value per app"
-    );
-  }
-  return origin;
-}
+/** A call parked behind a user hash; `hash` marks the identify that computes one. */
+type Step = (() => unknown) & { hash?: boolean };
 
 /**
  * The analytics facade (analytics-standard §2): a list of providers, each a
@@ -184,14 +186,26 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   /** In-flight async work (identify hashing, persist writes) awaited by flush. */
   let pendingOps: Promise<unknown>[] = [];
   /**
-   * While an identify of the current generation is hashing: the chain every
-   * later call of that generation waits on, resolving to the hash the calls
-   * are stamped with. Null when nothing is pending.
+   * Calls parked while an identify hashes, in call order: later calls,
+   * identifies and the barriers of `reset()`. Drained one by one, so every
+   * call carries the hash of the identify before it.
    */
-  let waiting: Promise<string | undefined> | null = null;
-  /** Bumped by `reset()`: a hash that settles for an older generation is never the subject. */
+  const steps: Step[] = [];
+  /** The drain of `steps`; null when nothing is parked. */
+  let draining: Promise<void> | null = null;
+  /** Bumped by each reset barrier: an identify still hashing across one is dropped (page hide). */
   let generation = 0;
-  let hashSalt = options.hashSalt;
+  let warnedHash = false;
+  const hashSalt = options.hashSalt ?? "";
+  /** While off (no provider): the last identify and page, in memory only, replayed on the first `register`. */
+  let keptIdentify: [string, Record<string, unknown> | undefined, Snapshot] | undefined;
+  let keptPage: [string, Record<string, unknown> | undefined, Snapshot] | undefined;
+  /**
+   * Whether this facade has taken over the persisted queue (restored it when
+   * a provider was there). A facade that never had one neither writes nor
+   * deletes it, so a tab without providers leaves another tab's queue alone.
+   */
+  let owned = false;
 
   /** The subject stamped on every event. */
   let userHash: string | undefined;
@@ -215,23 +229,21 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     }
   }
 
-  const ready: Promise<void> = (async () => {
+  async function purge(): Promise<void> {
     try {
-      const storedConsent = await storage.get(consentKey);
-      if (
-        storedConsent === "granted" ||
-        storedConsent === "denied" ||
-        storedConsent === "pending"
-      ) {
-        consent = storedConsent;
-      }
-      // No provider: analytics is off. Nothing is queued or persisted, and a
-      // queue an earlier build left behind is purged, never replayed.
-      if (providers.size === 0) {
-        await storage.del(eventsKey);
-        await storage.del(settledKey);
-        return;
-      }
+      await storage.del(eventsKey);
+      await storage.del(settledKey);
+    } catch {
+      // Best-effort.
+    }
+  }
+
+  /**
+   * Turn on (a provider is there): take over the persisted queue (it
+   * precedes anything captured meanwhile), then the anonymous id.
+   */
+  async function start(): Promise<void> {
+    try {
       const storedEvents = await storage.get(eventsKey);
       const storedSettled = await storage.get(settledKey);
       if (Array.isArray(storedEvents)) {
@@ -253,8 +265,33 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     } catch {
       // Storage unavailable — degrade to in-memory only.
     }
-    if (providers.size > 0) await loadAnon();
+    owned = true;
+    await loadAnon();
+  }
+
+  /**
+   * Consent is restored either way. No provider: analytics is off, and the
+   * persisted queue stays untouched for the first `register` (or another
+   * tab) unless `purgeWhenOff` asks to delete it.
+   */
+  const ready: Promise<void> = (async () => {
+    try {
+      const storedConsent = await storage.get(consentKey);
+      if (
+        storedConsent === "granted" ||
+        storedConsent === "denied" ||
+        storedConsent === "pending"
+      ) {
+        consent = storedConsent;
+      }
+    } catch {
+      // Storage unavailable — degrade to in-memory only.
+    }
+    if (providers.size > 0) await start();
+    else if (options.purgeWhenOff === true) await purge();
   })();
+  /** `ready`, then the latest start or purge: what queue writes wait for. */
+  let loaded = ready;
 
   function stateOf(name: string): ProviderState {
     let state = status.get(name);
@@ -316,7 +353,9 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     for (const item of gone) {
       for (const [name, provider] of providers) {
         if (consentFor(provider) !== "denied" && !item.settled.has(name)) {
-          stateOf(name).dropped += 1;
+          // An evicted barrier still resets the providers it did not reach.
+          if (isReset(item.event)) resetOf(provider);
+          else stateOf(name).dropped += 1;
         }
       }
     }
@@ -337,18 +376,21 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   }
 
   async function persistQueue(): Promise<void> {
+    if (!owned) return;
+    if (!anyOpen()) {
+      // The last provider went away: the queue goes with it.
+      owned = providers.size > 0;
+      await purge();
+      return;
+    }
     try {
-      if (!anyOpen()) {
-        await storage.del(eventsKey);
-        await storage.del(settledKey);
-        return;
-      }
+      const kept = held.filter((item) => !isReset(item.event));
       const settled: Record<string, string[]> = {};
-      for (const item of held) {
+      for (const item of kept) {
         if (item.settled.size > 0) settled[item.event.id] = [...item.settled];
       }
       await storage.set(settledKey, settled);
-      await storage.set(eventsKey, held.map((item) => item.event));
+      await storage.set(eventsKey, kept.map((item) => item.event));
     } catch {
       // Best-effort.
     }
@@ -359,7 +401,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     if (persistTimer !== null) return;
     persistTimer = setTimeout(() => {
       persistTimer = null;
-      void ready.then(persistQueue);
+      void loaded.then(persistQueue);
     }, PERSIST_DEBOUNCE_MS);
     (persistTimer as { unref?: () => void }).unref?.();
   }
@@ -399,32 +441,38 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   }
 
   /**
-   * Accept one call. While an identify of this generation is still hashing,
-   * the call waits for it (in call order) and carries the new hash; after
-   * `reset()` it never waits on the previous user's identify.
+   * Accept one call. While an identify is hashing, the call is parked behind
+   * it (in call order, with its own time and subject) and carries the hash;
+   * at most `maxQueued` calls are parked.
    */
-  function accept(kind: AnalyticsEventKind, name: string, props: Record<string, unknown>): void {
-    const at = snapshot();
-    const pending = waiting;
-    if (pending === null) {
+  function accept(
+    kind: AnalyticsEventKind,
+    name: string,
+    props: Record<string, unknown>,
+    at: Snapshot = snapshot()
+  ): void {
+    const run = (): void => {
       enqueue(kind, name, props, at, userHash);
-      return;
-    }
-    const next = pending.then((hash) => {
-      enqueue(kind, name, props, at, hash);
-      return hash;
-    });
-    chain(next);
+    };
+    if (draining === null) run();
+    else if (steps.length < maxQueued) park(run);
   }
 
-  /** Make `next` the chain later calls of this generation wait on. */
-  function chain(work: Promise<string | undefined>): void {
-    const next = work.catch(() => undefined);
-    waiting = next;
-    pendingOps.push(next);
-    void next.then(() => {
-      if (waiting === next) waiting = null;
-    });
+  /** Park a step; the first one starts the drain, which runs them in order. */
+  function park(step: Step): void {
+    steps.push(step);
+    if (draining !== null) return;
+    draining = (async () => {
+      for (let next = steps.shift(); next !== undefined; next = steps.shift()) {
+        try {
+          await next();
+        } catch {
+          // One step never stalls the rest.
+        }
+      }
+      draining = null;
+    })();
+    pendingOps.push(draining);
   }
 
   function enqueue(
@@ -434,7 +482,8 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     at: Snapshot,
     hash: string | undefined
   ): void {
-    if (providers.size === 0) return;
+    // Re-checked for a call parked behind the hash: consent may be denied meanwhile.
+    if (!anyOpen()) return;
     const event: AnalyticsEvent = {
       id: randomId(),
       kind,
@@ -481,7 +530,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
           for (const item of own) {
             if (!item.settled.has(name)) {
               item.settled.add(name);
-              state.delivered += 1;
+              if (!isReset(item.event)) state.delivered += 1;
             }
           }
         } catch (error) {
@@ -525,7 +574,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
 
   async function flush(): Promise<void> {
     reportThrottled();
-    await ready;
+    await loaded;
     const ops = pendingOps;
     pendingOps = [];
     await Promise.all(ops);
@@ -551,7 +600,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
   }
 
   async function setConsent(state: ConsentState): Promise<void> {
-    await ready;
+    await loaded;
     consent = state;
     try {
       await storage.set(consentKey, state);
@@ -647,48 +696,76 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     accept("track", name, guarded);
   }
 
-  function page(name: string, props?: Record<string, unknown>): void {
+  function page(name: string, props?: Record<string, unknown>, at: Snapshot = snapshot()): void {
+    if (providers.size === 0) {
+      keptPage = [name, props, at];
+      return;
+    }
     if (!anyOpen()) return;
-    accept("page", name, guardPii(name, props ?? {}, piiMode, warnedPii));
+    accept("page", name, guardPii(name, props ?? {}, piiMode, warnedPii), at);
   }
 
-  function identify(userId: string, traits?: Record<string, unknown>): void {
+  function identify(
+    userId: string,
+    traits?: Record<string, unknown>,
+    at: Snapshot = snapshot()
+  ): void {
+    if (providers.size === 0) {
+      keptIdentify = [userId, traits, at];
+      return;
+    }
     if (!anyOpen()) return;
     const guarded = guardPii("identify", traits ?? {}, piiMode, warnedPii);
-    const gen = generation;
-    const at = snapshot();
-    // A failed digest (no WebCrypto) identifies nobody; later calls go on without a hash.
-    const hashed = (waiting ?? Promise.resolve(undefined))
-      .then(() => userHashOf(userId, (hashSalt ??= defaultSalt())))
-      .catch(() => undefined);
-    chain(
-      hashed.then((hash) => {
-        if (gen === generation) userHash = hash;
-        if (hash === undefined) return undefined;
-        enqueue("identify", "identify", guarded, at, hash);
-        return hash;
-      })
-    );
+    const step: Step = async () => {
+      const gen = generation;
+      // No WebCrypto (an insecure context), or a digest that never settles:
+      // nobody is identified, and the calls parked behind go on without a hash.
+      const hash = await withTimeout(userHashOf(userId, hashSalt), HASH_TIMEOUT_MS, "the user hash").catch(
+        () => {
+          if (devEnabled() && !warnedHash) {
+            warnedHash = true;
+            console.warn("stapel.analytics identify skipped: no user hash (no crypto.subtle, or a timeout)");
+          }
+          return undefined;
+        }
+      );
+      if (gen !== generation) return;
+      userHash = hash;
+      if (hash !== undefined) enqueue("identify", "identify", guarded, at, hash);
+    };
+    step.hash = true;
+    park(step);
   }
 
+  /**
+   * Sign-out. The subject rotates at once; the user hash is forgotten at the
+   * barrier, in call order: calls parked behind an identify still carry that
+   * user, and each provider gets its `reset` after the events before it.
+   */
   function reset(): void {
-    generation += 1;
-    waiting = null;
-    userHash = undefined;
+    keptIdentify = undefined;
     const next = randomId();
     subject = { anonId: next };
     sessionId = randomId();
     lastActivity = Date.now();
-    for (const provider of providers.values()) {
-      try {
-        provider.reset?.();
-      } catch {
-        // A provider never breaks the facade.
+    const barrier = (): void => {
+      generation += 1;
+      userHash = undefined;
+      for (const provider of providers.values()) {
+        // A denied provider gets nothing more, so it is reset now.
+        if (consentFor(provider) === "denied") resetOf(provider);
       }
-    }
+      if (!anyOpen()) return;
+      held.push({
+        event: { id: randomId(), kind: RESET as string as AnalyticsEventKind, name: RESET, props: {}, sessionId, ts: Date.now() },
+        settled: new Set<string>(),
+      });
+    };
+    if (draining === null) barrier();
+    else park(barrier);
     if (providers.size === 0) return;
     pendingOps.push(
-      ready.then(async () => {
+      loaded.then(async () => {
         try {
           await storage.set(anonKey, next);
         } catch {
@@ -711,25 +788,36 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
    */
   function finalFlush(): void {
     reportThrottled();
+    // Calls parked behind a hash join the queue now, with the hash they have
+    // (the identify itself is skipped), so the beacon sees them.
+    for (const step of steps.splice(0)) if (step.hash !== true) step();
     let asyncNeeded = false;
     for (const [name, provider] of granted()) {
       const flying = inflight.get(name);
-      const own = held.filter((item) => !item.settled.has(name) && !(flying?.has(item) ?? false));
-      if (own.length === 0) continue;
-      let sent = false;
-      if (provider.beacon !== undefined) {
-        try {
-          sent = provider.beacon(stamped(own));
-        } catch {
-          sent = false;
+      let own = held.filter((item) => !item.settled.has(name) && !(flying?.has(item) ?? false));
+      // In order: the events before a reset barrier, the provider's reset, the rest.
+      while (own.length > 0) {
+        const cut = own.findIndex((item) => isReset(item.event));
+        const part = cut < 0 ? own : own.slice(0, cut);
+        let sent = part.length === 0;
+        if (!sent && provider.beacon !== undefined) {
+          try {
+            sent = provider.beacon(stamped(part));
+          } catch {
+            sent = false;
+          }
         }
+        if (!sent) {
+          asyncNeeded = true;
+          break;
+        }
+        for (const item of part) item.settled.add(name);
+        stateOf(name).delivered += part.length;
+        if (cut < 0) break;
+        resetOf(provider);
+        own[cut]?.settled.add(name);
+        own = own.slice(cut + 1);
       }
-      if (!sent) {
-        asyncNeeded = true;
-        continue;
-      }
-      for (const item of own) item.settled.add(name);
-      stateOf(name).delivered += own.length;
     }
     prune();
     if (persistTimer !== null) {
@@ -743,7 +831,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         batch = null;
         clearRetryTimer();
       }
-      void ready.then(persistQueue);
+      void loaded.then(persistQueue);
     }
   }
 
@@ -773,8 +861,13 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     register: (name, provider) => {
       const first = providers.size === 0;
       providers.set(name, provider);
-      // The first provider turns analytics on from this moment.
-      if (first) pendingOps.push(ready.then(loadAnon));
+      if (!first) return;
+      // The first provider turns analytics on: the persisted queue, then the
+      // identify and page made while off (the visit is not anonymous).
+      pendingOps.push((loaded = loaded.then(start)));
+      if (keptIdentify !== undefined) identify(...keptIdentify);
+      if (keptPage !== undefined) page(...keptPage);
+      keptIdentify = keptPage = undefined;
     },
     unregister: (name) => {
       providers.delete(name);
@@ -782,7 +875,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         held = [];
         batch = null;
         clearRetryTimer();
-        schedulePersist();
+        pendingOps.push((loaded = loaded.then(persistQueue)));
       }
     },
     reset,

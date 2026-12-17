@@ -401,13 +401,13 @@ describe("identify", () => {
       providers: { provider },
       consent: "granted",
       storage: memoryStorage(),
-      hashSalt: "app-1",
     });
     analytics.identify("user-1", { plan: "pro", email: "u@x.io" });
     analytics.identify("user-1");
     await analytics.flush();
 
-    const expected = await sha256HexRef("app-1\nuser-1");
+    // No salt by default: the hash of earlier releases and of the backend's unsalted hash_user_id.
+    const expected = await sha256HexRef("user-1");
     expect(expected).toMatch(/^[0-9a-f]{64}$/);
     expect(provider.identified).toHaveLength(2);
     expect(provider.identified[0]?.userHash).toBe(expected);
@@ -429,12 +429,10 @@ describe("identify", () => {
       providers: { trackOnly },
       consent: "granted",
       storage: memoryStorage(),
-      hashSalt: "",
     });
     analytics.identify("user-2");
     await analytics.flush();
     expect(trackOnly.tracked[0]?.kind).toBe("identify");
-    // hashSalt "" keeps the unsalted hash of earlier releases.
     expect(trackOnly.tracked[0]?.userHash).toBe(await sha256HexRef("user-2"));
   });
 });

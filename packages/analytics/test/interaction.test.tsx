@@ -18,6 +18,7 @@ import {
   useInteraction,
   useScreenScroll,
   HANDLER_KINDS,
+  SCROLL_FLING_MAX_MS,
   interactionKindOf,
 } from "../src/index.js";
 import type { Interaction, ScrollProps } from "../src/index.js";
@@ -905,6 +906,80 @@ describe("(d2) ix.scroll counts only the person's scrolling", () => {
     appScrollTo(props, el, 1000);
     vi.advanceTimersByTime(200);
     expect(rec.events).toHaveLength(1);
+  });
+});
+
+describe("(d3) the person's scroll has bounds", () => {
+  it("momentum counts at most SCROLL_FLING_MAX_MS after the last input: a long app animation is not the person's", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    props.onWheelCapture({ currentTarget: el, deltaX: 0, deltaY: 1 });
+    // The app animates to the end over 2 s, a scroll event every 16 ms.
+    for (let t = 0; t <= 2000; t += 16) {
+      appScrollTo(props, el, t / 2);
+      vi.advanceTimersByTime(16);
+    }
+    vi.advanceTimersByTime(500);
+    // Up to 1.5 s (position 744) it may be the fling of that wheel; past it, the app's.
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([50]);
+    expect(SCROLL_FLING_MAX_MS).toBe(1500);
+  });
+
+  it("a baseline the app set holds only until the person scrolls back above it: their own way down records", () => {
+    vi.useFakeTimers();
+    const { analytics, rec } = armed();
+    const props = ix({ analytics }).scroll(scrolled);
+    const el = scroller({ value: 1100 }, 100);
+    appScrollTo(props, el, 1000); // the app restored the end
+    vi.advanceTimersByTime(200);
+    wheelTo(props, el, 900); // still inside the baseline's bucket
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(0);
+    wheelTo(props, el, 400);
+    vi.advanceTimersByTime(200);
+    expect(rec.events).toHaveLength(0);
+    wheelTo(props, el, 1000);
+    vi.advanceTimersByTime(200);
+    expect(rec.events.map((e) => e.props["depth"])).toEqual([100]);
+  });
+
+  it("useScreenScroll: a press on the page's scrollbar (the root, or its gutter) counts; a press on content does not", () => {
+    vi.useFakeTimers();
+    const root = document.documentElement;
+    Object.defineProperty(root, "scrollHeight", { value: 2000, configurable: true });
+    Object.defineProperty(root, "clientHeight", { value: 1000, configurable: true });
+    Object.defineProperty(root, "clientWidth", { value: 1000, configurable: true });
+    try {
+      const run = (press: () => void): number[] => {
+        const { analytics, rec } = armed();
+        const hook = renderHook(() => {
+          useScreenScroll(scrolled);
+        }, { wrapper: wrapper({ analytics }) });
+        root.scrollTop = 0;
+        act(press);
+        for (const top of [300, 600, 1000]) {
+          root.scrollTop = top;
+          act(() => {
+            window.dispatchEvent(new Event("scroll"));
+          });
+          vi.advanceTimersByTime(20);
+        }
+        vi.advanceTimersByTime(500);
+        act(() => {
+          window.dispatchEvent(new MouseEvent("pointerup"));
+        });
+        hook.unmount();
+        return rec.events.map((e) => e.props["depth"] as number);
+      };
+      expect(run(() => root.dispatchEvent(new Event("pointerdown", { bubbles: true })))).toEqual([100]);
+      expect(run(() => document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 1005 })))).toEqual([100]);
+      expect(run(() => document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 500 })))).toEqual([]);
+    } finally {
+      Object.defineProperty(root, "clientWidth", { value: 0, configurable: true });
+      root.scrollTop = 0;
+    }
   });
 });
 

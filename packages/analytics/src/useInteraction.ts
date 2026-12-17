@@ -771,6 +771,12 @@ export function useScreenScroll(event: SeamEvent): void {
       ["keydown", (e) => {
         input.key(e as KeyboardEvent, true);
       }],
+      // A press on the page's scrollbar: the root itself (overlay scrollbars) or its gutter.
+      ["pointerdown", (e) => {
+        const page = document.documentElement;
+        const x = (e as PointerEvent).clientX;
+        if (e.target === page || (page.clientWidth > 0 && x >= page.clientWidth)) input.press();
+      }],
     ];
     for (const [type, listener] of listeners) window.addEventListener(type, listener, { passive: true, capture: true });
     return () => {

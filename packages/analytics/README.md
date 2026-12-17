@@ -46,11 +46,10 @@ const analytics = createAnalytics({
   },
   registry: eventsJson.map((e) => e.name), // dev warning; hard gate = eslint
   piiGuard: "strip", // email/phone-like prop values → "[redacted]"
-  hashSalt: "shop-web", // one stable value per app: the user hash's namespace
 });
 
 analytics.track("cart.checkout", { total: 42 });
-analytics.identify(user.id, { plan: "pro" }); // SHA-256 of "<hashSalt>\n<id>", never the id
+analytics.identify(user.id, { plan: "pro" }); // SHA-256 of the id, never the id
 analytics.page("pricing");
 await analytics.setConsent("granted"); // "pending" buffers, "denied" drops
 ```
@@ -137,13 +136,18 @@ useSwipeable(ix.handlers(rowSwiped, { onSwipedLeft: archive, onSwipedRight: pin 
   axis, a touch gesture whose first movement past the slop is along the axis
   (decided once per gesture, so a sideways swipe on a row is not the list's
   scroll), PageUp/PageDown/arrows/Home/End/Space outside a text field, a
-  press on the scrollbar. The mark lasts one settle window and every scroll
-  inside it extends it (a fling after the finger lifts). A scroll without
-  one (the app pins a thread to its bottom, restores a position, content
-  shrinks) moves the baseline: that depth is never recorded. `ix.scroll`
+  press on the scrollbar (for `useScreenScroll`: a press on the page root or
+  in its scrollbar gutter). The mark lasts one settle window and every scroll
+  inside it extends it (a fling after the finger lifts), but never past
+  `SCROLL_FLING_MAX_MS` (1.5 s) after the last input. A scroll without one
+  (the app pins a thread to its bottom, restores a position, animates a long
+  way, content shrinks) moves the baseline: that depth is not recorded until
+  the person scrolls back above it and down into it again. `ix.scroll`
   returns capture-phase input props (`onWheelCapture`, `onTouch*Capture`,
-  `onKeyDownCapture`, `onPointerDownCapture`) next to `onScroll`; spread them
-  all. A screen reader's scroll action has no input event and is not counted.
+  `onKeyDownCapture`, `onPointerDownCapture`) next to `onScroll`; spread the
+  whole result. A test that fires `scroll` must send an input event (a wheel,
+  a key) first, or the scroll is the app's. A screen reader's scroll action
+  has no input event and is not counted.
 - `ix.scroll(event, { anchor: "end" })` measures depth from the bottom, for
   content pinned to its end (a chat thread, a log): scrolling up into history
   records 25 / 50 / 75 / 100 %, and `reached_end` means the beginning was
@@ -244,33 +248,45 @@ At most `batch.maxQueued` events (default 1000) are held while consent is
 pending or delivery fails; beyond that the oldest are dropped, counted in
 `getStatus().dropped` and logged once as `stapel.analytics queue full`.
 
-An empty provider list is off: nothing is queued, persisted or identified,
-no anonymous id is created, and a queue an earlier build persisted is
-deleted at start, never replayed. The first provider registered later
-starts from that moment; unregistering the last one drops what was held.
-The consent choice is still kept (it is not identity).
+Register providers at creation when you can. An empty provider list is off:
+nothing new is queued or persisted and no anonymous id is created. Only the
+last `identify` and the last `page` are kept, in memory (not hashed, not
+stored), and replayed on the first `register`, so a provider registered a
+moment after start does not leave the visit anonymous; other calls made
+while off are dropped. A queue an earlier page persisted is left alone (it
+may belong to another tab) and is restored and delivered on the first
+`register`; `purgeWhenOff: true` deletes it at start instead, for apps where
+off also means clear. Unregistering the last provider drops what was held
+and deletes the persisted queue. The consent choice is still kept (it is not
+identity).
 
 Every event carries the subject: `userHash` (after `identify`), `anonId`
 (persisted), `sessionId` (new after 30 minutes idle); `reset()` on sign-out
-forgets the user and rotates both ids (and calls each provider's optional
-`reset`). Calls made while an `identify` is still hashing wait for the hash
-(in call order, stamped with their own time and subject) and carry it; a
-call made before `identify` carries none. A `reset()` before the hash
-settles keeps it off everything after the reset: the identify and the calls
-made between it and the reset stay with the subject they were made under.
-If the hash fails (no WebCrypto), nothing is identified and later calls go
-on without a hash.
+forgets the user and rotates both ids. Calls made while an `identify` is
+still hashing wait for the hash (in call order, stamped with their own time
+and subject, at most `batch.maxQueued` of them; a page hide sends them
+without waiting) and carry it; a call made before `identify` carries none.
+`reset()` is an ordered barrier: each provider receives the identify, the
+events made before the reset, then its optional `reset`, then the events
+after it (a provider still waiting for consent gets the same order later;
+the page-hide beacon is split at the barrier). A stateful adapter can rely
+on that order. Without WebCrypto (`crypto.subtle` exists only in a secure
+context: HTTPS or localhost), or when the digest does not settle within
+2 s, nobody is identified, one development warning says so, and later calls
+go on without a hash.
 
-The user hash is SHA-256 of `<hashSalt>\n<userId>`. It is **pseudonymous,
-not anonymous**: the salt ships in the bundle, so anyone can test a guessed
-id, and a short or sequential id (an integer primary key) is recovered by
-counting. The salt keeps two apps from sharing a hash and keeps one app's
-hash stable across devices; use one stable value per app (changing it
-changes every user's hash). Without `hashSalt` the page origin is used and a
-development warning says so (the origin differs between hosts of one app,
-which splits users). `hashSalt: ""` reproduces the unsalted hash of releases
-before 0.4. For sequential ids, identify with an opaque id your backend
-issues (for example an HMAC of the user id under a server secret). The collector posts to
+The user hash is SHA-256 of the user id, **pseudonymous, not anonymous**:
+anyone can test a guessed id, and a short or sequential id (an integer
+primary key) is recovered by counting. Salting is opt-in: `hashSalt` makes
+it SHA-256 of `hashSalt + userId` (plain concatenation, UTF-8), byte for
+byte the backend's `hash_user_id` with the same `USER_HASH_SALT`, so server
+steps join the same subject. To salt, set the same value on the web
+(`hashSalt`), the backend (`USER_HASH_SALT`) and every mobile client; the
+KMP client has no salt option yet, so do not salt while you have mobile
+clients. Changing the salt changes every user's hash. The salt ships in the
+bundle, so it does not stop guessing; for sequential ids, identify with an
+opaque id your backend issues (for example an HMAC of the user id under a
+server secret). The collector posts to
 `/analytics/api/v1/events` with `anon_id`, `session_id` and `context`.
 
 The facade caps each event name at 20 records per 10 s (`rateLimit`; drops
@@ -318,10 +334,12 @@ test(...scenario(entry, "phone"), async ({ page }) => {
 `act` waits for the record and a settle window after it (`settleMs`, default
 300) and fails on zero or more than one.
 
-`memoryProvider()` keeps `events` (accepted `track` events: `name`, `props`,
-`ts`, plus the envelope `id`, `userHash`, `anonId`, `sessionId`) and `log`
-(every accepted `track`, `page` and `identify` with `kind` and the envelope,
-and each `reset()` as `{ kind: "reset", name: "reset" }`), so a unit test can
+`memoryProvider()` keeps `events` (accepted `track` events at capture time:
+`name`, `props`, `ts`, plus the envelope `id`, `userHash`, `anonId`,
+`sessionId`) and `log` (what a stateful adapter sees, in delivery order:
+every `track`, `page` and `identify` with `kind` and the envelope, and each
+`reset` as `{ kind: "reset", name: "reset" }` where it falls in call order;
+filled on delivery, so after consent and `flush()`), so a unit test can
 assert that an event carried a user hash, or did not. Each `act` / `see` on a bound page
 appends `{scenario, variant, id, kind}` to `build/ui-canon/coverage.jsonl`
 (`STAPEL_UICANON_COVERAGE` overrides).

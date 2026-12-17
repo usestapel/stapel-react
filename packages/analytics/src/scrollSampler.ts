@@ -3,6 +3,12 @@ export const SCROLL_BUCKETS: readonly number[] = [25, 50, 75, 100];
 /** Idle time after the last scroll event that counts as "settled", ms. */
 export const SCROLL_SETTLE_MS = 150;
 /**
+ * The longest momentum (fling) after the person's last input that still
+ * counts as theirs, ms: scrolling keeps the mark open only this long after
+ * the last wheel, touch, key or scrollbar release.
+ */
+export const SCROLL_FLING_MAX_MS = 1500;
+/**
  * The canon's cap on records per container per appearance (§2.4). A percent
  * sampler records each bucket at most once, so it stays at
  * `SCROLL_BUCKETS.length` (4), under this cap by construction; the cap binds
@@ -28,8 +34,9 @@ export interface ScrollSampler {
   observe(position: number, extent: () => number): void;
   /**
    * A position the person did not scroll to (the app scrolled, content moved
-   * it): it becomes the baseline, never a record. A bucket it reaches is not
-   * recorded later either.
+   * it): it becomes the baseline, never a record. A bucket it reaches is
+   * recorded only once the person scrolls back above it and down into it
+   * again.
    */
   rebase(position: number, extent: number): void;
   /** Cancel a pending settle; nothing more is emitted. */
@@ -56,7 +63,10 @@ export function createScrollSampler(
   emit: (sample: ScrollSample) => void,
   settleMs: number = SCROLL_SETTLE_MS
 ): ScrollSampler {
+  /** Buckets at or above this are not recorded: the deepest recorded, or a baseline. */
   let reached = 0;
+  /** The deepest bucket the person's scrolling recorded. */
+  let recorded = 0;
   let deepest = 0;
   let measure: () => number = () => 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -70,18 +80,29 @@ export function createScrollSampler(
     timer = null;
     const bucket = bucketAt(deepest, measure());
     if (bucket <= reached) return;
-    reached = bucket;
+    reached = recorded = bucket;
     emit({ depth: reached, reached_end: reached === 100 });
   };
   return {
     observe(position, extent) {
       if (disposed) return;
+      // The person went back above a baseline: it no longer holds the buckets below.
+      const here = bucketAt(position, extent());
+      if (here < reached && reached > recorded) {
+        reached = Math.max(recorded, here);
+        deepest = position;
+      }
       deepest = Math.max(deepest, position);
       measure = extent;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(settle, settleMs);
     },
     rebase(position, extent) {
+      // The person's scroll ends where the app takes over: settle it first.
+      if (timer !== null) {
+        clearTimeout(timer);
+        settle();
+      }
       reached = Math.max(reached, bucketAt(position, extent));
     },
     dispose() {
@@ -161,17 +182,21 @@ function editable(target: unknown): boolean {
  * (decided once per gesture: a sideways swipe is not this container's
  * scroll), a key that scrolls the axis outside a text field, a press on the
  * scrollbar. The mark lasts one settle window and every scroll inside it
- * extends it (momentum after the finger lifts); a scroll outside it (the app
- * pinned a thread to the bottom, restored a position, content shrank) is
- * not the person's.
+ * extends it (momentum after the finger lifts), up to
+ * {@link SCROLL_FLING_MAX_MS} after the last input; a scroll outside it (the
+ * app pinned a thread to the bottom, restored a position, animated a long
+ * way, content shrank) is not the person's.
  */
 export function createUserScroll(settleMs: number = SCROLL_SETTLE_MS): UserScrollEvents {
   let until = -Infinity;
+  /** The time of the person's last input. */
+  let input = -Infinity;
   let start: Point | null = null;
   let along: boolean | null = null;
   let pressed = false;
   const arm = (): void => {
-    until = Date.now() + settleMs;
+    input = Date.now();
+    until = input + settleMs;
   };
   const release = (event?: { readonly buttons?: number; readonly type?: string }): void => {
     if (event?.type === "pointermove" && event.buttons !== 0) return;
@@ -216,7 +241,7 @@ export function createUserScroll(settleMs: number = SCROLL_SETTLE_MS): UserScrol
     moved() {
       const now = Date.now();
       const user = pressed || along === true || now <= until;
-      if (user) until = now + settleMs;
+      if (user) until = Math.min(now + settleMs, input + SCROLL_FLING_MAX_MS);
       return user;
     },
   };

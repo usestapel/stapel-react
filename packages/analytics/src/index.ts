@@ -55,6 +55,7 @@ export {
   SCROLL_BUCKETS,
   SCROLL_MAX_EVENTS,
   SCROLL_SETTLE_MS,
+  SCROLL_FLING_MAX_MS,
 } from "./scrollSampler.js";
 export type {
   ScrollAnchor,
