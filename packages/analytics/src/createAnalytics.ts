@@ -610,7 +610,6 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
     event: string | AnyEventDef,
     props?: Record<string, unknown>
   ): void {
-    if (!anyOpen()) return;
     const name = typeof event === "string" ? event : event.name;
     // Dev-only: a flow.* emission while a tracked() handler runs = double count
     // (the flow step is already auto-instrumented). frontend-guardrails §3.2.
@@ -630,6 +629,7 @@ export function createAnalytics(options: AnalyticsOptions = {}): Analytics {
         );
       }
     }
+    if (!anyOpen()) return;
     if (registry && !registry.has(name) && !warnedRegistry.has(name)) {
       warnedRegistry.add(name);
       console.warn(
