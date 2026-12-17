@@ -23,11 +23,9 @@
  */
 import {
   defaultPersistStorage,
-  hasIndexedDB,
   idbStorage,
   localStorageAdapter,
   memoryStorage,
-  reachableLocalStorage,
 } from "./storage.js";
 import type { PersistStorage } from "./storage.js";
 import {
@@ -103,13 +101,15 @@ async function decryptValue(key: CryptoKey, blob: EncryptedBlob): Promise<unknow
 }
 
 function backendFor(storage: RepositoryOptions["storage"]): PersistStorage {
-  const area = storage === undefined ? undefined : reachableLocalStorage();
   if (storage === "local") {
-    return area !== undefined ? localStorageAdapter(area) : memoryStorage();
+    return typeof localStorage !== "undefined"
+      ? localStorageAdapter(localStorage)
+      : memoryStorage();
   }
   if (storage === "indexeddb") {
-    if (hasIndexedDB()) return idbStorage();
-    return area !== undefined ? localStorageAdapter(area) : memoryStorage();
+    if (typeof indexedDB !== "undefined") return idbStorage();
+    if (typeof localStorage !== "undefined") return localStorageAdapter(localStorage);
+    return memoryStorage();
   }
   return defaultPersistStorage();
 }

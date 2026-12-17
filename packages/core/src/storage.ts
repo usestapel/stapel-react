@@ -80,17 +80,15 @@ export function reachableLocalStorage(): Storage | undefined {
   }
 }
 
-/** Whether `indexedDB` exists and its getter does not throw (see {@link reachableLocalStorage}). */
-export function hasIndexedDB(): boolean {
-  try {
-    return typeof indexedDB !== "undefined";
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * IndexedDB → localStorage → memory. Where storage exists but is blocked
+ * (the getter throws) this throws too, on purpose: callers that must say
+ * "running unpersisted" (createCatalogStore) learn it here.
+ */
 export function defaultPersistStorage(): PersistStorage {
-  if (hasIndexedDB()) return idbStorage();
-  const area = reachableLocalStorage();
-  return area !== undefined ? localStorageAdapter(area) : memoryStorage();
+  if (typeof indexedDB !== "undefined") return idbStorage();
+  if (typeof localStorage !== "undefined") {
+    return localStorageAdapter(localStorage);
+  }
+  return memoryStorage();
 }
