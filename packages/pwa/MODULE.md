@@ -18,15 +18,21 @@ captures nothing and answers every action with "off" unless `enabled`.
 - **vite/** (`@stapel/pwa/vite`) — `stapelPwa({ manifest, serviceWorker })`:
   emits `manifest.webmanifest` and `sw.js`, injects the head tags under
   Vite's `base`, serves both from the dev server. `sw.js` is the source of
-  `installPushHandlers` plus any `importScripts` the app names (an FCM
-  messaging script, an offline cache); `serviceWorker: false` emits none.
+  `installPushHandlers` plus any `importScripts` the app names (an offline
+  cache; never Firebase's messaging worker, see FCM below); `serviceWorker:
+  false` emits none.
   `enabled: false` turns the plugin into a no-op.
 - **sw/** (`@stapel/pwa/sw`) — `installPushHandlers(self, options)` for an
   app that writes its own worker: `push` → `showNotification` (reads
-  stapel-notifications' `{title, body, data}` and FCM's
-  `{notification, data}`; `data.group` → tag, `data.badge` → app badge),
-  `notificationclick` → focus the window already on that URL, else open it —
-  same-origin URLs only.
+  stapel-notifications' `{title, body, data}` and FCM's web payload
+  `{notification: {title, body, icon, image}, data, fcmOptions: {link}}`;
+  `data.group` → tag, `data.badge` → app badge) and a `{type: "stapel.push"}`
+  message to every open app window; `notificationclick` → the tap target is
+  `data.url`, else `fcmOptions.link`, else `defaultUrl`, same-origin only:
+  focus the window already on that URL, else navigate an open app window
+  there and focus it, else open one. `foreground: "in-app"` skips the system
+  notification while an app window is focused (never where iOS home-screen
+  apps are served: iOS revokes a subscription whose pushes are not shown).
 - **install.ts** — install as a permissions-layer kind, `pwa.install`.
   `captureInstallPrompt` stashes Chromium's `beforeinstallprompt` (and
   suppresses the mini-infobar); `installPath()` is `installed` (standalone),
@@ -37,13 +43,83 @@ captures nothing and answers every action with "off" unless `enabled`.
 - **push.ts** — `subscribePush(registration, vapidKey)`,
   `currentPushSubscription`, `pushTokenSeams({ registration, vapidPublicKey,
   toToken })` → `{ getToken, currentToken }` for notifications-react's
-  `<DeviceRegistration>`, `setAppBadge`.
+  `<DeviceRegistration>` and `useDeviceReport`, `setAppBadge`.
+- **fcm/** (`@stapel/pwa/fcm`) — `fcmTokenSeams({ firebaseConfig, vapidKey,
+  registration })` → `{ getToken, currentToken, toToken, deleteToken,
+  supported }`: the FCM registration token minted against the app's own
+  worker. `firebase` (>=10 <14) is an optional peer, loaded by dynamic
+  `import()` on first use. `getToken` refuses with `NotAllowedError` unless
+  the permission is already granted (the SDK would otherwise prompt from
+  wherever it was called); `currentToken` is null unless the permission is
+  granted and the worker already holds a subscription.
+- **flow.ts** — `pushStep()` (`install` | `ask` | `denied` | `granted` |
+  `unsupported`, never prompts) and `pushFlowError(ending)`, the named
+  rejection `getPushToken` throws.
+- **foreground.ts** — `onForegroundPush(listener)`: the pushes the worker
+  forwards to an open page.
 - **react/** — `<PwaProvider enabled>` and `usePwa()` →
-  `{ install, registration, requestInstall, enablePush }`. `enablePush` is
-  the "push after install" flow: on iOS Safari it runs the install scenario
-  and stops (`needs_install` — web push there needs the home-screen app);
-  elsewhere notifications (rationale → browser prompt) → subscribe → the app's
-  `register(token)`. Every result is data, including `subscribe_failed`.
+  `{ install, registration, requestInstall, enablePush, getPushToken,
+  offerPush }`, and `useOfferPushOnLaunch`. `enablePush` is the "push after
+  install" flow below; every result is data, including `subscribe_failed`.
+  `getPushToken` is the same flow as a token source (`<DeviceRegistration
+  getToken>`), `offerPush` the same flow under the opportunistic
+  `pwa.push.offer` scenario (cooldown after "Not now", "Don't ask again"
+  kept).
+
+## The push flow (the canon)
+
+| Where | What happens |
+|---|---|
+| Desktop browser | after the first meaningful action (not at launch): `offerPush` → our rationale → the browser's prompt from its button → subscribe → register |
+| iOS / iPadOS Safari in a tab | `enablePush` shows the Share → Add to Home Screen instructions and stops: `needs_install` (`PushNeedsInstallError` from `getPushToken`). No web push exists in a Safari tab, so nothing is asked |
+| The installed app launched from the home screen | `useOfferPushOnLaunch({ when: signedIn, … })` on its first launch: our rationale, and its tap opens the browser's prompt (iOS requires the prompt to come from a tap inside the installed app) |
+| Android browser tab with an install prompt | `enablePush` offers installing first (`installFirst`, default on Android only); installed → `installed` (the app's first launch asks); declined or dismissed → the push ask follows. `installFirst: false` where the app offers its native build instead (two installs would get every push twice) |
+| Refused | `pushStep() === "denied"`: the settings screen says where to turn it back on; the device report sends `permission: "denied"` without a token. No repeated browser prompts |
+
+Never an OS prompt without our rationale first: every path above goes
+through the permissions layer, whose "Not now" and "Don't ask again" are
+kept per scenario.
+
+## FCM (the delivery path of stapel-notifications)
+
+What the app supplies:
+
+- the Firebase **web config object** (Project settings → Your apps → Web
+  app) and the **Web Push certificate public key** (Cloud Messaging → Web
+  configuration) — both public, e.g. `VITE_FIREBASE_*` env;
+- the **service worker** `stapelPwa()` emits (`/sw.js`, or under Vite's
+  `base`) and `<PwaProvider enabled>` registers. No
+  `firebase-messaging-sw.js` and no `importScripts` of Firebase: the worker
+  reads FCM's payload itself, and Firebase's worker script would show every
+  push a second time;
+- its **version string** for the device report (`app_version`).
+
+```tsx
+import { fcmTokenSeams } from "@stapel/pwa/fcm";
+import { useDeviceReport } from "@stapel/notifications-react";
+
+const fcm = fcmTokenSeams({
+  firebaseConfig,
+  vapidKey: webPushPublicKey,
+  registration: () => navigator.serviceWorker.ready,
+});
+
+function PushReport(props: { userId: string | null }) {
+  // Reports on sign-in, start, every return to the foreground, permission change.
+  useDeviceReport({ accountKey: props.userId, currentToken: fcm.currentToken, appVersion: APP_VERSION });
+  return null;
+}
+
+// The switch: enablePush's flow, FCM's token.
+// <PushSettingsPane getToken={() => pwa.getPushToken({ vapidPublicKey: webPushPublicKey, toToken: fcm.toToken })}
+//                   currentToken={fcm.currentToken} appVersion={APP_VERSION} />
+```
+
+Firebase 13 marks `getToken` deprecated in favour of `register` +
+`onRegistered` (a Firebase installation id instead of a registration token).
+stapel-notifications sends to registration tokens, so this entry stays on
+`getToken`; the SDK is a seam (`sdk`), so moving to installation ids is a
+change inside `fcm/` once the server accepts them.
 
 ## Opting in
 
@@ -61,21 +137,6 @@ Then `<PwaProvider enabled>` inside `<PermissionsProvider>`, beside a
 `<PermissionsHost />`. (`icons` above must hold a 192 px and a 512 px entry, or
 the builder throws.)
 
-## Backend gap: web push delivery
-
-stapel-notifications registers devices (`POST
-/notifications/api/v1/devices/ {token, platform: "web"}`) but delivers through
-FCM only; it has no VAPID / Web Push (RFC 8030/8291) sender. So today:
-
-- **With FCM:** the app passes `importScripts: ["/firebase-messaging-sw.js"]`
-  to the plugin and `toToken` (the FCM registration token) to `enablePush` /
-  `pushTokenSeams`; the backend's existing sender works, and the worker's push
-  handler reads FCM's shape.
-- **Without FCM:** the default token is the `PushSubscription` JSON. The
-  backend would need a web-push sender (VAPID keys in settings, `pywebpush` or
-  equivalent, the subscription JSON as the device token). Until then a
-  subscription is stored but never pushed to.
-
 ## Capability survey
 
 | Capability | State here |
@@ -84,7 +145,7 @@ FCM only; it has no VAPID / Web Push (RFC 8030/8291) sender. So today:
 | Install prompt (Chromium) / iOS instructions | built (`pwa.install` kind) |
 | Service worker registration | built (`PwaProvider`) |
 | Push handler, notification click routing | built (`installPushHandlers`) |
-| Push subscription | built (`subscribePush`, `pushTokenSeams`) — delivery: see the gap above |
+| Push subscription | built (`subscribePush`, `pushTokenSeams`); FCM tokens via `@stapel/pwa/fcm` |
 | App badge (Badging API) | built (`setAppBadge`, `data.badge` in pushes) |
 | Shortcuts (long-press / right-click menu) | built (manifest `shortcuts`) |
 | Share target (receive shares) | built (manifest `share_target`, checked); the app routes the `action` URL |
@@ -100,8 +161,11 @@ FCM only; it has no VAPID / Web Push (RFC 8030/8291) sender. So today:
 ## What can and cannot be tested
 
 Unit tests (jsdom) cover the builder, the emitted worker (its source text run
-against a fake service-worker scope), the plugin, the install kind on both
-paths and the push flow. A headless Chromium run covers the manifest as the
+against a fake service-worker scope: FCM payload, link routing, forwarding,
+`in-app`), the plugin, the install kind on both paths, the push flow per
+platform (desktop, iOS tab, installed iOS app, Android install-first), the
+offer's persistence, and the FCM seams over a stand-in SDK. Not covered
+anywhere: the real Firebase SDK and real FCM delivery. A headless Chromium run covers the manifest as the
 browser parses it, the worker registering, the install rationale →
 `prompt()`, the notification rationale → `requestPermission`, and a pushed
 message reaching the shipped `sw.js`. iOS Safari (instructions sheet as a

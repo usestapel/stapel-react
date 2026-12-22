@@ -2,4 +2,4 @@
 // (`installPushHandlers(self as unknown as PushHandlerScope, { defaultUrl: "/" })`).
 // The Vite plugin's default `sw.js` is this same function, inlined.
 export { installPushHandlers } from "./handlers.js";
-export type { PushHandlerOptions, PushHandlerScope } from "./handlers.js";
+export type { PushHandlerOptions, PushHandlerScope, PushHandlerWindow } from "./handlers.js";

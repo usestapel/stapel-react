@@ -4,7 +4,7 @@
  * `pwa.install` kind. Without `enabled` (the default) it does none of that:
  * an app opts in, and a flag can turn it off again without a rebuild.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import {
   defineScenario,
@@ -17,6 +17,7 @@ import { pwaI18nBundleEn } from "../i18n/keys.js";
 import {
   captureInstallPrompt,
   installPath,
+  isStandalone,
   PWA_INSTALL_KIND,
   pwaInstallHandler,
   pwaInstallScenario,
@@ -24,6 +25,7 @@ import {
 } from "../install.js";
 import type { InstallPath } from "../install.js";
 import { pushSupported, subscribePush } from "../push.js";
+import { isAndroid, pushFlowError, pushStep } from "../flow.js";
 
 /** Props of {@link PwaProvider}. */
 export interface PwaProviderProps {
@@ -48,6 +50,13 @@ export interface EnablePushOptions {
   readonly scenario?: PermissionScenario;
   /** The install scenario used first where push needs an installed app (iOS). */
   readonly installScenario?: PermissionScenario;
+  /**
+   * Offer installing first where the browser holds an install prompt. Default:
+   * on Android only (§ the flow: the installed app is the better home for
+   * pushes there; declined or dismissed, the flow goes on to the push ask).
+   * Pass false where the app offers its native build instead.
+   */
+  readonly installFirst?: boolean;
 }
 
 /** How {@link PwaBag.enablePush} ended. */
@@ -55,6 +64,8 @@ export type EnablePushResult =
   | { readonly type: "off" }
   /** iOS Safari in a tab: push needs the installed app; the instructions were shown. */
   | { readonly type: "needs_install"; readonly outcome: PermissionOutcome }
+  /** `installFirst`: the person installed the app; its first launch asks for push. */
+  | { readonly type: "installed"; readonly outcome: PermissionOutcome }
   /** The notifications ask did not end in a grant. */
   | { readonly type: "not_granted"; readonly outcome: PermissionOutcome }
   /** No web push here (no PushManager, no service worker, no Notification). */
@@ -74,6 +85,18 @@ export interface PwaBag {
   readonly requestInstall: (scenario?: PermissionScenario) => Promise<PermissionOutcome | null>;
   /** install (where push needs it) → notifications → subscribe → register. */
   readonly enablePush: (options: EnablePushOptions) => Promise<EnablePushResult>;
+  /**
+   * {@link enablePush} as a token source for `<DeviceRegistration getToken>`:
+   * the token, or a rejection named for the ending (`pushFlowError`).
+   */
+  readonly getPushToken: (options: EnablePushOptions) => Promise<string>;
+  /**
+   * {@link enablePush} as an OFFER (scenario `pwa.push.offer`, opportunistic):
+   * "Not now" waits out its cooldown, "Don't ask again" is kept. For the
+   * first meaningful action on a desktop, or the first launch of the
+   * installed app (`useOfferPushOnLaunch`).
+   */
+  readonly offerPush: (options: EnablePushOptions) => Promise<EnablePushResult>;
 }
 
 const PUSH_SCENARIO: PermissionScenario = defineScenario({
@@ -82,12 +105,20 @@ const PUSH_SCENARIO: PermissionScenario = defineScenario({
   purpose: "essential",
 });
 
+const PUSH_OFFER_SCENARIO: PermissionScenario = defineScenario({
+  id: "pwa.push.offer",
+  kind: "notifications",
+  purpose: "opportunistic",
+});
+
 const OFF: PwaBag = {
   enabled: false,
   install: "off",
   registration: null,
   requestInstall: () => Promise.resolve(null),
   enablePush: () => Promise.resolve({ type: "off" }),
+  getPushToken: () => Promise.reject(pushFlowError({ type: "off" })),
+  offerPush: () => Promise.resolve({ type: "off" }),
 };
 
 const PwaContext = createContext<PwaBag>(OFF);
@@ -145,9 +176,14 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
   const enablePush = useCallback(
     async (options: EnablePushOptions): Promise<EnablePushResult> => {
       if (!enabled) return { type: "off" };
-      if (installPath() === "ios") {
+      const path = installPath();
+      if (path === "ios") {
         const outcome = await permissions.request(options.installScenario ?? pwaInstallScenario());
         return { type: "needs_install", outcome };
+      }
+      if (path === "prompt" && (options.installFirst ?? isAndroid())) {
+        const outcome = await permissions.request(options.installScenario ?? pwaInstallScenario());
+        if (outcome.type === "granted") return { type: "installed", outcome };
       }
       const outcome = await permissions.request(options.scenario ?? PUSH_SCENARIO);
       if (outcome.type !== "granted") return { type: "not_granted", outcome };
@@ -170,10 +206,27 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
     [enabled, permissions, registration]
   );
 
+  const getPushToken = useCallback(
+    async (options: EnablePushOptions): Promise<string> => {
+      const result = await enablePush(options);
+      if (result.type === "subscribed") return result.token;
+      throw pushFlowError(result);
+    },
+    [enablePush]
+  );
+
+  const offerPush = useCallback(
+    (options: EnablePushOptions): Promise<EnablePushResult> =>
+      enablePush({ ...options, scenario: options.scenario ?? PUSH_OFFER_SCENARIO }),
+    [enablePush]
+  );
+
   const bag = useMemo<PwaBag>(
     () =>
-      enabled ? { enabled, install: path, registration, requestInstall, enablePush } : OFF,
-    [enabled, path, registration, requestInstall, enablePush]
+      enabled
+        ? { enabled, install: path, registration, requestInstall, enablePush, getPushToken, offerPush }
+        : OFF,
+    [enabled, path, registration, requestInstall, enablePush, getPushToken, offerPush]
   );
   return <PwaContext.Provider value={bag}>{props.children}</PwaContext.Provider>;
 }
@@ -181,4 +234,27 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
 /** The PWA runtime in context (all off outside an enabled `PwaProvider`). */
 export function usePwa(): PwaBag {
   return useContext(PwaContext);
+}
+
+/**
+ * The installed app's first launch: once `when` holds (signed in), and only
+ * when the page runs from the home screen and the browser has not been asked
+ * yet, runs {@link PwaBag.offerPush} — our rationale first, its tap the one
+ * that opens the browser's prompt (iOS requires exactly that), "Not now" and
+ * "Don't ask again" kept by the permissions layer. Once per mount.
+ */
+export function useOfferPushOnLaunch(
+  options: EnablePushOptions & { readonly when: boolean },
+  onResult?: (result: EnablePushResult) => void
+): void {
+  const pwa = usePwa();
+  const [done, setDone] = useState(false);
+  const { when } = options;
+  const latest = useRef({ options, onResult });
+  latest.current = { options, onResult };
+  useEffect(() => {
+    if (done || !when || !pwa.enabled || !isStandalone() || pushStep() !== "ask") return;
+    setDone(true);
+    void pwa.offerPush(latest.current.options).then((result) => latest.current.onResult?.(result));
+  }, [done, when, pwa]);
 }

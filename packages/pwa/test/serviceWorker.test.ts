@@ -9,7 +9,15 @@ import { serviceWorkerSource, stapelPwa } from "../src/vite/index.js";
 
 type Listener = (event: unknown) => void;
 
-function fakeScope(windows: { url: string; focus?: () => Promise<unknown>; navigate?: (u: string) => Promise<unknown> }[] = []) {
+type FakeWindow = {
+  url: string;
+  focused?: boolean;
+  focus?: () => Promise<unknown>;
+  navigate?: (u: string) => Promise<unknown>;
+  postMessage?: (m: unknown) => void;
+};
+
+function fakeScope(windows: FakeWindow[] = []) {
   const listeners = new Map<string, Listener>();
   const scope = {
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
@@ -74,6 +82,83 @@ describe("the emitted service worker", () => {
     expect(focus).toHaveBeenCalled();
     await fire(listeners, "notificationclick", { notification: { close, data: { url: "https://evil.example/x" } } });
     expect(scope.clients.openWindow).toHaveBeenCalledWith("https://app.example/");
+  });
+
+  it("FCM's web payload: the notification's icon and image, and fcmOptions.link as the tap target", async () => {
+    const { scope, listeners } = fakeScope();
+    boot(serviceWorkerSource({ push: { icon: "/icons/192.png" } }), scope);
+    await fire(
+      listeners,
+      "push",
+      pushData({
+        notification: { title: "Outage", body: "Water off", icon: "/icons/alert.png", image: "/img/map.png" },
+        data: { v: "1", badge: "1" },
+        fcmOptions: { link: "https://app.example/news/7" },
+      })
+    );
+    expect(scope.registration.showNotification).toHaveBeenCalledWith("Outage", {
+      body: "Water off",
+      icon: "/icons/alert.png",
+      image: "/img/map.png",
+      data: { url: "https://app.example/news/7" },
+    });
+  });
+
+  it("data.url wins over fcmOptions.link — the server sets the link only for same-origin URLs", async () => {
+    const { scope, listeners } = fakeScope();
+    boot(serviceWorkerSource(), scope);
+    await fire(
+      listeners,
+      "push",
+      pushData({ notification: { title: "T" }, data: { url: "/appeals/3" }, fcmOptions: { link: "https://app.example/x" } })
+    );
+    expect(scope.registration.showNotification).toHaveBeenCalledWith("T", { body: "", data: { url: "/appeals/3" } });
+  });
+
+  it("a tap with no window on the URL navigates an open app window there and focuses it", async () => {
+    const focus = vi.fn(() => Promise.resolve());
+    const navigate = vi.fn(() => Promise.resolve());
+    const { scope, listeners } = fakeScope([{ url: "https://app.example/feed", focus, navigate }]);
+    boot(serviceWorkerSource(), scope);
+    await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: { url: "/polls/4" } } });
+    expect(navigate).toHaveBeenCalledWith("https://app.example/polls/4");
+    expect(focus).toHaveBeenCalled();
+    expect(scope.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it("a cross-origin link, from data.url or from FCM's link, opens the default URL instead", async () => {
+    const { scope, listeners } = fakeScope();
+    boot(serviceWorkerSource({ push: { defaultUrl: "/notifications" } }), scope);
+    await fire(listeners, "push", pushData({ notification: { title: "T" }, fcmOptions: { link: "https://evil.example/" } }));
+    const shown = (scope.registration.showNotification.mock.calls[0] as unknown as [string, { data: { url: string } }])[1];
+    await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: shown.data } });
+    expect(scope.clients.openWindow).toHaveBeenCalledWith("https://app.example/notifications");
+  });
+
+  it("forwards every push to the open windows, and still shows it by default (iOS keeps the subscription)", async () => {
+    const postMessage = vi.fn();
+    const { scope, listeners } = fakeScope([{ url: "https://app.example/", focused: true, postMessage }]);
+    boot(serviceWorkerSource(), scope);
+    await fire(listeners, "push", pushData({ title: "Hi", body: "B", data: { url: "/x", v: "1" } }));
+    expect(postMessage).toHaveBeenCalledWith({
+      type: "stapel.push",
+      push: { title: "Hi", body: "B", url: "/x", data: { url: "/x", v: "1" } },
+    });
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('foreground: "in-app" leaves a focused window to show its own banner', async () => {
+    const postMessage = vi.fn();
+    const focused = fakeScope([{ url: "https://app.example/", focused: true, postMessage }]);
+    boot(serviceWorkerSource({ push: { foreground: "in-app" } }), focused.scope);
+    await fire(focused.listeners, "push", pushData({ title: "Hi" }));
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(focused.scope.registration.showNotification).not.toHaveBeenCalled();
+
+    const background = fakeScope([{ url: "https://app.example/", focused: false, postMessage }]);
+    boot(serviceWorkerSource({ push: { foreground: "in-app" } }), background.scope);
+    await fire(background.listeners, "push", pushData({ title: "Hi" }));
+    expect(background.scope.registration.showNotification).toHaveBeenCalledTimes(1);
   });
 
   it("imports the app's scripts first", () => {
