@@ -470,6 +470,28 @@ spelled identically in `@stapel/reviews-react` and `@stapel/listings-react`;
 the LABEL is this pair's (`chat.start.sign_in`, in all three locales), because
 core floors only `en` and `ru`.
 
+## The composer keymap (package contract)
+
+Every text field in this package that sends a message — the default
+composer's pill and the attach preview's caption — follows
+`@stapel/core/dom`'s composer keymap (`handleComposerKeyDown`; the rule is
+tabled in `@stapel/core`'s README):
+
+- With a hardware keyboard, **Enter sends**; **Ctrl+Enter, ⌘+Enter and
+  Shift+Enter insert a line break at the caret** (over the selection, within
+  `maxLength`, the caret after the break). Alt+Enter is the browser's.
+- An Enter that belongs to an IME composition (`isComposing`, or keyCode 229)
+  is never sent.
+- An empty or whitespace-only draft is never sent (`bag.send()` refuses it and
+  states why).
+- On a touch-only device with the on-screen keyboard up, Enter stays the
+  keyboard's new line and the send disc sends.
+
+The keymap lives in core, not here, because other packages' composers (a
+task's comment box in `@stapel/tasks-react`) obey the same rule and do not
+depend on this pair; it is re-exported from this package's main entry for a
+custom chat composer.
+
 ## Extension seams (frontend-standard §7)
 
 - The client is injected via `<ChatProvider>` / core's `StapelConfigProvider`

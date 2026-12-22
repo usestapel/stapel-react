@@ -4,13 +4,16 @@
  * The mic shows while the field is empty, nothing is staged and nothing is
  * being edited; the send disc takes its place inside the pill as soon as there
  * is something to send. Above the row, in this order: the reply / edit strip,
- * the staged attachments, the voice hint. Enter sends and Shift+Enter breaks a
- * line on a hardware keyboard; an IME mid-composition is never sent.
+ * the staged attachments, the voice hint. Keys follow `@stapel/core/dom`'s
+ * composer keymap: on a hardware keyboard Enter sends and Ctrl/⌘/Shift+Enter
+ * break the line at the caret; a touch-only device with its on-screen keyboard
+ * up keeps Enter as a new line; an IME mid-composition is never sent.
  */
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Input, Typography } from "antd";
 import { useActionGate, useT } from "@stapel/core";
+import { handleComposerKeyDown } from "@stapel/core/dom";
 import type { ChatMessage } from "../api/types.js";
 import type { MessageComposerBag } from "../headless/MessageComposer.js";
 import { useEditMessage } from "../model/moderation.js";
@@ -193,10 +196,7 @@ export function PillComposer(props: PillComposerProps): ReactElement {
                 bag.setValue(event.target.value);
               }}
               onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.shiftKey) return;
-                if (event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                submit();
+                handleComposerKeyDown(event, { onSend: submit, onChange: setValue });
               }}
               placeholder={t(CHAT_I18N_KEYS.composerPlaceholder)}
               aria-label={t(CHAT_I18N_KEYS.composerPlaceholder)}
