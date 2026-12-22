@@ -39,8 +39,9 @@ export interface PwaProviderProps {
   readonly scope?: string;
   /**
    * The app's router: a notification tap on an open window routes here
-   * (`navigate(path)`) instead of opening a new window. Return false for a
-   * path the app cannot route. Absent: a tap opens a new window.
+   * (`navigate(path)`), so the SPA keeps its state. Return false for a path
+   * the app cannot route. Absent, false or throwing: the window navigates to
+   * the tap's URL (a full load) — the tap lands either way.
    */
   readonly onPushOpen?: (path: string) => unknown;
   readonly children?: ReactNode;
@@ -171,13 +172,13 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
     };
   }, [enabled, swUrl, scope]);
 
+  // Always on while enabled: a tap is answered with or without a router.
   const routeTap = useRef(props.onPushOpen);
   routeTap.current = props.onPushOpen;
-  const routes = props.onPushOpen !== undefined;
   useEffect(() => {
-    if (!enabled || !routes) return undefined;
-    return onPushOpen((tapped) => (routeTap.current === undefined ? false : routeTap.current(tapped)));
-  }, [enabled, routes]);
+    if (!enabled) return undefined;
+    return onPushOpen((tapped) => (routeTap.current === undefined ? false : routeTap.current(tapped)), { scope });
+  }, [enabled, scope]);
 
   const path = useSyncExternalStore(subscribeInstall, installPath, (): InstallPath => "unsupported");
 

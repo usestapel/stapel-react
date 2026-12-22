@@ -30,15 +30,12 @@ captures nothing and answers every action with "off" unless `enabled`.
   message to every open app window; `notificationclick` → the tap target is
   `data.url`, else `fcmOptions.link`, else `notification.click_action`, else
   `defaultUrl`; a relative one resolves against the worker's scope (an app
-  under a sub-path), same-origin only. The window already on that URL is
-  focused. Otherwise a window this worker controls is focused FIRST (focus is
-  allowed only right after the tap), then asked to route
-  (`{type: "stapel.push.open", url}` with a reply port) — the SPA keeps its
-  state; no answer within `routeTimeoutMs` (default 800), or no controlled
-  window (a hard reload), opens a new window. An open window is never
-  navigated away. `foreground: "in-app"` skips the system
-  notification while an app window is focused (never where iOS home-screen
-  apps are served: iOS revokes a subscription whose pushes are not shown).
+  under a sub-path); only a same-origin URL inside the worker's scope is
+  used, anything else falls back to the default. A tap spends the click's
+  ONE window interaction exactly once (see "The notification tap" below).
+  `foreground: "in-app"` skips the system notification while an app window
+  is focused (never where iOS home-screen apps are served: iOS revokes a
+  subscription whose pushes are not shown).
 - **install.ts** — install as a permissions-layer kind, `pwa.install`.
   `captureInstallPrompt` stashes Chromium's `beforeinstallprompt` (and
   suppresses the mini-infobar); `installPath()` is `installed` (standalone),
@@ -67,9 +64,12 @@ captures nothing and answers every action with "off" unless `enabled`.
   `unsupported`, never prompts) and `pushFlowError(ending)`, the named
   rejection `getPushToken` throws.
 - **foreground.ts** — `onForegroundPush(listener)`: the pushes the worker
-  forwards to an open page. `onPushOpen(route)`: the tap-route listener —
-  `route(path, url)` gets the same-origin path, returns false for a path the
-  app cannot route; a handled tap is answered, so the worker opens nothing.
+  forwards to an open page. `onPushOpen(route?, { scope? })`: the page's half
+  of a tap — `route(path, url)` (the app's router) gets the path and returns
+  false for a path it cannot route; without a router, or on false or a
+  throw, the page navigates to the URL. Every tap is answered, and the
+  listener asks the worker for a tap it missed on start and on
+  `controllerchange`.
 - **subscribed.ts** — `PUSH_SUBSCRIBED_EVENT` (`"stapel:push-subscribed"`, a
   window `CustomEvent` with `{token}`), dispatched by `enablePush` (and so by
   `offerPush`, `getPushToken`, the launch offer) once the permission is
@@ -77,8 +77,10 @@ captures nothing and answers every action with "off" unless `enabled`.
   notifications-react's `useDeviceReport` listens for it by name and reports
   the token at once (clearing that account's opt-out): neither package
   imports the other.
-- **react/** — `<PwaProvider enabled onPushOpen>` (`onPushOpen`: the app's
-  router, `path => navigate(path)`, wired to the tap-route listener) and
+- **react/** — `<PwaProvider enabled onPushOpen>` (always installs the
+  tap-route listener while enabled; `onPushOpen` is the app's router,
+  `path => navigate(path)` — without it a tap still lands, by a full
+  navigation) and
   `usePwa()` →
   `{ install, registration, requestInstall, enablePush, getPushToken,
   offerPush }`, and `useOfferPushOnLaunch`. `enablePush` is the "push after
@@ -101,6 +103,52 @@ captures nothing and answers every action with "off" unless `enabled`.
 Never an OS prompt without our rationale first: every path above goes
 through the permissions layer, whose "Not now" and "Don't ask again" are
 kept per scenario.
+
+## The notification tap
+
+A browser lets one `notificationclick` spend ONE window interaction:
+Chromium's `WindowClient.focus()` and `clients.openWindow()` draw from the
+same allowance (an `openWindow` after a successful `focus` is refused, "Not
+allowed to open a window"), and Firefox allows it only about a second after
+the click. So nothing here ever opens a window after focusing one, and
+nothing waits on a timer that would need the allowance again.
+
+The worker, on a tap (the target resolved as above):
+
+1. A window already on the target URL → `focus()` it. Done.
+2. Else a window this worker controls (the focused one first) → `focus()` it
+   (the one allowance), keep the route as pending for that window's id, and
+   post it `{type: "stapel.push.open", url, tap}`.
+3. Else (no controlled window: none open, or only a hard-reloaded one) →
+   `openWindow(url)` (the one allowance).
+
+The page (`onPushOpen`, installed by `<PwaProvider enabled>` whether or not
+the app passes a router):
+
+1. On a `stapel.push.open` whose URL is same-origin and inside the scope (any
+   other is ignored): the app's router gets the path; without a router, or
+   when it answers false or throws, `location.assign(url)` — a full
+   navigation, the fallback only. A tap id already handled is not routed
+   again.
+2. It answers `{type: "stapel.push.opened", tap}` (before navigating), and the
+   worker forgets that pending route.
+3. When it starts, and on every `controllerchange`, it posts
+   `{type: "stapel.push.ready"}`; the worker replies with the pending route
+   kept for that window's id — else, when the window changed its id across
+   a navigation, the newest pending route, unless the window that route was
+   meant for still exists — once, and forgets it.
+
+Pending routes live 30 s, at most 8 are kept, and they are kept in Cache
+Storage (cache `stapel-push`, one entry under the worker's scope), so a
+worker stopped between the tap and the page's ready loses nothing; without
+Cache Storage they live in the worker's memory. An app whose worker deletes
+every cache it does not know on `activate` deletes this one too (a route
+pending across a worker update is then lost; the tapped window stays
+focused on its page).
+
+Without `onPushOpen` every tap on an open window is a full page load of the
+link: the app's in-memory state (a half-typed message) is gone. Pass the
+router, `onPushOpen={(path) => navigate(path)}`, and the SPA keeps it.
 
 ## FCM (the delivery path of stapel-notifications)
 
@@ -143,6 +191,8 @@ const fcm = fcmTokenSeams({
 });
 
 // Inside <PermissionsProvider> (with a <PermissionsHost />) and the auth provider.
+// A tap on a notification routes the open app with `navigate`; without
+// onPushOpen it would still land, as a full page load of the link.
 export function PushRuntime(props: { children: ReactNode }) {
   const navigate = useNavigate();
   return (
@@ -202,6 +252,29 @@ stapel-notifications sends to registration tokens, so this entry stays on
 `getToken`; the SDK is a seam (`sdk`), so moving to installation ids is a
 change inside `fcm/` once the server accepts them.
 
+## Security notes
+
+- **Script on the page can forge both page-side signals.** Any script running
+  in the app's origin can `window.dispatchEvent(new CustomEvent(
+  "stapel:push-subscribed", …))` and can dispatch a synthetic `message`
+  event carrying `{type: "stapel.push.open", url}` on
+  `navigator.serviceWorker`. Neither grants anything that script could not
+  do directly: the first makes `useDeviceReport` send this device's own
+  report (it reads the token from `currentToken`, never from the event's
+  `detail`) and clear this account's opt-out — the same as calling
+  `setPushOptedOut(false, account)` and `report()`, both public, under the
+  session the script already rides; the second makes the page route or
+  `location.assign` to a same-origin URL inside the scope (anything else is
+  ignored) — the same as calling the router or `location.assign` itself. The
+  `stapel.push.opened` / `stapel.push.ready` messages a page posts to the
+  worker only clear or read the pending tap route, a same-origin URL inside
+  the scope. A script in the origin is already game over; these signals do
+  not widen it, and a cross-origin frame cannot post to this origin's
+  worker or dispatch on this window.
+- **Push payloads are untrusted.** The tap target is used only when it is
+  same-origin and inside the worker's scope, in the worker and again on the
+  page; a cross-site link in a payload falls back to `defaultUrl`.
+
 ## Opting in
 
 ```ts
@@ -243,16 +316,23 @@ the builder throws.)
 
 Unit tests (jsdom) cover the builder, the emitted worker (its source text run
 against a fake service-worker scope: FCM payload, link routing against the
-scope, focus-then-route with the reply port, the new window when nothing
-answers or nothing is controlled, forwarding, `in-app`), the plugin, the
+scope, forwarding, `in-app`, and the tap against a scope that MODELS the
+window allowance — one `focus`/`openWindow` per click, a second use
+rejects — wired to the real page listener: no path spends it twice, a page
+without a router or whose router refuses navigates, uncontrolled-only opens
+a window, a mid-navigation window gets the route through the ready
+handshake once, pending routes expire, are bounded and survive a worker
+restart through the cache, cross-origin and out-of-scope links are never
+used), the plugin, the
 install kind on both paths, the push flow per platform (desktop, iOS tab,
 installed iOS app, Android install-first), the offer's persistence and its
 once-per-mount latch under StrictMode, the subscribed event, the tap-route
 listener, and the FCM seams over a stand-in SDK (single-flight mint, the
 foreign-key subscription). Not covered anywhere: the real Firebase SDK, real
-FCM delivery, and a real browser's `focus()` / `openWindow()` timing after a
-tap (the 800 ms route wait is below Firefox's one-second popup window, which
-is not verified). A headless Chromium run covers the manifest as the
+FCM delivery, and a real browser's window-interaction rules after a tap
+(the allowance model above is what the browsers document, not a run of
+them), message delivery to a navigating window, and Cache Storage in a
+stopped-and-restarted worker. A headless Chromium run covers the manifest as the
 browser parses it, the worker registering, the install rationale →
 `prompt()`, the notification rationale → `requestPermission`, and a pushed
 message reaching the shipped `sw.js`. iOS Safari (instructions sheet as a

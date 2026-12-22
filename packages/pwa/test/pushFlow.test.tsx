@@ -380,54 +380,126 @@ describe("the subscribed event", () => {
 });
 
 describe("onPushOpen — a tap routed inside the open app", () => {
-  function tap(target: EventTarget, url: string) {
-    const channel = new MessageChannel();
-    const answers: unknown[] = [];
-    channel.port1.onmessage = (event: MessageEvent) => answers.push(event.data);
-    target.dispatchEvent(new MessageEvent("message", { data: { type: PUSH_OPEN_MESSAGE, url }, ports: [channel.port2] }));
-    return {
-      answers: async () => {
-        await new Promise((r) => setTimeout(r, 10));
-        channel.port1.close();
-        return answers;
-      },
-    };
-  }
-
-  it("routes the path and answers the worker; a path the app refuses gets no answer", async () => {
-    const target = new EventTarget();
+  it("routes the path and answers the worker; asks for a missed tap on start", () => {
+    const posted: unknown[] = [];
+    const target = Object.assign(new EventTarget(), { controller: { postMessage: (m: unknown) => posted.push(m) } });
     vi.stubGlobal("navigator", { ...navigator, serviceWorker: target });
     const routed: string[] = [];
     const stop = onPushOpen((path) => {
       routed.push(path);
-      return path !== "/unknown";
     });
-    const first = tap(target, `${window.location.origin}/chat/1?x=2#m`);
-    expect(await first.answers()).toEqual([{ type: "stapel.push.opened" }]);
-    const refused = tap(target, `${window.location.origin}/unknown`);
-    expect(await refused.answers()).toEqual([]);
-    const foreign = tap(target, "https://evil.example/x");
-    expect(await foreign.answers()).toEqual([]);
-    expect(routed).toEqual(["/chat/1?x=2#m", "/unknown"]);
+    expect(posted).toEqual([{ type: "stapel.push.ready" }]);
+    target.dispatchEvent(
+      new MessageEvent("message", { data: { type: PUSH_OPEN_MESSAGE, url: `${window.location.origin}/chat/1?x=2#m`, tap: "t1" } })
+    );
+    expect(routed).toEqual(["/chat/1?x=2#m"]);
+    expect(posted).toEqual([{ type: "stapel.push.ready" }, { type: "stapel.push.opened", tap: "t1" }]);
     stop();
+    target.dispatchEvent(
+      new MessageEvent("message", { data: { type: PUSH_OPEN_MESSAGE, url: `${window.location.origin}/x`, tap: "t2" } })
+    );
+    expect(routed).toHaveLength(1);
+  });
+});
+
+describe("<PwaProvider> always answers a tap", () => {
+  let assign: ReturnType<typeof vi.fn>;
+  let posted: unknown[];
+  let container: EventTarget & { controller: { postMessage: (m: unknown) => void } | null };
+
+  beforeEach(() => {
+    assign = vi.fn();
+    posted = [];
+    const origin = window.location.origin;
+    vi.stubGlobal("location", { href: `${origin}/feed`, origin, assign });
+    const reg = { pushManager: { getSubscription: () => Promise.resolve(null) } };
+    container = Object.assign(new EventTarget(), {
+      register: () => Promise.resolve(reg),
+      ready: Promise.resolve(reg),
+      controller: { postMessage: (m: unknown) => posted.push(m) },
+    });
+    vi.stubGlobal("navigator", { ...navigator, userAgent: DESKTOP, serviceWorker: container });
   });
 
-  it("<PwaProvider onPushOpen> wires the app's router", async () => {
-    const reg = { pushManager: { getSubscription: () => Promise.resolve(null) } };
-    const target = Object.assign(new EventTarget(), { register: () => Promise.resolve(reg), ready: Promise.resolve(reg) });
-    vi.stubGlobal("navigator", { ...navigator, userAgent: DESKTOP, serviceWorker: target });
-    const navigate = vi.fn();
+  function open(url: string, tap = "t1"): void {
+    container.dispatchEvent(new MessageEvent("message", { data: { type: PUSH_OPEN_MESSAGE, url, tap } }));
+  }
+
+  function mountWith(props: { onPushOpen?: (path: string) => unknown; scope?: string }) {
     render(
       <PermissionsProvider permissions={browserPermissions()}>
-        <PwaProvider enabled onPushOpen={navigate}>
+        <PwaProvider enabled {...props}>
           <Probe />
         </PwaProvider>
       </PermissionsProvider>
     );
+  }
+
+  it("without onPushOpen the tap still lands: a real navigation, and the worker is answered", async () => {
+    mountWith({});
     await settle();
-    const opened = tap(target, `${window.location.origin}/polls/4`);
-    expect(await opened.answers()).toEqual([{ type: "stapel.push.opened" }]);
-    expect(navigate).toHaveBeenCalledWith("/polls/4");
+    expect(posted).toContainEqual({ type: "stapel.push.ready" });
+    open(`${window.location.origin}/polls/4`);
+    expect(assign).toHaveBeenCalledWith(`${window.location.origin}/polls/4`);
+    expect(posted).toContainEqual({ type: "stapel.push.opened", tap: "t1" });
+  });
+
+  it("the app's router wins; no navigation", async () => {
+    const navigate = vi.fn();
+    mountWith({ onPushOpen: navigate });
+    await settle();
+    open(`${window.location.origin}/chat/1?x=2#m`);
+    expect(navigate).toHaveBeenCalledWith("/chat/1?x=2#m");
+    expect(assign).not.toHaveBeenCalled();
+    expect(posted).toContainEqual({ type: "stapel.push.opened", tap: "t1" });
+  });
+
+  it("a router that answers false (a path it cannot route) falls back to navigation", async () => {
+    mountWith({ onPushOpen: () => false });
+    await settle();
+    open(`${window.location.origin}/unknown`);
+    expect(assign).toHaveBeenCalledWith(`${window.location.origin}/unknown`);
+  });
+
+  it("a router that throws falls back to navigation too", async () => {
+    mountWith({
+      onPushOpen: () => {
+        throw new Error("no route");
+      },
+    });
+    await settle();
+    open(`${window.location.origin}/x`);
+    expect(assign).toHaveBeenCalledWith(`${window.location.origin}/x`);
+  });
+
+  it("cross-origin and out-of-scope URLs are neither routed nor navigated to", async () => {
+    const navigate = vi.fn();
+    mountWith({ onPushOpen: navigate, scope: "/app/" });
+    await settle();
+    open("https://evil.example/app/x", "t1");
+    open(`${window.location.origin}/admin`, "t2");
+    expect(navigate).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    open(`${window.location.origin}/app/x`, "t3");
+    expect(navigate).toHaveBeenCalledWith("/app/x");
+  });
+
+  it("the same tap delivered twice (the route message and the ready reply) is routed once", async () => {
+    const navigate = vi.fn();
+    mountWith({ onPushOpen: navigate });
+    await settle();
+    open(`${window.location.origin}/polls/4`, "t9");
+    open(`${window.location.origin}/polls/4`, "t9");
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a new worker taking control is asked for a pending route again", async () => {
+    mountWith({});
+    await settle();
+    const before = posted.filter((m) => (m as { type?: string }).type === "stapel.push.ready").length;
+    container.dispatchEvent(new Event("controllerchange"));
+    const after = posted.filter((m) => (m as { type?: string }).type === "stapel.push.ready").length;
+    expect(after).toBe(before + 1);
   });
 });
 

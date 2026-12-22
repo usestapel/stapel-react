@@ -17,15 +17,25 @@
  * (which the server sets only for same-origin links), else
  * `notification.click_action` (where FCM's backend puts the console's link),
  * else `defaultUrl`; a relative one resolves against the worker's scope, and
- * it is opened only when it is same-origin.
+ * only a URL inside the worker's scope is ever used.
  *
- * A tap focuses a window already on that URL. Otherwise it focuses a window
- * this worker controls FIRST (browsers allow focus only right after the tap),
- * then asks the app to route there (`{ type: "stapel.push.open", url }`,
- * answered by `onPushOpen` / `<PwaProvider onPushOpen>`): the SPA keeps its
- * state, a half-typed message included. Without a controlled window, or with
- * no answer within `routeTimeoutMs`, a new window is opened. An open window
- * is never navigated away.
+ * A tap may spend ONE window interaction: `WindowClient.focus()` and
+ * `clients.openWindow()` draw from the same allowance (Chromium refuses the
+ * second; Firefox allows it only about a second after the click). So a tap
+ * does exactly one of: focus a window already on the URL; focus a window
+ * this worker controls and post it the route
+ * (`{ type: "stapel.push.open", url, tap }`); or, with no controlled window,
+ * open one. Never a window after a focus.
+ *
+ * The page runtime (`onPushOpen`, always on under `<PwaProvider enabled>`)
+ * answers every route: the app's router, else a same-origin navigation, then
+ * `{ type: "stapel.push.opened", tap }`. A window that cannot hear the route
+ * now (mid-navigation, reloading, not yet mounted) gets it later: the route
+ * is kept, per window id, for 30 seconds in Cache Storage (so it survives the
+ * worker being stopped), and the page asks for it with
+ * `{ type: "stapel.push.ready" }` when its runtime starts and on
+ * `controllerchange`. A window that changed its id across a navigation gets
+ * the newest route, unless the window it was meant for still exists.
  *
  * Every push is also posted to the app's open windows
  * (`{ type: "stapel.push", push }`, read by `onForegroundPush`), so a page in
@@ -54,8 +64,6 @@ export interface PushHandlerOptions {
    * own banner). Never `"in-app"` where iOS home-screen apps are served.
    */
   readonly foreground?: "notify" | "in-app";
-  /** How long a tap waits for the app to say it routed, before opening a window. Default 800 ms. */
-  readonly routeTimeoutMs?: number;
 }
 
 /** A window of the app, as the worker sees it. */
@@ -65,7 +73,15 @@ export interface PushHandlerWindow {
   readonly focused?: boolean;
   focus?: () => Promise<unknown>;
   navigate?: (url: string) => Promise<unknown>;
-  postMessage?: (message: unknown, transfer?: Transferable[]) => void;
+  postMessage?: (message: unknown) => void;
+}
+
+/** The Cache Storage slice the handlers keep a pending tap route in. */
+export interface PushHandlerCaches {
+  open(name: string): Promise<{
+    match(key: string): Promise<{ json(): Promise<unknown> } | undefined>;
+    put(key: string, response: Response): Promise<void>;
+  }>;
 }
 
 /** The slice of a service worker's global scope the handlers use. */
@@ -79,7 +95,10 @@ export interface PushHandlerScope {
     claim(): Promise<void>;
     matchAll(options?: Record<string, unknown>): Promise<readonly PushHandlerWindow[]>;
     openWindow(url: string): Promise<unknown>;
+    get?(id: string): Promise<PushHandlerWindow | undefined>;
   };
+  /** Where a pending tap route survives the worker being stopped; absent, it is kept in memory. */
+  readonly caches?: PushHandlerCaches;
   readonly location: { readonly origin: string };
   readonly navigator?: {
     setAppBadge?: (n?: number) => Promise<void>;
@@ -99,9 +118,83 @@ interface ClickEventLike extends WaitableEvent {
   readonly notification: { close(): void; readonly data?: { readonly url?: string } | null };
 }
 
+interface MessageEventLike {
+  readonly data: unknown;
+  readonly source?: PushHandlerWindow | null;
+  waitUntil?(promise: Promise<unknown>): void;
+}
+
+/** A tap route not yet answered: the tap, the window it was meant for, the URL, when. */
+interface PendingRoute {
+  readonly tap: string;
+  readonly client: string;
+  readonly url: string;
+  readonly at: number;
+}
+
 /** Registers `push`, `notificationclick` and `activate` handlers on `scope`. */
 export function installPushHandlers(scope: PushHandlerScope, options: PushHandlerOptions = {}): void {
   const defaultUrl = options.defaultUrl ?? "/";
+  const origin = scope.location.origin;
+  const base = typeof scope.registration.scope === "string" && scope.registration.scope !== ""
+    ? scope.registration.scope
+    : `${origin}/`;
+  const routeKey = `${base}__stapel-push-route`;
+  let memory: PendingRoute[] = [];
+  let queue: Promise<unknown> = Promise.resolve();
+  // Read-change-write of the pending routes, one at a time: kept in Cache
+  // Storage (the worker can be stopped between a tap and the page's ready),
+  // in memory where there is none. Entries live 30 s; at most 8 are kept.
+  const pending = <T>(change: (routes: PendingRoute[]) => Promise<[PendingRoute[], T]> | [PendingRoute[], T]): Promise<T> => {
+    const step = queue.then(async () => {
+      let routes: unknown = memory;
+      const store = scope.caches === undefined ? undefined : await scope.caches.open("stapel-push").catch(() => undefined);
+      if (store !== undefined) {
+        try {
+          const hit = await store.match(routeKey);
+          if (hit !== undefined) routes = await hit.json();
+        } catch {
+          /* unreadable: start empty */
+        }
+      }
+      const now = Date.now();
+      const live = (Array.isArray(routes) ? (routes as PendingRoute[]) : []).filter(
+        (r) => typeof r === "object" && r !== null && typeof r.url === "string" && r.at <= now && now - r.at < 30_000
+      );
+      const [next, result] = await change(live);
+      memory = next.slice(-8);
+      if (store !== undefined) await store.put(routeKey, new Response(JSON.stringify(memory))).catch(() => undefined);
+      return result;
+    });
+    queue = step.catch(() => undefined);
+    return step;
+  };
+
+  scope.addEventListener("message", ((event: MessageEventLike) => {
+    const data = event.data as { type?: unknown; tap?: unknown } | null;
+    const source = event.source;
+    if (typeof data !== "object" || data === null) return;
+    let done: Promise<unknown> | undefined;
+    if (data.type === "stapel.push.opened") {
+      done = pending((routes) => [routes.filter((r) => r.tap !== data.tap), undefined]);
+    } else if (data.type === "stapel.push.ready" && source !== null && source !== undefined && typeof source.postMessage === "function") {
+      const id = source.id ?? "";
+      done = pending(async (routes): Promise<[PendingRoute[], PendingRoute | undefined]> => {
+        let route = routes.find((r) => r.client === id);
+        const latest = routes[routes.length - 1];
+        // The window changed its id across a navigation: it gets the newest
+        // route, unless the window that route was meant for is still there.
+        if (route === undefined && latest !== undefined) {
+          const meant = scope.clients.get === undefined ? undefined : await scope.clients.get(latest.client).catch(() => undefined);
+          if (meant === undefined || meant === null) route = latest;
+        }
+        return [routes.filter((r) => r !== route), route];
+      }).then((route) => {
+        if (route !== undefined) source.postMessage?.({ type: "stapel.push.open", url: route.url, tap: route.tap });
+      });
+    }
+    if (done !== undefined) event.waitUntil?.(done.catch(() => undefined));
+  }) as (event: never) => void);
 
   scope.addEventListener("activate", ((event: WaitableEvent) => {
     if (options.claimClients !== false) event.waitUntil(scope.clients.claim());
@@ -171,65 +264,40 @@ export function installPushHandlers(scope: PushHandlerScope, options: PushHandle
 
   scope.addEventListener("notificationclick", ((event: ClickEventLike) => {
     event.notification.close();
-    const origin = scope.location.origin;
-    const base = typeof scope.registration.scope === "string" && scope.registration.scope !== ""
-      ? scope.registration.scope
-      : `${origin}/`;
-    // Same origin only: a push link can never take the app's window to
-    // another site, whatever the payload says.
+    // Same origin and inside the worker's scope only: a push link can never
+    // take the app's window to another site or another app, whatever the
+    // payload says.
     const resolve = (value: unknown): string | null => {
       if (typeof value !== "string" || value === "") return null;
       try {
         const resolved = new URL(value, base);
-        return resolved.origin === origin ? resolved.href : null;
+        return resolved.origin === origin && resolved.href.startsWith(base) ? resolved.href : null;
       } catch {
         return null;
       }
     };
-    const target = resolve(event.notification.data?.url) ?? resolve(defaultUrl) ?? `${origin}/`;
-    const open = (): Promise<unknown> => scope.clients.openWindow(target);
-    const routed = (client: PushHandlerWindow): Promise<boolean> =>
-      new Promise((done) => {
-        if (typeof client.postMessage !== "function" || typeof MessageChannel === "undefined") {
-          done(false);
-          return;
-        }
-        const channel = new MessageChannel();
-        const finish = (ok: boolean): void => {
-          clearTimeout(timer);
-          channel.port1.close();
-          done(ok);
-        };
-        const timer = setTimeout(() => {
-          finish(false);
-        }, options.routeTimeoutMs ?? 800);
-        channel.port1.onmessage = (reply: MessageEvent) => {
-          const answer = reply.data as { type?: unknown } | null;
-          finish(answer !== null && typeof answer === "object" && answer.type === "stapel.push.opened");
-        };
-        try {
-          client.postMessage({ type: "stapel.push.open", url: target }, [channel.port2]);
-        } catch {
-          finish(false);
-        }
-      });
+    const target = resolve(event.notification.data?.url) ?? resolve(defaultUrl) ?? base;
+    // One window interaction per tap: each branch below spends it at most once.
     event.waitUntil(
       Promise.all([
         scope.clients.matchAll({ type: "window", includeUncontrolled: true }),
         scope.clients.matchAll({ type: "window" }),
       ]).then(([windows, controlled]) => {
         const exact = windows.find((w) => w.url === target && typeof w.focus === "function");
-        if (exact?.focus !== undefined) return exact.focus().catch(open);
-        const mine = windows.filter((w) =>
-          controlled.some((c) => c === w || (c.id !== undefined && c.id === w.id))
-        );
-        const client = mine.find((w) => w.focused === true) ?? mine[0];
-        if (client === undefined) return open();
-        const focus = typeof client.focus === "function" ? client.focus().catch(() => undefined) : Promise.resolve();
-        return focus
-          .then(() => routed(client))
-          .then((ok) => (ok ? undefined : open()));
-      })
+        if (exact?.focus !== undefined) return exact.focus();
+        const client = controlled.find((w) => w.focused === true) ?? controlled[0];
+        if (client === undefined) return scope.clients.openWindow(target);
+        const focused = typeof client.focus === "function" ? client.focus().catch(() => undefined) : undefined;
+        const tap = `${String(Date.now())}-${Math.random().toString(36).slice(2)}`;
+        const id = client.id ?? "";
+        const kept = pending((routes) => [
+          [...routes.filter((r) => r.client !== id), { tap, client: id, url: target, at: Date.now() }],
+          undefined,
+        ]);
+        return Promise.all([focused, kept]).then(() => {
+          client.postMessage?.({ type: "stapel.push.open", url: target, tap });
+        });
+      }).catch(() => undefined)
     );
   }) as (event: never) => void);
 }

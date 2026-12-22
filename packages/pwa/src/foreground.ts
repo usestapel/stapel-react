@@ -48,38 +48,84 @@ export function onForegroundPush(listener: (push: ForegroundPush) => void): () =
 /** The message the worker posts when a tap should route an open window. */
 export const PUSH_OPEN_MESSAGE = "stapel.push.open";
 
+/** What {@link onPushOpen} takes besides the router. */
+export interface PushOpenOptions {
+  /**
+   * The service worker's scope (default `"/"`, resolved against the page):
+   * a tap URL outside it is neither routed nor navigated to.
+   */
+  readonly scope?: string;
+}
+
 /**
- * Routes a notification tap inside the open app instead of reloading it:
- * the worker focuses this window and posts the tap's URL; `route` gets its
- * path (`/chat/1?x=2#m`, same origin only) and returns false when it cannot
- * route it. Unanswered, the worker opens a new window, so a tap never does
- * nothing. Returns the unsubscribe. `<PwaProvider onPushOpen>` calls this.
+ * The page's half of a notification tap. The worker focuses this window and
+ * posts the tap's URL; `route` (the app's router) gets its path
+ * (`/chat/1?x=2#m`) and returns false for a path it cannot route. Without a
+ * router, or when it returns false or throws, the page NAVIGATES to the URL
+ * (`location.assign`): the tap always lands, even on a screen with no router.
+ * Every tap is then answered (`stapel.push.opened`), so the worker forgets
+ * it. Only same-origin URLs inside `scope` are taken; a tap delivered twice
+ * is routed once.
+ *
+ * On start, and whenever a new worker takes control, it asks the worker for
+ * a tap this window could not hear (`stapel.push.ready`): one that arrived
+ * mid-navigation or before the app mounted. Returns the unsubscribe.
+ * `<PwaProvider enabled>` calls this, with its `onPushOpen` as the router.
  */
-export function onPushOpen(route: (path: string, url: URL) => unknown): () => void {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return () => undefined;
-  const container = navigator.serviceWorker;
+export function onPushOpen(route?: (path: string, url: URL) => unknown, options: PushOpenOptions = {}): () => void {
+  const container = typeof navigator === "undefined" ? undefined : (navigator.serviceWorker as ServiceWorkerContainer | undefined);
+  if (typeof container?.addEventListener !== "function") return () => undefined;
+  const seen = new Set<string>();
+  const tell = (worker: { postMessage(message: unknown): void } | null | undefined, message: unknown): void => {
+    try {
+      worker?.postMessage(message);
+    } catch {
+      /* the worker is being replaced: its successor asks again on controllerchange */
+    }
+  };
   const handler = (event: MessageEvent): void => {
     const message: unknown = event.data;
     if (typeof message !== "object" || message === null) return;
-    const { type, url } = message as { type?: unknown; url?: unknown };
+    const { type, url, tap } = message as { type?: unknown; url?: unknown; tap?: unknown };
     if (type !== PUSH_OPEN_MESSAGE || typeof url !== "string") return;
     let parsed: URL;
+    let scope: string;
     try {
-      parsed = new URL(url, window.location.href);
+      parsed = new URL(url, location.href);
+      scope = new URL(options.scope ?? "/", location.href).href;
     } catch {
       return;
     }
-    if (parsed.origin !== window.location.origin) return;
-    let handled = false;
-    try {
-      handled = route(`${parsed.pathname}${parsed.search}${parsed.hash}`, parsed) !== false;
-    } catch {
-      handled = false;
+    if (parsed.origin !== location.origin || !parsed.href.startsWith(scope)) return;
+    const key = typeof tap === "string" ? tap : null;
+    const source = event.source as { postMessage?: unknown } | null;
+    const worker = source !== null && typeof source.postMessage === "function"
+      ? (source as unknown as ServiceWorker)
+      : container.controller;
+    // A tap delivered twice (the route message, then the ready reply) is
+    // answered twice and routed once.
+    const fresh = key === null || !seen.has(key);
+    if (key !== null) seen.add(key);
+    let handled = !fresh;
+    if (fresh && route !== undefined) {
+      try {
+        handled = route(`${parsed.pathname}${parsed.search}${parsed.hash}`, parsed) !== false;
+      } catch {
+        handled = false;
+      }
     }
-    if (handled) event.ports[0]?.postMessage({ type: "stapel.push.opened" });
+    tell(worker, { type: "stapel.push.opened", tap: key });
+    if (!handled) location.assign(parsed.href);
+  };
+  const ready = (): void => {
+    tell(container.controller, { type: "stapel.push.ready" });
   };
   container.addEventListener("message", handler);
+  container.addEventListener("controllerchange", ready);
+  container.startMessages?.();
+  ready();
   return () => {
     container.removeEventListener("message", handler);
+    container.removeEventListener("controllerchange", ready);
   };
 }
