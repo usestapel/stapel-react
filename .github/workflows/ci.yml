@@ -8,6 +8,11 @@ on:
 env:
   # Tolerate corepack versions predating the 2025 npm signing-key rotation.
   COREPACK_INTEGRITY_KEYS: "0"
+  # Bound vitest worker forks per package (vitest 3.x reads VITEST_MAX_FORKS,
+  # not VITEST_MAX_WORKERS). With turbo --concurrency=4 on the 4-vCPU runner
+  # that is at most ~8 test processes, instead of 10 tasks x default forks,
+  # which starved the worker RPC ("Timeout calling onTaskUpdate").
+  VITEST_MAX_FORKS: "2"
 
 jobs:
   ci:
@@ -170,7 +175,7 @@ jobs:
         run: corepack pnpm lint:css
 
       - name: Lint, test, build, size
-        run: corepack pnpm turbo run lint test build size
+        run: corepack pnpm turbo run lint test build size --concurrency=4
 
       - name: Headless purity gate (built graph)
         # Every non-skin entry of every package (classification printed): its
