@@ -57,6 +57,7 @@ import {
   pushInstallationId,
   setPushOptedOut,
 } from "../model/deviceReport.js";
+import { deviceReportAccount } from "../model/useDeviceReport.js";
 
 /**
  * What the push switch is allowed to say. Every arm is a state the SERVER (or
@@ -156,6 +157,14 @@ export interface DeviceRegistrationProps {
   deviceId?: string;
   /** The app's version, sent as `app_version` when push is turned on. */
   appVersion?: string;
+  /**
+   * The signed-in account, whose opt-out the switch records (`disable` sets
+   * it once the server let go of this device, `enable` clears it), so the
+   * device report does not register the browser's token again for this
+   * account. Default the account the mounted `useDeviceReport` reports for;
+   * with neither, nothing re-registers the token, so nothing is recorded.
+   */
+  accountKey?: string | null;
   /** The permission now. Default `Notification.permission`; `denied` puts
    * the bag in the `denied` state on mount, before anyone presses anything. */
   permission?: () => PushPermission;
@@ -298,7 +307,8 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
         // read, which this mutation invalidates on success — so a registration
         // that FAILS leaves the switch where it was instead of showing ON with
         // an error underneath it.
-        void setPushOptedOut(false);
+        const account = props.accountKey ?? deviceReportAccount();
+        if (account !== null) void setPushOptedOut(false, account);
         const zone = browserTimezone();
         const locale = browserLocale();
         registerMutation.mutate({
@@ -317,19 +327,26 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
         setBlocked(classifyTokenFailure(thrown));
       }
     );
-  }, [getToken, platform, registerMutation, deviceId, appVersion]);
+  }, [getToken, platform, registerMutation, deviceId, appVersion, props.accountKey]);
 
   const disable = useCallback((): void => {
     setBlocked(null);
-    // The browser keeps its subscription; without this the device report
-    // would register it again at the next start.
-    void setPushOptedOut(true);
+    // The browser keeps its subscription (another account here may use it);
+    // without the opt-out the device report would register it again for
+    // this account at the next start. Recorded once the server let go: a
+    // failed unregister leaves the row, and the report keeps it truthful.
+    const account = props.accountKey ?? deviceReportAccount();
+    const optOut = {
+      onSuccess: () => {
+        if (account !== null) void setPushOptedOut(true, account);
+      },
+    };
     if (thisDevice !== null) {
-      removeMutation.mutate(thisDevice.id);
+      removeMutation.mutate(thisDevice.id, optOut);
       return;
     }
     if (token !== undefined && token !== "") {
-      unregisterMutation.mutate(token);
+      unregisterMutation.mutate(token, optOut);
       return;
     }
     // Neither road exists, so there is nothing honest to do. The bag is in
@@ -337,7 +354,7 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
     // it must never do is what the old skin did: flip the UI off, send
     // nothing, and let the server keep delivering.
     setBlocked("token_unavailable");
-  }, [thisDevice, token, removeMutation, unregisterMutation]);
+  }, [thisDevice, token, removeMutation, unregisterMutation, props.accountKey]);
 
   const remove = useCallback(
     (deviceId: number): void => {

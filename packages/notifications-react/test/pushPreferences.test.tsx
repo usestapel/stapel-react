@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
@@ -21,6 +21,11 @@ import {
   QuietHoursPane,
 } from "../src/default/index.js";
 import { crossesMidnight, quietHoursValid } from "../src/model/quietHours.js";
+import { pushOptedOut, setPushOptedOut } from "../src/model/deviceReport.js";
+import { useDeviceReport } from "../src/model/useDeviceReport.js";
+import { useNotificationPreferences } from "../src/model/inbox.js";
+import { notificationsQueryKeys } from "../src/model/queryKeys.js";
+import { notificationsI18nBundleRu } from "../src/i18n/ru.js";
 
 const BASE = "https://notifications.stapel.test/notifications/api/v1";
 const DEVICE = "install-0123456789abcdef";
@@ -357,5 +362,243 @@ describe("<CategorySwitches/>", () => {
     fireEvent.click(within(rows[0] as HTMLElement).getByRole("switch"));
     await waitFor(() => expect(screen.getByTestId("categories-error")).toBeDefined());
     expect(within(screen.getAllByTestId("category-row")[0] as HTMLElement).getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+// ── the switch and the device report: the per-account opt-out ────────────────
+
+describe("the switch records the opt-out for its account", () => {
+  const ACCOUNT = "switch-account";
+
+  it("off sets it once the server let go; a failed off does not", async () => {
+    await setPushOptedOut(false, ACCOUNT);
+    serveDevices([row({ id: 9, device_id: DEVICE })]);
+    let status = 500;
+    server.use(
+      http.delete(`${BASE}/devices/by-id/:id/`, () =>
+        status === 204
+          ? new HttpResponse(null, { status: 204 })
+          : HttpResponse.json({ localizable_error: "stapel.http.500", error: "x", params: {} }, { status })
+      )
+    );
+    render(
+      wrap(
+        <PushNotificationToggle
+          accountKey={ACCOUNT}
+          deviceId={DEVICE}
+          getToken={() => Promise.resolve("tok")}
+          currentToken={() => Promise.resolve("tok")}
+        />
+      )
+    );
+    await waitFor(() => expect(screen.getByTestId("push-state").textContent).toBe("On for this device"));
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.getByTestId("push-error")).toBeDefined());
+    expect(await pushOptedOut(ACCOUNT)).toBe(false);
+    status = 204;
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(async () => expect(await pushOptedOut(ACCOUNT)).toBe(true));
+    expect(await pushOptedOut("another-account")).toBe(false);
+  });
+
+  it("off, then on again: the opt-out is cleared and a rotated token is reported", async () => {
+    await setPushOptedOut(true, ACCOUNT);
+    serveDevices([]);
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`${BASE}/devices/`, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ token: "x", platform: "web" }, { status: 201 });
+      })
+    );
+    render(
+      wrap(
+        <PushNotificationToggle
+          accountKey={ACCOUNT}
+          deviceId={DEVICE}
+          getToken={() => Promise.resolve("fresh")}
+          currentToken={() => Promise.resolve(null)}
+        />
+      )
+    );
+    await waitFor(() => expect(screen.getByTestId("push-state").textContent).toBe("Off for this device"));
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await waitFor(async () => expect(await pushOptedOut(ACCOUNT)).toBe(false));
+    cleanup();
+    // The browser later rotates the token: the report registers it.
+    renderHook(
+      () =>
+        useDeviceReport({
+          accountKey: ACCOUNT,
+          currentToken: () => Promise.resolve("rotated"),
+          permission: () => "granted",
+          deviceId: DEVICE,
+          sessionKey: () => null,
+        }),
+      { wrapper: (props: { children: ReactNode }) => wrap(props.children) }
+    );
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ token: "rotated", device_id: DEVICE });
+  });
+
+  it("turning push on resends without a zone the server refuses", async () => {
+    serveDevices([]);
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`${BASE}/devices/`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return "timezone" in body
+          ? HttpResponse.json({ localizable_error: "error.400.invalid_timezone", error: "x", params: {} }, { status: 400 })
+          : HttpResponse.json({ token: "fresh", platform: "web" }, { status: 201 });
+      })
+    );
+    render(wrap(<PushNotificationToggle deviceId={DEVICE} getToken={() => Promise.resolve("fresh")} currentToken={() => Promise.resolve(null)} />));
+    await waitFor(() => expect(screen.getByTestId("push-state").textContent).toBe("Off for this device"));
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ token: "fresh", device_id: DEVICE });
+    expect(bodies[1]).not.toHaveProperty("timezone");
+    expect(screen.queryByTestId("push-error")).toBeNull();
+  });
+
+  it("a token row that reported denied is OFF even while the provider still takes it", async () => {
+    serveDevices([row({ id: 7, device_id: DEVICE, permission: "denied", is_active: true })]);
+    render(wrap(<PushNotificationToggle deviceId={DEVICE} getToken={() => Promise.resolve("t")} currentToken={() => Promise.resolve("t")} />));
+    await waitFor(() => expect(screen.getByTestId("push-state").textContent).toBe("Off for this device"));
+  });
+});
+
+describe("quiet hours, more", () => {
+  it("a disabled window with equal times can be saved (that is how a stored empty window is switched off)", () => {
+    expect(quietHoursValid({ enabled: false, start: "22:00", end: "22:00" })).toBe(true);
+    expect(quietHoursValid({ enabled: true, start: "22:00", end: "22:00" })).toBe(false);
+    expect(quietHoursValid({ enabled: false, start: "25:00", end: "22:00" })).toBe(false);
+  });
+
+  it("a refetch reseeds an untouched draft; an edited draft is kept", async () => {
+    let stored = { enabled: true, start: "22:00", end: "07:00", timezone: null };
+    server.use(http.get(`${BASE}/preferences/`, () => HttpResponse.json(preferences(stored))));
+    let refetch: () => void = () => undefined;
+    function Refetcher() {
+      const query = useNotificationPreferences();
+      refetch = () => {
+        void query.refetch();
+      };
+      return null;
+    }
+    render(
+      wrap(
+        <>
+          <Refetcher />
+          <QuietHoursPane deviceTimezone="Europe/Madrid" />
+        </>
+      )
+    );
+    await screen.findByTestId("quiet-switch");
+    stored = { ...stored, start: "21:00" };
+    act(() => {
+      refetch();
+    });
+    await waitFor(() => expect((screen.getByTestId("quiet-start") as HTMLInputElement).value).toBe("21:00"));
+    fireEvent.change(screen.getByTestId("quiet-end"), { target: { value: "06:00" } });
+    stored = { ...stored, start: "20:00" };
+    act(() => {
+      refetch();
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect((screen.getByTestId("quiet-start") as HTMLInputElement).value).toBe("21:00");
+    expect((screen.getByTestId("quiet-end") as HTMLInputElement).value).toBe("06:00");
+  });
+
+  it("switching off a stored window of equal times is allowed", async () => {
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.get(`${BASE}/preferences/`, () =>
+        HttpResponse.json(preferences({ enabled: true, start: "22:00", end: "22:00", timezone: null }))
+      ),
+      http.patch(`${BASE}/preferences/`, async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(preferences({ ...(patched.quiet_hours as object) }));
+      })
+    );
+    render(wrap(<QuietHoursPane deviceTimezone="Europe/Madrid" />));
+    await screen.findByTestId("quiet-switch");
+    fireEvent.click(screen.getByTestId("quiet-switch"));
+    expect(screen.getByTestId("quiet-save-gate").getAttribute("data-stapel-gated")).not.toBe("blocked");
+    fireEvent.click(screen.getByTestId("quiet-save"));
+    await waitFor(() => expect(patched).toEqual({ quiet_hours: { enabled: false, start: "22:00", end: "22:00", timezone: null } }));
+  });
+
+  it("a save moves the window in every cached scope, not only the unscoped one", async () => {
+    server.use(
+      http.get(`${BASE}/preferences/`, ({ request }) => {
+        const scope = new URL(request.url).searchParams.get("scope_key");
+        return HttpResponse.json({ ...preferences({ enabled: false, start: "22:00", end: "07:00", timezone: null }), scope_key: scope });
+      }),
+      http.patch(`${BASE}/preferences/`, async ({ request }) => {
+        const patch = (await request.json()) as { quiet_hours: object };
+        return HttpResponse.json(preferences({ ...patch.quiet_hours }));
+      })
+    );
+    function ScopedStart() {
+      const query = useNotificationPreferences("team-1");
+      return <span data-testid="scoped-start">{query.isSuccess ? query.data.quiet_hours.start : ""}</span>;
+    }
+    render(
+      wrap(
+        <>
+          <ScopedStart />
+          <QuietHoursPane deviceTimezone="Europe/Madrid" />
+        </>
+      )
+    );
+    await waitFor(() => expect(screen.getByTestId("scoped-start").textContent).toBe("22:00"));
+    fireEvent.click(screen.getByTestId("quiet-switch"));
+    fireEvent.change(screen.getByTestId("quiet-start"), { target: { value: "23:00" } });
+    fireEvent.click(screen.getByTestId("quiet-save"));
+    await waitFor(() => expect(screen.getByTestId("scoped-start").textContent).toBe("23:00"));
+    expect(notificationsQueryKeys.preferencesAll()).toEqual(["notifications", "preferences"]);
+  });
+});
+
+describe("<CategorySwitches/> — two rows at once", () => {
+  it("each pressed row keeps its own spinner until its own answer", async () => {
+    const answers: (() => void)[] = [];
+    const all = [
+      ...CATEGORIES,
+      { category: "announcements", title_key: "settings.notifications.announcements", mandatory: false, channels: [{ channel: "push", enabled: true, default: true }] },
+    ];
+    server.use(
+      http.get(`${BASE}/preferences/`, () => HttpResponse.json(preferences({ enabled: false, start: "22:00", end: "07:00" }, all))),
+      http.patch(`${BASE}/preferences/`, async () => {
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return HttpResponse.json(preferences({ enabled: false, start: "22:00", end: "07:00" }, all));
+      })
+    );
+    render(wrap(<CategorySwitches />));
+    const rows = await screen.findAllByTestId("category-row");
+    const loading = (r: HTMLElement) => within(r).getByRole("switch").className.includes("ant-switch-loading");
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole("switch"));
+    fireEvent.click(within(rows[2] as HTMLElement).getByRole("switch"));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(loading(rows[0] as HTMLElement)).toBe(true);
+    expect(loading(rows[2] as HTMLElement)).toBe(true);
+    answers[1]?.();
+    await waitFor(() => expect(loading(screen.getAllByTestId("category-row")[2] as HTMLElement)).toBe(false));
+    expect(loading(screen.getAllByTestId("category-row")[0] as HTMLElement)).toBe(true);
+    answers[0]?.();
+    await waitFor(() => expect(loading(screen.getAllByTestId("category-row")[0] as HTMLElement)).toBe(false));
+  });
+});
+
+describe("the Russian copy", () => {
+  it("says push notifications, a permission not yet asked, and how to enter the times", () => {
+    expect(notificationsI18nBundleRu["notifications.categories.subtitle"]).toContain("push-уведомления по ней приходить не будут");
+    expect(notificationsI18nBundleRu["notifications.devices.permission_unknown"]).toBe("Разрешение не запрошено");
+    expect(notificationsI18nBundleRu["notifications.quiet.invalid"]).toBe(
+      "Укажите время начала и окончания в формате ЧЧ:ММ; они должны различаться."
+    );
   });
 });

@@ -57,6 +57,9 @@ export interface PushNotificationToggleProps {
   appVersion?: string;
   /** The permission now (default `Notification.permission`). */
   permission?: () => PushPermission;
+  /** The signed-in account whose opt-out the switch records (default the
+   * account `useDeviceReport` reports for). */
+  accountKey?: string | null;
   /** `false` where the host knows push cannot work here at all. */
   supported?: boolean;
   /** Draw the heading above the control. `false` inside a pane that already
@@ -86,6 +89,7 @@ export function PushNotificationToggle(
         {...(props.deviceId !== undefined ? { deviceId: props.deviceId } : {})}
         {...(props.appVersion !== undefined ? { appVersion: props.appVersion } : {})}
         {...(props.permission !== undefined ? { permission: props.permission } : {})}
+        {...(props.accountKey !== undefined ? { accountKey: props.accountKey } : {})}
       >
         {(bag) => <PushToggleBody bag={bag} heading={props.heading ?? true} />}
       </DeviceRegistration>

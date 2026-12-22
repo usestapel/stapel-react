@@ -18,6 +18,8 @@ export type Schemas = components["schemas"];
 
 /** POST /devices/ request body — register a push token. */
 export type DeviceTokenRequest = Schemas["DeviceTokenRequest"];
+/** POST /devices/unregister/ body — exactly one of `token` / `device_id`. */
+export type DeviceUnregisterRequest = Schemas["DeviceUnregisterRequest"];
 /** POST /devices/ 201 body — the registered token echoed back. */
 export type DeviceTokenResponse = Schemas["DeviceTokenResponse"];
 /**
@@ -108,6 +110,21 @@ export interface DeviceStateFields {
   /** The app version the device last reported. */
   readonly app_version?: string | null;
 }
+
+type HandWrittenUntilGenerated<Missing extends true> = Missing;
+
+/**
+ * Compiles only while the generated schema lacks the 0.35 device fields.
+ * The pin bump that brings them breaks the build here: delete
+ * {@link DeviceStateFields}, alias the generated fields, and delete this.
+ */
+export type DeviceStateFieldsPendingPin = HandWrittenUntilGenerated<
+  "permission" extends keyof Schemas["DeviceListItemResponse"]
+    ? false
+    : "permission" extends keyof Schemas["DeviceTokenRequest"]
+      ? false
+      : true
+>;
 
 /**
  * `POST devices/` as a device REPORT: the registration plus the device's

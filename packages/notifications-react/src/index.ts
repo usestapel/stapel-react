@@ -26,6 +26,7 @@ export type {
   DeviceListItem,
   DeviceTokenRequest,
   DeviceTokenResponse,
+  DeviceUnregisterRequest,
   FeedItem,
   FeedReadRequest,
   FeedReadResponse,
@@ -157,6 +158,7 @@ export {
   createDeviceReporter,
   deviceReportBody,
   browserTimezone,
+  usableTimezone,
   browserLocale,
   browserNotificationPermission,
   pushInstallationId,
@@ -173,8 +175,12 @@ export type {
   DeviceReporterOptions,
   ReportStorage,
 } from "./model/deviceReport.js";
-export { useDeviceReport } from "./model/useDeviceReport.js";
-export type { UseDeviceReportOptions, DeviceReportHandle } from "./model/useDeviceReport.js";
+export { useDeviceReport, PUSH_SUBSCRIBED_EVENT } from "./model/useDeviceReport.js";
+export type {
+  UseDeviceReportOptions,
+  DeviceReportHandle,
+  DeviceUnregisterOutcome,
+} from "./model/useDeviceReport.js";
 // the quiet-hours window as a draft
 export {
   isClockTime,

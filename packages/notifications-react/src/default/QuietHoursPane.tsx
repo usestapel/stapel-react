@@ -15,7 +15,9 @@
  * Reads and writes go through the headless hooks
  * (`useNotificationPreferences`, `useUpdateNotificationPreferences`); the
  * draft is local until Save, and the PATCH answer replaces the cache, so what
- * the pane shows after a save is the server's word, not the draft's.
+ * the pane shows after a save is the server's word, not the draft's. A
+ * refetch (another tab saved) reseeds an untouched draft; an edited one is
+ * kept, and Save then writes what the person sees.
  */
 import { useState } from "react";
 import type { ReactElement } from "react";
@@ -52,7 +54,12 @@ function QuietHoursForm(props: {
   const t = useT();
   const update = useUpdateNotificationPreferences();
   const [draft, setDraft] = useState<QuietHours>(props.saved);
+  const [seed, setSeed] = useState<QuietHours>(props.saved);
   const [savedOnce, setSavedOnce] = useState(false);
+  if (!sameQuietHours(seed, props.saved)) {
+    setSeed(props.saved);
+    if (sameQuietHours(draft, seed)) setDraft(props.saved);
+  }
   const valid = quietHoursValid(draft);
   const changed = !sameQuietHours(draft, props.saved);
   const zone = draft.timezone ?? null;

@@ -109,7 +109,7 @@ export const notificationsI18nBundleRu: I18nDictionary = {
   "notifications.devices.permission_denied":
     "Уведомления запрещены",
   "notifications.devices.permission_unknown":
-    "Разрешение не дано",
+    "Разрешение не запрошено",
   "notifications.devices.version":
     "Версия {version}",
   "notifications.quiet.title":
@@ -139,11 +139,11 @@ export const notificationsI18nBundleRu: I18nDictionary = {
   "notifications.quiet.unchanged":
     "Пока ничего не изменилось.",
   "notifications.quiet.invalid":
-    "Введите оба времени в формате ЧЧ:ММ, и пусть они различаются.",
+    "Укажите время начала и окончания в формате ЧЧ:ММ; они должны различаться.",
   "notifications.categories.title":
     "О чём уведомлять",
   "notifications.categories.subtitle":
-    "Если выключить категорию, push по ней приходить не будут. В списке уведомлений они останутся.",
+    "Если выключить категорию, push-уведомления по ней приходить не будут. В списке уведомлений они останутся.",
   "notifications.categories.mandatory":
     "Всегда включено: это касается вашего аккаунта",
   "notifications.categories.empty":

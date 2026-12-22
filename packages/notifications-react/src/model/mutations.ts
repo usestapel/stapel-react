@@ -14,6 +14,7 @@ import type {
 import { useNotificationsApi } from "./context.js";
 import { notificationsQueryKeys } from "./queryKeys.js";
 import { markReadLocally } from "./feedCache.js";
+import { sendDroppingRefusedFields } from "./deviceReport.js";
 import type { FeedCache } from "./feedCache.js";
 
 /**
@@ -57,7 +58,10 @@ export function useRegisterDevice(): UseMutationResult<
     mutationFn: (vars) =>
       vars.state === undefined
         ? api.registerDevice(vars.token, vars.platform)
-        : api.reportDevice({ ...vars.state, token: vars.token, platform: vars.platform }),
+        : sendDroppingRefusedFields(
+            (body) => api.reportDevice(body),
+            { ...vars.state, token: vars.token, platform: vars.platform }
+          ).then((done) => done.response),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: notificationsQueryKeys.devices(),

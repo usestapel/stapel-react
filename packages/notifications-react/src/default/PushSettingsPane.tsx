@@ -40,6 +40,9 @@ export interface PushSettingsPaneProps {
   appVersion?: string;
   /** The permission now (default `Notification.permission`). */
   permission?: () => PushPermission;
+  /** The signed-in account whose opt-out the switch records (default the
+   * account `useDeviceReport` reports for). */
+  accountKey?: string | null;
   surface?: SkinSurface;
   mode?: "light" | "dark";
 }
@@ -65,6 +68,7 @@ export function PushSettingsPane(props: PushSettingsPaneProps): ReactElement {
         {...(props.deviceId !== undefined ? { deviceId: props.deviceId } : {})}
         {...(props.appVersion !== undefined ? { appVersion: props.appVersion } : {})}
         {...(props.permission !== undefined ? { permission: props.permission } : {})}
+        {...(props.accountKey !== undefined ? { accountKey: props.accountKey } : {})}
       >
         {(bag) => (
           <Flex vertical gap={spacing[6]}>

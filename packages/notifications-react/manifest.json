@@ -199,6 +199,10 @@
           "notifications",
           "preferences",
           "{…}"
+        ],
+        [
+          "notifications",
+          "preferences"
         ]
       ]
     }
@@ -796,6 +800,7 @@
       "NotificationFeed",
       "NotificationsProvider",
       "NotificationsRuntimeContext",
+      "PUSH_SUBSCRIBED_EVENT",
       "applyInboxArrival",
       "applyInboxReadSignal",
       "applyReadSignal",
@@ -840,6 +845,7 @@
       "toFlowError",
       "tokenFingerprint",
       "unreadCountOf",
+      "usableTimezone",
       "useDeviceReport",
       "useDevices",
       "useFeedDelivery",
@@ -878,6 +884,8 @@
       "DeviceStateFields",
       "DeviceTokenRequest",
       "DeviceTokenResponse",
+      "DeviceUnregisterOutcome",
+      "DeviceUnregisterRequest",
       "FeedCache",
       "FeedDelivery",
       "FeedDeliveryMode",

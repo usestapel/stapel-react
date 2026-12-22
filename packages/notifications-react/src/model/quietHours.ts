@@ -18,9 +18,14 @@ export function crossesMidnight(window: Pick<QuietHours, "start" | "end">): bool
   return isClockTime(window.start) && isClockTime(window.end) && window.end < window.start;
 }
 
-/** True when the draft can be saved: both times valid and different. */
-export function quietHoursValid(window: Pick<QuietHours, "start" | "end">): boolean {
-  return isClockTime(window.start) && isClockTime(window.end) && window.start !== window.end;
+/**
+ * True when the draft can be saved. An enabled window needs both times valid
+ * and different; a disabled one only needs times the server can store (equal
+ * times are fine — that is how a stored empty window gets switched off).
+ */
+export function quietHoursValid(window: Pick<QuietHours, "start" | "end"> & { readonly enabled?: boolean }): boolean {
+  if (!isClockTime(window.start) || !isClockTime(window.end)) return false;
+  return window.enabled === false || window.start !== window.end;
 }
 
 /** True when two windows say the same thing (`timezone` undefined counts as null). */

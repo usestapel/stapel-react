@@ -9,23 +9,31 @@
  * that is only as true as the reports are regular, so the reporter:
  *
  * - reports on every trigger the host wires (sign-in, start, return to the
- *   foreground, a permission change, a rotated token);
+ *   foreground, a permission change, a rotated token). The first `start` of
+ *   a page load, `sign_in`, `manual` and `retry` are always sent;
  * - retries a failed report with backoff (10 s, 30 s, 2 min by default), then
  *   waits for the next trigger;
- * - skips the request when the report is byte-identical to the last one the
- *   server acknowledged for this account, less than `freshForMs` ago — the
- *   refresh after that window is what keeps `last_seen` moving;
+ * - skips a foreground or permission report that is byte-identical to the
+ *   last one the server acknowledged for this account, installation and
+ *   session, less than `freshForMs` ago — the refresh after that window is
+ *   what keeps `last_seen` moving;
  * - reports `permission: "denied"` WITHOUT a token when the person blocked
  *   notifications, so the account can tell "installed but silent" from gone;
- * - treats a client error (4xx) as final for that exact report: a 0.34 server
- *   answers the tokenless report with 400 `{"token": [...]}`, and retrying it
- *   would only be a request storm nobody can see.
+ * - drops a `timezone` or `locale` the server refuses (400
+ *   `invalid_timezone` / `invalid_locale`), resends at once without it, and
+ *   never sends that value again;
+ * - settles a refusal (no retry until the report changes or goes stale) only
+ *   where retrying cannot help: a 400 on the tokenless report or on `token`
+ *   (a 0.34 server answers the tokenless report so), a 403 (a guest
+ *   session), and a 404/405/410 (no device registry on this server). Any
+ *   other 4xx is retried on the same backoff and then waits for the next
+ *   trigger, so a refused token is never taken for a registered one.
  *
  * Pure TypeScript: the React hook (`useDeviceReport`) wires the triggers, and
  * a host without React can drive {@link createDeviceReporter} itself.
  */
 import { createRepository, toStapelApiError } from "@stapel/core";
-import type { Repository } from "@stapel/core";
+import type { Repository, StapelApiError } from "@stapel/core";
 import type { DeviceReportRequest, Platform, PushPermission } from "../api/types.js";
 
 /** What this device holds now. */
@@ -35,7 +43,10 @@ export interface DeviceSnapshot {
   readonly permission: PushPermission;
 }
 
-/** Why a report was made. `sign_in` and `manual` ignore the freshness window. */
+/**
+ * Why a report was made. `sign_in`, `manual`, `retry` and the first `start`
+ * of a page load are sent even when fresh.
+ */
 export type DeviceReportTrigger =
   | "start"
   | "sign_in"
@@ -53,16 +64,28 @@ export type DeviceReportOutcome =
   | { readonly type: "fresh" }
   /** Nothing to report: no token and no refusal (push never enabled here, or turned off). */
   | { readonly type: "nothing" }
-  /** The server refused this exact report (4xx); it is not retried until something changes. */
-  | { readonly type: "refused"; readonly status: number }
+  /**
+   * The server refused this report (4xx). `settled`: retrying cannot help, so
+   * the same report is not sent again until it changes or goes stale. Not
+   * settled: retried after `retryIn` ms, null when the backoff is spent (the
+   * next trigger sends it again).
+   */
+  | {
+      readonly type: "refused";
+      readonly status: number;
+      readonly code: string;
+      readonly settled: boolean;
+      readonly retryIn: number | null;
+    }
   /** A transient failure; `retryIn` ms until the next attempt, null when the backoff is spent. */
   | { readonly type: "failed"; readonly status: number; readonly retryIn: number | null }
-  /** The reporter was disposed. */
+  /** The reporter was disposed, or drained for a sign-out. */
   | { readonly type: "stopped" };
 
 /**
- * Where the installation id, the last acknowledgement and the switch's
- * opt-out are kept: the `get`/`set`/`del` slice of core's `Repository`.
+ * Where the installation id, the last acknowledgement, the values the server
+ * refused and the switch's opt-out are kept: the `get`/`set`/`del` slice of
+ * core's `Repository`.
  */
 export type ReportStorage = Pick<Repository<unknown>, "get" | "set" | "del">;
 
@@ -74,6 +97,12 @@ export interface DeviceReporterOptions {
   readonly snapshot: () => Promise<DeviceSnapshot>;
   /** The signed-in account: acknowledgements are remembered per account. */
   readonly accountKey: string;
+  /**
+   * The session the report runs under (the access token's `sid`, say), or
+   * null when it cannot be told. A new session never finds the previous
+   * session's acknowledgement fresh.
+   */
+  readonly sessionKey?: () => string | null | undefined | Promise<string | null | undefined>;
   /** This installation's id. Default {@link pushInstallationId} over `storage`. */
   readonly deviceId?: string;
   /** Default `"web"`. */
@@ -101,7 +130,17 @@ export interface DeviceReporter {
   report(trigger: DeviceReportTrigger): Promise<DeviceReportOutcome>;
   /** Forgets the remembered acknowledgement, so the next report is sent. */
   forget(): Promise<void>;
-  /** Stops: cancels a pending retry; later reports answer `stopped`. */
+  /**
+   * Stops taking reports (they answer `stopped`), cancels a pending retry,
+   * and resolves once the report in flight has settled — so a request sent
+   * after it (an unregister) cannot be overtaken by a report.
+   */
+  drain(): Promise<void>;
+  /** Takes reports again after {@link drain} (a sign-out that did not happen). */
+  resume(): void;
+  /** The installation id the reports carry. */
+  installationId(): Promise<string>;
+  /** Stops for good: cancels a pending retry; later reports answer `stopped`. */
   dispose(): void;
 }
 
@@ -111,6 +150,7 @@ export const DEVICE_REPORT_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000,
 const ACK_KEY = "report";
 const DEVICE_ID_KEY = "device_id";
 const OPT_OUT_KEY = "opt_out";
+const REJECTED_KEY = "rejected";
 
 let sharedStorage: ReportStorage | null = null;
 
@@ -118,7 +158,8 @@ let sharedStorage: ReportStorage | null = null;
  * The default store: an app-scope `localStorage` repository
  * (`stapel:repo:notifications.push:*`). App scope because an installation id
  * must outlive a sign-out — the next account on this browser is the same
- * installation; acknowledgements carry their account, so they cannot leak.
+ * installation; acknowledgements and opt-outs carry their account, so they
+ * cannot leak.
  */
 export function pushStorage(): ReportStorage {
   sharedStorage ??= createRepository<unknown>("notifications.push", { scope: "app", storage: "local" });
@@ -143,11 +184,21 @@ async function safeSet(storage: ReportStorage | null, key: string, value: unknow
   }
 }
 
+/** Zone names an engine answers when it cannot map the OS zone. */
+const PLACEHOLDER_ZONES: ReadonlySet<string> = new Set(["Etc/Unknown", "Factory", "Unknown"]);
+
+/** A zone worth sending: a non-empty IANA-shaped name, not a placeholder. */
+export function usableTimezone(zone: string | undefined): string | undefined {
+  if (typeof zone !== "string") return undefined;
+  const trimmed = zone.trim();
+  if (trimmed === "" || trimmed.length > 64 || PLACEHOLDER_ZONES.has(trimmed)) return undefined;
+  return trimmed;
+}
+
 /** The browser's IANA zone, or undefined when the engine cannot say. */
 export function browserTimezone(): string | undefined {
   try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return typeof zone === "string" && zone !== "" && zone.length <= 64 ? zone : undefined;
+    return usableTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
   } catch {
     return undefined;
   }
@@ -184,7 +235,9 @@ let memoryId: string | null = null;
  * This installation's stable id: generated once, kept in {@link pushStorage},
  * sent as `device_id`. A new token from the same installation then refreshes
  * its row instead of adding one, and a tokenless `denied` report has a row to
- * land on. Where nothing can be stored the id lives for the page.
+ * land on. Where nothing can be stored (a private window that refuses
+ * `localStorage`) the id lives for the page: every load is a new
+ * installation, and its tokenless rows stay until the server prunes them.
  */
 export async function pushInstallationId(storage: ReportStorage | null = pushStorage()): Promise<string> {
   const held = await safeGet(storage, DEVICE_ID_KEY);
@@ -197,17 +250,25 @@ export async function pushInstallationId(storage: ReportStorage | null = pushSto
   return fresh;
 }
 
-/** True after the person turned push off on this device (the switch). */
-export async function pushOptedOut(storage: ReportStorage | null = pushStorage()): Promise<boolean> {
-  return (await safeGet(storage, OPT_OUT_KEY)) === true;
+const optOutKey = (accountKey: string): string => `${OPT_OUT_KEY}:${accountKey}`;
+
+/** True after this account turned push off on this device (the switch). */
+export async function pushOptedOut(accountKey: string, storage: ReportStorage | null = pushStorage()): Promise<boolean> {
+  return (await safeGet(storage, optOutKey(accountKey))) === true;
 }
 
 /**
- * Records the switch: off keeps the device report from registering again a
- * token the browser still holds; on clears it.
+ * Records the switch for one account on this device: off keeps the device
+ * report from registering again a token the browser still holds (the token
+ * belongs to the browser, so another account here keeps receiving); on
+ * clears it.
  */
-export async function setPushOptedOut(value: boolean, storage: ReportStorage | null = pushStorage()): Promise<void> {
-  await safeSet(storage, OPT_OUT_KEY, value ? true : undefined);
+export async function setPushOptedOut(
+  value: boolean,
+  accountKey: string,
+  storage: ReportStorage | null = pushStorage()
+): Promise<void> {
+  await safeSet(storage, optOutKey(accountKey), value ? true : undefined);
 }
 
 /**
@@ -227,15 +288,59 @@ export function deviceReportBody(
   const token = snapshot.token !== null && snapshot.token !== "" ? snapshot.token : null;
   if (token === null && snapshot.permission !== "denied") return null;
   const appVersion = fields.appVersion?.slice(0, 64);
+  const timezone = usableTimezone(fields.timezone);
   return {
     platform: fields.platform,
     ...(token !== null ? { token } : {}),
     device_id: fields.deviceId,
     permission: snapshot.permission,
-    ...(fields.timezone !== undefined ? { timezone: fields.timezone } : {}),
-    ...(fields.locale !== undefined ? { locale: fields.locale } : {}),
+    ...(timezone !== undefined ? { timezone } : {}),
+    ...(fields.locale !== undefined && fields.locale !== "" ? { locale: fields.locale } : {}),
     ...(appVersion !== undefined && appVersion !== "" ? { app_version: appVersion } : {}),
   };
+}
+
+/** The state field a 400 refused, read from its code. */
+function refusedField(error: StapelApiError): "timezone" | "locale" | null {
+  if (error.code === "error.400.invalid_timezone") return "timezone";
+  if (error.code === "error.400.invalid_locale") return "locale";
+  return null;
+}
+
+/** The values the server refused, so they are never sent again. */
+export interface RefusedDeviceFields {
+  readonly timezone?: string;
+  readonly locale?: string;
+}
+
+/**
+ * Sends `body`; a 400 that refuses its `timezone` or `locale` drops that
+ * field and sends again at once (each at most once). Resolves with the body
+ * the server took and its answer; rejects with the last error. `onRefused`
+ * hears every value dropped.
+ */
+export async function sendDroppingRefusedFields<
+  T extends { readonly timezone?: string | null; readonly locale?: string | null },
+  R,
+>(
+  send: (body: T) => Promise<R>,
+  body: T,
+  onRefused?: (field: "timezone" | "locale", value: string) => void
+): Promise<{ readonly body: T; readonly response: R }> {
+  let current = body;
+  for (;;) {
+    try {
+      const response = await send(current);
+      return { body: current, response };
+    } catch (thrown) {
+      const field = refusedField(toStapelApiError(thrown));
+      const value = field === null ? undefined : current[field];
+      if (field === null || typeof value !== "string") throw thrown;
+      onRefused?.(field, value);
+      const { [field]: _dropped, ...rest } = current;
+      current = rest as T;
+    }
+  }
 }
 
 /** Statuses worth retrying: the transport (0), timeouts, rate limits, the server's own faults. */
@@ -243,15 +348,29 @@ function transient(status: number): boolean {
   return status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
+/** Does this refusal name the `token` field (DRF's field error, raw or enveloped)? */
+function namesToken(error: StapelApiError): boolean {
+  if (error.params.field === "token") return true;
+  const body: unknown = error.body;
+  return typeof body === "object" && body !== null && "token" in body;
+}
+
 /**
- * Statuses that refuse THIS report (its body), so the same report is not sent
- * again until it changes or goes stale. A session refusal is not among them:
- * the next trigger, under a refreshed session, may succeed.
+ * Is a refusal SETTLED (not worth retrying until the report changes or goes
+ * stale)? Only where no retry of the same body can succeed: the token field
+ * itself (or the tokenless report an older server cannot take), a guest
+ * session, or a server without the device registry.
  */
-const SETTLING: ReadonlySet<number> = new Set([400, 404, 409, 410, 413, 422]);
+function settles(status: number, error: StapelApiError, body: DeviceReportRequest): boolean {
+  if (status === 400 || status === 413 || status === 422) {
+    return body.token === undefined || body.token === null || namesToken(error);
+  }
+  return status === 403 || status === 404 || status === 405 || status === 410;
+}
 
 interface Ack {
   readonly account: string;
+  readonly session: string;
   readonly key: string;
   readonly at: number;
 }
@@ -260,11 +379,28 @@ async function readAck(storage: ReportStorage | null): Promise<Ack | null> {
   const raw = await safeGet(storage, ACK_KEY);
   if (typeof raw !== "object" || raw === null) return null;
   const parsed = raw as Partial<Ack>;
-  if (typeof parsed.account === "string" && typeof parsed.key === "string" && typeof parsed.at === "number") {
-    return { account: parsed.account, key: parsed.key, at: parsed.at };
+  if (
+    typeof parsed.account === "string" &&
+    typeof parsed.key === "string" &&
+    typeof parsed.at === "number"
+  ) {
+    return { account: parsed.account, session: typeof parsed.session === "string" ? parsed.session : "", key: parsed.key, at: parsed.at };
   }
   return null;
 }
+
+async function readRefused(storage: ReportStorage | null): Promise<RefusedDeviceFields> {
+  const raw = await safeGet(storage, REJECTED_KEY);
+  if (typeof raw !== "object" || raw === null) return {};
+  const parsed = raw as Record<string, unknown>;
+  return {
+    ...(typeof parsed.timezone === "string" ? { timezone: parsed.timezone } : {}),
+    ...(typeof parsed.locale === "string" ? { locale: parsed.locale } : {}),
+  };
+}
+
+/** The `start` reports already sent in this page load (account, installation, session). */
+const startedThisLoad = new Set<string>();
 
 /** The reporter. */
 export function createDeviceReporter(options: DeviceReporterOptions): DeviceReporter {
@@ -277,25 +413,58 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
   const readLocale = options.locale ?? browserLocale;
 
   let memoryAck: Ack | null = null;
-  let deviceId: string | undefined;
+  let memoryRefused: RefusedDeviceFields | null = null;
+  let deviceId: Promise<string> | undefined;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  let drained = false;
   let chain: Promise<unknown> = Promise.resolve();
 
+  const stopped = (): boolean => disposed || drained;
+  const installationId = (): Promise<string> => {
+    deviceId ??= options.deviceId !== undefined ? Promise.resolve(options.deviceId) : pushInstallationId(storage);
+    return deviceId;
+  };
+  const session = async (): Promise<string> => {
+    try {
+      return (await options.sessionKey?.()) ?? "";
+    } catch {
+      return "";
+    }
+  };
   const lastAck = async (): Promise<Ack | null> => (storage === null ? memoryAck : readAck(storage));
-  const remember = async (key: string): Promise<void> => {
-    const ack: Ack = { account: options.accountKey, key, at: now() };
+  const remember = async (key: string, sessionKey: string): Promise<void> => {
+    const ack: Ack = { account: options.accountKey, session: sessionKey, key, at: now() };
     memoryAck = ack;
     await safeSet(storage, ACK_KEY, ack);
+  };
+  const refused = async (): Promise<RefusedDeviceFields> => {
+    memoryRefused ??= await readRefused(storage);
+    return memoryRefused;
+  };
+  const rememberRefused = async (field: "timezone" | "locale", value: string): Promise<void> => {
+    memoryRefused = { ...(await refused()), [field]: value };
+    await safeSet(storage, REJECTED_KEY, memoryRefused);
   };
   const cancelRetry = (): void => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
+  const scheduleRetry = (): number | null => {
+    const delay = attempt < delays.length ? (delays[attempt] ?? null) : null;
+    attempt += 1;
+    if (delay !== null && !stopped()) {
+      timer = setTimeout(() => {
+        timer = null;
+        void run("retry");
+      }, delay);
+    }
+    return delay;
+  };
 
   async function once(trigger: DeviceReportTrigger): Promise<DeviceReportOutcome> {
-    if (disposed) return { type: "stopped" };
+    if (stopped()) return { type: "stopped" };
     if (trigger !== "retry") attempt = 0;
     cancelRetry();
     let snapshot: DeviceSnapshot;
@@ -306,50 +475,69 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
       // still known — the permission — rather than nothing.
       snapshot = { token: null, permission: browserNotificationPermission() };
     }
-    if (disposed) return { type: "stopped" };
-    deviceId ??= options.deviceId ?? (await pushInstallationId(storage));
+    const id = await installationId();
+    const skip = await refused();
+    const zone = usableTimezone(readZone());
+    const tag = readLocale();
     const body = deviceReportBody(snapshot, {
       platform,
-      deviceId,
+      deviceId: id,
       appVersion: options.appVersion,
-      timezone: readZone(),
-      locale: readLocale(),
+      timezone: zone !== undefined && zone !== skip.timezone ? zone : undefined,
+      locale: tag !== undefined && tag !== skip.locale ? tag : undefined,
     });
     if (body === null) return { type: "nothing" };
+    const sessionKey = await session();
+    const startKey = `${options.accountKey}\u0000${id}\u0000${sessionKey}`;
+    const forced =
+      trigger === "sign_in" ||
+      trigger === "manual" ||
+      trigger === "retry" ||
+      (trigger === "start" && !startedThisLoad.has(startKey));
     const key = JSON.stringify(body);
     const ack = await lastAck();
-    const forced = trigger === "sign_in" || trigger === "manual";
+    const at = now();
     if (
       !forced &&
       ack !== null &&
       ack.account === options.accountKey &&
+      ack.session === sessionKey &&
       ack.key === key &&
-      now() - ack.at < freshFor
+      at >= ack.at &&
+      at - ack.at < freshFor
     ) {
       return { type: "fresh" };
     }
+    // Disposed or drained while the snapshot was read: nothing goes out.
+    if (stopped()) return { type: "stopped" };
+    if (trigger === "start") startedThisLoad.add(startKey);
+    let sent: DeviceReportRequest = body;
+    const dropped: ["timezone" | "locale", string][] = [];
+    let failure: StapelApiError | null = null;
     try {
-      await options.send(body);
+      sent = (
+        await sendDroppingRefusedFields(options.send, body, (field, value) => {
+          dropped.push([field, value]);
+          const { [field]: _gone, ...rest } = sent;
+          sent = rest;
+        })
+      ).body;
     } catch (thrown) {
-      const status = toStapelApiError(thrown).status;
-      if (SETTLING.has(status)) {
-        await remember(key);
-        return { type: "refused", status };
+      failure = toStapelApiError(thrown);
+    }
+    for (const [field, value] of dropped) await rememberRefused(field, value);
+    if (failure !== null) {
+      const status = failure.status;
+      if (transient(status)) return { type: "failed", status, retryIn: scheduleRetry() };
+      if (settles(status, failure, sent)) {
+        await remember(JSON.stringify(sent), sessionKey);
+        return { type: "refused", status, code: failure.code, settled: true, retryIn: null };
       }
-      if (!transient(status)) return { type: "refused", status };
-      const delay = attempt < delays.length ? (delays[attempt] ?? null) : null;
-      attempt += 1;
-      if (delay !== null && !disposed) {
-        timer = setTimeout(() => {
-          timer = null;
-          void run("retry");
-        }, delay);
-      }
-      return { type: "failed", status, retryIn: delay };
+      return { type: "refused", status, code: failure.code, settled: false, retryIn: scheduleRetry() };
     }
     attempt = 0;
-    await remember(key);
-    return { type: "sent", report: body };
+    await remember(JSON.stringify(sent), sessionKey);
+    return { type: "sent", report: sent };
   }
 
   function run(trigger: DeviceReportTrigger): Promise<DeviceReportOutcome> {
@@ -369,6 +557,15 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
       memoryAck = null;
       await safeSet(storage, ACK_KEY, undefined);
     },
+    drain: async () => {
+      drained = true;
+      cancelRetry();
+      await chain;
+    },
+    resume: () => {
+      drained = false;
+    },
+    installationId,
     dispose: () => {
       disposed = true;
       cancelRetry();

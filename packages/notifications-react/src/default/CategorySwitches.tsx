@@ -88,7 +88,7 @@ export function CategorySwitches(props: CategorySwitchesProps = {}): ReactElemen
   const channel = props.channel ?? "push";
   const query = useNotificationPreferences(props.scopeKey);
   const update = useUpdateNotificationPreferences();
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
   const state = loadStateFromQuery(query);
 
   return (
@@ -125,20 +125,25 @@ export function CategorySwitches(props: CategorySwitchesProps = {}): ReactElemen
                     key={category.category}
                     category={category}
                     channel={channel}
-                    pending={update.isPending && pending === category.category}
+                    pending={pending.has(category.category)}
                     onChange={(enabled) => {
-                      setPending(category.category);
-                      update.mutate(
-                        {
-                          switches: [{ category: category.category, channel, enabled }],
+                      const name = category.category;
+                      setPending((current) => new Set(current).add(name));
+                      // mutateAsync settles every call; mutate's per-call
+                      // callbacks fire for the latest one only.
+                      void update
+                        .mutateAsync({
+                          switches: [{ category: name, channel, enabled }],
                           ...(props.scopeKey !== undefined ? { scope_key: props.scopeKey } : {}),
-                        },
-                        {
-                          onSettled: () => {
-                            setPending(null);
-                          },
-                        }
-                      );
+                        })
+                        .catch(() => undefined)
+                        .finally(() => {
+                          setPending((current) => {
+                            const next = new Set(current);
+                            next.delete(name);
+                            return next;
+                          });
+                        });
                     }}
                   />
                 ))}
