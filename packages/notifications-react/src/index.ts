@@ -165,6 +165,7 @@ export {
   setPushOptedOut,
   DEVICE_REPORT_FRESH_MS,
   DEVICE_REPORT_RETRY_DELAYS_MS,
+  DEVICE_REFUSED_FIELD_MS,
 } from "./model/deviceReport.js";
 export type {
   DeviceSnapshot,

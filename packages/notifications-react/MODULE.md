@@ -127,14 +127,18 @@ the most recently seen device. `useDeviceReport` is that client:
 - **A refused zone or locale** (400 `error.400.invalid_timezone` /
   `invalid_locale` — a zone newer than the server's tzdata) is dropped and
   the report is sent again at once without it; that value is remembered and
-  never sent again (the switch's registration does the same).
+  not sent again for seven days (`DEVICE_REFUSED_FIELD_MS`) or until
+  `appVersion` changes, whichever comes first — a server update may have
+  learned the zone (the switch's registration drops it the same way).
 - **Settled refusals** — not sent again until the report changes or goes
   stale, outcome `refused` with `settled: true`: a 400/413/422 on the
   tokenless report or naming `token` (a 0.34 server's `{"token": [...]}`), a
   403 (a guest session), a 404/405/410 (no device registry on this server).
-- **Any other 4xx** on a token report is NOT an acknowledgement: retried on
-  the backoff below (`refused`, `settled: false`, `retryIn`), then sent again
-  at the next trigger. A refused token never reads as a registered one.
+- **Any other 4xx** on a token report is NOT an acknowledgement: retried
+  once, after the first backoff step (`refused`, `settled: false`,
+  `retryIn`; `retryIn: null` on that retry), then sent again at the next
+  trigger — a hopeless refusal does not walk the whole backoff. A refused
+  token never reads as a registered one.
 - **Retry** on a transport failure, 408, 425, 429 or 5xx: after 10 s, 30 s,
   2 min, then at the next trigger. A new trigger replaces a pending retry; a
   retry is sent even when fresh.
@@ -147,9 +151,11 @@ the most recently seen device. `useDeviceReport` is that client:
 - **Nothing** is sent with no token and no refusal (push never enabled
   here), or after this account turned the switch off (`setPushOptedOut(true,
   account)`, per account: another account on this browser keeps reporting).
-  `<DeviceRegistration>`'s `disable` sets it once the server let go of the
-  row (a failed unregister leaves it unset, and the report keeps the row
-  truthful); `enable` and the subscribed event clear it.
+  `<DeviceRegistration>`'s `disable` sets it BEFORE asking the server to
+  let go of the row, after letting the report in flight land, so no report
+  can re-register the row between the removal and the opt-out; a failed
+  removal restores the previous value (the row is still there, and the
+  report keeps it truthful). `enable` and the subscribed event clear it.
 - **Sign-out**: `await report.unregister()` BEFORE signing out (it needs the
   session). It stops the reports and waits for the one in flight (so it
   cannot land after the unregister and re-create the row), sends
@@ -160,8 +166,13 @@ the most recently seen device. `useDeviceReport` is that client:
   server's `device_not_found`, forgets the acknowledgement and, with
   `deleteToken`, deletes the token at the provider. It answers `removed` /
   `absent` / `failed` and never rejects. The reports stay stopped; a
-  sign-out that is cancelled or fails calls `report.resume()`. The server
-  also drops session-bound rows when the session ends.
+  sign-out that is cancelled or fails calls `report.resume()`. Forgetting
+  it is silent in production (this browser stops reporting for the account
+  until the next page load), so in development the hook logs one
+  `console.warn` the first time a trigger is answered `stopped` more than
+  five seconds after `unregister()` while it is still mounted for the same
+  account (the grace covers the sign-out request itself). The server also
+  drops session-bound rows when the session ends.
 - **Stable options**: the seams, `retryDelaysMs` and `storage` are read
   through a ref when the reporter is built for an account, so inline arrows
   and literals do not rebuild it (a rebuild would drop a pending retry).
@@ -200,6 +211,8 @@ const fcm = fcmTokenSeams({
 });
 
 // Inside <PermissionsProvider> (with a <PermissionsHost />) and the auth provider.
+// A tap on a notification routes the open app with `navigate`; without
+// onPushOpen it would still land, as a full page load of the link.
 export function PushRuntime(props: { children: ReactNode }) {
   const navigate = useNavigate();
   return (
@@ -245,6 +258,14 @@ export function NotificationSettings() {
   );
 }
 ```
+
+**Security note.** Any script on the page can dispatch
+`stapel:push-subscribed`. It grants nothing that script could not do
+already: the hook ignores the event's `detail` (the token is read from
+`currentToken`), so the event only makes this device send its own report
+and clears this account's opt-out — what the public `setPushOptedOut(false,
+account)` and `report()` do, under the session that script already rides.
+`@stapel/pwa`'s MODULE.md covers the tap-route messages the same way.
 
 The device fields are the generated ones (contract pin stapel-notifications
 0.35.0); `DeviceReportRequest` only narrows `platform`. A 0.34 server

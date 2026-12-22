@@ -21,13 +21,15 @@
  *   notifications, so the account can tell "installed but silent" from gone;
  * - drops a `timezone` or `locale` the server refuses (400
  *   `invalid_timezone` / `invalid_locale`), resends at once without it, and
- *   never sends that value again;
+ *   does not send that value again for seven days or until `appVersion`
+ *   changes (a server update may have learned the zone);
  * - settles a refusal (no retry until the report changes or goes stale) only
  *   where retrying cannot help: a 400 on the tokenless report or on `token`
  *   (a 0.34 server answers the tokenless report so), a 403 (a guest
  *   session), and a 404/405/410 (no device registry on this server). Any
- *   other 4xx is retried on the same backoff and then waits for the next
- *   trigger, so a refused token is never taken for a registered one.
+ *   other 4xx is retried once (the first backoff step) and then waits for
+ *   the next trigger, so a refused token is never taken for a registered
+ *   one and a hopeless refusal does not walk the whole backoff.
  *
  * Pure TypeScript: the React hook (`useDeviceReport`) wires the triggers, and
  * a host without React can drive {@link createDeviceReporter} itself.
@@ -67,8 +69,8 @@ export type DeviceReportOutcome =
   /**
    * The server refused this report (4xx). `settled`: retrying cannot help, so
    * the same report is not sent again until it changes or goes stale. Not
-   * settled: retried after `retryIn` ms, null when the backoff is spent (the
-   * next trigger sends it again).
+   * settled: retried once after `retryIn` ms; null on that retry (the next
+   * trigger sends it again).
    */
   | {
       readonly type: "refused";
@@ -138,6 +140,8 @@ export interface DeviceReporter {
   drain(): Promise<void>;
   /** Takes reports again after {@link drain} (a sign-out that did not happen). */
   resume(): void;
+  /** Resolves once the report in flight, if any, has settled; stops nothing. */
+  settled(): Promise<void>;
   /** The installation id the reports carry. */
   installationId(): Promise<string>;
   /** Stops for good: cancels a pending retry; later reports answer `stopped`. */
@@ -307,11 +311,14 @@ function refusedField(error: StapelApiError): "timezone" | "locale" | null {
   return null;
 }
 
-/** The values the server refused, so they are never sent again. */
+/** The values the server refused, not sent again while remembered. */
 export interface RefusedDeviceFields {
   readonly timezone?: string;
   readonly locale?: string;
 }
+
+/** How long a refused zone or locale is remembered (unless the app version changes first). */
+export const DEVICE_REFUSED_FIELD_MS: number = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Sends `body`; a 400 that refuses its `timezone` or `locale` drops that
@@ -389,14 +396,26 @@ async function readAck(storage: ReportStorage | null): Promise<Ack | null> {
   return null;
 }
 
-async function readRefused(storage: ReportStorage | null): Promise<RefusedDeviceFields> {
+/** A refused value as stored: when it was refused, and under which app version. */
+interface RefusedEntry {
+  readonly value: string;
+  readonly at: number;
+  readonly app: string;
+}
+
+type RefusedStore = Partial<Record<"timezone" | "locale", RefusedEntry>>;
+
+async function readRefused(storage: ReportStorage | null): Promise<RefusedStore> {
   const raw = await safeGet(storage, REJECTED_KEY);
   if (typeof raw !== "object" || raw === null) return {};
-  const parsed = raw as Record<string, unknown>;
-  return {
-    ...(typeof parsed.timezone === "string" ? { timezone: parsed.timezone } : {}),
-    ...(typeof parsed.locale === "string" ? { locale: parsed.locale } : {}),
-  };
+  const out: { timezone?: RefusedEntry; locale?: RefusedEntry } = {};
+  for (const field of ["timezone", "locale"] as const) {
+    const entry = (raw as Record<string, unknown>)[field] as Partial<RefusedEntry> | null | undefined;
+    if (typeof entry?.value === "string" && typeof entry.at === "number" && typeof entry.app === "string") {
+      out[field] = { value: entry.value, at: entry.at, app: entry.app };
+    }
+  }
+  return out;
 }
 
 /** The `start` reports already sent in this page load (account, installation, session). */
@@ -413,7 +432,8 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
   const readLocale = options.locale ?? browserLocale;
 
   let memoryAck: Ack | null = null;
-  let memoryRefused: RefusedDeviceFields | null = null;
+  let memoryRefused: RefusedStore | null = null;
+  const app = options.appVersion?.slice(0, 64) ?? "";
   let deviceId: Promise<string> | undefined;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -439,12 +459,22 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
     memoryAck = ack;
     await safeSet(storage, ACK_KEY, ack);
   };
+  // A refused value is kept out for seven days, or until the app version
+  // changes, whichever comes first; a stamp from the future (the clock went
+  // back) is no longer trusted.
   const refused = async (): Promise<RefusedDeviceFields> => {
     memoryRefused ??= await readRefused(storage);
-    return memoryRefused;
+    const at = now();
+    const live = (entry: RefusedEntry | undefined): string | undefined =>
+      entry !== undefined && entry.app === app && entry.at <= at && at - entry.at < DEVICE_REFUSED_FIELD_MS
+        ? entry.value
+        : undefined;
+    const timezone = live(memoryRefused.timezone);
+    const locale = live(memoryRefused.locale);
+    return { ...(timezone !== undefined ? { timezone } : {}), ...(locale !== undefined ? { locale } : {}) };
   };
   const rememberRefused = async (field: "timezone" | "locale", value: string): Promise<void> => {
-    memoryRefused = { ...(await refused()), [field]: value };
+    memoryRefused = { ...(memoryRefused ?? (await readRefused(storage))), [field]: { value, at: now(), app } };
     await safeSet(storage, REJECTED_KEY, memoryRefused);
   };
   const cancelRetry = (): void => {
@@ -533,7 +563,10 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
         await remember(JSON.stringify(sent), sessionKey);
         return { type: "refused", status, code: failure.code, settled: true, retryIn: null };
       }
-      return { type: "refused", status, code: failure.code, settled: false, retryIn: scheduleRetry() };
+      // Not settled, but a 4xx: one retry (a race on the server's side, say),
+      // then the next trigger — not the whole backoff.
+      const retryIn = trigger === "retry" ? null : scheduleRetry();
+      return { type: "refused", status, code: failure.code, settled: false, retryIn };
     }
     attempt = 0;
     await remember(JSON.stringify(sent), sessionKey);
@@ -564,6 +597,9 @@ export function createDeviceReporter(options: DeviceReporterOptions): DeviceRepo
     },
     resume: () => {
       drained = false;
+    },
+    settled: async () => {
+      await chain;
     },
     installationId,
     dispose: () => {

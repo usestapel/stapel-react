@@ -55,9 +55,10 @@ import {
   browserNotificationPermission,
   browserTimezone,
   pushInstallationId,
+  pushOptedOut,
   setPushOptedOut,
 } from "../model/deviceReport.js";
-import { deviceReportAccount } from "../model/useDeviceReport.js";
+import { deviceReportAccount, deviceReportSettled } from "../model/useDeviceReport.js";
 
 /**
  * What the push switch is allowed to say. Every arm is a state the SERVER (or
@@ -159,10 +160,11 @@ export interface DeviceRegistrationProps {
   appVersion?: string;
   /**
    * The signed-in account, whose opt-out the switch records (`disable` sets
-   * it once the server let go of this device, `enable` clears it), so the
-   * device report does not register the browser's token again for this
-   * account. Default the account the mounted `useDeviceReport` reports for;
-   * with neither, nothing re-registers the token, so nothing is recorded.
+   * it before asking the server to let go of this device and restores it if
+   * that fails, `enable` clears it), so the device report does not register
+   * the browser's token again for this account. Default the account the
+   * mounted `useDeviceReport` reports for; with neither, nothing
+   * re-registers the token, so nothing is recorded.
    */
   accountKey?: string | null;
   /** The permission now. Default `Notification.permission`; `denied` puts
@@ -329,31 +331,48 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
     );
   }, [getToken, platform, registerMutation, deviceId, appVersion, props.accountKey]);
 
+  // A press while the opt-out is being written (before the mutation is
+  // pending, so before `busy`) is not a second removal.
+  const disabling = useRef(false);
   const disable = useCallback((): void => {
+    if (disabling.current) return;
     setBlocked(null);
+    const removal =
+      thisDevice !== null
+        ? () => removeMutation.mutateAsync(thisDevice.id)
+        : token !== undefined && token !== ""
+          ? () => unregisterMutation.mutateAsync(token)
+          : null;
+    if (removal === null) {
+      // Neither road exists, so there is nothing honest to do. The bag is in
+      // `unknown` and a skin gates the control with that reason — the one
+      // thing it must never do is what the old skin did: flip the UI off,
+      // send nothing, and let the server keep delivering.
+      setBlocked("token_unavailable");
+      return;
+    }
     // The browser keeps its subscription (another account here may use it);
     // without the opt-out the device report would register it again for
-    // this account at the next start. Recorded once the server let go: a
-    // failed unregister leaves the row, and the report keeps it truthful.
+    // this account. It is set BEFORE the removal, and the report in flight
+    // is let land first, so no report can re-register the row between the
+    // server's removal and the opt-out; a failed removal restores it (the
+    // row is still there, and the report keeps it truthful).
     const account = props.accountKey ?? deviceReportAccount();
-    const optOut = {
-      onSuccess: () => {
-        if (account !== null) void setPushOptedOut(true, account);
-      },
-    };
-    if (thisDevice !== null) {
-      removeMutation.mutate(thisDevice.id, optOut);
-      return;
-    }
-    if (token !== undefined && token !== "") {
-      unregisterMutation.mutate(token, optOut);
-      return;
-    }
-    // Neither road exists, so there is nothing honest to do. The bag is in
-    // `unknown` and a skin gates the control with that reason — the one thing
-    // it must never do is what the old skin did: flip the UI off, send
-    // nothing, and let the server keep delivering.
-    setBlocked("token_unavailable");
+    disabling.current = true;
+    void (async () => {
+      const before = account !== null && (await pushOptedOut(account));
+      if (account !== null) {
+        await setPushOptedOut(true, account);
+        await deviceReportSettled();
+      }
+      try {
+        await removal();
+      } catch {
+        if (account !== null && !before) await setPushOptedOut(false, account);
+      } finally {
+        disabling.current = false;
+      }
+    })();
   }, [thisDevice, token, removeMutation, unregisterMutation, props.accountKey]);
 
   const remove = useCallback(

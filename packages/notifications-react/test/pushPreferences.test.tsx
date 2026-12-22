@@ -370,7 +370,7 @@ describe("<CategorySwitches/>", () => {
 describe("the switch records the opt-out for its account", () => {
   const ACCOUNT = "switch-account";
 
-  it("off sets it once the server let go; a failed off does not", async () => {
+  it("off sets it; a failed off restores it", async () => {
     await setPushOptedOut(false, ACCOUNT);
     serveDevices([row({ id: 9, device_id: DEVICE })]);
     let status = 500;
@@ -394,11 +394,71 @@ describe("the switch records the opt-out for its account", () => {
     await waitFor(() => expect(screen.getByTestId("push-state").textContent).toBe("On for this device"));
     fireEvent.click(screen.getByRole("switch"));
     await waitFor(() => expect(screen.getByTestId("push-error")).toBeDefined());
-    expect(await pushOptedOut(ACCOUNT)).toBe(false);
+    // Set before the removal, restored once it failed.
+    await waitFor(async () => expect(await pushOptedOut(ACCOUNT)).toBe(false));
     status = 204;
     fireEvent.click(screen.getByRole("switch"));
     await waitFor(async () => expect(await pushOptedOut(ACCOUNT)).toBe(true));
     expect(await pushOptedOut("another-account")).toBe(false);
+  });
+
+  it("a report that runs while off is being removed does not register the token again", async () => {
+    await setPushOptedOut(false, ACCOUNT);
+    serveDevices([row({ id: 9, device_id: DEVICE })]);
+    const bodies: Record<string, unknown>[] = [];
+    let release: () => void = () => undefined;
+    let removing = false;
+    server.use(
+      http.post(`${BASE}/devices/`, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ token: "tok", platform: "web" }, { status: 201 });
+      }),
+      http.delete(`${BASE}/devices/by-id/:id/`, async () => {
+        removing = true;
+        await new Promise<void>((r) => {
+          release = r;
+        });
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    function Reporter() {
+      useDeviceReport({
+        accountKey: ACCOUNT,
+        currentToken: () => Promise.resolve("tok"),
+        permission: () => "granted",
+        deviceId: DEVICE,
+        sessionKey: () => null,
+        // Every trigger is sent: the race is visible, not hidden by freshness.
+        freshForMs: 0,
+      });
+      return null;
+    }
+    render(
+      wrap(
+        <>
+          <Reporter />
+          <PushNotificationToggle
+            accountKey={ACCOUNT}
+            deviceId={DEVICE}
+            getToken={() => Promise.resolve("tok")}
+            currentToken={() => Promise.resolve("tok")}
+          />
+        </>
+      )
+    );
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("push-state").textContent).toBe("On for this device"));
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(removing).toBe(true));
+    // The app comes back to the foreground while the server is removing the row.
+    act(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await waitFor(async () => expect(await pushOptedOut(ACCOUNT)).toBe(true));
+    expect(bodies).toHaveLength(1);
   });
 
   it("off, then on again: the opt-out is cleared and a rotated token is reported", async () => {

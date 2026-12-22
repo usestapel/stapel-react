@@ -14,9 +14,13 @@
  * Mount it once, high in the signed-in tree. `unregister()` is the half to
  * call BEFORE signing out (the request needs the session that is about to
  * end); the server also drops session-bound rows when the session is revoked.
+ * A sign-out that fails after it must call `resume()`: in development, a
+ * trigger answered `stopped` more than five seconds after `unregister()`,
+ * while the same account is still mounted, logs a warning
+ * once.
  */
 import { useCallback, useEffect, useRef } from "react";
-import { getAuthSeam, toStapelApiError } from "@stapel/core";
+import { getAuthSeam, isDevBuild, toStapelApiError } from "@stapel/core";
 import type { Platform, PushPermission } from "../api/types.js";
 import type { NotificationsApi } from "../api/notificationsApi.js";
 import { useNotificationsApi } from "./context.js";
@@ -112,11 +116,20 @@ export interface DeviceReportHandle {
 }
 
 let reportingAccount: string | null = null;
+let reportingReporter: DeviceReporter | null = null;
 
 /** The account the mounted {@link useDeviceReport} reports for, or null. */
 export function deviceReportAccount(): string | null {
   return reportingAccount;
 }
+
+/** Resolves once the mounted report's request in flight, if any, has settled. */
+export function deviceReportSettled(): Promise<void> {
+  return reportingReporter?.settled() ?? Promise.resolve();
+}
+
+/** How long after `unregister()` a stopped trigger is taken for the sign-out itself, not a forgotten `resume()`. */
+const RESUME_GRACE_MS = 5_000;
 
 function base64UrlJson(segment: string): unknown {
   const padded = segment.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(segment.length / 4) * 4, "=");
@@ -187,6 +200,10 @@ export function useDeviceReport(options: UseDeviceReportOptions): DeviceReportHa
   // the signed-out state: either makes the next account a sign-in.
   const previousAccount = useRef<string | null>(null);
   const sawSignedOut = useRef(false);
+  // When unregister() stopped the current reporter (null: running), and
+  // whether the forgotten-resume warning was already given.
+  const drainedAt = useRef<number | null>(null);
+  const warned = useRef(false);
 
   useEffect(() => {
     if (accountKey === null) {
@@ -212,9 +229,27 @@ export function useDeviceReport(options: UseDeviceReportOptions): DeviceReportHa
       ...(freshForMs !== undefined ? { freshForMs } : {}),
       ...(retryDelaysMs !== undefined ? { retryDelaysMs } : {}),
       ...(storage !== undefined ? { storage } : {}),
-      onOutcome: (outcome, trigger) => seams.current.onOutcome?.(outcome, trigger),
+      onOutcome: (outcome, trigger) => {
+        const since = drainedAt.current;
+        if (
+          outcome.type === "stopped" &&
+          since !== null &&
+          reporterRef.current === reporter &&
+          Date.now() - since >= RESUME_GRACE_MS &&
+          !warned.current &&
+          isDevBuild()
+        ) {
+          warned.current = true;
+          console.warn(
+            "useDeviceReport: a report was skipped because unregister() stopped the reports, and the same account is still signed in. A sign-out that failed or was cancelled must call resume()."
+          );
+        }
+        seams.current.onOutcome?.(outcome, trigger);
+      },
     });
     reporterRef.current = reporter;
+    reportingReporter = reporter;
+    drainedAt.current = null;
     reportingAccount = accountKey;
     const signedInNow =
       sawSignedOut.current || (previousAccount.current !== null && previousAccount.current !== accountKey);
@@ -257,6 +292,7 @@ export function useDeviceReport(options: UseDeviceReportOptions): DeviceReportHa
       live = false;
       reporter.dispose();
       if (reporterRef.current === reporter) reporterRef.current = null;
+      if (reportingReporter === reporter) reportingReporter = null;
       if (reportingAccount === accountKey) reportingAccount = null;
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pageshow", onPageShow);
@@ -272,7 +308,10 @@ export function useDeviceReport(options: UseDeviceReportOptions): DeviceReportHa
 
   const unregister = useCallback(async (): Promise<DeviceUnregisterOutcome> => {
     const reporter = reporterRef.current;
-    if (reporter !== null) await reporter.drain();
+    if (reporter !== null) {
+      await reporter.drain();
+      drainedAt.current = Date.now();
+    }
     const { storage } = seams.current;
     const installation =
       reporter !== null
@@ -293,6 +332,7 @@ export function useDeviceReport(options: UseDeviceReportOptions): DeviceReportHa
   }, [api]);
 
   const resume = useCallback((): void => {
+    drainedAt.current = null;
     reporterRef.current?.resume();
   }, []);
 

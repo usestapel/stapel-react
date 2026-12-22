@@ -520,16 +520,16 @@ describe("createDeviceReporter — refused state fields", () => {
     expect(bodies[1]).toEqual({ platform: "web", token: "tok-1", device_id: DEVICE, permission: "granted", timezone: "Europe/Berlin" });
   });
 
-  it("any other 4xx on a token report is not taken for an acknowledgement: retried, then sent at the next trigger", async () => {
+  it("any other 4xx on a token report is not taken for an acknowledgement: retried ONCE, then sent at the next trigger", async () => {
     const outcomes: DeviceReportOutcome[] = [];
-    const bodies = recordPosts((n) => (n <= 3 ? refusal("error.409.conflict", {}, 409) : created()));
+    const bodies = recordPosts((n) => (n <= 2 ? refusal("error.409.conflict", {}, 409) : created()));
     const reporter = createDeviceReporter({
       send: (r) => api().reportDevice(r),
       snapshot: snapshot("tok-1"),
       accountKey: "conflict-a",
       deviceId: DEVICE,
       storage: memoryStore(),
-      retryDelaysMs: [5, 5],
+      retryDelaysMs: [5, 5, 5],
       onOutcome: (o) => outcomes.push(o),
     });
     expect(await reporter.report("manual")).toEqual({
@@ -539,10 +539,84 @@ describe("createDeviceReporter — refused state fields", () => {
       settled: false,
       retryIn: 5,
     });
-    await waitFor(() => expect(outcomes).toHaveLength(3));
+    await waitFor(() => expect(outcomes).toHaveLength(2));
     expect(outcomes.at(-1)).toMatchObject({ type: "refused", settled: false, retryIn: null });
+    // A hopeless refusal does not walk the whole backoff: nothing more is sent.
+    await new Promise((r) => setTimeout(r, 40));
+    expect(bodies).toHaveLength(2);
     expect((await reporter.report("foreground")).type).toBe("sent");
-    expect(bodies).toHaveLength(4);
+    expect(bodies).toHaveLength(3);
+  });
+
+  it("a 400 on a token report that is not a zone or locale refusal and does not name the token is retried, not settled", async () => {
+    const outcomes: DeviceReportOutcome[] = [];
+    const bodies = recordPosts((n) => (n === 1 ? refusal("error.400.field.invalid", { field: "app_version" }) : created()));
+    const reporter = createDeviceReporter({
+      send: (r) => api().reportDevice(r),
+      snapshot: snapshot("tok-1"),
+      accountKey: "bad-field-a",
+      deviceId: DEVICE,
+      storage: memoryStore(),
+      retryDelaysMs: [5],
+      onOutcome: (o) => outcomes.push(o),
+    });
+    expect(await reporter.report("manual")).toMatchObject({ type: "refused", status: 400, settled: false, retryIn: 5 });
+    await waitFor(() => expect(outcomes.map((o) => o.type)).toEqual(["refused", "sent"]));
+    expect(bodies).toHaveLength(2);
+  });
+
+  it("a refused zone is forgotten after seven days", async () => {
+    let clock = 1_000_000_000_000;
+    const bodies = recordPosts((_n, body) =>
+      "timezone" in body && clock < 1_000_000_000_000 + 7 * 86_400_000
+        ? refusal("error.400.invalid_timezone", { timezone: body.timezone })
+        : created()
+    );
+    const storage = memoryStore();
+    const make = () =>
+      createDeviceReporter({
+        send: (r) => api().reportDevice(r),
+        snapshot: snapshot("tok-1"),
+        accountKey: "zone-life-a",
+        deviceId: DEVICE,
+        appVersion: "1.0.0",
+        timezone: () => "Europe/Kyiv",
+        locale,
+        storage,
+        now: () => clock,
+      });
+    expect((await make().report("manual")).type).toBe("sent");
+    clock += 6 * 86_400_000;
+    await make().report("manual");
+    expect(bodies.at(-1)).not.toHaveProperty("timezone");
+    clock += 86_400_000;
+    await make().report("manual");
+    expect(bodies.at(-1)).toMatchObject({ timezone: "Europe/Kyiv" });
+  });
+
+  it("a refused zone is forgotten when the app version changes", async () => {
+    const bodies = recordPosts((_n, body) =>
+      "timezone" in body && body.app_version === "1.0.0"
+        ? refusal("error.400.invalid_timezone", { timezone: body.timezone })
+        : created()
+    );
+    const storage = memoryStore();
+    const make = (appVersion: string) =>
+      createDeviceReporter({
+        send: (r) => api().reportDevice(r),
+        snapshot: snapshot("tok-1"),
+        accountKey: "zone-life-b",
+        deviceId: DEVICE,
+        appVersion,
+        timezone: () => "Europe/Kyiv",
+        locale,
+        storage,
+      });
+    await make("1.0.0").report("manual");
+    await make("1.0.0").report("manual");
+    expect(bodies.at(-1)).not.toHaveProperty("timezone");
+    await make("1.1.0").report("manual");
+    expect(bodies.at(-1)).toMatchObject({ timezone: "Europe/Kyiv", app_version: "1.1.0" });
   });
 
   it("a 400 that names the token is settled: the same report is not sent again while fresh", async () => {
@@ -838,6 +912,83 @@ describe("useDeviceReport — sign-out, subscription, opt-out", () => {
     });
     expect(deleted).toEqual(["tok-1"]);
     expect(outcome).toBe("absent");
+  });
+
+  it("a 404 that is not device_not_found (no such route) falls back to the token-keyed DELETE", async () => {
+    recordPosts();
+    recordUnregister(() => new HttpResponse(null, { status: 404 }));
+    const deleted: string[] = [];
+    server.use(
+      http.delete(`${BASE}/devices/:token/`, ({ params }) => {
+        deleted.push(String(params.token));
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const { result } = renderHook(() => useDeviceReport(base({ accountKey: "unreg-404" })), { wrapper });
+    let outcome: string | undefined;
+    await act(async () => {
+      outcome = await result.current.unregister();
+    });
+    expect(deleted).toEqual(["tok-1"]);
+    expect(outcome).toBe("removed");
+  });
+
+  it("device_not_found answers absent and does NOT fall back to the DELETE", async () => {
+    recordPosts();
+    recordUnregister(() => refusal("error.404.device_not_found", {}, 404));
+    const deleted: string[] = [];
+    server.use(
+      http.delete(`${BASE}/devices/:token/`, ({ params }) => {
+        deleted.push(String(params.token));
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const { result } = renderHook(() => useDeviceReport(base({ accountKey: "unreg-absent" })), { wrapper });
+    let outcome: string | undefined;
+    await act(async () => {
+      outcome = await result.current.unregister();
+    });
+    expect(outcome).toBe("absent");
+    expect(deleted).toEqual([]);
+  });
+
+  it("a forgotten resume() after a failed sign-out is said once in development, after a grace for the sign-out itself", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      recordPosts();
+      recordUnregister();
+      const outcomes: DeviceReportOutcome[] = [];
+      const { result } = renderHook(
+        () => useDeviceReport(base({ accountKey: "resume-a", onOutcome: (o) => outcomes.push(o) })),
+        { wrapper }
+      );
+      await waitFor(() => expect(outcomes).toHaveLength(1));
+      await act(async () => {
+        await result.current.unregister();
+      });
+      // The sign-out is still running: no warning.
+      act(() => {
+        setVisibility("visible");
+      });
+      await waitFor(() => expect(outcomes.at(-1)?.type).toBe("stopped"));
+      expect(warn).not.toHaveBeenCalled();
+      // Long after, still signed in as the same account, still stopped.
+      vi.setSystemTime(Date.now() + 6_000);
+      act(() => {
+        setVisibility("visible");
+      });
+      await waitFor(() => expect(outcomes).toHaveLength(3));
+      act(() => {
+        setVisibility("visible");
+      });
+      await waitFor(() => expect(outcomes).toHaveLength(4));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain("resume()");
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("deleteToken runs after the server let go, and not when the unregister failed", async () => {
