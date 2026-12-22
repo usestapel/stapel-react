@@ -5,6 +5,7 @@ import type {
 } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
 import type {
+  DeviceStateFields,
   DeviceTokenResponse,
   FeedReadResponse,
   FeedReadTarget,
@@ -35,6 +36,9 @@ import type { FeedCache } from "./feedCache.js";
 export interface RegisterDeviceVariables {
   readonly token: string;
   readonly platform: Platform;
+  /** The device state sent with the token (stapel-notifications 0.35;
+   * ignored by older servers). Absent: the bare `{token, platform}`. */
+  readonly state?: DeviceStateFields & { readonly device_id?: string };
 }
 
 /** Register (or re-bind) a push token — returns the echoed registration. */
@@ -50,7 +54,10 @@ export function useRegisterDevice(): UseMutationResult<
     StapelApiError,
     RegisterDeviceVariables
   > = {
-    mutationFn: (vars) => api.registerDevice(vars.token, vars.platform),
+    mutationFn: (vars) =>
+      vars.state === undefined
+        ? api.registerDevice(vars.token, vars.platform)
+        : api.reportDevice({ ...vars.state, token: vars.token, platform: vars.platform }),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: notificationsQueryKeys.devices(),

@@ -42,7 +42,7 @@ Paths are relative to `/notifications/api/v1/`.
 - useMarkInboxRead (mutation) → markInboxRead : UseMutationResult<FeedReadResponse, StapelApiError, InboxReadTarget>
 - useNotificationFeed (query) → feed : UseQueryResult<NotificationFeedPage, StapelApiError>
 - useNotificationPreferences (query) → preferences : UseQueryResult<NotificationPreferences, StapelApiError>
-- useRegisterDevice (mutation) → registerDevice : UseMutationResult< DeviceTokenResponse, StapelApiError, RegisterDeviceVariables >
+- useRegisterDevice (mutation) → registerDevice+reportDevice : UseMutationResult< DeviceTokenResponse, StapelApiError, RegisterDeviceVariables >
 - useUnregisterDevice (mutation) → unregisterDevice : UseMutationResult< void, StapelApiError, string >
 - useUnregisterDeviceById (mutation) → unregisterDeviceById : UseMutationResult< void, StapelApiError, number >
 - useUpdateNotificationPreferences (mutation) → updatePreferences : UseMutationResult< NotificationPreferences, StapelApiError, NotificationPreferencesPatch >
@@ -53,6 +53,7 @@ Paths are relative to `/notifications/api/v1/`.
 - useFeedDelivery() → FeedDelivery
 - usePageVisible() → boolean
 - useInfiniteInbox(filters?: InboxFilters, limit?: number) → UseInfiniteQueryResult<InboxCache, StapelApiError>
+- useDeviceReport(options: UseDeviceReportOptions — required { accountKey: string | null; currentToken: () => Promise<string | null> }, 9 optional) → DeviceReportHandle
 
 ## Errors (render t(code, params); UX from remediation)
 55 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
@@ -98,7 +99,8 @@ const ix = useInteraction();
 - notifications.bell → <NotificationBell> [unread|overflow|caughtUp]  demo/NotificationBell.demo.tsx
 - notifications.feed_list → <NotificationFeedList> [default|refused|paged|allRead]  demo/NotificationFeedList.demo.tsx
 - notifications.page → <NotificationsPage> [polling|live|desktop|empty]  demo/NotificationsPage.demo.tsx
-- notifications.push_settings → <PushSettingsPane> [default|no-devices|unsupported|desktop|toggle-only|registry-only]  demo/PushSettings.demo.tsx
+- notifications.preferences → <QuietHoursPane> [default|pinned]  demo/NotificationPreferences.demo.tsx
+- notifications.push_settings → <PushSettingsPane> [default|blocked|no-devices|unsupported|desktop|toggle-only|registry-only]  demo/PushSettings.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 
 ## Snippets

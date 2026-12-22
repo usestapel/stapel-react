@@ -31,7 +31,7 @@ export type DeviceTokenResponse = Schemas["DeviceTokenResponse"];
  * is why the backend lists it instead of hiding it (stapel-notifications
  * MODULE.md § "The device registry").
  */
-export type DeviceListItem = Schemas["DeviceListItemResponse"];
+export type DeviceListItem = Schemas["DeviceListItemResponse"] & DeviceStateFields;
 /**
  * One entry in the notification feed (a sent push, logged).
  *
@@ -86,6 +86,42 @@ export type PreferenceSwitch = Schemas["PreferenceSwitchRequest"];
 export type NotificationPreferencesPatch = Schemas["PatchedPreferencesUpdateRequest"];
 
 // ── documented corrections (drf-spectacular under-describes) ──────────────────
+
+/** The notification permission a device reports (iOS provisional counts as
+ * `granted`). `unknown`: the browser has not been asked, or cannot say. */
+export type PushPermission = "granted" | "denied" | "unknown";
+
+/**
+ * The device-state fields stapel-notifications 0.35 adds to a device row and
+ * to `POST devices/` (one optional field each; omitted or null keeps what the
+ * server stored). Spelled here until the contract pin moves to 0.35 and the
+ * generated schema carries them; a 0.34 server ignores them on the way in and
+ * never sends them on the way out, which is why every one is optional.
+ */
+export interface DeviceStateFields {
+  /** What the device last reported; null when it never reported one. */
+  readonly permission?: PushPermission | null;
+  /** IANA zone the device last reported — the server's quiet-hours fallback. */
+  readonly timezone?: string | null;
+  /** BCP 47 language tag the device last reported. */
+  readonly locale?: string | null;
+  /** The app version the device last reported. */
+  readonly app_version?: string | null;
+}
+
+/**
+ * `POST devices/` as a device REPORT: the registration plus the device's
+ * state. `token` may be omitted only together with `permission: "denied"` and
+ * a `device_id` — the row then records an installation that cannot show
+ * notifications (its `token_fingerprint` is `""`; match it by `device_id`).
+ * A 0.34 server answers that tokenless report with a 400 on `token`.
+ */
+export interface DeviceReportRequest extends DeviceStateFields {
+  readonly platform: Platform;
+  readonly token?: string | null;
+  readonly device_id?: string | null;
+  readonly session_id?: string | null;
+}
 
 /** The three priorities the backend writes into `InboxItem.priority` (typed
  * as a bare string on the wire). */

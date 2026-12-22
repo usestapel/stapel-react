@@ -51,6 +51,25 @@ per-module override — `clients={{ notifications: runtime.client }}` — and ne
 providers (`StapelConfigProvider` + `QueryClientProvider` + `I18nProvider`)
 remain exported for bespoke composition.
 
+## Push on this device
+
+```tsx
+import { useDeviceReport } from "@stapel/notifications-react";
+import { CategorySwitches, PushSettingsPane, QuietHoursPane } from "@stapel/notifications-react/default";
+
+function DeviceReport(props: { userId: string | null; currentToken: () => Promise<string | null> }) {
+  // sign-in, start, every return to the foreground, permission change; retried until acknowledged
+  useDeviceReport({ accountKey: props.userId, currentToken: props.currentToken, appVersion: "1.4.0" });
+  return null;
+}
+```
+
+Settings: `<PushSettingsPane getToken currentToken appVersion />`,
+`<CategorySwitches />`, `<QuietHoursPane />`. On the web the token comes from
+`@stapel/pwa` (`usePwa().getPushToken`, `@stapel/pwa/fcm`). The contract —
+triggers, retries, the tokenless `denied` report — is in
+[MODULE.md](./MODULE.md#the-device-report-the-canon-for-every-client).
+
 ## Layers
 
 ```

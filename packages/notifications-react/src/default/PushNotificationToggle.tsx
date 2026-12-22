@@ -28,7 +28,7 @@ import { SkinTheme } from "@stapel/tokens-antd/skin";
 import type { SkinSurface } from "@stapel/tokens-antd/skin";
 import { spacing } from "@stapel/tokens";
 import { DeviceRegistration } from "../headless/DeviceRegistration.js";
-import type { Platform } from "../api/types.js";
+import type { Platform, PushPermission } from "../api/types.js";
 import { PushToggleBody } from "./pushParts.js";
 
 export interface PushNotificationToggleProps {
@@ -50,6 +50,13 @@ export interface PushNotificationToggleProps {
   currentToken?: () => Promise<string | null>;
   /** Device platform sent with the registration. Default `"web"`. */
   platform?: Platform;
+  /** This installation's id (default `pushInstallationId()`): finds this
+   * device's row, also a tokenless `denied` one. */
+  deviceId?: string;
+  /** The app's version, sent as `app_version` when push is turned on. */
+  appVersion?: string;
+  /** The permission now (default `Notification.permission`). */
+  permission?: () => PushPermission;
   /** `false` where the host knows push cannot work here at all. */
   supported?: boolean;
   /** Draw the heading above the control. `false` inside a pane that already
@@ -76,6 +83,9 @@ export function PushNotificationToggle(
         {...(props.currentToken !== undefined ? { currentToken: props.currentToken } : {})}
         {...(props.platform !== undefined ? { platform: props.platform } : {})}
         {...(props.supported !== undefined ? { supported: props.supported } : {})}
+        {...(props.deviceId !== undefined ? { deviceId: props.deviceId } : {})}
+        {...(props.appVersion !== undefined ? { appVersion: props.appVersion } : {})}
+        {...(props.permission !== undefined ? { permission: props.permission } : {})}
       >
         {(bag) => <PushToggleBody bag={bag} heading={props.heading ?? true} />}
       </DeviceRegistration>

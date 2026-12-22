@@ -88,6 +88,29 @@ export const NOTIFICATIONS_I18N_KEYS = {
   platformIos: "notifications.platform.ios",
   platformAndroid: "notifications.platform.android",
   platformWeb: "notifications.platform.web",
+  pushNeedsInstall: "notifications.push.needs_install",
+  pushNeedsInstallHint: "notifications.push.needs_install_hint",
+  devicesPermissionDenied: "notifications.devices.permission_denied",
+  devicesPermissionUnknown: "notifications.devices.permission_unknown",
+  devicesVersion: "notifications.devices.version",
+  quietTitle: "notifications.quiet.title",
+  quietSubtitle: "notifications.quiet.subtitle",
+  quietToggleLabel: "notifications.quiet.toggle_label",
+  quietStart: "notifications.quiet.start",
+  quietEnd: "notifications.quiet.end",
+  quietOvernight: "notifications.quiet.overnight",
+  quietZone: "notifications.quiet.zone",
+  quietZoneFollows: "notifications.quiet.zone_follows",
+  quietZonePin: "notifications.quiet.zone_pin",
+  quietZoneFollow: "notifications.quiet.zone_follow",
+  quietSave: "notifications.quiet.save",
+  quietSaved: "notifications.quiet.saved",
+  quietUnchanged: "notifications.quiet.unchanged",
+  quietInvalid: "notifications.quiet.invalid",
+  categoriesTitle: "notifications.categories.title",
+  categoriesSubtitle: "notifications.categories.subtitle",
+  categoriesMandatory: "notifications.categories.mandatory",
+  categoriesEmpty: "notifications.categories.empty",
 
   // Nav-manifest labels (`../nav/manifest.ts`) — read by a shell (e.g.
   // `@stapel/shell-react`'s `AppShell`) via `t(entry.labelKey)`.
@@ -179,7 +202,7 @@ export const notificationsI18nBundleEn: I18nDictionary = {
   "notifications.devices.this_device": "This device",
   "notifications.devices.inactive": "Delivery stopped",
   "notifications.devices.platform_other": "Other device",
-  "notifications.devices.last_seen": "Last registered {when}",
+  "notifications.devices.last_seen": "Last seen {when}",
   "notifications.devices.remove": "Remove",
   "notifications.devices.remove_question": "Remove this device?",
   "notifications.devices.remove_body":
@@ -187,6 +210,52 @@ export const notificationsI18nBundleEn: I18nDictionary = {
   "notifications.platform.ios": "iPhone or iPad",
   "notifications.platform.android": "Android device",
   "notifications.platform.web": "Browser",
+  "notifications.push.needs_install":
+    "Add this app to your home screen first",
+  "notifications.push.needs_install_hint":
+    "On iPhone and iPad notifications reach only the app added to the home screen: tap Share, then Add to Home Screen, and open the app from there.",
+  "notifications.devices.permission_denied":
+    "Notifications blocked",
+  "notifications.devices.permission_unknown":
+    "Not allowed yet",
+  "notifications.devices.version":
+    "Version {version}",
+  "notifications.quiet.title":
+    "Quiet hours",
+  "notifications.quiet.subtitle":
+    "Notifications that arrive in this window wait and come as one summary when it ends. Critical alerts still come through.",
+  "notifications.quiet.toggle_label":
+    "Quiet hours",
+  "notifications.quiet.start":
+    "From",
+  "notifications.quiet.end":
+    "Until",
+  "notifications.quiet.overnight":
+    "Runs overnight, until {end} the next day",
+  "notifications.quiet.zone":
+    "Time zone: {zone}",
+  "notifications.quiet.zone_follows":
+    "Follows this device's time zone",
+  "notifications.quiet.zone_pin":
+    "Keep {zone}",
+  "notifications.quiet.zone_follow":
+    "Follow this device",
+  "notifications.quiet.save":
+    "Save",
+  "notifications.quiet.saved":
+    "Saved",
+  "notifications.quiet.unchanged":
+    "Nothing has changed yet.",
+  "notifications.quiet.invalid":
+    "Enter both times as HH:MM, and make them different.",
+  "notifications.categories.title":
+    "What to notify me about",
+  "notifications.categories.subtitle":
+    "Turning a category off stops its push notifications. They still appear in your notifications list.",
+  "notifications.categories.mandatory":
+    "Always on: these are about your account",
+  "notifications.categories.empty":
+    "There is nothing to choose here.",
 
   "notifications.nav.feed": "Notifications",
   "notifications.nav.push": "Push notifications",

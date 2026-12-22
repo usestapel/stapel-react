@@ -47,6 +47,9 @@ export type {
   ChannelSwitch,
   QuietHours,
   PreferenceSwitch,
+  PushPermission,
+  DeviceStateFields,
+  DeviceReportRequest,
 } from "./api/types.js";
 
 // ── flows ────────────────────────────────────────────────────────────────────
@@ -148,6 +151,38 @@ export type { PushData } from "./model/push.js";
 
 // this device's identity in a registry that never echoes tokens
 export { canFingerprint, tokenFingerprint } from "./model/fingerprint.js";
+// the device report: token, permission, zone, locale, app version — sent on
+// every trigger, retried until acknowledged, skipped while fresh
+export {
+  createDeviceReporter,
+  deviceReportBody,
+  browserTimezone,
+  browserLocale,
+  browserNotificationPermission,
+  pushInstallationId,
+  pushOptedOut,
+  setPushOptedOut,
+  DEVICE_REPORT_FRESH_MS,
+  DEVICE_REPORT_RETRY_DELAYS_MS,
+} from "./model/deviceReport.js";
+export type {
+  DeviceSnapshot,
+  DeviceReportTrigger,
+  DeviceReportOutcome,
+  DeviceReporter,
+  DeviceReporterOptions,
+  ReportStorage,
+} from "./model/deviceReport.js";
+export { useDeviceReport } from "./model/useDeviceReport.js";
+export type { UseDeviceReportOptions, DeviceReportHandle } from "./model/useDeviceReport.js";
+// the quiet-hours window as a draft
+export {
+  isClockTime,
+  crossesMidnight,
+  quietHoursValid,
+  sameQuietHours,
+  quietHoursPatch,
+} from "./model/quietHours.js";
 // formatters the pair owns until core grows them (see REQUESTS)
 export { formatFeedTime, formatDateTime } from "./model/format.js";
 

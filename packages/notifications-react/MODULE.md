@@ -100,6 +100,69 @@ default skin does not draw it yet.
 A reconnect of the `/live` socket re-reads the feed, the inbox lists and the
 badges: the stream is ephemeral, so frames missed while it was down are gone.
 
+## The device report (the canon for every client)
+
+Every installation tells the server, whenever it comes up, what its push
+token is, whether it may show notifications, and its time zone, language and
+app version. The server uses it to skip `denied` devices, to prune devices
+that stopped reporting (`last_seen`), and to read quiet hours in the zone of
+the most recently seen device. `useDeviceReport` is that client:
+
+| Trigger | Signal |
+|---|---|
+| sign-in | `accountKey` becomes an account (from null or another one) — sent even when fresh |
+| start | first mount while signed in |
+| foreground | `visibilitychange` → visible, `pageshow` from the back/forward cache |
+| permission change | the Permissions API's `change` on `notifications` (and every foreground) |
+| token rotation | a different token is a different report, sent at the next trigger |
+
+- **Body** (`POST devices/`): `platform`, `token`, `device_id` (the
+  installation id, `pushInstallationId()`, kept in an app-scope repository),
+  `permission` (`granted` / `denied` / `unknown`), `timezone`
+  (`Intl.DateTimeFormat().resolvedOptions().timeZone`), `locale`
+  (`navigator.language`, or the app's), `app_version` (the app's).
+- **Denied** is reported WITHOUT a token, under the installation id. A
+  0.34 server answers that with 400 `{"token": [...]}`; the report treats a
+  4xx on its body (400, 404, 409, 410, 413, 422) as settled for that exact
+  report — no retry, nothing on screen — and sends it again only when it
+  changes or goes stale.
+- **Retry** on a transport failure, 408, 425, 429 or 5xx: after 10 s, 30 s,
+  2 min, then at the next trigger. A new trigger replaces a pending retry.
+- **Idempotent**: a report byte-identical to the last one the server
+  acknowledged for this account, less than an hour ago (`freshForMs`), is
+  not sent. After the hour it is sent again — that refresh is what moves
+  `last_seen`.
+- **Nothing** is sent with no token and no refusal (push never enabled
+  here), or after the person turned the switch off (`setPushOptedOut`, which
+  `<DeviceRegistration>`'s `disable` sets and `enable` clears).
+- **Sign-out**: `await report.unregister()` BEFORE signing out (it needs the
+  session); the server also drops session-bound rows when the session ends.
+
+Until the contract pin moves to stapel-notifications 0.35, the new fields are
+typed in `api/types.ts` (`DeviceStateFields`, `DeviceReportRequest`); a 0.34
+server ignores them.
+
+`<DeviceRegistration>` finds this device by `device_id` first (so a tokenless
+`denied` row and a rotated token are still "this device"), then by token
+fingerprint; reads `permission()` on mount (`denied` is its own state with
+the way back); and tells the flow's endings apart by error name
+(`NotAllowedError` → denied, `PushNeedsInstallError` → `needs_install`,
+`AbortError` → nothing to say, `NotSupportedError` → unsupported) — the
+names `@stapel/pwa`'s `getPushToken` throws.
+
+## Preferences UI (`/default`)
+
+- `<CategorySwitches channel="push">` — one switch per category that uses the
+  channel, in the server's order; mandatory categories locked with the reason
+  beside them; the position is the `PATCH preferences/` answer (no
+  optimistic flip; a refusal leaves the switch and says why).
+- `<QuietHoursPane>` — the one window: on/off, start, end (may cross
+  midnight, said under the fields), and the zone. Unpinned (`timezone:
+  null`) the server follows the latest device's zone; "Keep <zone>" pins this
+  browser's. Save is gated (invalid, unchanged) with the reason shown.
+- `<PushDeviceList>` / `<PushSettingsPane>` — each device with "Notifications
+  blocked" for a `denied` report, "Last seen", and its app version.
+
 ## Extension seams (frontend-standard §7)
 
 - Client is injected via `<NotificationsProvider>` / core's `StapelConfigProvider`

@@ -9,6 +9,7 @@ import {
 } from "../src/default/index.js";
 import { NotificationsDemoHarness } from "./_harness.js";
 import {
+  DEMO_BLOCKED_PHONE,
   DEMO_OLD_PHONE,
   DEMO_TABLET,
   DEMO_THIS_DEVICE,
@@ -54,6 +55,13 @@ export default defineDemo({
       viewport: "phone",
       step: "on",
       render: () => <PaneDemo devices={[DEMO_THIS_DEVICE, DEMO_OLD_PHONE]} />,
+    },
+    blocked: {
+      description:
+        "A phone that reported its notifications are blocked: listed (it still exists), tagged, with its app version and when it was last seen.",
+      viewport: "phone",
+      step: "on/blocked-device",
+      render: () => <PaneDemo devices={[DEMO_THIS_DEVICE, DEMO_BLOCKED_PHONE]} />,
     },
     "no-devices": {
       description: "Nothing registered yet: a designed empty state with the door in it.",

@@ -1,6 +1,7 @@
 import type { StapelClient, StapelRequestOptions } from "@stapel/core";
 import type {
   DeviceListItem,
+  DeviceReportRequest,
   DeviceTokenRequest,
   DeviceTokenResponse,
   FeedReadResponse,
@@ -54,6 +55,12 @@ export interface NotificationsApi {
 
   /** Register (or re-bind) a push token for the current user. */
   registerDevice(token: string, platform: Platform): Promise<DeviceTokenResponse>;
+  /**
+   * Report this device: token (or none, when the permission is denied),
+   * permission, zone, locale, app version. Same endpoint as
+   * {@link registerDevice}; omitted fields keep what the server stored.
+   */
+  reportDevice(report: DeviceReportRequest): Promise<DeviceTokenResponse>;
   /** Unregister a push token. Resolves on 204; 404 becomes a StapelApiError. */
   unregisterDevice(token: string): Promise<void>;
   /**
@@ -109,6 +116,8 @@ export function createNotificationsApi(client: StapelClient): NotificationsApi {
         { token, platform } satisfies DeviceTokenRequest,
         mutating()
       ),
+
+    reportDevice: (report) => client.post("/devices/", report, mutating()),
 
     unregisterDevice: (token) =>
       client.delete(`/devices/${encodeURIComponent(token)}/`, mutating()),

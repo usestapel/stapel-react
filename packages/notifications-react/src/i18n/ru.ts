@@ -94,7 +94,7 @@ export const notificationsI18nBundleRu: I18nDictionary = {
   "notifications.devices.this_device": "Это устройство",
   "notifications.devices.inactive": "Доставка остановлена",
   "notifications.devices.platform_other": "Другое устройство",
-  "notifications.devices.last_seen": "Последняя регистрация: {when}",
+  "notifications.devices.last_seen": "Последняя активность: {when}",
   "notifications.devices.remove": "Удалить",
   "notifications.devices.remove_question": "Удалить это устройство?",
   "notifications.devices.remove_body":
@@ -102,6 +102,52 @@ export const notificationsI18nBundleRu: I18nDictionary = {
   "notifications.platform.ios": "iPhone или iPad",
   "notifications.platform.android": "Устройство Android",
   "notifications.platform.web": "Браузер",
+  "notifications.push.needs_install":
+    "Сначала добавьте приложение на экран «Домой»",
+  "notifications.push.needs_install_hint":
+    "На iPhone и iPad уведомления приходят только в приложение, добавленное на экран «Домой»: нажмите «Поделиться», затем «На экран „Домой“» и откройте приложение оттуда.",
+  "notifications.devices.permission_denied":
+    "Уведомления запрещены",
+  "notifications.devices.permission_unknown":
+    "Разрешение не дано",
+  "notifications.devices.version":
+    "Версия {version}",
+  "notifications.quiet.title":
+    "Тихие часы",
+  "notifications.quiet.subtitle":
+    "Уведомления, пришедшие в это время, подождут и придут одной сводкой, когда оно закончится. Критичные оповещения приходят всегда.",
+  "notifications.quiet.toggle_label":
+    "Тихие часы",
+  "notifications.quiet.start":
+    "С",
+  "notifications.quiet.end":
+    "До",
+  "notifications.quiet.overnight":
+    "Через полночь, до {end} следующего дня",
+  "notifications.quiet.zone":
+    "Часовой пояс: {zone}",
+  "notifications.quiet.zone_follows":
+    "Следует за часовым поясом устройства",
+  "notifications.quiet.zone_pin":
+    "Закрепить {zone}",
+  "notifications.quiet.zone_follow":
+    "Следовать за устройством",
+  "notifications.quiet.save":
+    "Сохранить",
+  "notifications.quiet.saved":
+    "Сохранено",
+  "notifications.quiet.unchanged":
+    "Пока ничего не изменилось.",
+  "notifications.quiet.invalid":
+    "Введите оба времени в формате ЧЧ:ММ, и пусть они различаются.",
+  "notifications.categories.title":
+    "О чём уведомлять",
+  "notifications.categories.subtitle":
+    "Если выключить категорию, push по ней приходить не будут. В списке уведомлений они останутся.",
+  "notifications.categories.mandatory":
+    "Всегда включено: это касается вашего аккаунта",
+  "notifications.categories.empty":
+    "Здесь нечего выбирать.",
 
   "notifications.nav.feed": "Уведомления",
   "notifications.nav.push": "Push-уведомления",
