@@ -33,14 +33,22 @@ import {
   useSaveDraft,
 } from "../model/mutations.js";
 import {
+  CLEARED_FIELDS_META_KEY,
+  clearedFieldsFromMeta,
+  clearedTwinFields,
   createDraftBody,
   draftPatchFromValues,
   draftValuesFromDetail,
   draftValuesFromWire,
+  draftValuesOverPublished,
   droppedFeatureSlugs,
   emptyDraftValues,
 } from "../model/draft.js";
-import type { ListingDraftValues, ListingLocation } from "../model/draft.js";
+import type {
+  ListingDraftValues,
+  ListingLocation,
+  TwinField,
+} from "../model/draft.js";
 import { asFeatureDaoList } from "../model/features.js";
 import { featuresDtoFromDaoList } from "../model/features.js";
 import {
@@ -106,10 +114,13 @@ import { useMandateGate } from "./useMandateGate.js";
  * typed and not yet republished.
  *
  * 0.21.1 added the owner-only `GET /{pk}/draft/`, the exact `save-draft`
- * response shape. The seeding effect now tries it first
- * (`draftValuesFromWire`) for every reopened listing, live or not, and falls
- * back to the published-half seed only when that read 404s — either nothing
- * was ever saved, or the backend predates the route. `draftNotReadable`
+ * response shape. The seeding effect tries it first (`draftValuesFromWire`)
+ * for every reopened listing, live or not. A successful read is not a written
+ * twin, though: a column nobody wrote answers its empty default, so each empty
+ * twin field falls back to its published value (`draftValuesOverPublished`)
+ * unless the draft records that it was cleared. When the read fails — the
+ * backend predates the route — the whole form is seeded from the published
+ * half. `draftNotReadable`
  * narrows to exactly that fallback case: the draft read failed AND the
  * published half is empty too, so there is truly nothing to show.
  */
@@ -370,32 +381,59 @@ export function useListingComposer(
   // everything typed since — a background invalidation must never rewrite a
   // form somebody is in the middle of.
   //
-  // The draft-twin read (`GET {id}/draft/`, 0.21.1) is tried FIRST
-  // (`draftValuesFromWire`); the published-half seed (`draftValuesFromDetail`)
-  // is the fallback, taken once that read has settled to anything other than
-  // success — a 404 because nothing was ever saved, a 404 because this
-  // backend predates the route, or any other failure a composer must not
-  // hang on. Waiting for `listingDraft` to settle too (not only `existing`)
+  // The draft-twin read (`GET {id}/draft/`, 0.21.1) wins field by field; a
+  // twin field that is empty and not recorded as cleared shows the published
+  // value, and a read that failed for any reason leaves the published half
+  // alone. Waiting for `listingDraft` to settle too (not only `existing`)
   // is what stops a live listing with unpublished edits from flashing its
   // published content before the true draft lands.
   const seeded = useRef(false);
+  // The same fact as state: until it is true the form holds blanks nobody
+  // typed, and the save gate must say so.
+  const [seedLanded, setSeedLanded] = useState(options.listingId === undefined);
+  /** The cleared-field list the row holds, so a save restates it only when it
+   * changed. */
+  const storedCleared = useRef<readonly TwinField[]>([]);
+  const publishedValues = useMemo(
+    () =>
+      existing.data === undefined
+        ? undefined
+        : draftValuesFromDetail(
+            existing.data,
+            featuresDtoFromDaoList(
+              asFeatureDaoList(existing.data.features)
+            ) as FeaturesDto,
+            { currency: runtime.currency }
+          ),
+    [existing.data, runtime.currency]
+  );
   useEffect(() => {
     if (seeded.current) return;
     const detail = existing.data;
-    if (detail === undefined) return;
+    if (detail === undefined || publishedValues === undefined) return;
     if (listingDraft.status === "pending") return;
     seeded.current = true;
+    setSeedLanded(true);
     setListingId(detail.id);
+    if (listingDraft.status !== "success") {
+      setValues(publishedValues);
+      return;
+    }
+    storedCleared.current = clearedFieldsFromMeta(listingDraft.data.draft_meta);
     setValues(
-      listingDraft.status === "success"
-        ? draftValuesFromWire(listingDraft.data, { currency: runtime.currency })
-        : draftValuesFromDetail(
-            detail,
-            featuresDtoFromDaoList(asFeatureDaoList(detail.features)) as FeaturesDto,
-            { currency: runtime.currency }
-          )
+      draftValuesOverPublished(
+        draftValuesFromWire(listingDraft.data, { currency: runtime.currency }),
+        publishedValues,
+        storedCleared.current
+      )
     );
-  }, [existing.data, listingDraft.status, listingDraft.data, runtime.currency]);
+  }, [
+    existing.data,
+    publishedValues,
+    listingDraft.status,
+    listingDraft.data,
+    runtime.currency,
+  ]);
 
   // Pruning and SEEDING both run on the SCHEMA arriving, one render after the
   // category changed: `setCategory` cannot prune against features it has not
@@ -658,7 +696,17 @@ export function useListingComposer(
   // to be addressed by, and the work never started. The category is still
   // mandatory to PUBLISH, which is the gate below and the server's own
   // `publish_validation_failed`.
-  const saveGate = firstBlock(mandate, busyGate);
+  //
+  // What DOES hold it is a listing whose values have not reached the form: the
+  // body would claim every field empty and wipe the row's draft.
+  const seedGate: ActionAvailability = seedLanded
+    ? actionAvailable()
+    : actionBlocked(
+        existing.status === "error"
+          ? LISTINGS_I18N_KEYS.detailLoadFailed
+          : LISTINGS_I18N_KEYS.detailLoading
+      );
+  const saveGate = firstBlock(mandate, seedGate, busyGate);
 
   // The publish gate is the save gate PLUS everything that must be true for a
   // submission to be complete. Order is the order a person would be told:
@@ -666,6 +714,7 @@ export function useListingComposer(
   // is the form itself clean.
   const publishGate = firstBlock(
     mandate,
+    seedGate,
     categoryGate,
     schemaGate,
     // The type names (`size_grid`) are this build's vocabulary, not copy: a
@@ -716,13 +765,36 @@ export function useListingComposer(
     // The id comes from `ensureListingId`, not from this closure's render:
     // creating the row and saving into it happen in ONE gesture, and the
     // state update that records the new id has not committed yet.
+    const body = draftPatchFromValues(effectiveValues, options.features);
+    const stored = storedCleared.current;
+    // A field this body does not write keeps whatever the row recorded for it.
+    const cleared =
+      publishedValues === undefined
+        ? stored
+        : clearedTwinFields(effectiveValues, publishedValues)
+            .filter((field) => field !== "features" || "features_draft" in body)
+            .concat(
+              stored.includes("features") && !("features_draft" in body)
+                ? ["features"]
+                : []
+            );
     await saveDraft.mutateAsync({
       id,
-      body: draftPatchFromValues(effectiveValues, options.features),
+      body:
+        cleared.join() === stored.join()
+          ? body
+          : { ...body, draft_meta: { [CLEARED_FIELDS_META_KEY]: cleared } },
     });
+    storedCleared.current = cleared;
     setSaved(true);
     return id;
-  }, [ensureListingId, saveDraft, effectiveValues, options.features]);
+  }, [
+    ensureListingId,
+    saveDraft,
+    effectiveValues,
+    options.features,
+    publishedValues,
+  ]);
 
   const save = useCallback((): void => {
     // Deliberately NOT arming `showErrors` here (D54): saves are

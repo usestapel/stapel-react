@@ -188,9 +188,12 @@ describe("the row is created before the category is chosen", () => {
     // The form is usable and the one thing missing is named, rather than the
     // seed having thrown on a `null` where a string was declared.
     expect(screen.getByTestId("listings-composer-category-pick")).toBeTruthy();
-    expect(publishReason()).toBe(
-      "Choose a category — the rest of the form depends on it"
-    );
+    // The gate's reason changes when the seed lands, one commit after it.
+    await waitFor(() => {
+      expect(publishReason()).toBe(
+        "Choose a category — the rest of the form depends on it"
+      );
+    });
   });
 
   it("survives the null on the OTHER seed too — the published half", async () => {
@@ -223,8 +226,11 @@ describe("the row is created before the category is chosen", () => {
         (screen.getByTestId("listings-composer-title") as HTMLInputElement).value
       ).toBe("Bosch GSB 1200");
     });
-    expect(publishReason()).toBe(
-      "Choose a category — the rest of the form depends on it"
-    );
+    // The gate's reason changes when the seed lands, one commit after it.
+    await waitFor(() => {
+      expect(publishReason()).toBe(
+        "Choose a category — the rest of the form depends on it"
+      );
+    });
   });
 });

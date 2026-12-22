@@ -334,13 +334,17 @@ api.saveDraft(id, draftPatchFromValues(values, features, { fields: ["images_draf
 
 **Reopening a listing reads the draft twin.** `listingId` seeds the form from
 `GET /{pk}/draft/` (stapel-listings 0.21.1) — what was actually last typed,
-published or not — and falls back to the published half only when that read
-404s: nothing was ever saved into it, or the backend predates the route. A
-build on an older backend keeps working exactly as it did before.
+published or not. A twin field that comes back empty shows the published value,
+because the wire spells "never written" and "cleared" the same way; a field the
+person emptied on purpose is named in `draft_meta.composer_cleared_fields` by
+the save that emptied it and stays empty. When the read itself fails (the
+backend predates the route) the whole form is seeded from the published half.
+Until the listing has reached the form, save and publish are blocked, so an
+early blur cannot write blanks over the row.
 
-### Every switched-off publish button says which of six reasons it is
+### Every switched-off publish button says which of seven reasons it is
 
-sign in · choose a category · we could not load what this category asks for ·
+sign in · the listing is still loading · choose a category · we could not load what this category asks for ·
 this build cannot draw one of these details · wait for the photos · fix the
 highlighted fields. They are ordered the way a person would be told, and the
 reason is rendered beside the button.
