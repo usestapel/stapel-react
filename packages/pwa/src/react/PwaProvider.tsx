@@ -26,6 +26,8 @@ import {
 import type { InstallPath } from "../install.js";
 import { pushSupported, subscribePush } from "../push.js";
 import { isAndroid, pushFlowError, pushStep } from "../flow.js";
+import { onPushOpen } from "../foreground.js";
+import { announcePushSubscribed } from "../subscribed.js";
 
 /** Props of {@link PwaProvider}. */
 export interface PwaProviderProps {
@@ -35,6 +37,12 @@ export interface PwaProviderProps {
   readonly serviceWorkerUrl?: string;
   /** The service worker's scope. Default `"/"`. */
   readonly scope?: string;
+  /**
+   * The app's router: a notification tap on an open window routes here
+   * (`navigate(path)`) instead of opening a new window. Return false for a
+   * path the app cannot route. Absent: a tap opens a new window.
+   */
+  readonly onPushOpen?: (path: string) => unknown;
   readonly children?: ReactNode;
 }
 
@@ -163,6 +171,14 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
     };
   }, [enabled, swUrl, scope]);
 
+  const routeTap = useRef(props.onPushOpen);
+  routeTap.current = props.onPushOpen;
+  const routes = props.onPushOpen !== undefined;
+  useEffect(() => {
+    if (!enabled || !routes) return undefined;
+    return onPushOpen((tapped) => (routeTap.current === undefined ? false : routeTap.current(tapped)));
+  }, [enabled, routes]);
+
   const path = useSyncExternalStore(subscribeInstall, installPath, (): InstallPath => "unsupported");
 
   const requestInstall = useCallback(
@@ -200,6 +216,7 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
       const token = options.toToken
         ? await options.toToken(subscription, reg)
         : JSON.stringify(subscription.toJSON());
+      announcePushSubscribed(token);
       if (options.register !== undefined) await options.register(token);
       return { type: "subscribed", token, subscription };
     },
@@ -241,20 +258,21 @@ export function usePwa(): PwaBag {
  * when the page runs from the home screen and the browser has not been asked
  * yet, runs {@link PwaBag.offerPush} — our rationale first, its tap the one
  * that opens the browser's prompt (iOS requires exactly that), "Not now" and
- * "Don't ask again" kept by the permissions layer. Once per mount.
+ * "Don't ask again" kept by the permissions layer. Once per mount, StrictMode
+ * included.
  */
 export function useOfferPushOnLaunch(
   options: EnablePushOptions & { readonly when: boolean },
   onResult?: (result: EnablePushResult) => void
 ): void {
   const pwa = usePwa();
-  const [done, setDone] = useState(false);
+  const offered = useRef(false);
   const { when } = options;
   const latest = useRef({ options, onResult });
   latest.current = { options, onResult };
   useEffect(() => {
-    if (done || !when || !pwa.enabled || !isStandalone() || pushStep() !== "ask") return;
-    setDone(true);
+    if (offered.current || !when || !pwa.enabled || !isStandalone() || pushStep() !== "ask") return;
+    offered.current = true;
     void pwa.offerPush(latest.current.options).then((result) => latest.current.onResult?.(result));
-  }, [done, when, pwa]);
+  }, [when, pwa]);
 }

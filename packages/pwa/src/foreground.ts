@@ -44,3 +44,42 @@ export function onForegroundPush(listener: (push: ForegroundPush) => void): () =
     container.removeEventListener("message", handler);
   };
 }
+
+/** The message the worker posts when a tap should route an open window. */
+export const PUSH_OPEN_MESSAGE = "stapel.push.open";
+
+/**
+ * Routes a notification tap inside the open app instead of reloading it:
+ * the worker focuses this window and posts the tap's URL; `route` gets its
+ * path (`/chat/1?x=2#m`, same origin only) and returns false when it cannot
+ * route it. Unanswered, the worker opens a new window, so a tap never does
+ * nothing. Returns the unsubscribe. `<PwaProvider onPushOpen>` calls this.
+ */
+export function onPushOpen(route: (path: string, url: URL) => unknown): () => void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return () => undefined;
+  const container = navigator.serviceWorker;
+  const handler = (event: MessageEvent): void => {
+    const message: unknown = event.data;
+    if (typeof message !== "object" || message === null) return;
+    const { type, url } = message as { type?: unknown; url?: unknown };
+    if (type !== PUSH_OPEN_MESSAGE || typeof url !== "string") return;
+    let parsed: URL;
+    try {
+      parsed = new URL(url, window.location.href);
+    } catch {
+      return;
+    }
+    if (parsed.origin !== window.location.origin) return;
+    let handled = false;
+    try {
+      handled = route(`${parsed.pathname}${parsed.search}${parsed.hash}`, parsed) !== false;
+    } catch {
+      handled = false;
+    }
+    if (handled) event.ports[0]?.postMessage({ type: "stapel.push.opened" });
+  };
+  container.addEventListener("message", handler);
+  return () => {
+    container.removeEventListener("message", handler);
+  };
+}

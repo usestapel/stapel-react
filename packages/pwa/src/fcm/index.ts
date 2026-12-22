@@ -11,9 +11,11 @@
  * (`{notification, data, fcmOptions}`) itself — show, badge, route the tap.
  * Importing Firebase's worker script as well would show every push twice.
  *
- * `firebase` is an OPTIONAL peer: only an app that imports this entry needs
- * it, and even then it is loaded with a dynamic `import()` the first time a
- * token is asked for, so the first paint does not carry the SDK.
+ * `firebase` is an OPTIONAL peer (13.x: built and tested against 13.5.1;
+ * the six calls below have kept their shape since the modular SDK, but no
+ * other major is tested): only an app that imports this entry needs it, and
+ * even then it is loaded with a dynamic `import()` the first time a token is
+ * asked for, so the first paint does not carry the SDK.
  *
  * The SDK call is `getToken(messaging, {vapidKey, serviceWorkerRegistration})`.
  * Firebase 13 marks it deprecated in favour of `register` + `onRegistered`
@@ -23,6 +25,7 @@
  */
 import type { FirebaseApp } from "firebase/app";
 import type { Messaging } from "firebase/messaging";
+import { urlBase64ToUint8Array } from "../push.js";
 import type { PushTokenSeams } from "../push.js";
 
 /** The Firebase web config object (Project settings → Your apps → Web app). */
@@ -138,13 +141,36 @@ export function fcmTokenSeams(options: FcmTokenOptions): FcmTokenSeams {
     return messagingPromise;
   };
 
-  const mint = async (registration: ServiceWorkerRegistration): Promise<string> => {
-    if (permission() !== "granted") throw notAllowed();
-    const { sdk: loaded, messaging: instance } = await messaging();
-    return loaded.getToken(instance, {
-      vapidKey: options.vapidKey,
-      serviceWorkerRegistration: registration,
+  // The SDK reuses whatever subscription the worker holds; one made with
+  // another key (an earlier Web Push transport, another project) yields a
+  // token FCM cannot deliver to, so it is dropped and made again.
+  const dropForeignSubscription = async (registration: ServiceWorkerRegistration): Promise<void> => {
+    const subscription = await registration.pushManager.getSubscription();
+    const settings = subscription?.options as PushSubscriptionOptions | undefined;
+    const held = settings?.applicationServerKey;
+    if (subscription === null || held === null || held === undefined) return;
+    const mine = urlBase64ToUint8Array(options.vapidKey);
+    const theirs = new Uint8Array(held);
+    if (theirs.length === mine.length && theirs.every((byte, i) => byte === mine[i])) return;
+    await subscription.unsubscribe();
+  };
+
+  // One mint at a time: the device report, the switch and enablePush can
+  // all ask on mount, and concurrent first calls would register twice.
+  let minting: Promise<string> | null = null;
+  const mint = (registration: ServiceWorkerRegistration): Promise<string> => {
+    if (permission() !== "granted") return Promise.reject(notAllowed());
+    minting ??= (async () => {
+      await dropForeignSubscription(registration);
+      const { sdk: loaded, messaging: instance } = await messaging();
+      return loaded.getToken(instance, {
+        vapidKey: options.vapidKey,
+        serviceWorkerRegistration: registration,
+      });
+    })().finally(() => {
+      minting = null;
     });
+    return minting;
   };
 
   return {

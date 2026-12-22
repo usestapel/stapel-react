@@ -91,6 +91,57 @@ describe("fcmTokenSeams", () => {
   });
 });
 
+describe("fcmTokenSeams — the subscription and concurrent mints", () => {
+  function keyed(key: Uint8Array | null) {
+    const unsubscribe = vi.fn(() => Promise.resolve(true));
+    const subscription = { options: { applicationServerKey: key === null ? null : key.buffer }, unsubscribe };
+    const reg = {
+      pushManager: { getSubscription: vi.fn(() => Promise.resolve(subscription)) },
+    } as unknown as ServiceWorkerRegistration;
+    return { reg, unsubscribe };
+  }
+
+  it("a subscription made with another key is dropped before the token is minted", async () => {
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const { sdk, load } = standIn();
+    const { reg, unsubscribe } = keyed(new Uint8Array([1, 2, 3]));
+    const seams = fcmTokenSeams({ firebaseConfig: config, vapidKey: "BAQ", registration: () => Promise.resolve(reg), sdk: load });
+    expect(await seams.getToken()).toBe("fcm-token-1");
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribe.mock.invocationCallOrder[0]).toBeLessThan(sdk.getToken.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("a subscription made with this key is kept", async () => {
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const { load } = standIn();
+    // "BAQ" is base64url for the bytes 0x04 0x04.
+    const { reg, unsubscribe } = keyed(new Uint8Array([4, 4]));
+    const seams = fcmTokenSeams({ firebaseConfig: config, vapidKey: "BAQ", registration: () => Promise.resolve(reg), sdk: load });
+    expect(await seams.currentToken()).toBe("fcm-token-1");
+    expect(unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it("concurrent asks share one mint", async () => {
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const { sdk, load } = standIn();
+    let release: (token: string) => void = () => undefined;
+    sdk.getToken.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        })
+    );
+    const reg = registration(true);
+    const seams = fcmTokenSeams({ firebaseConfig: config, vapidKey: "B", registration: () => Promise.resolve(reg), sdk: load });
+    const asks = [seams.getToken(), seams.currentToken(), seams.toToken({} as PushSubscription, reg)];
+    await new Promise((r) => setTimeout(r, 10));
+    release("shared");
+    expect(await Promise.all(asks)).toEqual(["shared", "shared", "shared"]);
+    expect(sdk.getToken).toHaveBeenCalledTimes(1);
+    expect(await seams.getToken()).toBe("fcm-token-1");
+  });
+});
+
 describe("the entry's weight", () => {
   it("imports firebase only dynamically (types aside), so an app pays for it on first use", () => {
     const source = readFileSync(resolve(__dirname, "../src/fcm/index.ts"), "utf8");

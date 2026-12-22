@@ -41,8 +41,10 @@ export {
 export type { PushTokenSeamsOptions, PushTokenSeams } from "./push.js";
 export { pushStep, pushFlowError, isAndroid } from "./flow.js";
 export type { PushStep, PushFlowEnding } from "./flow.js";
-export { onForegroundPush, FOREGROUND_PUSH_MESSAGE } from "./foreground.js";
+export { onForegroundPush, FOREGROUND_PUSH_MESSAGE, onPushOpen, PUSH_OPEN_MESSAGE } from "./foreground.js";
 export type { ForegroundPush } from "./foreground.js";
+export { PUSH_SUBSCRIBED_EVENT, announcePushSubscribed, onPushSubscribed } from "./subscribed.js";
+export type { PushSubscribedDetail } from "./subscribed.js";
 export { PwaProvider, usePwa, useOfferPushOnLaunch } from "./react/PwaProvider.js";
 export type { PwaProviderProps, PwaBag, EnablePushOptions, EnablePushResult } from "./react/PwaProvider.js";
 export { PWA_I18N_KEYS, pwaI18nBundleEn, registerPwaI18n } from "./i18n/keys.js";

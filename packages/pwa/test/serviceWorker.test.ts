@@ -12,19 +12,26 @@ type Listener = (event: unknown) => void;
 type FakeWindow = {
   url: string;
   focused?: boolean;
+  /** Controlled by this worker (default true). */
+  controlled?: boolean;
   focus?: () => Promise<unknown>;
   navigate?: (u: string) => Promise<unknown>;
-  postMessage?: (m: unknown) => void;
+  postMessage?: (m: unknown, transfer?: Transferable[]) => void;
 };
 
-function fakeScope(windows: FakeWindow[] = []) {
+function fakeScope(windows: FakeWindow[] = [], registrationScope?: string) {
   const listeners = new Map<string, Listener>();
   const scope = {
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
-    registration: { showNotification: vi.fn(() => Promise.resolve()) },
+    registration: {
+      showNotification: vi.fn(() => Promise.resolve()),
+      ...(registrationScope !== undefined ? { scope: registrationScope } : {}),
+    },
     clients: {
       claim: vi.fn(() => Promise.resolve()),
-      matchAll: vi.fn(() => Promise.resolve(windows)),
+      matchAll: vi.fn((options?: { includeUncontrolled?: boolean }) =>
+        Promise.resolve(options?.includeUncontrolled === true ? windows : windows.filter((w) => w.controlled !== false))
+      ),
       openWindow: vi.fn(() => Promise.resolve(null)),
     },
     location: { origin: "https://app.example" },
@@ -115,15 +122,63 @@ describe("the emitted service worker", () => {
     expect(scope.registration.showNotification).toHaveBeenCalledWith("T", { body: "", data: { url: "/appeals/3" } });
   });
 
-  it("a tap with no window on the URL navigates an open app window there and focuses it", async () => {
-    const focus = vi.fn(() => Promise.resolve());
+  it("a tap with no window on the URL focuses an open app window FIRST, then asks it to route — never navigates it", async () => {
+    const calls: string[] = [];
+    const focus = vi.fn(() => {
+      calls.push("focus");
+      return Promise.resolve();
+    });
     const navigate = vi.fn(() => Promise.resolve());
-    const { scope, listeners } = fakeScope([{ url: "https://app.example/feed", focus, navigate }]);
+    const postMessage = vi.fn((message: unknown, transfer?: Transferable[]) => {
+      calls.push(`post ${JSON.stringify(message)}`);
+      (transfer?.[0] as MessagePort | undefined)?.postMessage({ type: "stapel.push.opened" });
+    });
+    const { scope, listeners } = fakeScope([{ url: "https://app.example/feed", focus, navigate, postMessage }]);
     boot(serviceWorkerSource(), scope);
     await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: { url: "/polls/4" } } });
-    expect(navigate).toHaveBeenCalledWith("https://app.example/polls/4");
-    expect(focus).toHaveBeenCalled();
+    expect(calls).toEqual(["focus", 'post {"type":"stapel.push.open","url":"https://app.example/polls/4"}']);
+    expect(navigate).not.toHaveBeenCalled();
     expect(scope.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it("an app that does not answer the route message gets a new window, so a tap never does nothing", async () => {
+    const focus = vi.fn(() => Promise.resolve());
+    const navigate = vi.fn(() => Promise.resolve());
+    const { scope, listeners } = fakeScope([{ url: "https://app.example/feed", focus, navigate, postMessage: vi.fn() }]);
+    boot(serviceWorkerSource({ push: { routeTimeoutMs: 20 } }), scope);
+    await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: { url: "/polls/4" } } });
+    expect(focus).toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(scope.clients.openWindow).toHaveBeenCalledWith("https://app.example/polls/4");
+  });
+
+  it("an uncontrolled window (a hard reload) is not messaged: a new window opens", async () => {
+    const postMessage = vi.fn();
+    const navigate = vi.fn(() => Promise.reject(new TypeError("not controlled")));
+    const { scope, listeners } = fakeScope([
+      { url: "https://app.example/feed", controlled: false, focus: vi.fn(() => Promise.resolve()), navigate, postMessage },
+    ]);
+    boot(serviceWorkerSource(), scope);
+    await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: { url: "/polls/4" } } });
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(scope.clients.openWindow).toHaveBeenCalledWith("https://app.example/polls/4");
+  });
+
+  it("a relative link and the default resolve against the worker's scope (an app under a sub-path)", async () => {
+    const { scope, listeners } = fakeScope([], "https://app.example/app/");
+    boot(serviceWorkerSource({ push: { defaultUrl: "notifications" } }), scope);
+    await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: { url: "chat/1" } } });
+    expect(scope.clients.openWindow).toHaveBeenLastCalledWith("https://app.example/app/chat/1");
+    await fire(listeners, "notificationclick", { notification: { close: vi.fn(), data: {} } });
+    expect(scope.clients.openWindow).toHaveBeenLastCalledWith("https://app.example/app/notifications");
+  });
+
+  it("FCM's notification.click_action is the tap target when data.url and fcmOptions.link are absent", async () => {
+    const { scope, listeners } = fakeScope();
+    boot(serviceWorkerSource(), scope);
+    await fire(listeners, "push", pushData({ notification: { title: "T", click_action: "/console/9" } }));
+    expect(scope.registration.showNotification).toHaveBeenCalledWith("T", { body: "", data: { url: "/console/9" } });
   });
 
   it("a cross-origin link, from data.url or from FCM's link, opens the default URL instead", async () => {

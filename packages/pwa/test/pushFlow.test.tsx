@@ -4,6 +4,7 @@
  * first-launch offer, the flow's endings as named rejections, and the page's
  * half of a forwarded push.
  */
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
@@ -17,6 +18,10 @@ import { PermissionsHost, PERMISSION_PROMPT_TESTIDS } from "@stapel/permissions-
 import {
   FOREGROUND_PUSH_MESSAGE,
   onForegroundPush,
+  onPushOpen,
+  onPushSubscribed,
+  PUSH_OPEN_MESSAGE,
+  PUSH_SUBSCRIBED_EVENT,
   pushFlowError,
   pushStep,
   PwaProvider,
@@ -305,11 +310,124 @@ describe("the offer", () => {
     expect(screen.getByTestId(PERMISSION_PROMPT_TESTIDS.prompt)).toBeTruthy();
   });
 
+  it("under StrictMode the launch offer still asks once", async () => {
+    const { requestPermission } = stubBrowser({ ua: IPHONE, standalone: true });
+    const permissions = browserPermissions();
+    const request = vi.spyOn(permissions, "request");
+    render(
+      <StrictMode>
+        <PermissionsProvider permissions={permissions}>
+          <PwaProvider enabled>
+            <Launch when onResult={vi.fn()} />
+            <PermissionsHost surface="sheet" />
+          </PwaProvider>
+        </PermissionsProvider>
+      </StrictMode>
+    );
+    await settle();
+    expect(request).toHaveBeenCalledTimes(1);
+    await press(PERMISSION_PROMPT_TESTIDS.primary);
+    await settle();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
   it("a browser tab (not launched from the home screen) gets no launch offer", async () => {
     stubBrowser({ ua: DESKTOP });
     mount(browserPermissions(), <Launch when onResult={vi.fn()} />);
     await settle();
     expect(screen.queryByTestId(PERMISSION_PROMPT_TESTIDS.prompt)).toBeNull();
+  });
+});
+
+describe("the subscribed event", () => {
+  it("enablePush announces the token once subscribed, so the device report can register it at once", async () => {
+    stubBrowser({ ua: DESKTOP });
+    mount(browserPermissions());
+    await settle();
+    const heard = vi.fn();
+    const stop = onPushSubscribed(heard);
+    const raw = vi.fn();
+    window.addEventListener("stapel:push-subscribed", raw);
+    await act(async () => {
+      void bag?.enablePush({ vapidPublicKey: "AAAA", toToken: () => Promise.resolve("fcm-1") });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(heard).not.toHaveBeenCalled();
+    await press(PERMISSION_PROMPT_TESTIDS.primary);
+    await settle();
+    expect(heard).toHaveBeenCalledWith({ token: "fcm-1" });
+    expect(raw).toHaveBeenCalledTimes(1);
+    expect(PUSH_SUBSCRIBED_EVENT).toBe("stapel:push-subscribed");
+    stop();
+    window.removeEventListener("stapel:push-subscribed", raw);
+  });
+
+  it("a refusal announces nothing", async () => {
+    stubBrowser({ ua: DESKTOP, answer: "denied" });
+    mount(browserPermissions());
+    await settle();
+    const heard = vi.fn();
+    const stop = onPushSubscribed(heard);
+    await act(async () => {
+      void bag?.enablePush({ vapidPublicKey: "AAAA" });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await press(PERMISSION_PROMPT_TESTIDS.primary);
+    await settle();
+    expect(heard).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
+describe("onPushOpen — a tap routed inside the open app", () => {
+  function tap(target: EventTarget, url: string) {
+    const channel = new MessageChannel();
+    const answers: unknown[] = [];
+    channel.port1.onmessage = (event: MessageEvent) => answers.push(event.data);
+    target.dispatchEvent(new MessageEvent("message", { data: { type: PUSH_OPEN_MESSAGE, url }, ports: [channel.port2] }));
+    return {
+      answers: async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        channel.port1.close();
+        return answers;
+      },
+    };
+  }
+
+  it("routes the path and answers the worker; a path the app refuses gets no answer", async () => {
+    const target = new EventTarget();
+    vi.stubGlobal("navigator", { ...navigator, serviceWorker: target });
+    const routed: string[] = [];
+    const stop = onPushOpen((path) => {
+      routed.push(path);
+      return path !== "/unknown";
+    });
+    const first = tap(target, `${window.location.origin}/chat/1?x=2#m`);
+    expect(await first.answers()).toEqual([{ type: "stapel.push.opened" }]);
+    const refused = tap(target, `${window.location.origin}/unknown`);
+    expect(await refused.answers()).toEqual([]);
+    const foreign = tap(target, "https://evil.example/x");
+    expect(await foreign.answers()).toEqual([]);
+    expect(routed).toEqual(["/chat/1?x=2#m", "/unknown"]);
+    stop();
+  });
+
+  it("<PwaProvider onPushOpen> wires the app's router", async () => {
+    const reg = { pushManager: { getSubscription: () => Promise.resolve(null) } };
+    const target = Object.assign(new EventTarget(), { register: () => Promise.resolve(reg), ready: Promise.resolve(reg) });
+    vi.stubGlobal("navigator", { ...navigator, userAgent: DESKTOP, serviceWorker: target });
+    const navigate = vi.fn();
+    render(
+      <PermissionsProvider permissions={browserPermissions()}>
+        <PwaProvider enabled onPushOpen={navigate}>
+          <Probe />
+        </PwaProvider>
+      </PermissionsProvider>
+    );
+    await settle();
+    const opened = tap(target, `${window.location.origin}/polls/4`);
+    expect(await opened.answers()).toEqual([{ type: "stapel.push.opened" }]);
+    expect(navigate).toHaveBeenCalledWith("/polls/4");
   });
 });
 

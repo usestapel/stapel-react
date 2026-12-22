@@ -28,9 +28,15 @@ captures nothing and answers every action with "off" unless `enabled`.
   `{notification: {title, body, icon, image}, data, fcmOptions: {link}}`;
   `data.group` → tag, `data.badge` → app badge) and a `{type: "stapel.push"}`
   message to every open app window; `notificationclick` → the tap target is
-  `data.url`, else `fcmOptions.link`, else `defaultUrl`, same-origin only:
-  focus the window already on that URL, else navigate an open app window
-  there and focus it, else open one. `foreground: "in-app"` skips the system
+  `data.url`, else `fcmOptions.link`, else `notification.click_action`, else
+  `defaultUrl`; a relative one resolves against the worker's scope (an app
+  under a sub-path), same-origin only. The window already on that URL is
+  focused. Otherwise a window this worker controls is focused FIRST (focus is
+  allowed only right after the tap), then asked to route
+  (`{type: "stapel.push.open", url}` with a reply port) — the SPA keeps its
+  state; no answer within `routeTimeoutMs` (default 800), or no controlled
+  window (a hard reload), opens a new window. An open window is never
+  navigated away. `foreground: "in-app"` skips the system
   notification while an app window is focused (never where iOS home-screen
   apps are served: iOS revokes a subscription whose pushes are not shown).
 - **install.ts** — install as a permissions-layer kind, `pwa.install`.
@@ -47,17 +53,33 @@ captures nothing and answers every action with "off" unless `enabled`.
 - **fcm/** (`@stapel/pwa/fcm`) — `fcmTokenSeams({ firebaseConfig, vapidKey,
   registration })` → `{ getToken, currentToken, toToken, deleteToken,
   supported }`: the FCM registration token minted against the app's own
-  worker. `firebase` (>=10 <14) is an optional peer, loaded by dynamic
-  `import()` on first use. `getToken` refuses with `NotAllowedError` unless
+  worker. `firebase` 13.x is an optional peer (built and tested against
+  13.5.1; no other major is tested), loaded by dynamic `import()` on first
+  use. `getToken` refuses with `NotAllowedError` unless
   the permission is already granted (the SDK would otherwise prompt from
   wherever it was called); `currentToken` is null unless the permission is
-  granted and the worker already holds a subscription.
+  granted and the worker already holds a subscription. One mint at a time:
+  concurrent asks (the report, the switch, `enablePush` on mount) share it.
+  A subscription made with another key (an earlier Web Push transport) is
+  dropped and made again first — the SDK would reuse it, and FCM cannot
+  deliver to a token minted on it.
 - **flow.ts** — `pushStep()` (`install` | `ask` | `denied` | `granted` |
   `unsupported`, never prompts) and `pushFlowError(ending)`, the named
   rejection `getPushToken` throws.
 - **foreground.ts** — `onForegroundPush(listener)`: the pushes the worker
-  forwards to an open page.
-- **react/** — `<PwaProvider enabled>` and `usePwa()` →
+  forwards to an open page. `onPushOpen(route)`: the tap-route listener —
+  `route(path, url)` gets the same-origin path, returns false for a path the
+  app cannot route; a handled tap is answered, so the worker opens nothing.
+- **subscribed.ts** — `PUSH_SUBSCRIBED_EVENT` (`"stapel:push-subscribed"`, a
+  window `CustomEvent` with `{token}`), dispatched by `enablePush` (and so by
+  `offerPush`, `getPushToken`, the launch offer) once the permission is
+  granted and the subscription exists; `onPushSubscribed(listener)`.
+  notifications-react's `useDeviceReport` listens for it by name and reports
+  the token at once (clearing that account's opt-out): neither package
+  imports the other.
+- **react/** — `<PwaProvider enabled onPushOpen>` (`onPushOpen`: the app's
+  router, `path => navigate(path)`, wired to the tap-route listener) and
+  `usePwa()` →
   `{ install, registration, requestInstall, enablePush, getPushToken,
   offerPush }`, and `useOfferPushOnLaunch`. `enablePush` is the "push after
   install" flow below; every result is data, including `subscribe_failed`.
@@ -94,26 +116,85 @@ What the app supplies:
   push a second time;
 - its **version string** for the device report (`app_version`).
 
+The whole wiring, copied as is (the same block is in notifications-react's
+MODULE.md):
+
 ```tsx
+import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { PwaProvider, usePwa } from "@stapel/pwa";
 import { fcmTokenSeams } from "@stapel/pwa/fcm";
+import { useAuthSession, useAuthSessionState } from "@stapel/auth-react";
 import { useDeviceReport } from "@stapel/notifications-react";
+import { PushSettingsPane } from "@stapel/notifications-react/default";
+
+const WEB_PUSH_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+const APP_VERSION = import.meta.env.VITE_APP_VERSION;
 
 const fcm = fcmTokenSeams({
-  firebaseConfig,
-  vapidKey: webPushPublicKey,
+  firebaseConfig: {
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
+    appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  },
+  vapidKey: WEB_PUSH_KEY,
   registration: () => navigator.serviceWorker.ready,
 });
 
-function PushReport(props: { userId: string | null }) {
-  // Reports on sign-in, start, every return to the foreground, permission change.
-  useDeviceReport({ accountKey: props.userId, currentToken: fcm.currentToken, appVersion: APP_VERSION });
-  return null;
+// Inside <PermissionsProvider> (with a <PermissionsHost />) and the auth provider.
+export function PushRuntime(props: { children: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <PwaProvider enabled onPushOpen={(path) => navigate(path)}>
+      {props.children}
+    </PwaProvider>
+  );
 }
 
-// The switch: enablePush's flow, FCM's token.
-// <PushSettingsPane getToken={() => pwa.getPushToken({ vapidPublicKey: webPushPublicKey, toToken: fcm.toToken })}
-//                   currentToken={fcm.currentToken} appVersion={APP_VERSION} />
+// Mounted once in the signed-in shell: reports on sign-in, start, every return
+// to the foreground, a permission change, and at once after any grant
+// (enablePush, offerPush, the launch offer dispatch `stapel:push-subscribed`).
+export function useSignOutWithPush(): () => Promise<void> {
+  const { user } = useAuthSessionState();
+  const session = useAuthSession();
+  const report = useDeviceReport({
+    accountKey: user?.id ?? null,
+    currentToken: fcm.currentToken,
+    deleteToken: fcm.deleteToken,
+    appVersion: APP_VERSION,
+  });
+  return async () => {
+    await report.unregister();
+    try {
+      await session.logout();
+    } catch (error) {
+      report.resume();
+      throw error;
+    }
+  };
+}
+
+export function NotificationSettings() {
+  const pwa = usePwa();
+  const { user } = useAuthSessionState();
+  return (
+    <PushSettingsPane
+      accountKey={user?.id ?? null}
+      getToken={() => pwa.getPushToken({ vapidPublicKey: WEB_PUSH_KEY, toToken: fcm.toToken })}
+      currentToken={fcm.currentToken}
+      appVersion={APP_VERSION}
+    />
+  );
+}
 ```
+
+`deleteToken` at sign-out follows the server's sequence (unregister, then
+delete the token at the provider) and drops the browser's subscription, so
+the next account on this browser starts with push off until it turns it on;
+leave it out to keep the subscription for the next account. The switch never
+deletes the token: its "off" is one account's, and the token is the
+browser's.
 
 Firebase 13 marks `getToken` deprecated in favour of `register` +
 `onRegistered` (a Firebase installation id instead of a registration token).
@@ -161,11 +242,17 @@ the builder throws.)
 ## What can and cannot be tested
 
 Unit tests (jsdom) cover the builder, the emitted worker (its source text run
-against a fake service-worker scope: FCM payload, link routing, forwarding,
-`in-app`), the plugin, the install kind on both paths, the push flow per
-platform (desktop, iOS tab, installed iOS app, Android install-first), the
-offer's persistence, and the FCM seams over a stand-in SDK. Not covered
-anywhere: the real Firebase SDK and real FCM delivery. A headless Chromium run covers the manifest as the
+against a fake service-worker scope: FCM payload, link routing against the
+scope, focus-then-route with the reply port, the new window when nothing
+answers or nothing is controlled, forwarding, `in-app`), the plugin, the
+install kind on both paths, the push flow per platform (desktop, iOS tab,
+installed iOS app, Android install-first), the offer's persistence and its
+once-per-mount latch under StrictMode, the subscribed event, the tap-route
+listener, and the FCM seams over a stand-in SDK (single-flight mint, the
+foreign-key subscription). Not covered anywhere: the real Firebase SDK, real
+FCM delivery, and a real browser's `focus()` / `openWindow()` timing after a
+tap (the 800 ms route wait is below Firefox's one-second popup window, which
+is not verified). A headless Chromium run covers the manifest as the
 browser parses it, the worker registering, the install rationale →
 `prompt()`, the notification rationale → `requestPermission`, and a pushed
 message reaching the shipped `sw.js`. iOS Safari (instructions sheet as a
