@@ -4,7 +4,7 @@
   "version": "0.14.0",
   "backend": {
     "module": "stapel-notifications",
-    "contract": ">=0.33 <0.34"
+    "contract": ">=0.35 <0.36"
   },
   "layers": [
     "api",
@@ -16,6 +16,13 @@
   "flows": {},
   "machines": [],
   "operations": {
+    "get_notification_capabilities": {
+      "method": "GET",
+      "path": "/notifications/api/v1/capabilities/",
+      "tag": "Capabilities",
+      "request": null,
+      "response": "NotificationCapabilities"
+    },
     "get_notification_feed": {
       "method": "GET",
       "path": "/notifications/api/v1/feed/",
@@ -160,7 +167,10 @@
     },
     "useRegisterDevice": {
       "kind": "mutation",
-      "operation": "registerDevice",
+      "operations": [
+        "registerDevice",
+        "reportDevice"
+      ],
       "invalidates": [
         [
           "notifications",
@@ -196,6 +206,10 @@
           "notifications",
           "preferences",
           "{…}"
+        ],
+        [
+          "notifications",
+          "preferences"
         ]
       ]
     }
@@ -315,6 +329,13 @@
     "error.400.invalid_device_id": {
       "status": 400,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.invalid_locale": {
+      "status": 400,
+      "params": [
+        "locale"
+      ],
       "remediation": "fix_input"
     },
     "error.400.invalid_platform": {
@@ -586,6 +607,27 @@
       "source": "demo/NotificationsPage.demo.tsx"
     },
     {
+      "id": "notifications.preferences",
+      "title": "Notification preferences",
+      "description": "Category switches for the push channel (mandatory categories locked with the reason beside them) and the quiet-hours editor: on/off, start and end that may cross midnight, and the time zone — following this device unless pinned.",
+      "component": "QuietHoursPane",
+      "covers": [
+        "CategorySwitches"
+      ],
+      "tokens": [
+        "surface",
+        "surface-raised",
+        "text",
+        "text-muted",
+        "border-subtle"
+      ],
+      "variants": [
+        "default",
+        "pinned"
+      ],
+      "source": "demo/NotificationPreferences.demo.tsx"
+    },
+    {
       "id": "notifications.push_settings",
       "title": "Push notification settings",
       "description": "The push settings surface: a switch whose position comes from GET /devices/ matched on this device's token fingerprint, and the account's registry with an inactive device flagged and removal by row id behind a confirm sheet.",
@@ -604,6 +646,7 @@
       ],
       "variants": [
         "default",
+        "blocked",
         "no-devices",
         "unsupported",
         "desktop",
@@ -632,6 +675,7 @@
     "error.400.field.unique",
     "error.400.invalid_ad_id",
     "error.400.invalid_device_id",
+    "error.400.invalid_locale",
     "error.400.invalid_platform",
     "error.400.invalid_quiet_hours",
     "error.400.invalid_timezone",
@@ -671,10 +715,16 @@
     "error.503.mandate_unavailable",
     "notifications.bell.label",
     "notifications.bell.label_unread",
+    "notifications.categories.empty",
+    "notifications.categories.mandatory",
+    "notifications.categories.subtitle",
+    "notifications.categories.title",
     "notifications.devices.empty",
     "notifications.devices.empty_hint",
     "notifications.devices.inactive",
     "notifications.devices.last_seen",
+    "notifications.devices.permission_denied",
+    "notifications.devices.permission_unknown",
     "notifications.devices.platform_other",
     "notifications.devices.remove",
     "notifications.devices.remove_body",
@@ -682,6 +732,7 @@
     "notifications.devices.subtitle",
     "notifications.devices.this_device",
     "notifications.devices.title",
+    "notifications.devices.version",
     "notifications.error.unknown",
     "notifications.feed.empty",
     "notifications.feed.empty_hint",
@@ -717,6 +768,8 @@
     "notifications.push.denied_hint",
     "notifications.push.inactive",
     "notifications.push.inactive_hint",
+    "notifications.push.needs_install",
+    "notifications.push.needs_install_hint",
     "notifications.push.off",
     "notifications.push.on",
     "notifications.push.toggle_label",
@@ -726,11 +779,28 @@
     "notifications.push.unknown_hint",
     "notifications.push.unsupported",
     "notifications.push.unsupported_hint",
+    "notifications.quiet.end",
+    "notifications.quiet.invalid",
+    "notifications.quiet.overnight",
+    "notifications.quiet.save",
+    "notifications.quiet.saved",
+    "notifications.quiet.start",
+    "notifications.quiet.subtitle",
+    "notifications.quiet.title",
+    "notifications.quiet.toggle_label",
+    "notifications.quiet.unchanged",
+    "notifications.quiet.zone",
+    "notifications.quiet.zone_follow",
+    "notifications.quiet.zone_follows",
+    "notifications.quiet.zone_pin",
     "notifications.settings.push.subtitle",
     "notifications.settings.push.title"
   ],
   "exports": {
     "runtime": [
+      "DEVICE_REFUSED_FIELD_MS",
+      "DEVICE_REPORT_FRESH_MS",
+      "DEVICE_REPORT_RETRY_DELAYS_MS",
       "DeviceRegistration",
       "FEED_LINK_KEYS",
       "FEED_POLL_INTERVAL_MS",
@@ -746,13 +816,20 @@
       "NotificationFeed",
       "NotificationsProvider",
       "NotificationsRuntimeContext",
+      "PUSH_SUBSCRIBED_EVENT",
       "applyInboxArrival",
       "applyInboxReadSignal",
       "applyReadSignal",
+      "browserLocale",
+      "browserNotificationPermission",
+      "browserTimezone",
       "canFingerprint",
+      "createDeviceReporter",
       "createFlowMachine",
       "createNotificationsApi",
       "createNotificationsRuntime",
+      "crossesMidnight",
+      "deviceReportBody",
       "explainNotificationsError",
       "feedItemLink",
       "feedPollInterval",
@@ -762,6 +839,7 @@
       "formatFeedTime",
       "inboxAdmits",
       "inboxReadBody",
+      "isClockTime",
       "isErrorCode",
       "isFeedItemUnread",
       "isInboxItemUnread",
@@ -771,12 +849,20 @@
       "notificationsErrorBundleEn",
       "notificationsI18nBundleEn",
       "notificationsQueryKeys",
+      "pushInstallationId",
+      "pushOptedOut",
+      "quietHoursPatch",
+      "quietHoursValid",
       "readPushData",
       "registerNotificationsI18n",
+      "sameQuietHours",
+      "setPushOptedOut",
       "stampInboxRead",
       "toFlowError",
       "tokenFingerprint",
       "unreadCountOf",
+      "usableTimezone",
+      "useDeviceReport",
       "useDevices",
       "useFeedDelivery",
       "useFlow",
@@ -804,8 +890,17 @@
       "DeviceListItem",
       "DeviceRegistrationBag",
       "DeviceRegistrationProps",
+      "DeviceReportHandle",
+      "DeviceReportOutcome",
+      "DeviceReportRequest",
+      "DeviceReportTrigger",
+      "DeviceReporter",
+      "DeviceReporterOptions",
+      "DeviceSnapshot",
       "DeviceTokenRequest",
       "DeviceTokenResponse",
+      "DeviceUnregisterOutcome",
+      "DeviceUnregisterRequest",
       "FeedCache",
       "FeedDelivery",
       "FeedDeliveryMode",
@@ -847,11 +942,14 @@
       "PreferenceSwitch",
       "PushBlockedReason",
       "PushData",
+      "PushPermission",
       "PushState",
       "QuietHours",
       "RegisterDeviceVariables",
       "Remediation",
-      "Schemas"
+      "ReportStorage",
+      "Schemas",
+      "UseDeviceReportOptions"
     ]
   }
 }

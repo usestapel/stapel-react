@@ -22,6 +22,7 @@ export const notificationsQueryKeys: {
   inboxUnread(
     scopeKey: string | undefined
   ): readonly ["notifications", "inbox-unread", string | null];
+  preferencesAll(): readonly ["notifications", "preferences"];
   preferences(
     scopeKey: string | undefined
   ): readonly ["notifications", "preferences", string | null];
@@ -42,5 +43,8 @@ export const notificationsQueryKeys: {
   inboxList: (filters) => [ROOT, "inbox", filters],
   inboxUnreadAll: () => [ROOT, "inbox-unread"],
   inboxUnread: (scopeKey) => [ROOT, "inbox-unread", scopeKey ?? null],
+  // Every scope's preferences, for a write that moves all of them (the
+  // quiet-hours window is per user, not per scope).
+  preferencesAll: () => [ROOT, "preferences"],
   preferences: (scopeKey) => [ROOT, "preferences", scopeKey ?? null],
 };

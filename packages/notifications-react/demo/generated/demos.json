@@ -131,6 +131,40 @@
       }
     },
     {
+      "id": "notifications.preferences",
+      "title": "Notification preferences",
+      "description": "Category switches for the push channel (mandatory categories locked with the reason beside them) and the quiet-hours editor: on/off, start and end that may cross midnight, and the time zone — following this device unless pinned.",
+      "component": "QuietHoursPane",
+      "covers": [
+        "CategorySwitches"
+      ],
+      "tokens": [
+        "surface",
+        "surface-raised",
+        "text",
+        "text-muted",
+        "border-subtle"
+      ],
+      "variants": [
+        {
+          "id": "default",
+          "description": "An overnight window following the device's zone, and three categories, one of them mandatory.",
+          "viewport": "phone",
+          "step": "overnight"
+        },
+        {
+          "id": "pinned",
+          "description": "Quiet hours off, the zone pinned — the window keeps its zone when the phone travels.",
+          "viewport": "desktop",
+          "step": "off/pinned"
+        }
+      ],
+      "source": {
+        "file": "demo/NotificationPreferences.demo.tsx",
+        "line": 24
+      }
+    },
+    {
       "id": "notifications.push_settings",
       "title": "Push notification settings",
       "description": "The push settings surface: a switch whose position comes from GET /devices/ matched on this device's token fingerprint, and the account's registry with an inactive device flagged and removal by row id behind a confirm sheet.",
@@ -153,6 +187,12 @@
           "description": "This device plus an old phone the push provider rejected — listed and flagged, because hiding it would draw the account as smaller than it is.",
           "viewport": "phone",
           "step": "on"
+        },
+        {
+          "id": "blocked",
+          "description": "A phone that reported its notifications are blocked: listed (it still exists), tagged, with its app version and when it was last seen.",
+          "viewport": "phone",
+          "step": "on/blocked-device"
         },
         {
           "id": "no-devices",
@@ -187,7 +227,7 @@
       ],
       "source": {
         "file": "demo/PushSettings.demo.tsx",
-        "line": 42
+        "line": 43
       }
     }
   ]

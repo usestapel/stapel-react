@@ -277,6 +277,13 @@ export function useUpdateNotificationPreferences(): UseMutationResult<
     mutationFn: (patch) => api.updatePreferences(patch),
     onSuccess: (next, patch) => {
       queryClient.setQueryData(notificationsQueryKeys.preferences(patch.scope_key ?? undefined), next);
+      // The window is per user, not per scope: every cached scope shows it.
+      if (patch.quiet_hours !== undefined) {
+        queryClient.setQueriesData<NotificationPreferences>(
+          { queryKey: notificationsQueryKeys.preferencesAll() },
+          (cached) => (cached === undefined ? cached : { ...cached, quiet_hours: next.quiet_hours })
+        );
+      }
     },
   };
   return useMutation(options);

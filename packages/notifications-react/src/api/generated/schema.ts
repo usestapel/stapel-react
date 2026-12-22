@@ -2,6 +2,28 @@
 // Source: the backend module's own docs/schema.json (§17-native per-module contract).
 // Regenerate: pnpm gen:api   ·   Drift gate: pnpm gen:api:check
 export interface paths {
+    "/notifications/api/v1/capabilities/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which notification screens exist here
+         * @description One boolean per route block — push devices, feed, inbox, preferences. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Read it before rendering a bell, an inbox or a settings screen.
+         *
+         *     **Permissions:** `AllowAny`
+         */
+        get: operations["get_notification_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications/api/v1/devices/": {
         parameters: {
             query?: never;
@@ -323,7 +345,7 @@ export interface components {
              */
             id: number;
             /**
-             * @description SHA-256 of the device token, hex — hash your own token to find this device
+             * @description SHA-256 of the device token, hex — hash your own token to find this device. Empty for a device that reported permission denied without a token (match it by device_id)
              * @example 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
              */
             token_fingerprint: string;
@@ -357,24 +379,51 @@ export interface components {
              * @example true
              */
             session_bound?: boolean;
+            /**
+             * @description The notification permission the device last reported (granted, denied, unknown), or null when it never reported one
+             *
+             *     * `granted` - granted
+             *     * `denied` - denied
+             *     * `unknown` - unknown
+             * @example granted
+             */
+            permission?: (components["schemas"]["PermissionEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * @description The IANA time zone the device last reported, or null
+             * @example Europe/Berlin
+             */
+            timezone?: string | null;
+            /**
+             * @description The BCP 47 language tag the device last reported, or null
+             * @example de-DE
+             */
+            locale?: string | null;
+            /**
+             * @description The app version the device last reported, or null
+             * @example 2.4.1 (812)
+             */
+            app_version?: string | null;
         };
         /**
-         * @description Register a push token.
+         * @description Register a push token, or report this installation's state.
          *
-         *     Send it on every sign-in and every token refresh: a repeat refreshes the
-         *     same row, and the row is bound to the session that sent it.
+         *     Send it on every sign-in, every start, every return to the foreground,
+         *     every permission change and every token refresh, and retry until it is
+         *     acknowledged: a repeat refreshes the same row (that is what moves
+         *     last_seen), and the row is bound to the session that sent it. The four
+         *     state fields are optional; one left out keeps the value stored before.
          */
         DeviceTokenRequest: {
-            /**
-             * @description FCM device token
-             * @example eHh4eHg6dG9rZW4...
-             */
-            token: string;
             /**
              * @description Device platform
              * @example ios
              */
             platform: string;
+            /**
+             * @description FCM device token. Required, except with permission denied and a device_id: such a report records an installation that cannot show notifications
+             * @example eHh4eHg6dG9rZW4...
+             */
+            token?: string | null;
             /**
              * @description The installation's stable id, generated once per install (opaque, 16-255 characters of letters, digits and - . _ ~ : + / =). A new token from the same installation refreshes its row instead of adding one, and a token still held by another account is handed over (instead of 409) when that row carries the same device_id
              * @example 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
@@ -385,11 +434,35 @@ export interface components {
              * @example 550e8400-e29b-41d4-a716-446655440000
              */
             session_id?: string | null;
+            /**
+             * @description OS notification permission as the installation sees it now; iOS provisional counts as granted. Nothing is sent to a device whose last report is denied
+             *
+             *     * `granted` - granted
+             *     * `denied` - denied
+             *     * `unknown` - unknown
+             * @example granted
+             */
+            permission?: (components["schemas"]["PermissionEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * @description The device's IANA time zone. The most recently seen device's zone is the quiet-hours fallback
+             * @example Europe/Berlin
+             */
+            timezone?: string | null;
+            /**
+             * @description The device's BCP 47 language tag
+             * @example de-DE
+             */
+            locale?: string | null;
+            /**
+             * @description The app's version string, at most 64 characters
+             * @example 2.4.1 (812)
+             */
+            app_version?: string | null;
         };
         /** @description Push token registration result. */
         DeviceTokenResponse: {
             /**
-             * @description Registered token
+             * @description Registered token; empty for a permission=denied report sent without one
              * @example eHh4eHg6dG9rZW4...
              */
             token: string;
@@ -608,6 +681,31 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @description Which notification screens this deployment serves. Every key is always present; false means its routes are not mounted. */
+        NotificationCapabilities: {
+            /**
+             * @description devices/ — register, list and unregister the caller's push devices (NOTIFICATIONS_PUSH_DEVICES)
+             * @example true
+             */
+            push_devices: boolean;
+            /**
+             * @description feed/ and feed/read/ — the push journal as a feed (NOTIFICATIONS_FEED)
+             * @example true
+             */
+            feed: boolean;
+            /**
+             * @description inbox/, inbox/unread-count/, inbox/read/ — the inbox (NOTIFICATIONS_INBOX)
+             * @example false
+             */
+            inbox: boolean;
+            /**
+             * @description preferences/ — category switches and quiet hours (NOTIFICATIONS_PREFERENCES)
+             * @example false
+             */
+            preferences: boolean;
+        };
+        /** @enum {unknown} */
+        NullEnum: null;
         PaginatedFeedItemResponseList: {
             items: components["schemas"]["FeedItemResponse"][];
             /**
@@ -686,6 +784,13 @@ export interface components {
              */
             scope_key?: string | null;
         };
+        /**
+         * @description * `granted` - granted
+         *     * `denied` - denied
+         *     * `unknown` - unknown
+         * @enum {string}
+         */
+        PermissionEnum: "granted" | "denied" | "unknown";
         /** @description Set one category/channel switch. */
         PreferenceSwitchRequest: {
             /**
@@ -800,6 +905,25 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_notification_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationCapabilities"];
+                };
+            };
+        };
+    };
     list_device_tokens: {
         parameters: {
             query?: never;

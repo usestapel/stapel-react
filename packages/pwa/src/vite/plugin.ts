@@ -33,7 +33,7 @@ export interface StapelPwaOptions {
         readonly fileName?: string;
         /** The push handlers' options (default URL, icons). */
         readonly push?: PushHandlerOptions;
-        /** Scripts `importScripts`ed first (an FCM messaging script, an offline cache). */
+        /** Scripts `importScripts`ed first (an offline cache). Not Firebase's messaging worker: the push handlers read FCM's payload themselves, and its worker would show every push twice. */
         readonly importScripts?: readonly string[];
       };
 }

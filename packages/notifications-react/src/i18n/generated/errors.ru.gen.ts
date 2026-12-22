@@ -30,6 +30,7 @@ export const notificationsErrorBundleRu: Record<NotificationsErrorCode, string> 
   "error.400.field.unique": "Значение поля «{field}» должно быть уникальным",
   "error.400.invalid_ad_id": "Недопустимый идентификатор объявления",
   "error.400.invalid_device_id": "device_id должен быть непрозрачным случайным значением длиной от 16 до 255 символов (буквы, цифры и - . _ ~ : + / =), созданным один раз на установку.",
+  "error.400.invalid_locale": "Не является языковым тегом BCP 47: {locale}.",
   "error.400.invalid_platform": "Платформа должна быть одной из: ios, android, web.",
   "error.400.invalid_quiet_hours": "Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ.",
   "error.400.invalid_timezone": "Неизвестный часовой пояс: {timezone}.",

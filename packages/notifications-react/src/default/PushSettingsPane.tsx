@@ -19,7 +19,7 @@ import { SkinTheme } from "@stapel/tokens-antd/skin";
 import type { SkinSurface } from "@stapel/tokens-antd/skin";
 import { spacing } from "@stapel/tokens";
 import { DeviceRegistration } from "../headless/DeviceRegistration.js";
-import type { Platform } from "../api/types.js";
+import type { Platform, PushPermission } from "../api/types.js";
 import { PushDeviceListBody, PushToggleBody } from "./pushParts.js";
 
 /** The reading measure a settings column stops growing at — element geometry,
@@ -33,6 +33,16 @@ export interface PushSettingsPaneProps {
   currentToken?: () => Promise<string | null>;
   platform?: Platform;
   supported?: boolean;
+  /** This installation's id (default `pushInstallationId()`): finds this
+   * device's row, also a tokenless `denied` one. */
+  deviceId?: string;
+  /** The app's version, sent as `app_version` when push is turned on. */
+  appVersion?: string;
+  /** The permission now (default `Notification.permission`). */
+  permission?: () => PushPermission;
+  /** The signed-in account whose opt-out the switch records (default the
+   * account `useDeviceReport` reports for). */
+  accountKey?: string | null;
   surface?: SkinSurface;
   mode?: "light" | "dark";
 }
@@ -55,6 +65,10 @@ export function PushSettingsPane(props: PushSettingsPaneProps): ReactElement {
         {...(props.currentToken !== undefined ? { currentToken: props.currentToken } : {})}
         {...(props.platform !== undefined ? { platform: props.platform } : {})}
         {...(props.supported !== undefined ? { supported: props.supported } : {})}
+        {...(props.deviceId !== undefined ? { deviceId: props.deviceId } : {})}
+        {...(props.appVersion !== undefined ? { appVersion: props.appVersion } : {})}
+        {...(props.permission !== undefined ? { permission: props.permission } : {})}
+        {...(props.accountKey !== undefined ? { accountKey: props.accountKey } : {})}
       >
         {(bag) => (
           <Flex vertical gap={spacing[6]}>

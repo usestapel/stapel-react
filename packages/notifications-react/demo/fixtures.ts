@@ -7,7 +7,7 @@
  * markup, so "phone" and "desktop" here deliberately carry different rows
  * rather than the same list at two widths.
  */
-import type { DeviceListItem, FeedItem, NotificationFeedPage } from "../src/index.js";
+import type { DeviceListItem, FeedItem, NotificationFeedPage, NotificationPreferences } from "../src/index.js";
 
 /** The instant every relative time in the demos is measured against, so a
  * screenshot taken next month still says "2 days ago". */
@@ -163,3 +163,45 @@ export function demoHeldToken(): Promise<string | null> {
 export function demoMintToken(): Promise<string> {
   return Promise.resolve(DEMO_TOKEN);
 }
+
+/** A phone that reported its notifications are blocked — a tokenless row. */
+export const DEMO_BLOCKED_PHONE: DeviceListItem = {
+  id: 15,
+  token_fingerprint: "",
+  platform: "ios",
+  is_active: true,
+  created_at: "2026-11-02T10:30:00Z",
+  last_seen: "2026-12-20T07:12:00Z",
+  device_id: "demo-installation-blocked",
+  permission: "denied",
+  app_version: "1.8.0",
+};
+
+/** `GET /preferences/`: three categories (one mandatory) and an overnight window. */
+export const DEMO_PREFERENCES: NotificationPreferences = {
+  categories: [
+    {
+      category: "outages",
+      title_key: "Outages and emergencies",
+      description_key: null,
+      mandatory: false,
+      channels: [{ channel: "push", enabled: true, default: true }],
+    },
+    {
+      category: "announcements",
+      title_key: "Announcements",
+      description_key: null,
+      mandatory: false,
+      channels: [{ channel: "push", enabled: false, default: true }],
+    },
+    {
+      category: "account",
+      title_key: "Payments and account",
+      description_key: null,
+      mandatory: true,
+      channels: [{ channel: "push", enabled: true, default: true }],
+    },
+  ],
+  quiet_hours: { enabled: true, start: "22:00", end: "07:00", timezone: null },
+  scope_key: null,
+};

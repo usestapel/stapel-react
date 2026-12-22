@@ -5,6 +5,7 @@ import type {
 } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
 import type {
+  DeviceReportRequest,
   DeviceTokenResponse,
   FeedReadResponse,
   FeedReadTarget,
@@ -13,6 +14,7 @@ import type {
 import { useNotificationsApi } from "./context.js";
 import { notificationsQueryKeys } from "./queryKeys.js";
 import { markReadLocally } from "./feedCache.js";
+import { sendDroppingRefusedFields } from "./deviceReport.js";
 import type { FeedCache } from "./feedCache.js";
 
 /**
@@ -35,6 +37,9 @@ import type { FeedCache } from "./feedCache.js";
 export interface RegisterDeviceVariables {
   readonly token: string;
   readonly platform: Platform;
+  /** The device state sent with the token (stapel-notifications 0.35;
+   * ignored by older servers). Absent: the bare `{token, platform}`. */
+  readonly state?: Omit<DeviceReportRequest, "platform" | "token">;
 }
 
 /** Register (or re-bind) a push token — returns the echoed registration. */
@@ -50,7 +55,13 @@ export function useRegisterDevice(): UseMutationResult<
     StapelApiError,
     RegisterDeviceVariables
   > = {
-    mutationFn: (vars) => api.registerDevice(vars.token, vars.platform),
+    mutationFn: (vars) =>
+      vars.state === undefined
+        ? api.registerDevice(vars.token, vars.platform)
+        : sendDroppingRefusedFields(
+            (body) => api.reportDevice(body),
+            { ...vars.state, token: vars.token, platform: vars.platform }
+          ).then((done) => done.response),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: notificationsQueryKeys.devices(),
