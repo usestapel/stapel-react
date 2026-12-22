@@ -6,13 +6,16 @@
  * field (and an Edit button when the host plugged an editor in), a clip shows
  * its first frame, a document its row, a location its map — each with Cancel
  * and Send. Send stages the files on the draft, puts the caption in the box,
- * and posts the message the moment the uploads settle. Voice keeps its own
+ * and posts the message the moment the uploads settle. The caption field keeps
+ * the composer keymap (`@stapel/core/dom`): Enter is Send, Ctrl/⌘/Shift+Enter
+ * break the line. Voice keeps its own
  * gesture flow: the release is the confirmation.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Button, Flex, Input, Typography } from "antd";
 import { STAPEL_UI_KEYS, useI18n, useT } from "@stapel/core";
+import { handleComposerKeyDown } from "@stapel/core/dom";
 import {
   defineScenario,
   isGranted,
@@ -312,6 +315,12 @@ export function AttachPreview(props: {
     );
   })();
 
+  const send = (): void => {
+    if (pending === null) return;
+    if (pending.kind === "location") props.onSendLocation(pending.point);
+    else props.onSend(files);
+  };
+
   const footer =
     pending === null || editing ? null : (
       <Flex vertical gap={spacing[2]}>
@@ -320,6 +329,9 @@ export function AttachPreview(props: {
             value={props.caption}
             onChange={(event) => {
               props.onCaption(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              handleComposerKeyDown(event, { onSend: send, onChange: props.onCaption });
             }}
             placeholder={t(CHAT_I18N_KEYS.previewCaption)}
             aria-label={t(CHAT_I18N_KEYS.previewCaption)}
@@ -352,10 +364,7 @@ export function AttachPreview(props: {
           </Button>
           <Button
             type="primary"
-            onClick={() => {
-              if (pending.kind === "location") props.onSendLocation(pending.point);
-              else props.onSend(files);
-            }}
+            onClick={send}
             data-testid="chat-preview-send"
             data-analytics="none"
             data-analytics-reason="business action — host app wraps with its own tracked()"

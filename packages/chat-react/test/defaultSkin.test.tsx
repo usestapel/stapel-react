@@ -307,6 +307,66 @@ describe("Enter sends (D35)", () => {
   });
 });
 
+describe("the composer keymap (@stapel/core/dom)", () => {
+  const posts = (server: ReturnType<typeof mockServer>) =>
+    server.calls.filter((c) => c.method === "POST" && c.url.includes("/messages"));
+
+  async function thread(): Promise<{ server: ReturnType<typeof mockServer>; input: HTMLTextAreaElement }> {
+    const server = mockServer({
+      "GET /messages": { body: messagePage([1]) },
+      "POST /read": { body: {} },
+      "POST /messages": { status: 201, body: message(4, { body: "hello\nworld" }) },
+    });
+    render(
+      <TestHarness server={server} realtime={{ socketUrl: null }}>
+        <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
+      </TestHarness>
+    );
+    await waitFor(() => expect(screen.getAllByTestId("chat-message")).toHaveLength(1));
+    return {
+      server,
+      input: screen.getByTestId("chat-composer-input") as HTMLTextAreaElement,
+    };
+  }
+
+  it.each([
+    ["Ctrl+Enter", { ctrlKey: true }],
+    ["⌘+Enter", { metaKey: true }],
+    ["Shift+Enter", { shiftKey: true }],
+  ] as const)("%s breaks the line at the caret, over the selection, and sends nothing", async (_, modifier) => {
+    const { server, input } = await thread();
+    fireEvent.change(input, { target: { value: "hello world" } });
+    input.setSelectionRange(5, 6);
+    fireEvent.keyDown(input, { key: "Enter", ...modifier });
+    expect(input.value).toBe("hello\nworld");
+    expect(input.selectionStart).toBe(6);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(posts(server)).toHaveLength(0);
+    expect(input.value).toBe("hello\nworld");
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(posts(server)).toHaveLength(1));
+    expect(posts(server)[0]?.body).toMatchObject({ body: "hello\nworld" });
+  });
+
+  it("a whitespace-only draft is not sent", async () => {
+    const { server, input } = await thread();
+    fireEvent.change(input, { target: { value: "  \n " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(posts(server)).toHaveLength(0);
+  });
+
+  it("an Enter that ends an IME composition is not sent", async () => {
+    const { server, input } = await thread();
+    fireEvent.change(input, { target: { value: "日本" } });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(posts(server)).toHaveLength(0);
+  });
+});
+
 describe("the composer is pristine after a send, not empty-and-invalid", () => {
   it("drops the refusal caption again once the message has gone", async () => {
     const server = mockServer({

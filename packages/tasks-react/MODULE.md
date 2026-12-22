@@ -67,6 +67,17 @@ drives the whole table with and without React.
 | `renderFeatures` (TaskSheet) | `@stapel/attributes-react` editors | a named `SlotPlaceholder`, only when the board HAS `feature_defs` |
 | `onOpenBoard` (BoardsPane) | the container's router | the Open control states that navigation is not wired |
 
+## The comment box keymap (package contract)
+
+`TaskSheet`'s comment box follows `@stapel/core/dom`'s composer keymap
+(`handleComposerKeyDown`): with a hardware keyboard **Enter sends**;
+**Ctrl+Enter, ⌘+Enter and Shift+Enter insert a line break at the caret**
+(over the selection, the caret after the break); Alt+Enter is the browser's;
+an IME composition is never sent; a whitespace-only comment is never sent. On
+a touch-only device with the on-screen keyboard up, Enter is a new line and
+the Send button sends. The hint under the box (`tasks.comment.hint`) states
+the rule in every locale.
+
 ## What the API does not have, and what the skin does about it
 
 - **No column rename, no column delete.** `ColumnManager` reorders and adds, and

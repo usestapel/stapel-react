@@ -238,12 +238,40 @@ import {
 | `useElementWidth(ref, { thresholds })` | the one element-width measurement (`undefined` until measured, zero ignored) |
 | `visuallyHidden` | off screen, still in the accessibility tree |
 | `themeBootstrapScript(options)`, `THEME_PREFERENCE_STORAGE_KEY` | the pre-paint inline `<head>` script: stamps `data-theme`, dark classes and `color-scheme` from the stored preference before the first frame |
+| `handleComposerKeyDown(event, { onSend, onChange, maxLength?, view? })`, `composerKeyAction(event, enterSends)`, `enterSends(view?)`, `breakLine(value, start, end, maxLength?)`, `isImeKey(event)`, `SOFT_KEYBOARD_THRESHOLD_PX` | the chat composer keymap (below) |
 
 None of it knows about a component library, and none of it except the
 bootstrap (which resolves a stored `system` once) reads
 `prefers-color-scheme` — the attribute is the only signal that cannot disagree
 with the stylesheet. `@stapel/tokens-antd` re-exports these exact functions, so
 an antd skin and a hand-written chrome flip on the same notification.
+
+### The composer keymap
+
+Every chat-like composer in the fleet (a message box, a comment box that posts
+on Enter) answers keys the same way, through `handleComposerKeyDown`:
+
+| Key | With a hardware keyboard | Touch-only, on-screen keyboard up |
+|---|---|---|
+| Enter | sends (`onSend`) | the browser's own new line; the send button sends |
+| Ctrl+Enter, ⌘+Enter, Shift+Enter | a line break at the caret: replaces the selection, stays within `maxLength` (the option, else the field's), caret after the break | same |
+| Alt+Enter | left to the browser | same |
+| Enter during an IME composition (`isComposing`, or keyCode 229) | left to the browser, never sent | same |
+
+`onSend` is called for every sending Enter; refusing an empty or
+whitespace-only draft is the caller's job (the key asked for a send, the draft
+decides whether there is one). The break is written to the field before
+`onChange` runs, so a controlled field keeps the caret where it was put.
+
+Touch-only is `(pointer: coarse)` with no `(any-pointer: fine)` and no
+`(any-hover: hover)`; the on-screen keyboard is "up" when
+`innerHeight − visualViewport.height > SOFT_KEYBOARD_THRESHOLD_PX` (150), or
+when there is no `visualViewport` to ask. A tablet with a hardware keyboard
+shows no on-screen keyboard, so Enter sends there. Known limit: a browser that
+resizes the LAYOUT viewport for the on-screen keyboard
+(`interactive-widget=resizes-content`, older Android Chrome) shrinks both
+heights, the difference stays near zero, and Enter sends there as on a
+hardware keyboard.
 
 ## Quick start
 

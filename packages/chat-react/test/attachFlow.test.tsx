@@ -172,6 +172,34 @@ describe("the confirm preview", () => {
     expect(body.attachments).toEqual([{ key: "image/stored", type: "image" }]);
   });
 
+  it("the caption keeps the composer keymap: Ctrl/⌘+Enter break the line, Enter is Send", async () => {
+    const sent: unknown[] = [];
+    const upload: AttachmentUpload = () => Promise.resolve({ key: "image/stored" });
+    panel({ sent, upload });
+    const input = await screen.findByTestId("chat-attach-media-input");
+    fireEvent.change(input, { target: { files: [png()] } });
+    const caption = (await screen.findByTestId("chat-preview-caption")) as HTMLTextAreaElement;
+    fireEvent.change(caption, { target: { value: "look here" } });
+    caption.setSelectionRange(4, 5);
+    fireEvent.keyDown(caption, { key: "Enter", ctrlKey: true });
+    expect(caption.value).toBe("look\nhere");
+    caption.setSelectionRange(4, 4);
+    fireEvent.keyDown(caption, { key: "Enter", metaKey: true });
+    expect(caption.value).toBe("look\n\nhere");
+    expect(caption.selectionStart).toBe(5);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(sent).toHaveLength(0);
+    expect(screen.getByTestId("chat-preview")).toBeTruthy();
+
+    fireEvent.keyDown(caption, { key: "Enter" });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    expect((sent[0] as { body: string }).body).toBe("look\n\nhere");
+  });
+
   it("a document gets the simple confirm: its row, Cancel, Send — no caption", async () => {
     const sent: unknown[] = [];
     panel({ sent, upload: () => Promise.resolve({ key: "file/x" }) });

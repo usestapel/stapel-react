@@ -101,7 +101,7 @@ export default defineDemo({
   id: "tasks.task-sheet",
   title: "Task sheet (default skin)",
   description:
-    "One card: title and description saved on blur, column/priority/due controls, assignees through the host seam, a checklist with a three-state overflow menu, and comments where Enter sends and Shift+Enter breaks a line.",
+    "One card: title and description saved on blur, column/priority/due controls, assignees through the host seam, a checklist with a three-state overflow menu, and comments where Enter sends and Ctrl/⌘/Shift+Enter break the line at the caret.",
   component: TaskSheet,
   // The sheet IS `TaskView` with a skin on it: one card, its fields and its
   // `canEdit` gate.

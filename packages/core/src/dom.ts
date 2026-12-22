@@ -2,8 +2,9 @@
  * `@stapel/core/dom` — the document runtime every UI paradigm shares: which
  * theme mode and brand scope `<html>` is wearing (read once or followed),
  * which shape a dialog takes at this viewport, the page scroll lock a panel
- * holds while it stands over the page, one element-width measurement, and
- * the visually-hidden style.
+ * holds while it stands over the page, one element-width measurement, the
+ * visually-hidden style, and the chat composer keymap (what Enter does in a
+ * message box, `handleComposerKeyDown`).
  *
  * None of it knows about a component library. An antd skin, a Tailwind
  * chrome and a canvas all read the same `data-theme`/`data-brand` stamps
@@ -43,3 +44,20 @@ export { lockPageScroll, pageScrollLockCount } from "./dom/pageScroll.js";
 export { useElementWidth } from "./dom/elementWidth.js";
 export type { ElementWidthOptions, ElementWidthReading } from "./dom/elementWidth.js";
 export { visuallyHidden } from "./dom/visuallyHidden.js";
+export {
+  SOFT_KEYBOARD_THRESHOLD_PX,
+  breakLine,
+  composerKeyAction,
+  enterSends,
+  handleComposerKeyDown,
+  isImeKey,
+} from "./dom/composerKeys.js";
+export type {
+  BrokenLine,
+  ComposerField,
+  ComposerKey,
+  ComposerKeyAction,
+  ComposerKeyDownEvent,
+  ComposerKeyOptions,
+  ComposerView,
+} from "./dom/composerKeys.js";

@@ -392,6 +392,27 @@ export type {
   MessageJumpStop,
   UseMessageJumpOptions,
 } from "./headless/useMessageJump.js";
+// The composer keymap (Enter sends; Ctrl/⌘/Shift+Enter break the line at the
+// caret; touch-only with the on-screen keyboard up keeps Enter native). It
+// lives in `@stapel/core/dom` so composers outside chat share it; re-exported
+// here for a custom chat composer.
+export {
+  SOFT_KEYBOARD_THRESHOLD_PX,
+  breakLine,
+  composerKeyAction,
+  enterSends,
+  handleComposerKeyDown,
+  isImeKey,
+} from "@stapel/core/dom";
+export type {
+  BrokenLine,
+  ComposerField,
+  ComposerKey,
+  ComposerKeyAction,
+  ComposerKeyDownEvent,
+  ComposerKeyOptions,
+  ComposerView,
+} from "@stapel/core/dom";
 
 // ── nav ──────────────────────────────────────────────────────────────────────
 export { navEntries } from "./nav/manifest.js";

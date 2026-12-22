@@ -44,6 +44,7 @@ import {
   useFormat,
   useT,
 } from "@stapel/core";
+import { handleComposerKeyDown } from "@stapel/core/dom";
 import { spacing } from "@stapel/tokens";
 import {
   EmptyState,
@@ -684,10 +685,7 @@ function CommentsSection(props: {
               props.onComment(event.target.value);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                props.onSend();
-              }
+              handleComposerKeyDown(event, { onSend: props.onSend, onChange: props.onComment });
             }}
             data-testid="tasks-comment-input"
             data-analytics="none"
