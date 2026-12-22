@@ -4,7 +4,7 @@
   "version": "0.14.0",
   "backend": {
     "module": "stapel-notifications",
-    "contract": ">=0.33 <0.34"
+    "contract": ">=0.35 <0.36"
   },
   "layers": [
     "api",
@@ -16,6 +16,13 @@
   "flows": {},
   "machines": [],
   "operations": {
+    "get_notification_capabilities": {
+      "method": "GET",
+      "path": "/notifications/api/v1/capabilities/",
+      "tag": "Capabilities",
+      "request": null,
+      "response": "NotificationCapabilities"
+    },
     "get_notification_feed": {
       "method": "GET",
       "path": "/notifications/api/v1/feed/",
@@ -322,6 +329,13 @@
     "error.400.invalid_device_id": {
       "status": 400,
       "params": [],
+      "remediation": "fix_input"
+    },
+    "error.400.invalid_locale": {
+      "status": 400,
+      "params": [
+        "locale"
+      ],
       "remediation": "fix_input"
     },
     "error.400.invalid_platform": {
@@ -661,6 +675,7 @@
     "error.400.field.unique",
     "error.400.invalid_ad_id",
     "error.400.invalid_device_id",
+    "error.400.invalid_locale",
     "error.400.invalid_platform",
     "error.400.invalid_quiet_hours",
     "error.400.invalid_timezone",
@@ -881,7 +896,6 @@
       "DeviceReporter",
       "DeviceReporterOptions",
       "DeviceSnapshot",
-      "DeviceStateFields",
       "DeviceTokenRequest",
       "DeviceTokenResponse",
       "DeviceUnregisterOutcome",

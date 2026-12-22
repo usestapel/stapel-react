@@ -49,7 +49,6 @@ export type {
   QuietHours,
   PreferenceSwitch,
   PushPermission,
-  DeviceStateFields,
   DeviceReportRequest,
 } from "./api/types.js";
 

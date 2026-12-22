@@ -30,6 +30,7 @@ export const notificationsErrorBundleEs: Record<NotificationsErrorCode, string> 
   "error.400.field.unique": "{field} debe ser único",
   "error.400.invalid_ad_id": "ID de anuncio no válido",
   "error.400.invalid_device_id": "device_id debe ser un valor aleatorio opaco de 16 a 255 caracteres (letras, dígitos y - . _ ~ : + / =), generado una vez por instalación.",
+  "error.400.invalid_locale": "No es una etiqueta de idioma BCP 47: {locale}.",
   "error.400.invalid_platform": "La plataforma debe ser una de las siguientes: ios, android, web.",
   "error.400.invalid_quiet_hours": "Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM.",
   "error.400.invalid_timezone": "Zona horaria desconocida: {timezone}.",

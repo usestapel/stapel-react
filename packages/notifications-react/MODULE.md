@@ -246,10 +246,10 @@ export function NotificationSettings() {
 }
 ```
 
-Until the contract pin moves to stapel-notifications 0.35, the new fields are
-typed in `api/types.ts` (`DeviceStateFields`, `DeviceReportRequest`); a 0.34
-server ignores them. `DeviceStateFieldsPendingPin` stops compiling the day
-the generated schema carries `permission`: delete the hand-written types then.
+The device fields are the generated ones (contract pin stapel-notifications
+0.35.0); `DeviceReportRequest` only narrows `platform`. A 0.34 server
+ignores the four state fields and answers the tokenless report with a 400 on
+`token`, which is settled.
 
 `<DeviceRegistration>` finds this device by `device_id` first (so a tokenless
 `denied` row and a rotated token are still "this device"), then by token

@@ -33,7 +33,7 @@ export type DeviceTokenResponse = Schemas["DeviceTokenResponse"];
  * is why the backend lists it instead of hiding it (stapel-notifications
  * MODULE.md § "The device registry").
  */
-export type DeviceListItem = Schemas["DeviceListItemResponse"] & DeviceStateFields;
+export type DeviceListItem = Schemas["DeviceListItemResponse"];
 /**
  * One entry in the notification feed (a sent push, logged).
  *
@@ -91,54 +91,21 @@ export type NotificationPreferencesPatch = Schemas["PatchedPreferencesUpdateRequ
 
 /** The notification permission a device reports (iOS provisional counts as
  * `granted`). `unknown`: the browser has not been asked, or cannot say. */
-export type PushPermission = "granted" | "denied" | "unknown";
-
-/**
- * The device-state fields stapel-notifications 0.35 adds to a device row and
- * to `POST devices/` (one optional field each; omitted or null keeps what the
- * server stored). Spelled here until the contract pin moves to 0.35 and the
- * generated schema carries them; a 0.34 server ignores them on the way in and
- * never sends them on the way out, which is why every one is optional.
- */
-export interface DeviceStateFields {
-  /** What the device last reported; null when it never reported one. */
-  readonly permission?: PushPermission | null;
-  /** IANA zone the device last reported — the server's quiet-hours fallback. */
-  readonly timezone?: string | null;
-  /** BCP 47 language tag the device last reported. */
-  readonly locale?: string | null;
-  /** The app version the device last reported. */
-  readonly app_version?: string | null;
-}
-
-type HandWrittenUntilGenerated<Missing extends true> = Missing;
-
-/**
- * Compiles only while the generated schema lacks the 0.35 device fields.
- * The pin bump that brings them breaks the build here: delete
- * {@link DeviceStateFields}, alias the generated fields, and delete this.
- */
-export type DeviceStateFieldsPendingPin = HandWrittenUntilGenerated<
-  "permission" extends keyof Schemas["DeviceListItemResponse"]
-    ? false
-    : "permission" extends keyof Schemas["DeviceTokenRequest"]
-      ? false
-      : true
->;
+export type PushPermission = Schemas["PermissionEnum"];
 
 /**
  * `POST devices/` as a device REPORT: the registration plus the device's
- * state. `token` may be omitted only together with `permission: "denied"` and
- * a `device_id` — the row then records an installation that cannot show
- * notifications (its `token_fingerprint` is `""`; match it by `device_id`).
- * A 0.34 server answers that tokenless report with a 400 on `token`.
+ * state (`permission`, `timezone`, `locale`, `app_version`; one left out
+ * keeps what the server stored). `token` may be omitted only together with
+ * `permission: "denied"` and a `device_id` — the row then records an
+ * installation that cannot show notifications (its `token_fingerprint` is
+ * `""`; match it by `device_id`). A 0.34 server answers that tokenless report
+ * with a 400 on `token`. The generated body with `platform` narrowed to
+ * {@link Platform}.
  */
-export interface DeviceReportRequest extends DeviceStateFields {
+export type DeviceReportRequest = Omit<Schemas["DeviceTokenRequest"], "platform"> & {
   readonly platform: Platform;
-  readonly token?: string | null;
-  readonly device_id?: string | null;
-  readonly session_id?: string | null;
-}
+};
 
 /** The three priorities the backend writes into `InboxItem.priority` (typed
  * as a bare string on the wire). */

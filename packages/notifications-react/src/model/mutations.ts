@@ -5,7 +5,7 @@ import type {
 } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
 import type {
-  DeviceStateFields,
+  DeviceReportRequest,
   DeviceTokenResponse,
   FeedReadResponse,
   FeedReadTarget,
@@ -39,7 +39,7 @@ export interface RegisterDeviceVariables {
   readonly platform: Platform;
   /** The device state sent with the token (stapel-notifications 0.35;
    * ignored by older servers). Absent: the bare `{token, platform}`. */
-  readonly state?: DeviceStateFields & { readonly device_id?: string };
+  readonly state?: Omit<DeviceReportRequest, "platform" | "token">;
 }
 
 /** Register (or re-bind) a push token — returns the echoed registration. */
