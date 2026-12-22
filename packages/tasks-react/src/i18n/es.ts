@@ -135,7 +135,7 @@ export const tasksI18nBundleEs: I18nDictionary = {
   "tasks.comment.placeholder": "Escribe un comentario",
   "tasks.comment.send": "Enviar",
   "tasks.comment.empty": "Todavía no hay comentarios",
-  "tasks.comment.hint": "Enter envía, Shift+Enter salta de línea.",
+  "tasks.comment.hint": "Enter — enviar, Ctrl/⌘/Shift+Enter — nueva línea.",
 
   "tasks.columns.title": "Columnas",
   "tasks.columns.reorderHint":

@@ -303,7 +303,7 @@ export const tasksI18nBundleEn: I18nDictionary = {
   "tasks.comment.placeholder": "Write a comment",
   "tasks.comment.send": "Send",
   "tasks.comment.empty": "No comments yet",
-  "tasks.comment.hint": "Enter sends, Shift+Enter starts a new line.",
+  "tasks.comment.hint": "Enter — send, Ctrl/⌘/Shift+Enter — new line.",
 
   "tasks.columns.title": "Columns",
   "tasks.columns.reorderHint": "Drag a column to change where it sits on the board.",

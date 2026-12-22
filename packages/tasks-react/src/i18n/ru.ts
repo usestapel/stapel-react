@@ -135,7 +135,7 @@ export const tasksI18nBundleRu: I18nDictionary = {
   "tasks.comment.placeholder": "Написать комментарий",
   "tasks.comment.send": "Отправить",
   "tasks.comment.empty": "Комментариев пока нет",
-  "tasks.comment.hint": "Enter отправляет, Shift+Enter переносит строку.",
+  "tasks.comment.hint": "Enter — отправить, Ctrl/⌘/Shift+Enter — новая строка.",
 
   "tasks.columns.title": "Колонки",
   "tasks.columns.reorderHint": "Перетащите колонку, чтобы изменить её место на доске.",

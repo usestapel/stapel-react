@@ -238,6 +238,48 @@ describe("<TaskSheet> — comments", () => {
     expect(sent[0]?.body).toEqual({ body: "Looks good" });
   });
 
+  it.each([
+    ["Ctrl+Enter", { ctrlKey: true }],
+    ["⌘+Enter", { metaKey: true }],
+  ] as const)("%s breaks the line at the caret instead of sending", async (_, modifier) => {
+    const sent: Sent[] = [];
+    setViewport(DESKTOP);
+    renderSheet(sent);
+    const input = (await screen.findByTestId("tasks-comment-input")) as HTMLTextAreaElement;
+
+    fireEvent.change(input, { target: { value: "Looks good" } });
+    input.setSelectionRange(5, 6);
+    fireEvent.keyDown(input, { key: "Enter", ...modifier });
+    expect(input.value).toBe("Looks\ngood");
+    expect(input.selectionStart).toBe(6);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(sent).toEqual([]);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    expect(sent[0]?.body).toEqual({ body: "Looks\ngood" });
+  });
+
+  it("Enter over a whitespace-only comment sends nothing", async () => {
+    const sent: Sent[] = [];
+    setViewport(DESKTOP);
+    renderSheet(sent);
+    const input = await screen.findByTestId("tasks-comment-input");
+    fireEvent.change(input, { target: { value: "  \n  " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(sent).toEqual([]);
+  });
+
+  it("the hint states the keymap", async () => {
+    setViewport(DESKTOP);
+    renderSheet([]);
+    await screen.findByTestId("tasks-comment-input");
+    expect(screen.getByText("Enter — send, Ctrl/⌘/Shift+Enter — new line.")).toBeTruthy();
+  });
+
   it("the send button states why it is off while the box is empty", async () => {
     setViewport(PHONE);
     renderSheet([]);
