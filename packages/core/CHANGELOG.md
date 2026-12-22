@@ -1,5 +1,11 @@
 # @stapel/core
 
+## 0.37.0
+
+### Minor Changes
+
+- 945f842: The chat composer keymap, in `@stapel/core/dom`. On a hardware keyboard Enter sends; Ctrl+Enter, ⌘+Enter and Shift+Enter insert a line break at the caret (over the selection, within the field's `maxLength`, the caret after the break); Alt+Enter is left to the browser; an Enter that belongs to an IME composition (`isComposing`, or Safari's keyCode 229) never sends. On a touch-only device (`(pointer: coarse)`, no `(any-pointer: fine)`, no `(any-hover: hover)`) with the on-screen keyboard up (`innerHeight − visualViewport.height > 150`, or no `visualViewport`), Enter stays the keyboard's own new line and the send button sends. New exports: `composerKeyAction(event, enterSends)`, `enterSends(view?)`, `breakLine(value, start, end, maxLength?)`, `handleComposerKeyDown(event, { onSend, onChange, maxLength?, view? })`, `isImeKey`, `SOFT_KEYBOARD_THRESHOLD_PX` and the types `ComposerKeyAction`, `ComposerKey`, `ComposerView`, `BrokenLine`, `ComposerField`, `ComposerKeyDownEvent`, `ComposerKeyOptions`. Additive.
+
 ## 0.36.1
 
 ### Patch Changes

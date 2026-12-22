@@ -1,4 +1,4 @@
-# @stapel/tasks-react 0.1.3
+# @stapel/tasks-react 0.2.0
 
 Headless React flow pair for stapel-tasks (contract >=0.4 <0.5) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,

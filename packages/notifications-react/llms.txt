@@ -1,4 +1,4 @@
-# @stapel/notifications-react 0.14.0
+# @stapel/notifications-react 0.15.0
 
 Headless React flow pair for stapel-notifications (contract >=0.35 <0.36) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,

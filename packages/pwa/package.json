@@ -1,6 +1,6 @@
 {
   "name": "@stapel/pwa",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The installable web app, opt-in (off by default): a typed web app manifest builder with shortcuts, share target and protocol/file handlers that refuses an uninstallable manifest, the matching <head> tags (iOS meta and touch icon included), a structural Vite plugin that emits manifest.webmanifest and a classic sw.js, the install flow as the permissions layer's `pwa.install` kind (Chromium's beforeinstallprompt behind our rationale, iOS Safari's Share -> Add to Home Screen instructions), install -> notifications -> web push subscription in the order iOS requires, a service-worker push handler that reads FCM's web payload itself (notification, app badge, same-origin deep link, forwarding to the open page), FCM web tokens as an opt-in entry (firebase an optional peer, loaded on first use) and the token seams notifications-react's <DeviceRegistration> and useDeviceReport take.",
   "license": "MIT",
   "repository": {
