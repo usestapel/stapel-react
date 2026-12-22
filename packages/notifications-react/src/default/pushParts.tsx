@@ -59,6 +59,8 @@ function stateCopy(state: PushState): { label: string; hint?: string } {
       return { label: NOTIFICATIONS_I18N_KEYS.pushUnknown };
     case "denied":
       return { label: NOTIFICATIONS_I18N_KEYS.pushDenied };
+    case "needs_install":
+      return { label: NOTIFICATIONS_I18N_KEYS.pushNeedsInstall };
     case "unsupported":
       return { label: NOTIFICATIONS_I18N_KEYS.pushUnsupported };
   }
@@ -80,6 +82,8 @@ function gateFor(state: PushState, error: unknown): ActionAvailability {
       return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushUnsupportedHint);
     case "denied":
       return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushDeniedHint);
+    case "needs_install":
+      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushNeedsInstallHint);
     case "unknown":
       return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushUnknownHint);
     case "failed":
@@ -225,11 +229,28 @@ function DeviceRow(props: {
                 {t(NOTIFICATIONS_I18N_KEYS.devicesInactive)}
               </Tag>
             )}
+            {device.permission === "denied" && (
+              <Tag color="orange" data-testid="push-device-permission" data-permission="denied">
+                {t(NOTIFICATIONS_I18N_KEYS.devicesPermissionDenied)}
+              </Tag>
+            )}
+            {device.permission === "unknown" && (
+              <Tag data-testid="push-device-permission" data-permission="unknown">
+                {t(NOTIFICATIONS_I18N_KEYS.devicesPermissionUnknown)}
+              </Tag>
+            )}
           </Flex>
-          <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
+          <Typography.Text
+            type="secondary"
+            style={{ fontSize: token.fontSizeSM }}
+            data-testid="push-device-last-seen"
+          >
             {t(NOTIFICATIONS_I18N_KEYS.devicesLastSeen, {
               when: formatDateTime(device.last_seen, locale),
             })}
+            {typeof device.app_version === "string" && device.app_version !== ""
+              ? ` · ${t(NOTIFICATIONS_I18N_KEYS.devicesVersion, { version: device.app_version })}`
+              : ""}
           </Typography.Text>
         </Flex>
         {/* Red TEXT, not a red outlined button: that is how every other pair in

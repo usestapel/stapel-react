@@ -22,21 +22,32 @@
  *    honest road. A stale id answers `error.404.device_not_found`, and the
  *    invalidated read then corrects the list.
  *
- * `last_seen` is rendered as "Last registered …", not "Last seen": the column
- * records registrations (clients re-register on launch), not deliveries, and a
- * label promising the second would be a lie on somebody's security page.
+ * `last_seen` is rendered as "Last seen …": the column moves on every device
+ * report (`useDeviceReport` reports on start and on every return to the
+ * foreground, at most once an hour when nothing changed), never on a delivery.
+ * A device that reported `permission: denied` is tagged "Notifications
+ * blocked" — registered, and it will show nothing; a tokenless row of that
+ * kind is how an installation that refused says it still exists.
  */
 import type { ReactElement } from "react";
 import { SkinTheme } from "@stapel/tokens-antd/skin";
 import type { SkinSurface } from "@stapel/tokens-antd/skin";
 import { spacing } from "@stapel/tokens";
 import { DeviceRegistration } from "../headless/DeviceRegistration.js";
+import type { PushPermission } from "../api/types.js";
 import { PushDeviceListBody } from "./pushParts.js";
 
 export interface PushDeviceListProps {
   /** The token this device already holds, so its row can be marked. Must not
    * prompt — see `PushNotificationToggle`. */
   currentToken?: () => Promise<string | null>;
+  /** This installation's id (default `pushInstallationId()`): finds this
+   * device's row, also a tokenless `denied` one. */
+  deviceId?: string;
+  /** The app's version, sent as `app_version` when push is turned on. */
+  appVersion?: string;
+  /** The permission now (default `Notification.permission`). */
+  permission?: () => PushPermission;
   /** Draw the heading above the list. */
   heading?: boolean;
   surface?: SkinSurface;
@@ -53,6 +64,9 @@ export function PushDeviceList(props: PushDeviceListProps = {}): ReactElement {
     >
       <DeviceRegistration
         {...(props.currentToken !== undefined ? { currentToken: props.currentToken } : {})}
+        {...(props.deviceId !== undefined ? { deviceId: props.deviceId } : {})}
+        {...(props.appVersion !== undefined ? { appVersion: props.appVersion } : {})}
+        {...(props.permission !== undefined ? { permission: props.permission } : {})}
       >
         {(bag) => <PushDeviceListBody bag={bag} heading={props.heading ?? true} />}
       </DeviceRegistration>

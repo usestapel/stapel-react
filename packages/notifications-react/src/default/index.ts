@@ -30,3 +30,7 @@ export { PushNotificationToggle } from "./PushNotificationToggle.js";
 export type { PushNotificationToggleProps } from "./PushNotificationToggle.js";
 export { PushDeviceList } from "./PushDeviceList.js";
 export type { PushDeviceListProps } from "./PushDeviceList.js";
+export { QuietHoursPane } from "./QuietHoursPane.js";
+export type { QuietHoursPaneProps } from "./QuietHoursPane.js";
+export { CategorySwitches } from "./CategorySwitches.js";
+export type { CategorySwitchesProps } from "./CategorySwitches.js";

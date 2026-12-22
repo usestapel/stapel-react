@@ -1,6 +1,6 @@
 # @stapel/notifications-react 0.14.0
 
-Headless React flow pair for stapel-notifications (contract >=0.33 <0.34) — business + state, zero visual opinion.
+Headless React flow pair for stapel-notifications (contract >=0.35 <0.36) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -21,6 +21,7 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 ## Operations (typed; use the named op, never a path string)
 Request/response schema names are in manifest.json + the generated types.
 Paths are relative to `/notifications/api/v1/`.
+- get_notification_capabilities: GET /capabilities/
 - get_notification_feed: GET /feed/
 - get_notification_inbox: GET /inbox/
 - get_notification_inbox_unread_count: GET /inbox/unread-count/
@@ -42,7 +43,7 @@ Paths are relative to `/notifications/api/v1/`.
 - useMarkInboxRead (mutation) → markInboxRead : UseMutationResult<FeedReadResponse, StapelApiError, InboxReadTarget>
 - useNotificationFeed (query) → feed : UseQueryResult<NotificationFeedPage, StapelApiError>
 - useNotificationPreferences (query) → preferences : UseQueryResult<NotificationPreferences, StapelApiError>
-- useRegisterDevice (mutation) → registerDevice : UseMutationResult< DeviceTokenResponse, StapelApiError, RegisterDeviceVariables >
+- useRegisterDevice (mutation) → registerDevice+reportDevice : UseMutationResult< DeviceTokenResponse, StapelApiError, RegisterDeviceVariables >
 - useUnregisterDevice (mutation) → unregisterDevice : UseMutationResult< void, StapelApiError, string >
 - useUnregisterDeviceById (mutation) → unregisterDeviceById : UseMutationResult< void, StapelApiError, number >
 - useUpdateNotificationPreferences (mutation) → updatePreferences : UseMutationResult< NotificationPreferences, StapelApiError, NotificationPreferencesPatch >
@@ -53,9 +54,10 @@ Paths are relative to `/notifications/api/v1/`.
 - useFeedDelivery() → FeedDelivery
 - usePageVisible() → boolean
 - useInfiniteInbox(filters?: InboxFilters, limit?: number) → UseInfiniteQueryResult<InboxCache, StapelApiError>
+- useDeviceReport(options: UseDeviceReportOptions — required { accountKey: string | null; currentToken: () => Promise<string | null> }, 11 optional) → DeviceReportHandle
 
 ## Errors (render t(code, params); UX from remediation)
-55 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
+56 keys (full catalog: manifest.json §errors). By remediation: fix_input 28 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -68,6 +70,7 @@ Param-bearing keys (interpolation slots matter):
 - error.400.field.null [400] → fix_input {field}
 - error.400.field.required [400] → fix_input {field}
 - error.400.field.unique [400] → fix_input {field}
+- error.400.invalid_locale [400] → fix_input {locale}
 - error.400.invalid_timezone [400] → fix_input {timezone}
 - error.400.notification_category_mandatory [400] → fix_input {category}
 - error.400.too_many_ids [400] → fix_input {requested,limit}
@@ -98,7 +101,8 @@ const ix = useInteraction();
 - notifications.bell → <NotificationBell> [unread|overflow|caughtUp]  demo/NotificationBell.demo.tsx
 - notifications.feed_list → <NotificationFeedList> [default|refused|paged|allRead]  demo/NotificationFeedList.demo.tsx
 - notifications.page → <NotificationsPage> [polling|live|desktop|empty]  demo/NotificationsPage.demo.tsx
-- notifications.push_settings → <PushSettingsPane> [default|no-devices|unsupported|desktop|toggle-only|registry-only]  demo/PushSettings.demo.tsx
+- notifications.preferences → <QuietHoursPane> [default|pinned]  demo/NotificationPreferences.demo.tsx
+- notifications.push_settings → <PushSettingsPane> [default|blocked|no-devices|unsupported|desktop|toggle-only|registry-only]  demo/PushSettings.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 
 ## Snippets

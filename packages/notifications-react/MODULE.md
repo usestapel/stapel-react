@@ -100,6 +100,206 @@ default skin does not draw it yet.
 A reconnect of the `/live` socket re-reads the feed, the inbox lists and the
 badges: the stream is ephemeral, so frames missed while it was down are gone.
 
+## The device report (the canon for every client)
+
+Every installation tells the server, whenever it comes up, what its push
+token is, whether it may show notifications, and its time zone, language and
+app version. The server uses it to skip `denied` devices, to prune devices
+that stopped reporting (`last_seen`), and to read quiet hours in the zone of
+the most recently seen device. `useDeviceReport` is that client:
+
+| Trigger | Signal |
+|---|---|
+| sign-in | `accountKey` becomes an account (from null or another one) — sent even when fresh |
+| start | first mount while signed in — sent once per page load even when fresh (the server's `last_seen` needs every start) |
+| foreground | `visibilitychange` → visible, `pageshow` from the back/forward cache |
+| permission change | the Permissions API's `change` on `notifications` (and every foreground) |
+| subscribed | the `stapel:push-subscribed` window event `@stapel/pwa` dispatches after a grant and a subscription (`enablePush`, `offerPush`, `getPushToken`, the launch offer) — clears the account's opt-out, sent at once (`PUSH_SUBSCRIBED_EVENT`) |
+| token rotation | a different token is a different report, sent at the next trigger |
+
+- **Body** (`POST devices/`): `platform`, `token`, `device_id` (the
+  installation id, `pushInstallationId()`, kept in an app-scope repository),
+  `permission` (`granted` / `denied` / `unknown`), `timezone`
+  (`Intl.DateTimeFormat().resolvedOptions().timeZone`; never `Etc/Unknown`
+  or an empty name), `locale` (`navigator.language`, or the app's),
+  `app_version` (the app's).
+- **Denied** is reported WITHOUT a token, under the installation id.
+- **A refused zone or locale** (400 `error.400.invalid_timezone` /
+  `invalid_locale` — a zone newer than the server's tzdata) is dropped and
+  the report is sent again at once without it; that value is remembered and
+  not sent again for seven days (`DEVICE_REFUSED_FIELD_MS`) or until
+  `appVersion` changes, whichever comes first — a server update may have
+  learned the zone (the switch's registration drops it the same way).
+- **Settled refusals** — not sent again until the report changes or goes
+  stale, outcome `refused` with `settled: true`: a 400/413/422 on the
+  tokenless report or naming `token` (a 0.34 server's `{"token": [...]}`), a
+  403 (a guest session), a 404/405/410 (no device registry on this server).
+- **Any other 4xx** on a token report is NOT an acknowledgement: retried
+  once, after the first backoff step (`refused`, `settled: false`,
+  `retryIn`; `retryIn: null` on that retry), then sent again at the next
+  trigger — a hopeless refusal does not walk the whole backoff. A refused
+  token never reads as a registered one.
+- **Retry** on a transport failure, 408, 425, 429 or 5xx: after 10 s, 30 s,
+  2 min, then at the next trigger. A new trigger replaces a pending retry; a
+  retry is sent even when fresh.
+- **Idempotent**: a foreground or permission report byte-identical to the
+  last one the server acknowledged for this account, installation and
+  session (`sessionKey`, default the `sid` of the auth seam's access token),
+  less than an hour ago (`freshForMs`), is not sent. After the hour it is
+  sent again — that refresh is what moves `last_seen`. An acknowledgement
+  stamped in the future (the clock went back) is not fresh.
+- **Nothing** is sent with no token and no refusal (push never enabled
+  here), or after this account turned the switch off (`setPushOptedOut(true,
+  account)`, per account: another account on this browser keeps reporting).
+  `<DeviceRegistration>`'s `disable` sets it BEFORE asking the server to
+  let go of the row, after letting the report in flight land, so no report
+  can re-register the row between the removal and the opt-out; a failed
+  removal restores the previous value (the row is still there, and the
+  report keeps it truthful). `enable` and the subscribed event clear it.
+- **Sign-out**: `await report.unregister()` BEFORE signing out (it needs the
+  session). It stops the reports and waits for the one in flight (so it
+  cannot land after the unregister and re-create the row), sends
+  `POST devices/unregister/ {device_id}` (every row of the installation for
+  the account: the token row, a rotated one, the tokenless one — no token
+  needed, so a push service that is down does not matter), falls back to
+  the deprecated `DELETE devices/{token}/` only on a 404/405 that is not the
+  server's `device_not_found`, forgets the acknowledgement and, with
+  `deleteToken`, deletes the token at the provider. It answers `removed` /
+  `absent` / `failed` and never rejects. The reports stay stopped; a
+  sign-out that is cancelled or fails calls `report.resume()`. Forgetting
+  it is silent in production (this browser stops reporting for the account
+  until the next page load), so in development the hook logs one
+  `console.warn` the first time a trigger is answered `stopped` more than
+  five seconds after `unregister()` while it is still mounted for the same
+  account (the grace covers the sign-out request itself). The server also
+  drops session-bound rows when the session ends.
+- **Stable options**: the seams, `retryDelaysMs` and `storage` are read
+  through a ref when the reporter is built for an account, so inline arrows
+  and literals do not rebuild it (a rebuild would drop a pending retry).
+- **Privacy**: the installation id is a stable identifier of this browser
+  profile across accounts — that is its job (the server drops the previous
+  account's rows of the installation on a new sign-in). It is never cleared
+  by a sign-out. An app that must not link accounts on a shared browser
+  passes its own `deviceId` (and clears it itself).
+- **No storage** (a private window that refuses `localStorage`): the id
+  lives for the page, so every load is a new installation; the tokenless
+  rows that leaves behind go when the server prunes them.
+
+The wiring, end to end (the same block is in `@stapel/pwa`'s MODULE.md):
+
+```tsx
+import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { PwaProvider, usePwa } from "@stapel/pwa";
+import { fcmTokenSeams } from "@stapel/pwa/fcm";
+import { useAuthSession, useAuthSessionState } from "@stapel/auth-react";
+import { useDeviceReport } from "@stapel/notifications-react";
+import { PushSettingsPane } from "@stapel/notifications-react/default";
+
+const WEB_PUSH_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+const APP_VERSION = import.meta.env.VITE_APP_VERSION;
+
+const fcm = fcmTokenSeams({
+  firebaseConfig: {
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_SENDER_ID,
+    appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  },
+  vapidKey: WEB_PUSH_KEY,
+  registration: () => navigator.serviceWorker.ready,
+});
+
+// Inside <PermissionsProvider> (with a <PermissionsHost />) and the auth provider.
+// A tap on a notification routes the open app with `navigate`; without
+// onPushOpen it would still land, as a full page load of the link.
+export function PushRuntime(props: { children: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <PwaProvider enabled onPushOpen={(path) => navigate(path)}>
+      {props.children}
+    </PwaProvider>
+  );
+}
+
+// Mounted once in the signed-in shell: reports on sign-in, start, every return
+// to the foreground, a permission change, and at once after any grant
+// (enablePush, offerPush, the launch offer dispatch `stapel:push-subscribed`).
+export function useSignOutWithPush(): () => Promise<void> {
+  const { user } = useAuthSessionState();
+  const session = useAuthSession();
+  const report = useDeviceReport({
+    accountKey: user?.id ?? null,
+    currentToken: fcm.currentToken,
+    deleteToken: fcm.deleteToken,
+    appVersion: APP_VERSION,
+  });
+  return async () => {
+    await report.unregister();
+    try {
+      await session.logout();
+    } catch (error) {
+      report.resume();
+      throw error;
+    }
+  };
+}
+
+export function NotificationSettings() {
+  const pwa = usePwa();
+  const { user } = useAuthSessionState();
+  return (
+    <PushSettingsPane
+      accountKey={user?.id ?? null}
+      getToken={() => pwa.getPushToken({ vapidPublicKey: WEB_PUSH_KEY, toToken: fcm.toToken })}
+      currentToken={fcm.currentToken}
+      appVersion={APP_VERSION}
+    />
+  );
+}
+```
+
+**Security note.** Any script on the page can dispatch
+`stapel:push-subscribed`. It grants nothing that script could not do
+already: the hook ignores the event's `detail` (the token is read from
+`currentToken`), so the event only makes this device send its own report
+and clears this account's opt-out — what the public `setPushOptedOut(false,
+account)` and `report()` do, under the session that script already rides.
+`@stapel/pwa`'s MODULE.md covers the tap-route messages the same way.
+
+The device fields are the generated ones (contract pin stapel-notifications
+0.35.0); `DeviceReportRequest` only narrows `platform`. A 0.34 server
+ignores the four state fields and answers the tokenless report with a 400 on
+`token`, which is settled.
+
+`<DeviceRegistration>` finds this device by `device_id` first (so a tokenless
+`denied` row and a rotated token are still "this device"), then by token
+fingerprint; a row that reported `denied` is off whatever `is_active` says;
+reads `permission()` on mount (`denied` is its own state with the way back);
+and tells the flow's endings apart by error name
+(`NotAllowedError` → denied, `PushNeedsInstallError` → `needs_install`,
+`AbortError` → nothing to say, `NotSupportedError` → unsupported) — the
+names `@stapel/pwa`'s `getPushToken` throws.
+
+## Preferences UI (`/default`)
+
+- `<CategorySwitches channel="push">` — one switch per category that uses the
+  channel, in the server's order; mandatory categories locked with the reason
+  beside them; the position is the `PATCH preferences/` answer (no
+  optimistic flip; a refusal leaves the switch and says why).
+- `<QuietHoursPane>` — the one window: on/off, start, end (may cross
+  midnight, said under the fields), and the zone. Unpinned (`timezone:
+  null`) the server follows the latest device's zone; "Keep <zone>" pins this
+  browser's. Save is gated (invalid, unchanged) with the reason shown; times
+  must differ only while the window is on (a stored empty window can be
+  switched off). A refetch reseeds an untouched draft; a save moves the
+  window in every cached scope (it is per user).
+- `<PushDeviceList>` / `<PushSettingsPane>` — each device with "Notifications
+  blocked" for a `denied` report, "Last seen", and its app version. "Last
+  seen" is the server's `last_seen` (the row's last write): it moves on every
+  report from clients that run the device report, and only on registration
+  for older clients.
+
 ## Extension seams (frontend-standard §7)
 
 - Client is injected via `<NotificationsProvider>` / core's `StapelConfigProvider`

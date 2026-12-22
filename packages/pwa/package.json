@@ -1,7 +1,7 @@
 {
   "name": "@stapel/pwa",
   "version": "0.1.1",
-  "description": "The installable web app, opt-in (off by default): a typed web app manifest builder with shortcuts, share target and protocol/file handlers that refuses an uninstallable manifest, the matching <head> tags (iOS meta and touch icon included), a structural Vite plugin that emits manifest.webmanifest and a classic sw.js, the install flow as the permissions layer's `pwa.install` kind (Chromium's beforeinstallprompt behind our rationale, iOS Safari's Share -> Add to Home Screen instructions), install -> notifications -> web push subscription in the order iOS requires, a service-worker push handler (notification, app badge, same-origin deep link) and the token seams notifications-react's <DeviceRegistration> takes.",
+  "description": "The installable web app, opt-in (off by default): a typed web app manifest builder with shortcuts, share target and protocol/file handlers that refuses an uninstallable manifest, the matching <head> tags (iOS meta and touch icon included), a structural Vite plugin that emits manifest.webmanifest and a classic sw.js, the install flow as the permissions layer's `pwa.install` kind (Chromium's beforeinstallprompt behind our rationale, iOS Safari's Share -> Add to Home Screen instructions), install -> notifications -> web push subscription in the order iOS requires, a service-worker push handler that reads FCM's web payload itself (notification, app badge, same-origin deep link, forwarding to the open page), FCM web tokens as an opt-in entry (firebase an optional peer, loaded on first use) and the token seams notifications-react's <DeviceRegistration> and useDeviceReport take.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,6 +20,10 @@
     "./sw": {
       "types": "./dist/sw/index.d.ts",
       "default": "./dist/sw/index.js"
+    },
+    "./fcm": {
+      "types": "./dist/fcm/index.d.ts",
+      "default": "./dist/fcm/index.js"
     },
     "./vite": {
       "types": "./dist/vite/index.d.ts",
@@ -51,14 +55,22 @@
   },
   "size-limit": [
     {
-      "name": "index — manifest builder, head tags, install flow, push seams, badge and the provider (the permissions layer is a peer). Measured 3.19 KB at 0.1.0.",
+      "name": "index — manifest builder, head tags, install flow, push seams and flow step, foreground and tap-route listeners (router or navigation, the ready handshake), the subscribed event, badge and the provider (the permissions layer is a peer). Measured 4.32 KB at 0.2.0.",
       "path": "dist/index.js",
-      "limit": "3.5 KB"
+      "limit": "4.4 KB"
     },
     {
-      "name": "sw — the push handlers a service worker imports. Measured 620 B.",
+      "name": "sw — the push handlers a service worker imports (FCM payload, forwarding to open windows, the one-allowance tap, pending routes in Cache Storage and the ready handshake). Measured 1.42 KB at 0.2.0.",
       "path": "dist/sw/index.js",
-      "limit": "750 B"
+      "limit": "1.5 KB"
+    },
+    {
+      "name": "fcm — FCM web tokens; firebase itself is a dynamic import the app's bundler splits out, so it is not counted here. Measured 1.06 KB at 0.2.0 (single-flight mint, the key check).",
+      "path": "dist/fcm/index.js",
+      "ignore": [
+        "firebase"
+      ],
+      "limit": "1.2 KB"
     },
     {
       "name": "i18n/ru — the install copy, opt-in. Measured 435 B.",
@@ -74,7 +86,13 @@
   "peerDependencies": {
     "@stapel/core": ">=0.34.0 <1.0.0",
     "@stapel/permissions-react": ">=0.1.0 <1.0.0",
+    "firebase": ">=13.0.0 <14.0.0",
     "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "firebase": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@size-limit/preset-small-lib": "^11.2.0",
@@ -87,6 +105,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "antd": "^6.5.0",
+    "firebase": "^13.5.1",
     "jsdom": "^26.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

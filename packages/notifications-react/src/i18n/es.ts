@@ -97,7 +97,7 @@ export const notificationsI18nBundleEs: I18nDictionary = {
   "notifications.devices.this_device": "Este dispositivo",
   "notifications.devices.inactive": "Entrega detenida",
   "notifications.devices.platform_other": "Otro dispositivo",
-  "notifications.devices.last_seen": "Último registro: {when}",
+  "notifications.devices.last_seen": "Última actividad: {when}",
   "notifications.devices.remove": "Eliminar",
   "notifications.devices.remove_question": "¿Eliminar este dispositivo?",
   "notifications.devices.remove_body":
@@ -105,6 +105,52 @@ export const notificationsI18nBundleEs: I18nDictionary = {
   "notifications.platform.ios": "iPhone o iPad",
   "notifications.platform.android": "Dispositivo Android",
   "notifications.platform.web": "Navegador",
+  "notifications.push.needs_install":
+    "Primero añade esta app a la pantalla de inicio",
+  "notifications.push.needs_install_hint":
+    "En iPhone y iPad las notificaciones solo llegan a la app añadida a la pantalla de inicio: toca Compartir, luego Añadir a pantalla de inicio, y abre la app desde allí.",
+  "notifications.devices.permission_denied":
+    "Notificaciones bloqueadas",
+  "notifications.devices.permission_unknown":
+    "Aún sin permiso",
+  "notifications.devices.version":
+    "Versión {version}",
+  "notifications.quiet.title":
+    "Horas de silencio",
+  "notifications.quiet.subtitle":
+    "Las notificaciones que lleguen en este horario esperan y llegan en un solo resumen cuando termina. Las alertas críticas llegan siempre.",
+  "notifications.quiet.toggle_label":
+    "Horas de silencio",
+  "notifications.quiet.start":
+    "Desde",
+  "notifications.quiet.end":
+    "Hasta",
+  "notifications.quiet.overnight":
+    "Pasa la medianoche, hasta las {end} del día siguiente",
+  "notifications.quiet.zone":
+    "Zona horaria: {zone}",
+  "notifications.quiet.zone_follows":
+    "Sigue la zona horaria de este dispositivo",
+  "notifications.quiet.zone_pin":
+    "Fijar {zone}",
+  "notifications.quiet.zone_follow":
+    "Seguir a este dispositivo",
+  "notifications.quiet.save":
+    "Guardar",
+  "notifications.quiet.saved":
+    "Guardado",
+  "notifications.quiet.unchanged":
+    "Todavía no ha cambiado nada.",
+  "notifications.quiet.invalid":
+    "Escribe ambas horas como HH:MM y que sean distintas.",
+  "notifications.categories.title":
+    "Sobre qué avisarme",
+  "notifications.categories.subtitle":
+    "Si desactivas una categoría, dejarás de recibir sus notificaciones push. Seguirán apareciendo en tu lista de notificaciones.",
+  "notifications.categories.mandatory":
+    "Siempre activas: tienen que ver con tu cuenta",
+  "notifications.categories.empty":
+    "Aquí no hay nada que elegir.",
 
   "notifications.nav.feed": "Notificaciones",
   "notifications.nav.push": "Notificaciones push",

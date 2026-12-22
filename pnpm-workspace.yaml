@@ -4,6 +4,11 @@ allowBuilds:
   # tokens' Tailwind-bridge fixture test uses @tailwindcss/cli for a one-shot
   # compile; @parcel/watcher (watch mode) is never invoked, so skip its build.
   '@parcel/watcher': false
+  # @stapel/pwa's FCM entry is type-checked and tested against firebase (a
+  # dev dependency; an optional peer for apps). Neither postinstall is needed:
+  # @firebase/util's writes autoinit defaults, protobufjs's checks versions.
+  '@firebase/util': false
+  protobufjs: false
   # The showcase viewer (Ladle) transforms via SWC — allow its native build.
   '@swc/core': true
   esbuild: true

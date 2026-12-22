@@ -19,7 +19,7 @@ import { I18nProvider, createI18n } from "@stapel/core";
 import { createNotificationsRuntime } from "../src/index.js";
 import { NotificationsProvider, registerNotificationsI18n } from "../src/index.js";
 import { notificationsQueryKeys } from "../src/index.js";
-import type { DeviceListItem, NotificationFeedPage } from "../src/index.js";
+import type { DeviceListItem, NotificationFeedPage, NotificationPreferences } from "../src/index.js";
 
 /** The base every mock handler mounts on (mirrors stapel-notifications `/notifications/api/`). */
 export const DEMO_BASE = "https://notifications.demo.stapel.dev/notifications/api/";
@@ -84,6 +84,8 @@ export interface DemoSeed {
   readonly feed?: readonly NotificationFeedPage[];
   /** The `GET /devices/` answer. */
   readonly devices?: readonly DeviceListItem[];
+  /** The `GET /preferences/` answer. */
+  readonly preferences?: NotificationPreferences;
 }
 
 /**
@@ -117,6 +119,9 @@ export function NotificationsDemoHarness(props: {
     }
     if (seed?.devices !== undefined) {
       client.setQueryData(notificationsQueryKeys.devices(), [...seed.devices]);
+    }
+    if (seed?.preferences !== undefined) {
+      client.setQueryData(notificationsQueryKeys.preferences(undefined), seed.preferences);
     }
     return { runtime: rt, queryClient: client, i18n: engine };
   }, [handlers, seed]);

@@ -1,8 +1,10 @@
 import type { StapelClient, StapelRequestOptions } from "@stapel/core";
 import type {
   DeviceListItem,
+  DeviceReportRequest,
   DeviceTokenRequest,
   DeviceTokenResponse,
+  DeviceUnregisterRequest,
   FeedReadResponse,
   FeedReadTarget,
   NotificationFeedPage,
@@ -54,8 +56,25 @@ export interface NotificationsApi {
 
   /** Register (or re-bind) a push token for the current user. */
   registerDevice(token: string, platform: Platform): Promise<DeviceTokenResponse>;
-  /** Unregister a push token. Resolves on 204; 404 becomes a StapelApiError. */
+  /**
+   * Report this device: token (or none, when the permission is denied),
+   * permission, zone, locale, app version. Same endpoint as
+   * {@link registerDevice}; omitted fields keep what the server stored.
+   */
+  reportDevice(report: DeviceReportRequest): Promise<DeviceTokenResponse>;
+  /**
+   * Unregister a push token by value (`DELETE devices/{token}/`, which the
+   * server marks deprecated: the token lands in access logs). Resolves on
+   * 204; 404 becomes a StapelApiError. Prefer {@link unregisterInstallation}.
+   */
   unregisterDevice(token: string): Promise<void>;
+  /**
+   * Unregister every row this account holds for an installation
+   * (`POST devices/unregister/ {device_id}`): the token row, a rotated one,
+   * the tokenless `denied` one. Resolves on 204; none answers
+   * `error.404.device_not_found`.
+   */
+  unregisterInstallation(deviceId: string): Promise<void>;
   /**
    * The caller's own push devices, most recently registered first. The read
    * that lets a toggle tell the truth (stapel-notifications 0.17.0): the raw
@@ -110,8 +129,17 @@ export function createNotificationsApi(client: StapelClient): NotificationsApi {
         mutating()
       ),
 
+    reportDevice: (report) => client.post("/devices/", report, mutating()),
+
     unregisterDevice: (token) =>
       client.delete(`/devices/${encodeURIComponent(token)}/`, mutating()),
+
+    unregisterInstallation: (deviceId) =>
+      client.post(
+        "/devices/unregister/",
+        { device_id: deviceId } satisfies DeviceUnregisterRequest,
+        mutating()
+      ),
 
     listDevices: () => client.get("/devices/"),
 

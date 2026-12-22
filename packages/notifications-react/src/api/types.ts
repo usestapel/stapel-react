@@ -18,6 +18,8 @@ export type Schemas = components["schemas"];
 
 /** POST /devices/ request body — register a push token. */
 export type DeviceTokenRequest = Schemas["DeviceTokenRequest"];
+/** POST /devices/unregister/ body — exactly one of `token` / `device_id`. */
+export type DeviceUnregisterRequest = Schemas["DeviceUnregisterRequest"];
 /** POST /devices/ 201 body — the registered token echoed back. */
 export type DeviceTokenResponse = Schemas["DeviceTokenResponse"];
 /**
@@ -86,6 +88,24 @@ export type PreferenceSwitch = Schemas["PreferenceSwitchRequest"];
 export type NotificationPreferencesPatch = Schemas["PatchedPreferencesUpdateRequest"];
 
 // ── documented corrections (drf-spectacular under-describes) ──────────────────
+
+/** The notification permission a device reports (iOS provisional counts as
+ * `granted`). `unknown`: the browser has not been asked, or cannot say. */
+export type PushPermission = Schemas["PermissionEnum"];
+
+/**
+ * `POST devices/` as a device REPORT: the registration plus the device's
+ * state (`permission`, `timezone`, `locale`, `app_version`; one left out
+ * keeps what the server stored). `token` may be omitted only together with
+ * `permission: "denied"` and a `device_id` — the row then records an
+ * installation that cannot show notifications (its `token_fingerprint` is
+ * `""`; match it by `device_id`). A 0.34 server answers that tokenless report
+ * with a 400 on `token`. The generated body with `platform` narrowed to
+ * {@link Platform}.
+ */
+export type DeviceReportRequest = Omit<Schemas["DeviceTokenRequest"], "platform"> & {
+  readonly platform: Platform;
+};
 
 /** The three priorities the backend writes into `InboxItem.priority` (typed
  * as a bare string on the wire). */
