@@ -199,11 +199,42 @@ const COMPACT_SIZE_ART_GLYPH_PX = 24;
 const COMPACT_SIZE_CONTAINER = "stapel-category-tile";
 /** The class the compact row's art carries, so the sheet can reach it. */
 export const CATEGORY_TILE_ART_CLASS = "stapel-category-tile-art";
-/** Every box a tile draws its picture in, so the sheet can hold the picture
- * inside it. */
-const PICTURE_CLASS = "stapel-category-tile-picture";
-/** The modifier a `"card"` tile carries, strip cards included. */
+/** The modifier a `"card"` tile carries, strip cards included. Everything a
+ * backing asks of a tile hangs on it, or on the same surface in the code. */
 export const CARD_TILE_CLASS = "stapel-category-tile-card";
+const COMPACT_SIZE_LABEL_LINE_HEIGHT = 1.25;
+const COMPACT_SIZE_LABEL_LINES = 2;
+/** What the lines of a compact row's caption take. A `"card"` row is at least
+ * this tall inside its padding whatever its caption is, so rows agree with
+ * each other and with the skeletons that held their place. */
+function compactCaptionHeight(labelLines: number | undefined): number {
+  return (
+    (labelLines ?? COMPACT_SIZE_LABEL_LINES) *
+    COMPACT_SIZE_LABEL_FONT_SIZE *
+    COMPACT_SIZE_LABEL_LINE_HEIGHT
+  );
+}
+/**
+ * The art box inside a backing. A picture's box is a size container, so a
+ * host's picture can be held to it at any depth (`categoryTileCss`). A text
+ * glyph's is not: it is as wide as its text, so "+120" is never cut.
+ */
+function artBox(
+  style: CSSProperties,
+  surface: TileSurface,
+  textArt: boolean
+): CSSProperties {
+  if (surface !== "card") return style;
+  return {
+    ...style,
+    ...(textArt
+      ? // In a row the box's ratio would turn extra width into extra height.
+        { minWidth: "min-content", ...(style === artSizeCompact ? { aspectRatio: "auto" } : {}) }
+      : { containerType: "size", minWidth: 0 }),
+    minHeight: 0,
+    flexShrink: 0,
+  };
+}
 /** Tighter gap between tiles at this density, and between the label and the
  * picture inside one row. */
 const COMPACT_SIZE_GAP = spacing[1];
@@ -288,6 +319,7 @@ function ReservedTiles(props: {
   readonly minTileWidth: number;
   readonly size: TileSize;
   readonly surface: TileSurface;
+  readonly labelLines?: number;
   /** How many tiles are coming. One skeleton each, in the grid they will land
    * in, so the reserved height is the rows they will take and no more. */
   readonly count: number;
@@ -319,6 +351,12 @@ function ReservedTiles(props: {
           style={{
             aspectRatio: tileAspectRatio(props.density, props.size),
             height: "auto",
+            ...(props.surface === "card" && props.size === "compact"
+              ? {
+                  minHeight:
+                    compactCaptionHeight(props.labelLines) + 2 * spacing[2],
+                }
+              : {}),
           }}
         />
       ))}
@@ -512,9 +550,7 @@ const tileSizeCompact: CSSProperties = {
   background: cssVar("brand-subtle"),
   color: cssVar("text"),
   scrollSnapAlign: "start",
-  // `clip`, not `hidden`: a scroll container has no content minimum, and a
-  // narrow row has to grow rather than let its content into the padding.
-  overflow: "clip",
+  overflow: "hidden",
 };
 
 /**
@@ -597,18 +633,17 @@ export const CATEGORY_TILE_STYLE_HREF = "stapel-category-tile";
 export function categoryTileCss(): string {
   const flat = `.${CATEGORY_TILE_FLAT_CLASS}`;
   const art = `.${CATEGORY_TILE_ART_CLASS}`;
-  const picture = `.${PICTURE_CLASS}`;
-  const card = `.${CARD_TILE_CLASS}`;
+  // `:where()` throughout: these weigh nothing, so any class or element rule
+  // a host has for its own picture wins.
+  const backed = `.${CATEGORY_TILE_CLASS}.${CARD_TILE_CLASS}`;
   return [
-    // A picture with a size of its own stays in its box: spilling out, it is
-    // cut off at the edge of the tile. The monogram is a letter, not a
-    // picture, and is left to its line box.
-    `${picture}>:not([data-stapel-tile-art="monogram"]){` +
-      `max-width:100%;max-height:100%;min-width:0;min-height:0;` +
-      `overflow:hidden;object-fit:contain}`,
+    // Inside a backing a host's picture is scaled into its box, through any
+    // wrapper. Replaced elements only: text is never cut.
+    `:where(${backed}) :where(img,svg){max-width:100cqw;max-height:100cqh;` +
+      `min-width:0;min-height:0;object-fit:contain;vertical-align:bottom}`,
     // Concentric with the tile: the tile's radius less its padding, which
     // lands under the scale's smallest step and is held there.
-    `${card} img{border-radius:${String(radii.sm)}px}`,
+    `:where(.${CARD_TILE_CLASS} img){border-radius:${String(radii.sm)}px}`,
     // A `<button>` brings a platform fill of its own; a link does not.
     `${flat}{background-color:transparent;border:none}`,
     `${flat}:hover,${flat}:focus-visible{` +
@@ -628,9 +663,10 @@ export function categoryTileCss(): string {
       `(max-width:${String(COMPACT_SIZE_ART_TIGHT_PX - 1)}px){` +
       `${art}{width:${String(COMPACT_SIZE_ART_GLYPH_PX)}px;` +
       `max-width:${String(COMPACT_SIZE_ART_GLYPH_PX)}px}` +
-      // The letter shrinks with its box; `!important` answers its own inline
-      // size.
-      `${art}>[data-stapel-tile-art="monogram"]{font-size:1.5em!important}}`,
+      // In a backed row the fallback letter fits inside the padding;
+      // `!important` answers its own inline size.
+      `.${CARD_TILE_CLASS} ${art}>[data-stapel-tile-art="monogram"]` +
+      `{font-size:1.5em!important}}`,
   ].join("\n");
 }
 
@@ -711,12 +747,15 @@ function tileStyle(
           ? tileFlat
           : tileBase;
   if (surface === "card") {
-    // A backed tile keeps `spacing[2]` or more between its fill's edge and
-    // what it draws. The dense anatomy's narrower caption column is for a
-    // tile with no edge to see.
-    return size !== "compact" && density === "compact"
-      ? { ...base, paddingInline: spacing[2] }
-      : base;
+    if (size === "compact") {
+      // `clip`, not `hidden`: a scroll container has no content minimum, and
+      // a narrow row has to grow rather than let its content into the
+      // padding.
+      return { ...base, overflow: "clip" };
+    }
+    // The dense anatomy's narrower caption column is for a tile with no edge
+    // to see.
+    return density === "compact" ? { ...base, paddingInline: spacing[2] } : base;
   }
   // The fill leaves the inline style entirely rather than being overwritten
   // with `transparent`: an inline declaration would beat the sheet's own
@@ -822,11 +861,6 @@ const artCompact: CSSProperties = {
   justifyContent: "center",
   width: "50%",
   aspectRatio: ART_ASPECT_RATIO,
-  // The box keeps its own size whatever is drawn in it, and is never squeezed
-  // for the caption.
-  minWidth: 0,
-  minHeight: 0,
-  flexShrink: 0,
 };
 
 const artStyle: CSSProperties = {
@@ -836,9 +870,6 @@ const artStyle: CSSProperties = {
   alignSelf: "flex-end",
   width: "60%",
   aspectRatio: ART_ASPECT_RATIO,
-  minWidth: 0,
-  minHeight: 0,
-  flexShrink: 0,
 };
 
 /** `size: "compact"`'s label: smaller type, one clamped line fewer than the
@@ -846,9 +877,9 @@ const artStyle: CSSProperties = {
 const labelSizeCompact: CSSProperties = {
   ...labelStyle,
   fontSize: COMPACT_SIZE_LABEL_FONT_SIZE,
-  lineHeight: 1.25,
+  lineHeight: COMPACT_SIZE_LABEL_LINE_HEIGHT,
   textAlign: "start",
-  WebkitLineClamp: 2,
+  WebkitLineClamp: COMPACT_SIZE_LABEL_LINES,
   // THE CAPTION TAKES THE ROW, the art takes what is left — not the other way
   // round. Without this the label is `flex: 0 1 auto` with `min-width: auto`,
   // so the art's fixed 32% is subtracted first and the name lives in the
@@ -869,8 +900,6 @@ const artSizeCompact: CSSProperties = {
   width: COMPACT_SIZE_ART_WIDTH,
   maxWidth: COMPACT_SIZE_ART_MAX_PX,
   aspectRatio: ART_ASPECT_RATIO,
-  minWidth: 0,
-  minHeight: 0,
 };
 
 /**
@@ -1145,7 +1174,10 @@ function tileBody(props: {
    * said. */
   readonly labelLang: string | undefined;
   readonly testId?: string;
+  /** The art is a character of ours rather than a picture. */
+  readonly textArt?: boolean;
 }): ReactElement {
+  const textArt = props.textArt === true;
   const label = (
     <span
       style={labelStyleFor(
@@ -1171,11 +1203,23 @@ function tileBody(props: {
       <>
         {label}
         <span
-          className={`${CATEGORY_TILE_ART_CLASS} ${PICTURE_CLASS}`}
-          style={artSizeCompact}
+          className={CATEGORY_TILE_ART_CLASS}
+          style={artBox(artSizeCompact, props.surface, textArt)}
         >
           {props.art}
         </span>
+        {props.surface === "card" && (
+          // A strut of no width: it holds the row to its caption's full
+          // height without sizing anything else.
+          <span
+            aria-hidden="true"
+            style={{
+              width: 0,
+              height: compactCaptionHeight(props.labelLines),
+              marginInlineStart: -spacing[2],
+            }}
+          />
+        )}
       </>
     );
   }
@@ -1184,10 +1228,7 @@ function tileBody(props: {
   if (isFlatRow(props.size, props.surface)) {
     return (
       <>
-        <span
-          className={`${CATEGORY_TILE_ART_CLASS} ${PICTURE_CLASS}`}
-          style={artSizeCompact}
-        >
+        <span className={CATEGORY_TILE_ART_CLASS} style={artSizeCompact}>
           {props.art}
         </span>
         {label}
@@ -1200,7 +1241,7 @@ function tileBody(props: {
   if (props.density === "compact" || isFlatStack(props.size, props.surface)) {
     return (
       <>
-        <span className={PICTURE_CLASS} style={artCompact}>
+        <span style={artBox(artCompact, props.surface, textArt)}>
           {props.art}
         </span>
         {label}
@@ -1210,9 +1251,7 @@ function tileBody(props: {
   return (
     <>
       {label}
-      <span className={PICTURE_CLASS} style={artStyle}>
-        {props.art}
-      </span>
+      <span style={artBox(artStyle, props.surface, textArt)}>{props.art}</span>
     </>
   );
 }
@@ -1293,6 +1332,7 @@ function MoreTile(props: {
       {tileBody({
         label: props.label,
         art: <MoreGlyph count={props.extraCount} />,
+        textArt: true,
         size: props.size,
         density: props.density,
         surface: props.surface,
@@ -2002,8 +2042,9 @@ export function CategoryTileGrid(
         data-tile-surface={surface}
         data-testid="categories-tile-grid"
       >
-        {/* The tiles' picture and state rules — see `categoryTileCss`.
-            Hoisted and deduped by `href`. */}
+        {/* The flat tile's hover and focus states — see `categoryTileCss`.
+            Hoisted and deduped by `href`; a card's picture rules are there
+            too. */}
         <style href={CATEGORY_TILE_STYLE_HREF} precedence="default">
           {categoryTileCss()}
         </style>
@@ -2029,6 +2070,9 @@ export function CategoryTileGrid(
                 : {})}
               size={size}
               surface={surface}
+              {...(props.labelLines !== undefined
+                ? { labelLines: props.labelLines }
+                : {})}
               count={reserveCount}
             />
           </div>
@@ -2060,6 +2104,9 @@ export function CategoryTileGrid(
                       : {})}
                     size={size}
                     surface={surface}
+                    {...(props.labelLines !== undefined
+                      ? { labelLines: props.labelLines }
+                      : {})}
                     count={reserveCount}
                   />
                 }

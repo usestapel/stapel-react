@@ -1,17 +1,27 @@
 /**
- * A tile has no backing, or a backing with an inset: nothing a tile draws may
- * sit closer to the edge of its fill than the inset of its size. Measured on
- * rendered boxes, because a percentage, an aspect ratio and a picture's own
- * size are things jsdom never lays out.
+ * A tile has no backing, or a backing with an inset.
  *
- * Run by `run.mjs` beside it, which finds the browser.
+ * Backed (`"card"`): nothing a tile draws is closer to the edge of its fill
+ * than the inset of its size, and no picture or "+N" is cut.
+ *
+ * Unbacked (`"flat"`): there is no edge, and none of the above applies; its
+ * boxes stay where `flat-baseline.json` records them (`record-flat.mjs`).
+ *
+ * Measured on rendered boxes: percentages, aspect ratios and a picture's own
+ * size are things jsdom never lays out. Run by `run.mjs` beside it.
  */
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import type { ViteDevServer } from "vite";
-import { measure, servePage, settle } from "./harness.js";
-import type { Measured } from "./harness.js";
+import { BOXES, WIDTHS, measureCards, measureFlat, measureSkeleton, open, servePage } from "./harness.js";
+import type { CardTile, FlatSection } from "./harness.js";
+
+const BASELINE = JSON.parse(readFileSync(new URL("./flat-baseline.json", import.meta.url), "utf8")) as Record<
+  string,
+  Record<string, FlatSection>
+>;
 
 let browser: Browser;
 let server: ViteDevServer;
@@ -28,84 +38,117 @@ afterAll(async () => {
 
 /** Layout rounding. */
 const SLACK = 0.5;
-/** `radii.sm`. */
-const RADIUS_FLOOR = 4;
 
-/** `spacing[2]` for the small anatomies and the strip's flat pill,
- * `spacing[3]` for the regular tile and the strip's card. */
-const inset = (variant: string): number =>
-  / (compact|dense) /.test(`${variant} `) || variant === "strip flat" ? 8 : 12;
+const SHAPES = ["regular", "dense", "compact"] as const;
+const LAYOUTS = ["scroll", "wrap"] as const;
+/** The kinds that put an `<img>` or `<svg>` in each of the four category tiles. */
+const PICTURES = ["library", "natural", "sized", "classed", "wrapped", "picture", "badge", "viewbox", "svg"];
 
-function tooClose(tiles: readonly Measured[]): string[] {
-  return tiles.flatMap((tile) => {
-    const min = inset(tile.variant) - SLACK;
-    const picture = Math.min(tile.top, tile.right, tile.bottom, tile.left);
-    const found: string[] = [];
-    if (picture < min) found.push(`picture ${String(picture)}px`);
-    // A strip's caption is inline text, and a flat tile's fill lasts as long
-    // as the pointer: both are held to the picture's rule only.
-    if (tile.variant.startsWith("grid card") && tile.label < 8 - SLACK) {
-      found.push(`caption ${String(tile.label)}px`);
-    }
-    return found.map((what) => `${tile.variant} #${String(tile.index)}: ${what}`);
-  });
-}
+/** Every variant the card page must draw, and how many tiles in each: the
+ * "All" tile and four categories; two categories and "+N"; four strip cards. */
+const EXPECTED = new Map<string, number>([
+  ...SHAPES.flatMap((shape) =>
+    LAYOUTS.flatMap((layout) => [
+      ...[...PICTURES, "monogram"].map((kind) => [`grid card ${shape} ${layout} ${kind}`, 5] as const),
+      [`grid card ${shape} ${layout} many`, 3] as const,
+    ])
+  ),
+  ["strip card", 4],
+]);
 
-describe.each(["content", "border"])("tile insets, %s-box", (box) => {
-  describe.each([320, 390, 1280])("at %i px", (width) => {
+/** `spacing[2]` for the small anatomies, `spacing[3]` for the rest. */
+const inset = (variant: string): number => (/ (compact|dense) /.test(variant) ? 8 : 12);
+
+describe.each(BOXES)("tiles, %s-box", (box) => {
+  describe.each(WIDTHS)("at %i px", (width) => {
     let page: Page;
-    let tiles: Measured[];
+    let cards: Record<string, CardTile[]>;
+    const tiles = (): Array<[string, CardTile]> =>
+      Object.entries(cards).flatMap(([variant, list]) =>
+        list.map((tile, i) => [`${variant} #${String(i)}`, tile] as [string, CardTile])
+      );
     beforeAll(async () => {
       page = await browser.newPage({ viewport: { width, height: 900 } });
-      await page.goto(`${server.resolvedUrls?.local[0] ?? ""}?box=${box}`);
-      await settle(page);
-      tiles = await measure(page);
+      await open(page, server, "card", box);
+      cards = await measureCards(page);
     }, 120_000);
     afterAll(() => page.close());
 
-    it("keeps the picture and the caption inside every backing", () => {
-      const backed = tiles.filter((tile) => tile.backed);
-      expect(backed.length).toBeGreaterThan(50);
-      expect(tooClose(backed)).toEqual([]);
+    it("draws every card variant, each with all its tiles measured", () => {
+      expect(Object.fromEntries(Object.entries(cards).map(([v, list]) => [v, list.length]))).toEqual(
+        Object.fromEntries(EXPECTED)
+      );
+      const unmeasured = tiles().filter(([, t]) => ![...t.gaps, t.caption, t.height].every(Number.isFinite));
+      expect(unmeasured.map(([name]) => name)).toEqual([]);
+      const empty = tiles().filter(([name, t]) => {
+        const kind = name.split(" ")[4] ?? "strip";
+        const own = !name.startsWith("strip") && / #0$/.test(name);
+        return !own && kind !== "many" && !["monogram", "viewbox", "svg"].includes(kind) && t.pictures.length === 0;
+      });
+      expect(empty.map(([name]) => name)).toEqual([]);
     });
 
-    it("rounds the picture inside a backing", () => {
-      const square = tiles
-        .filter((tile) => tile.variant.includes(" card ") || tile.variant === "strip card")
-        .filter((tile) => tile.artRadius !== null && tile.artRadius < RADIUS_FLOOR)
-        .map((tile) => `${tile.variant} #${String(tile.index)}`);
-      expect(square).toEqual([]);
+    it("keeps everything inside the backing's inset", () => {
+      const close = tiles().flatMap(([name, t]) => {
+        const picture = Math.min(...t.gaps);
+        const found: string[] = [];
+        if (picture < inset(name) - SLACK) found.push(`${name}: picture ${String(picture)}px`);
+        // A strip's caption is inline text beside the picture.
+        if (name.startsWith("grid") && t.caption < 8 - SLACK) found.push(`${name}: caption ${String(t.caption)}px`);
+        return found;
+      });
+      expect(close).toEqual([]);
     });
 
-    it("backs no flat tile at rest, and no page scrolls sideways", async () => {
-      expect(tiles.filter((t) => t.variant.includes("flat") && t.backed)).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    it('cuts no picture and no "+N"', () => {
+      expect(tiles().filter(([, t]) => t.cut).map(([name]) => name)).toEqual([]);
     });
 
-    it("keeps the same inset under the pointer and under keyboard focus", async () => {
-      const variants = [...new Set(tiles.map((t) => t.variant).filter((v) => v.includes("flat")))];
-      const found: string[] = [];
-      for (const variant of variants) {
-        const tile = page.locator(`section[data-variant="${variant}"] .stapel-category-tile`).nth(1);
-        for (const reach of ["hover", "focus"] as const) {
-          if (reach === "hover") await tile.hover();
-          else {
-            await page.keyboard.press("Tab"); // so that focus() counts as keyboard focus
-            await tile.focus();
+    it("rounds a picture inside a backing and leaves a host's own class in charge", () => {
+      const wrong = tiles().flatMap(([name, t]) =>
+        t.pictures
+          .filter((p) =>
+            name.includes(" classed ")
+              ? p.radius !== "20px" || p.fit !== "cover"
+              : parseFloat(p.radius) < 4
+          )
+          .map((p) => `${name}: radius ${p.radius}, ${p.fit}`)
+      );
+      expect(wrong).toEqual([]);
+    });
+
+    it("gives the compact rows of a grid one height, held before they arrive", async () => {
+      const uneven = Object.entries(cards)
+        .filter(([variant]) => variant.includes(" compact "))
+        .filter(([, list]) => Math.max(...list.map((t) => t.height)) - Math.min(...list.map((t) => t.height)) > SLACK)
+        .map(([variant, list]) => `${variant}: ${list.map((t) => t.height).join(" ")}`);
+      expect(uneven).toEqual([]);
+      const { held, arrived } = await measureSkeleton(page);
+      expect([held.length, arrived.length]).toEqual([4, 5]);
+      for (const height of held) expect(Math.abs(height - (arrived[0] ?? NaN))).toBeLessThanOrEqual(SLACK);
+    });
+
+    it("leaves every flat tile where the recorded source drew it", async () => {
+      const flat = await browser.newPage({ viewport: { width, height: 900 } });
+      try {
+        await open(flat, server, "flat", box);
+        const now = await measureFlat(flat);
+        const recorded = BASELINE[`${box} ${String(width)}`] ?? {};
+        expect(Object.keys(now)).toEqual(Object.keys(recorded));
+        const moved: string[] = [];
+        for (const [variant, section] of Object.entries(recorded)) {
+          const a = JSON.stringify(section).match(/-?\d+(\.\d+)?/g) ?? [];
+          const b = JSON.stringify(now[variant]).match(/-?\d+(\.\d+)?/g) ?? [];
+          if (a.length !== b.length || a.some((n, i) => Math.abs(Number(n) - Number(b[i])) > SLACK)) {
+            moved.push(`${variant}: ${JSON.stringify(section)} -> ${JSON.stringify(now[variant])}`);
           }
-          let now: Measured[] = [];
-          await expect
-            .poll(async () => {
-              now = (await measure(page)).filter((m) => m.variant === variant && m.index === 1);
-              return now.map((m) => m.backed);
-            }, { message: `${variant} ${reach}` })
-            .toEqual([true]);
-          found.push(...tooClose(now));
-          await page.mouse.move(0, 0);
-          await tile.blur();
         }
+        expect(Object.keys(recorded).length).toBeGreaterThan(70);
+        expect(moved).toEqual([]);
+        expect(await flat.evaluate(() => document.querySelectorAll(".stapel-category-tile-card").length)).toBe(0);
+      } finally {
+        await flat.close();
       }
-      expect(found).toEqual([]);
     });
   });
 });

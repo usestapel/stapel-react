@@ -102,9 +102,9 @@ export function CategoryCarouselStrip(
       {...(flat ? { style: { color: cssVar("text") } } : {})}
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
     >
-      {/* The tiles' own rule set — `<CategoryTileGrid>`'s, not a second copy
-          of it. Hoisted and deduped by the same `href`, so a landing drawing
-          both a strip and a grid ships it once. */}
+      {/* The tiles' hover and focus fill — `<CategoryTileGrid>`'s own rule set,
+          not a second copy of it. Hoisted and deduped by the same `href`, so a
+          landing drawing both a strip and a grid ships it once. */}
       <style href={CATEGORY_TILE_STYLE_HREF} precedence="default">
         {categoryTileCss()}
       </style>

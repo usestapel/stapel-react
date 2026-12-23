@@ -19,7 +19,12 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@tiles/*": [
+        "./src/*"
+      ]
+    }
   },
   "include": [
     "src",

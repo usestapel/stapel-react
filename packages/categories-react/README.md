@@ -484,8 +484,15 @@ A tile has no backing, or a backing with an inset around what it draws.
 | `density="compact"` | 8px | 4px |
 | strip card | 12px | 4px |
 
-A picture from `renderIcon` is held inside the tile's picture box, whatever its
-own size. `test:browser` measures these insets in Chrome.
+In a `"card"` tile of the **grid**, an `img` or `svg` from `renderIcon`, wrapped
+or not, is scaled into the tile's picture box when it is larger than the box.
+Your own class on it still decides `object-fit` and `border-radius`. Text (an
+emoji, a letter) is not scaled. A `"flat"` tile has no edge and draws the
+picture at the size it asks for, and so does the strip.
+
+`test:browser` measures the insets in Chrome and holds flat tiles to
+`test/browser/flat-baseline.json`; `test/browser/record-flat.mjs` rewrites it
+when a flat tile is meant to move.
 
 ## Tiles draw `catalog_icon` when it is already an address
 
