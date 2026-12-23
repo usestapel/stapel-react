@@ -60,7 +60,7 @@
       "limit": "2.4 KB"
     },
     {
-      "name": "url -- where a link leads: safeReturnPath, relativeReturnPath, safeHref, pageOrigin, trustedUrl and the two scheme lists. No React, not re-exported from the index. Measured 364 B.",
+      "name": "url -- where a link leads: safeReturnPath, relativeReturnPath, safeHref, pageOrigin, trustedUrl and the two scheme lists. No React, not re-exported from the index. Measured 376 B.",
       "path": "dist/url.js",
       "limit": "0.4 KB"
     }

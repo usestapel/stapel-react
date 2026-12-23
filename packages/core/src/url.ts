@@ -12,17 +12,22 @@
  */
 
 /** Schemes of a link that opens a web page. */
-export const WEB_SCHEMES: readonly string[] = ["https:", "http:"];
+export const WEB_SCHEMES: readonly string[] = Object.freeze(["https:", "http:"]);
 
 /** Schemes {@link safeHref} accepts unless the caller names its own. */
-export const LINK_SCHEMES: readonly string[] = ["https:", "http:", "mailto:", "tel:"];
+export const LINK_SCHEMES: readonly string[] = Object.freeze([
+  "https:",
+  "http:",
+  "mailto:",
+  "tel:",
+]);
 
 /** A single leading slash, as a URL parser reads it: it drops tabs and newlines. */
 const RELATIVE_PATH = /^\/[\t\n\r]*(?![/\\\t\n\r])/;
-/** Only the characters a URL parser trims: controls and the space. */
-const BLANK = /^[\0- ]*$/;
+/** What a URL parser trims in front: controls and the space. It trims the end itself. */
+const LEADING_BLANK = /^[\0- ]+/;
 /** An address with a host and no scheme (`//cdn.example/x`). */
-const HOST_FIRST = /^[\0- ]*[/\\]{2}/;
+const HOST_FIRST = /^[/\\]{2}/;
 /** Any will do: a relative path does not name one. */
 const ANY_ORIGIN = "https://origin.example";
 
@@ -55,10 +60,12 @@ export function safeReturnPath(
 /**
  * {@link safeReturnPath} for a value that has to be a relative path: it starts
  * with a single `/` and names no origin. Needs no origin, so it also works
- * where there is no page.
+ * where there is no page. A value that is not a string is `null`.
  */
 export function relativeReturnPath(raw: string | null | undefined): string | null {
-  return raw && RELATIVE_PATH.test(raw) ? safeReturnPath(raw, ANY_ORIGIN) : null;
+  return typeof raw === "string" && RELATIVE_PATH.test(raw)
+    ? safeReturnPath(raw, ANY_ORIGIN)
+    : null;
 }
 
 export interface SafeHrefOptions {
@@ -83,17 +90,23 @@ export interface SafeHrefOptions {
  * Without `base` a path of the own site (`/l/5`) stays a path, and an address
  * with a host and no scheme is read as `https:`. A value with neither a scheme
  * nor a leading slash (`www.shop.example`, `inbox/2`) is `null`: nothing says
- * what it is relative to.
+ * what it is relative to. Blanks around the value are trimmed first, as a URL
+ * parser does.
+ *
+ * An accepted `https:` link can still lead to any site; the check is about the
+ * form of the address, not who owns it.
  */
 export function safeHref(raw: unknown, options: SafeHrefOptions = {}): string | null {
-  if (typeof raw !== "string" || BLANK.test(raw)) return null;
+  if (typeof raw !== "string") return null;
+  const value = raw.replace(LEADING_BLANK, "");
+  if (value === "") return null;
   const { schemes = LINK_SCHEMES, base } = options;
   if (base === undefined) {
-    const own = relativeReturnPath(raw);
+    const own = relativeReturnPath(value);
     if (own !== null) return own;
   }
   try {
-    const url = new URL(raw, base ?? (HOST_FIRST.test(raw) ? ANY_ORIGIN : undefined));
+    const url = new URL(value, base ?? (HOST_FIRST.test(value) ? ANY_ORIGIN : undefined));
     return schemes.includes(url.protocol) && url.username + url.password === ""
       ? url.href
       : null;

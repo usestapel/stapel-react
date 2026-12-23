@@ -2,9 +2,7 @@
  * `@stapel/core/url` against `fixtures/url-cases.json`, the decision table
  * other implementations read too, and what the table cannot hold: option
  * handling, non-string inputs, lone surrogates, a page without `window`.
- *
- * In the table a string is plain, or `{ prefix?, repeat: [text, count],
- * suffix? }` for a long one; `origin: null` means the origin is not known.
+ * The table's format is described in the README.
  */
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +89,22 @@ describe("return paths", () => {
     expect(relativeReturnPath(undefined)).toBeNull();
   });
 
+  it("a value that cannot be read as a string is no path", () => {
+    const unreadable: unknown[] = [
+      Symbol("/x"),
+      {
+        toString: () => {
+          throw new Error("unreadable");
+        },
+      },
+    ];
+    for (const raw of unreadable as string[]) {
+      expect(safeReturnPath(raw, "https://app.example")).toBeNull();
+      expect(relativeReturnPath(raw)).toBeNull();
+      expect(safeHref(raw)).toBeNull();
+    }
+  });
+
   it("a lone surrogate is encoded as the replacement character", () => {
     expect(safeReturnPath("/\ud800/x", "https://app.example")).toBe("/%EF%BF%BD/x");
     expect(relativeReturnPath("/\ud800/x")).toBe("/%EF%BF%BD/x");
@@ -139,6 +153,14 @@ describe("safeHref", () => {
       expect(safeHref(raw, { schemes: LINK_SCHEMES })).toBe(raw);
       expect(safeHref(raw, { schemes: WEB_SCHEMES })).toBe(raw.startsWith("http") ? raw : null);
     }
+  });
+
+  it("the scheme lists cannot be changed", () => {
+    for (const list of [LINK_SCHEMES, WEB_SCHEMES]) {
+      expect(() => (list as string[]).push("sms:")).toThrow(TypeError);
+      expect(list).not.toContain("sms:");
+    }
+    expect(safeHref("sms:+15550100")).toBeNull();
   });
 
   it("the caller's list replaces the default one", () => {

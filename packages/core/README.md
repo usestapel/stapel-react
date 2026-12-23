@@ -336,7 +336,9 @@ const next = safeReturnPath(params.get("next"), pageOrigin()) ?? "/app";
 An address that came as data is resolved the way a browser resolves it, then
 checked, and the resolved value is what you use. The value is resolved before
 it is checked, so what was checked is where the person goes. `null` means "not
-accepted": links with other schemes are shown as text.
+accepted": links with other schemes are shown as text. An accepted `https:`
+link can still lead to any site; the check is about the form of the address,
+not who owns it.
 
 | Export | What |
 |---|---|
@@ -356,12 +358,30 @@ accepted": links with other schemes are shown as text.
   host) every relative form resolves and the result is absolute, so
   `www.shop.example` becomes a path under `base`. An empty or blank value is
   still `null`.
+- **Blanks around the value** (control characters and the space) are trimmed by
+  `safeHref`, as a URL parser does: `" /l/5"` is `/l/5`.
+  `relativeReturnPath` wants the slash first.
 - `rel` and `target` stay with the component that draws the link. Image and
   media sources are not covered.
 
-No React, and nothing reads `window` at import. The decisions are listed row by
-row in [`test/fixtures/url-cases.json`](./test/fixtures/url-cases.json), plain
-JSON that an implementation in another language can run too.
+No React, and nothing reads `window` at import.
+
+The decisions are listed row by row in
+[`test/fixtures/url-cases.json`](./test/fixtures/url-cases.json), plain JSON
+that an implementation in another language can run too. `null` as a result
+means "not accepted".
+
+| Field | Meaning |
+|---|---|
+| `returnPath[].raw`, `.origin` | the arguments; `origin: null` means the origin is not known |
+| `returnPath[].path` | the result of `safeReturnPath(raw, origin)` |
+| `returnPath[].relative` | the result of `relativeReturnPath(raw)` |
+| `href[].raw`, `.base`, `.schemes` | the arguments; an absent `base` or `schemes` is an option not given |
+| `href[].expected` | the result of `safeHref(raw, { base, schemes })` |
+
+A long string, argument or result, is written
+`{ "prefix": "/", "repeat": ["a", 100000], "suffix": "" }`: the prefix, the text
+repeated that many times, the suffix. `prefix` and `suffix` are optional.
 
 ## Quick start
 
