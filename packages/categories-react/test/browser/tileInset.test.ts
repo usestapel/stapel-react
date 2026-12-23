@@ -12,10 +12,9 @@
  */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import type { ViteDevServer } from "vite";
-import { BOXES, WIDTHS, measureCards, measureFlat, measureSkeleton, open, servePage, unpackBaseline } from "./harness.js";
+import { BOXES, WIDTHS, measureCards, measureFlat, measureSkeleton, launch, open, servePage, unpackBaseline } from "./harness.js";
 import type { CardTile, PackedBaseline } from "./harness.js";
 
 const BASELINE = JSON.parse(
@@ -27,9 +26,9 @@ let server: ViteDevServer;
 beforeAll(async () => {
   const executablePath = process.env["STAPEL_CHROMIUM"];
   if (!executablePath) throw new Error("no browser named: start this with `pnpm test:browser`");
-  browser = await chromium.launch({ executablePath });
+  browser = await launch(executablePath);
   server = await servePage();
-}, 120_000);
+});
 afterAll(async () => {
   await browser.close();
   await server.close();
@@ -70,7 +69,7 @@ describe.each(BOXES)("tiles, %s-box", (box) => {
       page = await browser.newPage({ viewport: { width, height: 900 } });
       await open(page, server, "card", box);
       cards = await measureCards(page);
-    }, 120_000);
+    });
     afterAll(() => page.close());
 
     it("draws every card variant, each with all its tiles measured", () => {

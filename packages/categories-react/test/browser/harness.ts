@@ -2,13 +2,24 @@
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import type { ViteDevServer } from "vite";
-import type { Page } from "playwright-core";
+import { chromium, errors } from "playwright-core";
+import type { Browser, Page, Response } from "playwright-core";
 
 const PAGE = fileURLToPath(new URL("./page", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 
 export const WIDTHS = [320, 390, 1280] as const;
 export const BOXES = ["content", "border"] as const;
+
+/** How long a browser may take to start, or a page to become ready. Far above
+ * what either needs, so that only a hung one runs out, not a loaded machine. */
+export const LOAD_TIMEOUT = 120_000;
+
+export function launch(executablePath: string): Promise<Browser> {
+  // The page is on 127.0.0.1. A system proxy setting would still be resolved
+  // before each new context's first request, which can take many seconds.
+  return chromium.launch({ executablePath, args: ["--no-proxy-server"], timeout: LOAD_TIMEOUT });
+}
 
 export async function servePage(source = `${PACKAGE}src`): Promise<ViteDevServer> {
   const server = await createServer({
@@ -25,37 +36,55 @@ export async function servePage(source = `${PACKAGE}src`): Promise<ViteDevServer
   return server;
 }
 
-/** Open one surface and wait until every variant and every picture is drawn. */
+/**
+ * Open one surface and wait until the page says it can be measured.
+ *
+ * One case is loaded a second time: the page's script had not started when the
+ * time ran out, and nothing on it had failed. A script that ran and never
+ * became ready, or any error, fails at once.
+ */
 export async function open(
   page: Page,
   server: ViteDevServer,
   surface: "card" | "flat",
   box: string
 ): Promise<void> {
-  await page.goto(`${server.resolvedUrls?.local[0] ?? ""}?surface=${surface}&box=${box}`);
-  await page.waitForFunction(
-    () => {
-      const sections = [...document.querySelectorAll("section[data-variant]")];
-      return (
-        sections.length > 0 &&
-        sections.every((s) => s.querySelector("a") !== null) &&
-        [...document.images].every((img) => {
-          img.loading = "eager";
-          return img.complete && img.naturalWidth > 0;
-        })
-      );
-    },
-    undefined,
-    { timeout: 60_000 }
-  );
-  if (surface !== "flat") return;
-  // Recorded numbers mean nothing in a substitute font.
-  const faces = await page.evaluate(async () => {
-    const loaded = await document.fonts.load("16px Ahem");
-    await document.fonts.ready;
-    return loaded.length;
-  });
-  if (faces === 0) throw new Error("the flat page did not load ahem.ttf");
+  const url = `${server.resolvedUrls?.local[0] ?? ""}?surface=${surface}&box=${box}`;
+  const broken: string[] = [];
+  const onError = (error: Error) => broken.push(error.message);
+  const onResponse = (response: Response) => {
+    if (response.status() >= 400) broken.push(`${String(response.status())} ${response.url()}`);
+  };
+  page.on("pageerror", onError);
+  page.on("response", onResponse);
+  try {
+    for (let attempt = 1; ; attempt += 1) {
+      const started = Date.now();
+      try {
+        await page.goto(url, { waitUntil: "commit", timeout: LOAD_TIMEOUT });
+        await page.waitForFunction(() => document.documentElement.dataset["ready"] === "true", undefined, {
+          timeout: Math.max(1, LOAD_TIMEOUT - (Date.now() - started)),
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof errors.TimeoutError)) throw error;
+        const state = await page
+          .evaluate(() => document.documentElement.dataset["ready"])
+          .catch(() => undefined);
+        if (state !== undefined || broken.length > 0 || attempt > 1) {
+          throw new Error(
+            `${url} not ready after ${String(LOAD_TIMEOUT / 1000)}s: ` +
+              [state ?? "its script never started", ...broken].join("; "),
+            { cause: error }
+          );
+        }
+        console.warn(`test:browser: ${url} did not load in ${String(LOAD_TIMEOUT / 1000)}s, loading it once more`);
+      }
+    }
+  } finally {
+    page.off("pageerror", onError);
+    page.off("response", onResponse);
+  }
 }
 
 /** One section's boxes, `[x, y, width, height]` from its tile's own corner. */

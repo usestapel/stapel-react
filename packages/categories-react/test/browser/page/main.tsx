@@ -5,6 +5,9 @@
  * `?surface=card|flat`, `?box=border` for a host with a `border-box` reset.
  * `@tiles` is the source under test, or a recorded ref's (`record-flat.mjs`).
  *
+ * `data-ready` on the root element says `"true"` once the page can be measured,
+ * and until then what it is waiting for.
+ *
  * Flat boxes are compared with recorded numbers, so the flat page draws all
  * text in `ahem.ttf`: its metrics are the same on every OS. The card page keeps
  * the machine's fonts, its assertions hold in any.
@@ -185,3 +188,29 @@ createRoot(root).render(
     </I18nProvider>
   </QueryClientProvider>
 );
+
+/** Resolves once every variant, picture and font is in; `open` waits for it. */
+async function settle(): Promise<void> {
+  const state = document.documentElement.dataset;
+  // Recorded numbers mean nothing in a substitute font.
+  if (surface === "flat" && (await document.fonts.load("16px Ahem")).length === 0) {
+    state["ready"] = "ahem.ttf did not load";
+    return;
+  }
+  for (;;) {
+    const sections = [...document.querySelectorAll("section[data-variant]")];
+    const bare = sections.filter((s) => s.querySelector("a") === null).length;
+    const pending = [...document.images].filter((img) => {
+      img.loading = "eager";
+      return !img.complete || img.naturalWidth === 0;
+    }).length;
+    if (sections.length > 0 && bare === 0 && pending === 0) break;
+    state["ready"] =
+      `${String(sections.length)} sections, ${String(bare)} without a link, ${String(pending)} images not drawn`;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await document.fonts.ready;
+  state["ready"] = "true";
+}
+document.documentElement.dataset["ready"] = "starting";
+void settle();

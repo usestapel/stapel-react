@@ -8,8 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
-import { BOXES, WIDTHS, measureFlat, open, packBaseline, servePage } from "./harness.ts";
+import { BOXES, WIDTHS, launch, measureFlat, open, packBaseline, servePage } from "./harness.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 const ref = process.argv[2];
@@ -23,7 +22,7 @@ execFileSync("tar", ["-x", "-C", checkout], { input: git("archive", commit, "src
 
 const executablePath =
   process.env.STAPEL_CHROMIUM ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const browser = await chromium.launch({ executablePath });
+const browser = await launch(executablePath);
 const server = await servePage(`${checkout}/src`);
 const at = {};
 try {
