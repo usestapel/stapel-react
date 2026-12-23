@@ -485,10 +485,16 @@ composition handling between antd minors; it uses no antd internals. The root en
 
 **antd range**: `>=6.0.0 <7`. The screens with these fields are tested on every
 run on both ends, `antd-floor` (6.0.0) and `antd-latest` (6.7.4), beside the
-repository's own antd (`vitest.config.ts`): in jsdom, and the code step also in
-Chrome with real pastes and input-method compositions (`test/browser`, needs an
-installed Chrome). The same entry was measured once on 6.5.0 and 6.6.2. Bump
-`antd-latest` when a new antd 6 minor is out.
+repository's own antd: in jsdom by `pnpm test` (`vitest.config.ts`), which needs
+no browser, and the code step also in a real Chrome, with pastes and input-method
+compositions, by `pnpm test:browser` (`test/browser`). The same entry was
+measured once on 6.5.0 and 6.6.2. Bump `antd-latest` when a new antd 6 minor is
+out.
+
+`pnpm test:browser` is part of the root `pnpm run ci` and fails without a
+browser; it is never skipped. It takes the binary named by `STAPEL_CHROMIUM`,
+else a Chrome or Chromium on `PATH`, else the one in `/Applications`, prints its
+path and version first and the number of scenarios executed last.
 
 ## Follow-up
 

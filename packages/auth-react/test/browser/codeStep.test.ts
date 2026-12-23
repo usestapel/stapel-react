@@ -3,7 +3,7 @@
  * jsdom has no input method, clipboard or caret of its own, and those are what
  * antd's own code field came to handle differently within antd 6.
  *
- * Needs an installed Chrome; `STAPEL_CHROMIUM` names another Chromium binary.
+ * Run by `run.mjs` beside it, which finds the browser.
  */
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -19,7 +19,8 @@ const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 let browser: Browser;
 beforeAll(async () => {
   const executablePath = process.env["STAPEL_CHROMIUM"];
-  browser = await chromium.launch(executablePath === undefined ? { channel: "chrome" } : { executablePath });
+  if (!executablePath) throw new Error("no browser named: start this with `pnpm test:browser`");
+  browser = await chromium.launch({ executablePath });
 });
 afterAll(() => browser.close());
 

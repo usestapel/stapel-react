@@ -45,19 +45,10 @@ export default defineConfig({
     pool: "forks",
     poolOptions: { forks: { singleFork: true } },
     projects: [
+      // test/browser needs a Chrome: `pnpm test:browser`.
       { extends: true, test: { name: "antd", include: ["test/**/*.test.{ts,tsx}"], exclude: ["test/browser/**"] } },
       onAntd("antd-floor"),
       onAntd("antd-latest"),
-      {
-        // In Chrome, on the same two: what jsdom cannot show.
-        test: {
-          name: "chrome",
-          environment: "node",
-          include: ["test/browser/**/*.test.ts"],
-          testTimeout: 60_000,
-          hookTimeout: 120_000,
-        },
-      },
     ],
   },
 });

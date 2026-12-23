@@ -49,6 +49,21 @@ jobs:
       - name: Install
         run: corepack pnpm install --frozen-lockfile
 
+      - name: Locate Chrome (test:browser needs one)
+        # The "Browser scenarios" step below runs in it.
+        # Named here rather than assumed: a runner image without Chrome must
+        # stop the job with a reason, not surface later as a failed launch.
+        run: |
+          set -eu
+          chrome="$(command -v google-chrome-stable || command -v google-chrome || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::no Chrome on this runner; pnpm run test:browser cannot run"
+            exit 1
+          fi
+          echo "$chrome"
+          "$chrome" --version
+          echo "STAPEL_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+
       - name: Check out every pinned sibling (contract-pins.json is the list)
         # One loop over contract-pins.json instead of one hand-written
         # checkout step per module: the hand-written list missed six pairs
@@ -176,6 +191,12 @@ jobs:
 
       - name: Lint, test, build, size
         run: corepack pnpm turbo run lint test build size --concurrency=4
+
+      - name: Browser scenarios (real Chrome)
+        # Entry that jsdom cannot show: input-method compositions, pastes and
+        # autofill in the sign-in code step, on both ends of the antd range.
+        # Outside the parallel graph above, uncached; fails without a browser.
+        run: corepack pnpm run test:browser
 
       - name: Headless purity gate (built graph)
         # Every non-skin entry of every package (classification printed): its

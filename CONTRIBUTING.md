@@ -6,7 +6,9 @@
 - **Changesets** for anything user-visible: run `corepack pnpm changeset`,
   pick the affected packages and semver bump, commit the generated file.
   Releases are `changeset version` + `changeset publish`.
-- CI gate: `corepack pnpm run ci` (turbo lint → test → build) must be green.
+- CI gate: `corepack pnpm run ci` (turbo lint → test → build) must be green. Its
+  `test:browser` step needs an installed Chrome (`STAPEL_CHROMIUM` names another
+  Chromium binary) and fails without one; `pnpm test` needs no browser.
 
 ## Ownership boundary: the package
 

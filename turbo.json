@@ -10,6 +10,11 @@
       "passThroughEnv": ["VITEST_MAX_FORKS"],
       "outputs": []
     },
+    "test:browser": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["STAPEL_CHROMIUM"],
+      "cache": false
+    },
     "lint": {
       "outputs": []
     },
