@@ -246,6 +246,13 @@
     "en": "Invalid advertisement ID"
   },
   {
+    "code": "error.400.tasks_invalid_assignees",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "One or more users cannot be assigned to this card"
+  },
+  {
     "code": "error.400.tasks_invalid_checklist_state",
     "status": 400,
     "params": [],
@@ -331,6 +338,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Payment required"
+  },
+  {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
   },
   {
     "code": "error.403.forbidden",

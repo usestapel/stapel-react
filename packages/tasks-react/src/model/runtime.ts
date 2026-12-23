@@ -3,6 +3,7 @@ import type { CreateModuleRuntimeOptions, ModuleRuntime } from "@stapel/core";
 import type { ReactNode } from "react";
 import { createTasksApi } from "../api/tasksApi.js";
 import type { TasksApi } from "../api/tasksApi.js";
+import { withAttemptDeadlines } from "../api/writeDeadline.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
 
 /**
@@ -56,7 +57,12 @@ export interface CreateTasksRuntimeOptions extends CreateModuleRuntimeOptions {
   /** Override the priority scale without a round trip (tests, a host that
    * pins its own ladder). The served scale still wins when it is non-empty. */
   readonly priorityScale?: readonly PriorityStep[];
+  /** How long one attempt of a card save or assignment may take before it
+   * counts as refused. Default {@link DEFAULT_WRITE_TIMEOUT_MS}. */
+  readonly writeTimeoutMs?: number;
 }
+
+export const DEFAULT_WRITE_TIMEOUT_MS = 30_000;
 
 /**
  * The wired tasks runtime — core's `ModuleRuntime` bound to this pair's API
@@ -69,16 +75,23 @@ export interface TasksRuntime extends ModuleRuntime<TasksApi> {
   readonly userLabel: ((userId: string) => ReactNode) | null;
   readonly userPicker: UserPickerSeam | null;
   readonly priorityScale: readonly PriorityStep[];
+  readonly writeTimeoutMs: number;
 }
 
 export function createTasksRuntime(
   options: CreateTasksRuntimeOptions
 ): TasksRuntime {
-  const base = createModuleRuntime(createTasksApi, options);
+  const base = createModuleRuntime(createTasksApi, {
+    ...options,
+    fetch: withAttemptDeadlines(
+      options.fetch ?? globalThis.fetch.bind(globalThis)
+    ),
+  });
   return {
     ...base,
     userLabel: options.userLabel ?? null,
     userPicker: options.userPicker ?? null,
     priorityScale: options.priorityScale ?? DEFAULT_PRIORITY_SCALE,
+    writeTimeoutMs: options.writeTimeoutMs ?? DEFAULT_WRITE_TIMEOUT_MS,
   };
 }

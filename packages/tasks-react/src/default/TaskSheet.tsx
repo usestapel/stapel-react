@@ -22,7 +22,7 @@
  *    it renders a named `SlotPlaceholder` (loud in dev, nothing in prod) rather
  *    than a silent gap where the fields should be.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import {
   Button,
@@ -35,6 +35,7 @@ import {
   Tag,
   Typography,
 } from "antd";
+import type { InputRef } from "antd";
 import {
   SlotPlaceholder,
   actionAvailable,
@@ -60,14 +61,23 @@ import {
 import type { ChecklistState } from "../api/enums.js";
 import type { ChecklistItem, Column, Task } from "../api/types.js";
 import { useTask } from "../headless/useTask.js";
-import type { TaskBag } from "../headless/useTask.js";
+import type { TaskBag, TaskFieldName } from "../headless/useTask.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
 import { useTasksRuntime } from "../model/context.js";
 import { idInitials } from "../model/format.js";
 import { MoreGlyph } from "./icons.js";
 import { columnLabel } from "./labels.js";
+import {
+  TASK_SHEET_CLEAR,
+  TASK_SHEET_NO_PRIORITY,
+  fieldErrorTestId,
+  savingTestId,
+} from "./testIds.js";
 import { SHEET_WIDTH } from "./types.js";
 import type { ThemeModeProp } from "./types.js";
+
+/** The select value of "no priority"; the wire gets `null`. */
+const NO_PRIORITY = "none";
 
 export interface TaskSheetProps extends ThemeModeProp {
   readonly open: boolean;
@@ -121,6 +131,8 @@ export function TaskSheet(props: TaskSheetProps): ReactElement {
         >
           {(task) => (
             <TaskBody
+              // One body per card: drafts never carry over to another one.
+              key={task.id}
               task={task}
               bag={bag}
               archiving={archiving}
@@ -166,6 +178,12 @@ function TaskBody(props: TaskBodyProps): ReactElement {
   const [comment, setComment] = useState("");
   const [step, setStep] = useState("");
 
+  const serverDue = (task.due_at ?? "").slice(0, 10);
+  const [due, setDue] = useState(serverDue);
+  // What the server holds or was last sent, so nothing is saved twice.
+  const sentDue = useRef(serverDue);
+  const dueInput = useRef<HTMLInputElement | null>(null);
+
   // A refetch (or a different card) replaces the drafts: an input that kept a
   // stale value after the server answered would show one thing and save
   // another.
@@ -175,6 +193,10 @@ function TaskBody(props: TaskBodyProps): ReactElement {
   useEffect(() => {
     setDescription(task.description);
   }, [task.id, task.description]);
+  useEffect(() => {
+    setDue(serverDue);
+    sentDue.current = serverDue;
+  }, [task.id, serverDue, bag.fieldErrors.due_at]);
 
   const canEdit = bag.canEdit;
   const columns = props.columns ?? [];
@@ -203,6 +225,65 @@ function TaskBody(props: TaskBodyProps): ReactElement {
       : actionAvailable()
   );
 
+  // A refusal is kept in `bag.fieldErrors` and rendered under its field.
+  const save = (body: Parameters<TaskBag["update"]>[0]): void => {
+    bag.update(body).catch(() => undefined);
+  };
+
+  const saveDue = (value: string): void => {
+    sentDue.current = value;
+    save({ due_at: value === "" ? null : `${value}T00:00:00Z` });
+  };
+  // A date input reads "" while a date is half typed, so typing saves nothing.
+  const commitDue = (input: HTMLInputElement): void => {
+    if (due === sentDue.current) return;
+    if (due === "" && input.validity.badInput) setDue(serverDue);
+    else saveDue(due);
+  };
+  // Escape unmounts the body without a blur: the last render's draft is saved.
+  const flushDue = useRef<() => void>(() => undefined);
+  flushDue.current = () => {
+    if (dueInput.current !== null) commitDue(dueInput.current);
+  };
+  useLayoutEffect(
+    () => () => {
+      flushDue.current();
+    },
+    []
+  );
+  const clearControl = (
+    entry: (typeof TASK_SHEET_CLEAR)["due"]
+  ): { clearIcon: ReactElement } => ({
+    clearIcon: (
+      <span
+        role="img"
+        aria-label={t(entry.labelKey)}
+        data-testid={entry.testId}
+        data-analytics="none"
+        data-analytics-reason={entry.reason}
+      >
+        {"×"}
+      </span>
+    ),
+  });
+  // Outside the field's label: neither text belongs to the field's name.
+  const fieldStatus = (field: TaskFieldName): ReactElement => (
+    <>
+      <span role="status">
+        {bag.savingFields.includes(field) ? (
+          <Typography.Text type="secondary" data-testid={savingTestId(field)}>
+            {t(TASKS_I18N_KEYS.taskSaving)}
+          </Typography.Text>
+        ) : null}
+      </span>
+      <ErrorAlert
+        thrown={bag.fieldErrors[field]}
+        variant="inline"
+        testId={fieldErrorTestId(field)}
+      />
+    </>
+  );
+
   const sendComment = useCallback(() => {
     if (comment.trim() === "") return;
     void bag.addComment(comment.trim()).then(
@@ -227,8 +308,6 @@ function TaskBody(props: TaskBodyProps): ReactElement {
           testId="tasks-task-archived"
         />
       ) : null}
-      <ErrorAlert thrown={bag.updateError} testId="tasks-task-update-error" />
-
       <GatedControl gate={canEdit} testId="tasks-task-title-gate">
         {(bind) => (
           <Input
@@ -240,13 +319,15 @@ function TaskBody(props: TaskBodyProps): ReactElement {
             }}
             onBlur={() => {
               if (title.trim() !== "" && title !== task.title) {
-                void bag.update({ title: title.trim() });
+                save({ title: title.trim() });
               }
             }}
             data-testid="tasks-task-title"
           />
         )}
       </GatedControl>
+
+      {fieldStatus("title")}
 
       <label>
         <Typography.Text>{t(TASKS_I18N_KEYS.taskDescription)}</Typography.Text>
@@ -262,7 +343,7 @@ function TaskBody(props: TaskBodyProps): ReactElement {
               }}
               onBlur={() => {
                 if (description !== task.description) {
-                  void bag.update({ description });
+                  save({ description });
                 }
               }}
               data-testid="tasks-task-description"
@@ -270,6 +351,7 @@ function TaskBody(props: TaskBodyProps): ReactElement {
           )}
         </GatedControl>
       </label>
+      {fieldStatus("description")}
 
       {/* The board's own fields are part of the CARD's content, so they sit
           with the title and the description — above the workflow controls the
@@ -312,48 +394,88 @@ function TaskBody(props: TaskBodyProps): ReactElement {
           </GatedControl>
         </label>
 
-        <label style={{ flex: "1 1 10ch" }}>
+        <div style={{ flex: "1 1 10ch" }}>
+          <label>
           <Typography.Text>{t(TASKS_I18N_KEYS.taskPriority)}</Typography.Text>
           <GatedControl gate={canEdit} testId="tasks-task-priority-gate">
             {(bind) => (
               <Select
                 {...bind}
-                allowClear
-                value={task.priority ?? undefined}
-                placeholder={t(TASKS_I18N_KEYS.taskPriorityNone)}
+                allowClear={
+                  task.priority == null
+                    ? false
+                    : clearControl(TASK_SHEET_CLEAR.priority)
+                }
+                value={task.priority ?? NO_PRIORITY}
                 style={{ width: "100%" }}
-                onChange={(value: number | undefined) => {
-                  void bag.update({ priority: value ?? null });
+                onChange={(value: number | string | undefined) => {
+                  save({ priority: typeof value === "number" ? value : null });
                 }}
-                options={runtime.priorityScale.map((row) => ({
-                  value: row.value,
-                  label: t(row.labelKey),
-                }))}
+                // antd's clear is pointer-only; the option serves the keyboard.
+                options={[
+                  {
+                    value: NO_PRIORITY,
+                    label: (
+                      <span
+                        data-testid={TASK_SHEET_NO_PRIORITY.testId}
+                        data-analytics="none"
+                        data-analytics-reason={TASK_SHEET_NO_PRIORITY.reason}
+                      >
+                        {t(TASK_SHEET_NO_PRIORITY.labelKey)}
+                      </span>
+                    ),
+                  },
+                  ...runtime.priorityScale.map((row) => ({
+                    value: row.value,
+                    label: t(row.labelKey),
+                  })),
+                ]}
                 data-testid="tasks-task-priority"
               />
             )}
           </GatedControl>
-        </label>
+          </label>
+          {fieldStatus("priority")}
+        </div>
 
-        <label style={{ flex: "1 1 12ch" }}>
+        <div style={{ flex: "1 1 12ch" }}>
+          <label>
           <Typography.Text>{t(TASKS_I18N_KEYS.taskDue)}</Typography.Text>
           <GatedControl gate={canEdit} testId="tasks-task-due-gate">
             {(bind) => (
               <Input
                 {...bind}
                 type="date"
-                value={(task.due_at ?? "").slice(0, 10)}
+                ref={(handle: InputRef | null) => {
+                  // Kept after detach: the unmount flush still reads it.
+                  if (handle?.input) dueInput.current = handle.input;
+                }}
+                allowClear={
+                  canEdit.available ? clearControl(TASK_SHEET_CLEAR.due) : false
+                }
+                value={due}
                 onChange={(event) => {
-                  const value = event.target.value;
-                  void bag.update({
-                    due_at: value === "" ? null : `${value}T00:00:00Z`,
-                  });
+                  setDue(event.target.value);
+                }}
+                onClear={() => {
+                  setDue("");
+                  saveDue("");
+                }}
+                onBlur={(event) => {
+                  commitDue(event.target);
+                }}
+                onPressEnter={(event) => {
+                  commitDue(event.currentTarget);
                 }}
                 data-testid="tasks-task-due"
+                data-analytics="none"
+                data-analytics-reason="a field edit; the pair's events cover no card fields"
               />
             )}
           </GatedControl>
-        </label>
+          </label>
+          {fieldStatus("due_at")}
+        </div>
       </Flex>
 
       <Flex vertical gap={spacing[2]}>
@@ -366,7 +488,7 @@ function TaskBody(props: TaskBodyProps): ReactElement {
               runtime.userPicker?.render({
                 value: assignees,
                 onChange: (next) => {
-                  void bag.assign(next);
+                  bag.assign(next).catch(() => undefined);
                 },
                 // A host slot renders its own control, out of reach of the
                 // gate's suppression — so this one stays a plain verdict.
@@ -396,11 +518,7 @@ function TaskBody(props: TaskBodyProps): ReactElement {
             </Typography.Text>
           </Flex>
         )}
-        <ErrorAlert
-          thrown={bag.assignError}
-          variant="inline"
-          testId="tasks-task-assign-error"
-        />
+        {fieldStatus("assignee_ids")}
       </Flex>
 
       <ChecklistSection
@@ -437,6 +555,11 @@ function TaskBody(props: TaskBodyProps): ReactElement {
         ) : null}
       </Flex>
 
+      <ErrorAlert
+        thrown={bag.archiveError}
+        variant="inline"
+        testId="tasks-task-archive-error"
+      />
       <Flex justify="flex-end">
         <GatedButton
           gate={canEdit}
@@ -459,10 +582,16 @@ function TaskBody(props: TaskBodyProps): ReactElement {
         confirmLabel={t(TASKS_I18N_KEYS.taskArchive)}
         confirming={bag.archiving}
         onConfirm={() => {
-          void bag.archive().finally(() => {
-            props.onArchiving(false);
-            props.onClose();
-          });
+          bag.archive().then(
+            () => {
+              props.onArchiving(false);
+              props.onClose();
+            },
+            // The sheet stays open with `bag.archiveError` in it.
+            () => {
+              props.onArchiving(false);
+            }
+          );
         }}
         onCancel={() => {
           props.onArchiving(false);
@@ -509,7 +638,7 @@ function ChecklistSection(props: {
                 item={item}
                 disabled={!props.editGate.available}
                 onState={(state) => {
-                  void bag.setItemState(item.id, state);
+                  bag.setItemState(item.id, state).catch(() => undefined);
                 }}
               />
             ))}
@@ -527,7 +656,7 @@ function ChecklistSection(props: {
           }}
           onPressEnter={() => {
             if (props.step.trim() === "") return;
-            void bag.addItem(props.step.trim());
+            bag.addItem(props.step.trim()).catch(() => undefined);
             props.onStep("");
           }}
           data-testid="tasks-checklist-input"
@@ -537,7 +666,7 @@ function ChecklistSection(props: {
           size="small"
           loading={bag.addingItem}
           onClick={() => {
-            void bag.addItem(props.step.trim());
+            bag.addItem(props.step.trim()).catch(() => undefined);
             props.onStep("");
           }}
           testId="tasks-checklist-add"

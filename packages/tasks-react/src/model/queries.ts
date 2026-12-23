@@ -54,7 +54,16 @@ import type {
   TaskCreateBody,
   TaskUpdateBody,
 } from "../api/types.js";
-import { useTasksApi } from "./context.js";
+import {
+  acceptCardWrite,
+  beginCardWrite,
+  refuseCardWrite,
+  sendCardWrite,
+  settleCardWrite,
+} from "./cardWrites.js";
+import type { CardWrite } from "./cardWrites.js";
+import { deadlineSignal } from "../api/writeDeadline.js";
+import { useTasksApi, useTasksRuntime } from "./context.js";
 import { tasksQueryKeys } from "./queryKeys.js";
 
 /** The vocabulary read changes only when a deployment reconfigures itself. */
@@ -256,33 +265,72 @@ export function useCreateTaskMutation(
   });
 }
 
-export function useUpdateTask(
-  taskId: string,
-  boardId?: string
-): UseMutationResult<Task, StapelApiError, TaskUpdateBody> {
-  const api = useTasksApi();
+/** The card travels in the variables: a hook re-pointed at another card hands
+ * its new options to a mutation still in flight. */
+export interface UpdateTaskVariables {
+  readonly taskId: string;
+  readonly boardId?: string | undefined;
+  readonly body: TaskUpdateBody;
+}
+
+/**
+ * `priority` and `due_at` land in the card cache before the server answers; an
+ * explicit `null` clears them. The text fields do not: rolling them back would
+ * overwrite the draft the person typed.
+ */
+export function useUpdateTask(): UseMutationResult<
+  Task,
+  StapelApiError,
+  UpdateTaskVariables
+> {
+  const { api, writeTimeoutMs } = useTasksRuntime();
   const client = useQueryClient();
-  return useMutation<Task, StapelApiError, TaskUpdateBody>({
-    mutationFn: (body) => api.updateTask(taskId, body),
-    onSuccess: (task) => {
-      client.setQueryData(tasksQueryKeys.task(taskId), task);
+  return useMutation<Task, StapelApiError, UpdateTaskVariables, CardWrite>({
+    mutationFn: ({ taskId, body }) =>
+      sendCardWrite(client, taskId, () =>
+        api.updateTask(taskId, body, {
+          signal: deadlineSignal(writeTimeoutMs),
+        })
+      ),
+    // A retry would line up behind later writes and land an older value last.
+    retry: false,
+    onMutate: ({ taskId, body }) =>
+      beginCardWrite(client, taskId, {
+        ...(body.priority !== undefined ? { priority: body.priority } : {}),
+        ...(body.due_at !== undefined ? { due_at: body.due_at } : {}),
+      }),
+    onError: (_error, { taskId }, write) => {
+      refuseCardWrite(client, taskId, write);
+    },
+    onSuccess: async (task, { taskId, boardId }, write) => {
+      await acceptCardWrite(client, taskId, write, task);
       invalidateBoard(client, boardId ?? task.board_id);
+    },
+    onSettled: (_task, _error, { taskId }) => {
+      if (!settleCardWrite(client, taskId)) return;
+      void client.invalidateQueries({
+        queryKey: tasksQueryKeys.task(taskId),
+        exact: true,
+      });
     },
   });
 }
 
-export function useArchiveTask(
-  taskId: string,
-  boardId?: string
-): UseMutationResult<ArchivedResponse, StapelApiError, undefined> {
+export interface CardVariables {
+  readonly taskId: string;
+  readonly boardId?: string | undefined;
+}
+
+export function useArchiveTask(): UseMutationResult<
+  ArchivedResponse,
+  StapelApiError,
+  CardVariables
+> {
   const api = useTasksApi();
   const client = useQueryClient();
-  // `undefined`, not `void`, as the variables type: the archive endpoint takes
-  // no body, and `void` in a generic position is a type error under the
-  // fleet's ruleset. Callers pass `undefined` explicitly.
-  return useMutation<ArchivedResponse, StapelApiError, undefined>({
-    mutationFn: () => api.archiveTask(taskId),
-    onSuccess: () => {
+  return useMutation<ArchivedResponse, StapelApiError, CardVariables>({
+    mutationFn: ({ taskId }) => api.archiveTask(taskId),
+    onSuccess: (_answer, { taskId, boardId }) => {
       void client.invalidateQueries({ queryKey: tasksQueryKeys.task(taskId) });
       if (boardId !== undefined) invalidateBoard(client, boardId);
     },
@@ -312,29 +360,57 @@ export function useMoveTask(): UseMutationResult<
   });
 }
 
-export function useAssign(
-  taskId: string,
-  boardId?: string
-): UseMutationResult<Task, StapelApiError, readonly string[]> {
-  const api = useTasksApi();
+export interface AssignVariables extends CardVariables {
+  readonly ids: readonly string[];
+}
+
+export function useAssign(): UseMutationResult<
+  Task,
+  StapelApiError,
+  AssignVariables
+> {
+  const { api, writeTimeoutMs } = useTasksRuntime();
   const client = useQueryClient();
-  return useMutation<Task, StapelApiError, readonly string[]>({
-    mutationFn: (ids) => api.assign(taskId, ids),
-    onSuccess: (task) => {
-      client.setQueryData(tasksQueryKeys.task(taskId), task);
+  return useMutation<Task, StapelApiError, AssignVariables, CardWrite>({
+    mutationFn: ({ taskId, ids }) =>
+      sendCardWrite(client, taskId, () =>
+        api.assign(taskId, ids, { signal: deadlineSignal(writeTimeoutMs) })
+      ),
+    // A retry would line up behind later writes and land an older value last.
+    retry: false,
+    onMutate: ({ taskId }) => beginCardWrite(client, taskId, {}),
+    onError: (_error, { taskId }, write) => {
+      refuseCardWrite(client, taskId, write);
+    },
+    onSuccess: async (task, { taskId, boardId }, write) => {
+      await acceptCardWrite(client, taskId, write, task);
       invalidateBoard(client, boardId ?? task.board_id);
+    },
+    onSettled: (_task, _error, { taskId }) => {
+      if (!settleCardWrite(client, taskId)) return;
+      void client.invalidateQueries({
+        queryKey: tasksQueryKeys.task(taskId),
+        exact: true,
+      });
     },
   });
 }
 
-export function useAddComment(
-  taskId: string
-): UseMutationResult<Comment, StapelApiError, string> {
+export interface CommentVariables {
+  readonly taskId: string;
+  readonly body: string;
+}
+
+export function useAddComment(): UseMutationResult<
+  Comment,
+  StapelApiError,
+  CommentVariables
+> {
   const api = useTasksApi();
   const client = useQueryClient();
-  return useMutation<Comment, StapelApiError, string>({
-    mutationFn: (body) => api.addComment(taskId, { body }),
-    onSuccess: () => {
+  return useMutation<Comment, StapelApiError, CommentVariables>({
+    mutationFn: ({ taskId, body }) => api.addComment(taskId, { body }),
+    onSuccess: (_comment, { taskId }) => {
       void client.invalidateQueries({
         queryKey: tasksQueryKeys.comments(taskId),
       });
@@ -342,14 +418,21 @@ export function useAddComment(
   });
 }
 
-export function useAddChecklistItem(
-  taskId: string
-): UseMutationResult<ChecklistItem, StapelApiError, string> {
+export interface ChecklistItemVariables {
+  readonly taskId: string;
+  readonly text: string;
+}
+
+export function useAddChecklistItem(): UseMutationResult<
+  ChecklistItem,
+  StapelApiError,
+  ChecklistItemVariables
+> {
   const api = useTasksApi();
   const client = useQueryClient();
-  return useMutation<ChecklistItem, StapelApiError, string>({
-    mutationFn: (text) => api.addChecklistItem(taskId, { text }),
-    onSuccess: () => {
+  return useMutation<ChecklistItem, StapelApiError, ChecklistItemVariables>({
+    mutationFn: ({ taskId, text }) => api.addChecklistItem(taskId, { text }),
+    onSuccess: (_item, { taskId }) => {
       void client.invalidateQueries({
         queryKey: tasksQueryKeys.checklist(taskId),
       });
@@ -359,19 +442,22 @@ export function useAddChecklistItem(
 }
 
 export interface ChecklistStateVariables {
+  readonly taskId: string;
   readonly itemId: string;
   readonly state: ChecklistState;
 }
 
-export function useSetChecklistState(
-  taskId: string
-): UseMutationResult<ChecklistItem, StapelApiError, ChecklistStateVariables> {
+export function useSetChecklistState(): UseMutationResult<
+  ChecklistItem,
+  StapelApiError,
+  ChecklistStateVariables
+> {
   const api = useTasksApi();
   const client = useQueryClient();
   return useMutation<ChecklistItem, StapelApiError, ChecklistStateVariables>({
     mutationFn: (vars) =>
-      api.setChecklistState(taskId, vars.itemId, vars.state),
-    onSuccess: () => {
+      api.setChecklistState(vars.taskId, vars.itemId, vars.state),
+    onSuccess: (_item, { taskId }) => {
       void client.invalidateQueries({
         queryKey: tasksQueryKeys.checklist(taskId),
       });

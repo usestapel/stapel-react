@@ -196,14 +196,14 @@ export const TASKS_FLOWS = {
         "kind": "action",
         "order": 20,
         "noteKey": "flow.tasks.card_lifecycle.step.20.note",
-        "ref": "task.created",
+        "ref": "issue.created",
         "endpoints": []
       },
       {
         "kind": "action",
         "order": 21,
         "noteKey": "flow.tasks.card_lifecycle.step.21.note",
-        "ref": "task.completed",
+        "ref": "issue.completed",
         "endpoints": []
       }
     ]
@@ -247,7 +247,7 @@ export const TASKS_FLOWS = {
         "kind": "action",
         "order": 3,
         "noteKey": "flow.tasks.card_move.step.3.note",
-        "ref": "task.moved",
+        "ref": "issue.moved",
         "endpoints": []
       }
     ]
