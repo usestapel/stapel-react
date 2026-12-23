@@ -61,6 +61,7 @@ import { Link, Outlet, useHref, useLocation } from "react-router";
 import { SkinTheme } from "@stapel/tokens-antd/skin";
 import type { ThemeMode } from "@stapel/tokens-antd";
 import { useOptionalSite, useT } from "@stapel/core";
+import { pageOrigin, safeReturnPath } from "@stapel/core/url";
 import type { ShellSlotId, SignInCta as SignInDoor, SignInCtaProp } from "@stapel/core";
 import { cssVar, spacing } from "@stapel/tokens-antd";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
@@ -905,23 +906,12 @@ function withSlots(props: PublicShellProps): PublicShellProps {
 }
 
 /**
- * A return path of this origin, or `null`.
- *
- * The path is resolved before it is checked, and what was checked is what is
- * returned: a browser drops tabs and newlines from an address and reads a
- * backslash as a slash, so the raw text and the address it opens can differ.
+ * {@link safeReturnPath} for this page, with two readings of the shell's own:
+ * an empty value is the root, and off the browser any origin will do, since a
+ * relative path resolves the same.
  */
 function returnPath(raw: string | null): string | null {
-  if (raw === null) return null;
-  // Off the browser any origin will do: a relative path resolves the same.
-  const origin = typeof window === "undefined" ? "http://localhost" : window.location.origin;
-  try {
-    const url = new URL(raw, origin);
-    const path = `${url.pathname}${url.search}${url.hash}`;
-    return url.origin === origin && !path.startsWith("//") ? path : null;
-  } catch {
-    return null;
-  }
+  return safeReturnPath(raw === "" ? "/" : raw, pageOrigin() ?? "http://localhost");
 }
 
 /**

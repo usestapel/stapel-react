@@ -40,6 +40,7 @@ import { ErrorAlert, SkinDialog, SkinTheme, SkinConfirm } from "@stapel/tokens-a
 import type { ThemeMode } from "@stapel/tokens-antd";
 import { spacing } from "@stapel/tokens-antd";
 import { loadedRowsOrEmpty, loadStateFromQuery, useT } from "@stapel/core";
+import { safeHref, WEB_SCHEMES } from "@stapel/core/url";
 import {
   MoveDialog,
   NameDialog,
@@ -110,6 +111,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
   const trashDocument = useTrashDocument();
   const trashFolder = useTrashFolder();
   const exportUrl = useExportUrl();
+  const [refused, setRefused] = useState<Error | null>(null);
   const toggleStar = useToggleStar();
 
   // The destination list is read ONLY while the move prompt is open — the
@@ -133,6 +135,8 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
     // A dismissed sheet must not reopen still wearing the last refusal.
     renameDocument.reset();
     renameFolder.reset();
+    exportUrl.reset();
+    setRefused(null);
     onClose();
   };
 
@@ -194,8 +198,11 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
     close();
   };
 
+  // While the address is prepared the other actions are disabled: success
+  // closes the sheet, which would discard a prompt or a write started meanwhile.
   const doDownload = (): void => {
     if (row === null || row.kind !== "document") return;
+    setRefused(null);
     exportUrl.mutate(
       { documentId: row.id },
       {
@@ -203,11 +210,16 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
           // The URL is opaque and may expire, so it is minted on the click
           // and handed straight to the browser — never stored in a href that
           // goes stale in the DOM.
-          globalThis.open(url, "_blank", "noopener");
+          const href = safeHref(url, { schemes: WEB_SCHEMES });
+          if (href === null) {
+            setRefused(new Error("The download address is not a web address."));
+            return;
+          }
+          globalThis.open(href, "_blank", "noopener");
+          close();
         },
       }
     );
-    close();
   };
 
   const starred = row?.isStarred === true;
@@ -232,10 +244,18 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             variant="inline"
             testId="drive-rename-error"
           />
+          {/* The sheet closes once the download is opened; a failed or
+              refused address keeps it open with the reason. */}
+          <ErrorAlert
+            thrown={exportUrl.error ?? refused}
+            variant="inline"
+            testId="drive-download-error"
+          />
           <Button
             type="text"
             style={actionStyle}
             data-testid="drive-action-open"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -249,6 +269,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-star"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -267,6 +288,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-rename"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -279,6 +301,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-move"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -305,6 +328,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
               type="text"
               style={actionStyle}
               data-testid="drive-action-history"
+              disabled={exportUrl.isPending}
               data-analytics="none"
               data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
               onClick={() => {
@@ -319,6 +343,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
               type="text"
               style={actionStyle}
               data-testid="drive-action-share"
+              disabled={exportUrl.isPending}
               data-analytics="none"
               data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
               onClick={() => {
@@ -333,6 +358,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             danger
             style={actionStyle}
             data-testid="drive-action-trash"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="opens the destructive confirmation — the confirmed trash carries the tracked action"
             onClick={() => {

@@ -320,6 +320,69 @@ resizes the LAYOUT viewport for the on-screen keyboard
 heights, the difference stays near zero, and Enter sends there as on a
 hardware keyboard.
 
+## `/url`: where a link leads
+
+```tsx
+import { pageOrigin, safeHref, safeReturnPath } from "@stapel/core/url";
+
+// A field of a server answer: a link when it is one, text when it is not.
+const href = safeHref(card.url);
+const title = href === null ? <span>{card.title}</span> : <a href={href}>{card.title}</a>;
+
+// `?next=`: go to the returned path, not to the parameter.
+const next = safeReturnPath(params.get("next"), pageOrigin()) ?? "/app";
+```
+
+An address that came as data is resolved the way a browser resolves it, then
+checked, and the resolved value is what you use. The value is resolved before
+it is checked, so what was checked is where the person goes. `null` means "not
+accepted": links with other schemes are shown as text. An accepted `https:`
+link can still lead to any site; the check is about the form of the address,
+not who owns it.
+
+| Export | What |
+|---|---|
+| `safeReturnPath(raw, origin)` | the path (`pathname+search+hash`, one leading `/`) of a relative path or an absolute address of `origin`; `null` for the rest, and for everything when `origin` is `undefined` |
+| `relativeReturnPath(raw)` | the same for a value that has to be a relative path starting with a single `/`; needs no origin |
+| `pageOrigin()` | `window.location.origin`, `undefined` where there is no `window` |
+| `safeHref(raw, { schemes?, base? })` | the `href` to draw, or `null`: not a string, blank, not an address, a scheme outside the list, or a user name or password in it |
+| `LINK_SCHEMES`, `WEB_SCHEMES` | `https: http: mailto: tel:` (the default of `safeHref`) and `https: http:` |
+| `trustedUrl(url, reason)` | `url` unchanged; it checks nothing and says why no check is needed: `"built-here"`, `"object-url"`, `"host-config"` |
+
+- **`schemes`** replaces the default list, colon included:
+  `{ schemes: [...LINK_SCHEMES, "sms:"] }`.
+- **Without `base`** a path of the own site stays a path (`/l/5`), and
+  `//cdn.example/x` is read as `https:`. `www.shop.example` and `inbox/2` are
+  `null`: nothing says what they are relative to.
+- **With `base`** (an absolute address, for values relative to an API or a CDN
+  host) every relative form resolves and the result is absolute, so
+  `www.shop.example` becomes a path under `base`. An empty or blank value is
+  still `null`.
+- **Blanks around the value** (control characters and the space) are trimmed by
+  `safeHref`, as a URL parser does: `" /l/5"` is `/l/5`.
+  `relativeReturnPath` wants the slash first.
+- `rel` and `target` stay with the component that draws the link. Image and
+  media sources are not covered.
+
+No React, and nothing reads `window` at import.
+
+The decisions are listed row by row in
+[`test/fixtures/url-cases.json`](./test/fixtures/url-cases.json), plain JSON
+that an implementation in another language can run too. `null` as a result
+means "not accepted".
+
+| Field | Meaning |
+|---|---|
+| `returnPath[].raw`, `.origin` | the arguments; `origin: null` means the origin is not known |
+| `returnPath[].path` | the result of `safeReturnPath(raw, origin)` |
+| `returnPath[].relative` | the result of `relativeReturnPath(raw)` |
+| `href[].raw`, `.base`, `.schemes` | the arguments; an absent `base` or `schemes` is an option not given |
+| `href[].expected` | the result of `safeHref(raw, { base, schemes })` |
+
+A long string, argument or result, is written
+`{ "prefix": "/", "repeat": ["a", 100000], "suffix": "" }`: the prefix, the text
+repeated that many times, the suffix. `prefix` and `suffix` are optional.
+
 ## Quick start
 
 One `<StapelProvider>` composes the three core providers

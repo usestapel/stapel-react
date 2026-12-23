@@ -10,6 +10,8 @@
  * line must not need a library release), so this renders the four the fleet
  * ships — `company`, `support_email`, `privacy_url`, `terms_url` — and
  * ignores the rest rather than guessing a label for a key it has never seen.
+ * An address that makes no link (refused by `safeHref`, or a support mailbox
+ * that cannot be encoded) stays on the line as text.
  * The `children` slot is where a host puts its own footer nodes (the ranking
  * disclosure, an app-store badge) beside them.
  *
@@ -21,12 +23,25 @@
 import type { ReactElement, ReactNode } from "react";
 import { theme } from "antd";
 import { useSite, useT } from "@stapel/core";
+import { safeHref } from "@stapel/core/url";
 import { spacing } from "@stapel/tokens-antd";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
 
 export interface SiteLegalFooterProps {
   /** The host's own footer nodes, rendered after the legal line. */
   readonly children?: ReactNode;
+}
+
+/**
+ * `@` stays readable; everything else that could end the address is encoded.
+ * `null` for text with an unpaired surrogate, which has no encoded form.
+ */
+function mailtoHref(address: string): string | null {
+  try {
+    return `mailto:${encodeURIComponent(address).replaceAll("%40", "@")}`;
+  } catch {
+    return null;
+  }
 }
 
 /** The current host's legal line: company, support mailbox, privacy, terms. */
@@ -40,6 +55,19 @@ export function SiteLegalFooter(props: SiteLegalFooterProps): ReactElement | nul
   const supportEmail = legal.support_email;
   const privacyUrl = legal.privacy_url;
   const termsUrl = legal.terms_url;
+
+  const supportHref = supportEmail === undefined ? null : mailtoHref(supportEmail);
+
+  const legalLink = (url: string, label: string, testId: string): ReactElement => {
+    const href = safeHref(url);
+    return href === null ? (
+      <span data-testid={testId}>{label}</span>
+    ) : (
+      <a href={href} data-testid={testId}>
+        {label}
+      </a>
+    );
+  };
 
   const hasLegal =
     company !== undefined ||
@@ -69,21 +97,19 @@ export function SiteLegalFooter(props: SiteLegalFooterProps): ReactElement | nul
           {/* The address itself is the link text: a footer is also where a
               person copies it, and "Support" alone hides it behind a mailto:
               that only opens in a mail client they may not have. */}
-          <a href={`mailto:${supportEmail}`} data-testid="site-legal-support">
-            {supportEmail}
-          </a>
+          {supportHref === null ? (
+            <span data-testid="site-legal-support">{supportEmail}</span>
+          ) : (
+            <a href={supportHref} data-testid="site-legal-support">
+              {supportEmail}
+            </a>
+          )}
         </span>
       )}
-      {privacyUrl !== undefined && (
-        <a href={privacyUrl} data-testid="site-legal-privacy">
-          {t(SHELL_I18N_KEYS.legalPrivacy)}
-        </a>
-      )}
-      {termsUrl !== undefined && (
-        <a href={termsUrl} data-testid="site-legal-terms">
-          {t(SHELL_I18N_KEYS.legalTerms)}
-        </a>
-      )}
+      {privacyUrl !== undefined &&
+        legalLink(privacyUrl, t(SHELL_I18N_KEYS.legalPrivacy), "site-legal-privacy")}
+      {termsUrl !== undefined &&
+        legalLink(termsUrl, t(SHELL_I18N_KEYS.legalTerms), "site-legal-terms")}
       {props.children}
     </div>
   );

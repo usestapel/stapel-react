@@ -49,6 +49,7 @@ import { formatDateTime } from "../model/format.js";
 import type { DocRevision } from "../api/types.js";
 import { DOCS_I18N_KEYS } from "../i18n/keys.js";
 import { useSplitLayout } from "./useSplitLayout.js";
+import { useDownload } from "./download.js";
 import { ROW_REASON_MEASURE } from "./measure.js";
 
 export interface RevisionsModalProps {
@@ -183,15 +184,16 @@ export function RevisionsModal(props: RevisionsModalProps): ReactElement {
       ? actionBlocked(DOCS_I18N_KEYS.revisionsNameBlockedEmpty)
       : actionAvailable();
 
-  function downloadRevision(revisionId: string): void {
-    void (async () => {
-      const download = await api.getRevisionDownloadUrl(
+  const download = useDownload(
+    async (revisionId: string) => {
+      const minted = await api.getRevisionDownloadUrl(
         props.documentId,
         revisionId
       );
-      window.open(download.url, "_blank", "noopener");
-    })();
-  }
+      return minted.url;
+    },
+    { retry: false }
+  );
 
   return (
     <SkinTheme
@@ -204,6 +206,7 @@ export function RevisionsModal(props: RevisionsModalProps): ReactElement {
         dismissLabel={t(DOCS_I18N_KEYS.dialogClose)}
         width={REVISIONS_MODAL_WIDTH}
         onClose={() => {
+          download.reset();
           props.onClose();
         }}
       >
@@ -220,7 +223,7 @@ export function RevisionsModal(props: RevisionsModalProps): ReactElement {
           }) => (
             <Flex vertical gap="middle" data-testid="docs-revisions-modal">
               <ErrorAlert
-                thrown={createError ?? restoreError}
+                thrown={createError ?? restoreError ?? download.error}
                 testId="docs-revisions-error"
               />
 
@@ -343,7 +346,7 @@ export function RevisionsModal(props: RevisionsModalProps): ReactElement {
                         <GatedButton
                           gate={actionAvailable()}
                           onClick={() => {
-                            downloadRevision(selectedId);
+                            download.start(selectedId);
                           }}
                           testId="docs-revision-download"
                           data-analytics="none"

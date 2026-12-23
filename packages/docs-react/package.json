@@ -96,7 +96,7 @@
     "@codemirror/state": ">=6 <7",
     "@codemirror/view": ">=6 <7",
     "@milkdown/crepe": ">=7.10 <8",
-    "@stapel/core": ">=0.18.1 <1.0.0",
+    "@stapel/core": ">=0.39.0 <1.0.0",
     "@stapel/realtime": ">=0.1.1",
     "@stapel/tokens-antd": ">=0.7.0",
     "@tanstack/react-query": "^5.0.0",

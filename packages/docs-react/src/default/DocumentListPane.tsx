@@ -50,8 +50,8 @@ import {
 import { fontSize } from "@stapel/tokens";
 import { DocumentList } from "../headless/DocumentList.js";
 import { useFolders } from "../model/queries.js";
+import { useDocsApi } from "../model/context.js";
 import {
-  useExportUrl,
   useTrashDocument,
   useUpdateDocument,
 } from "../model/mutations.js";
@@ -60,6 +60,7 @@ import type { DocDocument } from "../api/types.js";
 import { DOCS_I18N_KEYS } from "../i18n/keys.js";
 import { MoveDialog, NameDialog } from "./dialogs.js";
 import { RowActions } from "./RowActions.js";
+import { useDownload } from "./download.js";
 import { READING_MEASURE } from "./measure.js";
 
 export interface DocumentListPaneProps {
@@ -103,7 +104,10 @@ function DocumentListPaneBody(props: DocumentListPaneProps): ReactElement {
   const foldersQuery = useFolders(props.workspaceId);
   const updateDocument = useUpdateDocument();
   const trashDocument = useTrashDocument();
-  const exportUrl = useExportUrl();
+  const api = useDocsApi();
+  const download = useDownload(
+    async (documentId: string) => (await api.getDownloadUrl(documentId)).url
+  );
 
   // Destination options for the move dialog — a picker input, not the
   // discriminating render (that is `LoadList` below), so the sanctioned
@@ -112,18 +116,7 @@ function DocumentListPaneBody(props: DocumentListPaneProps): ReactElement {
 
   const busy = updateDocument.isPending || trashDocument.isPending;
   const mutationError =
-    updateDocument.error ?? trashDocument.error ?? exportUrl.error ?? null;
-
-  function download(doc: DocDocument): void {
-    exportUrl.mutate(
-      { documentId: doc.id },
-      {
-        onSuccess: (url) => {
-          window.open(url, "_blank", "noopener");
-        },
-      }
-    );
-  }
+    updateDocument.error ?? trashDocument.error ?? download.error ?? null;
 
   function menuItems(): { readonly key: string; readonly label?: ReactNode; readonly type?: "divider"; readonly danger?: boolean }[] {
     return [
@@ -150,7 +143,7 @@ function DocumentListPaneBody(props: DocumentListPaneProps): ReactElement {
     else if (key === "rename") setDialog({ kind: "rename", doc });
     else if (key === "move") setDialog({ kind: "move", doc });
     else if (key === "history") props.onShowHistory?.(doc);
-    else if (key === "download") download(doc);
+    else if (key === "download") download.start(doc.id);
     else if (key === "trash") trashDocument.mutate(doc.id);
   }
 

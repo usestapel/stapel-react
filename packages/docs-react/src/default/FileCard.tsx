@@ -22,11 +22,22 @@ import {
   SkinTheme,
 } from "@stapel/tokens-antd/skin";
 import type { ThemeMode } from "@stapel/tokens-antd";
-import { actionAvailable, requireLoaded, useI18n, useT } from "@stapel/core";
+import {
+  actionAvailable,
+  loadFailed,
+  requireLoaded,
+  useI18n,
+  useT,
+} from "@stapel/core";
 import { MediaViewer } from "../headless/MediaViewer.js";
 import type { MediaViewerBag } from "../headless/MediaViewer.js";
 import { formatBytes } from "../model/format.js";
 import { DOCS_I18N_KEYS } from "../i18n/keys.js";
+import {
+  downloadHref,
+  openDownload,
+  REFUSED_DOWNLOAD,
+} from "./download.js";
 
 export interface FileCardProps {
   readonly documentId: string;
@@ -55,14 +66,35 @@ function FileCardBody(props: { readonly bag: MediaViewerBag }): ReactElement {
   const { bag } = props;
   // Three reasons the download can be off, and the person is told which:
   // the URL is still being minted, the mint failed, or it is available.
-  const download = requireLoaded(bag.urlState, () => actionAvailable());
+  // A minted address that is not a web address counts as a failed mint.
+  const href =
+    bag.urlState.status === "ready" ? downloadHref(bag.urlState.data) : null;
+  const download = requireLoaded(
+    bag.urlState.status === "ready" && href === null
+      ? loadFailed(REFUSED_DOWNLOAD)
+      : bag.urlState,
+    () => actionAvailable()
+  );
 
-  function downloadButton(url: string | null): ReactElement {
+  function downloadFailed(error: unknown): ReactElement {
+    return (
+      <Flex vertical gap="small" align="flex-start">
+        <ErrorAlert
+          thrown={error}
+          onRetry={bag.refreshUrl}
+          testId="docs-file-url-error"
+        />
+        {downloadButton()}
+      </Flex>
+    );
+  }
+
+  function downloadButton(): ReactElement {
     return (
       <GatedButton
         gate={download}
         onClick={() => {
-          if (url !== null) window.open(url, "_blank", "noopener");
+          if (href !== null) openDownload(href);
         }}
         testId="docs-file-download"
         data-analytics="none"
@@ -112,16 +144,7 @@ function FileCardBody(props: { readonly bag: MediaViewerBag }): ReactElement {
                 // The URL failed on its own — the document is fine, so the
                 // title stays, the failure is stated, and only the download
                 // is blocked, with the gate's own reason beside it.
-                failed={(error) => (
-                  <Flex vertical gap="small" align="flex-start">
-                    <ErrorAlert
-                      thrown={error}
-                      onRetry={bag.refreshUrl}
-                      testId="docs-file-url-error"
-                    />
-                    {downloadButton(null)}
-                  </Flex>
-                )}
+                failed={downloadFailed}
               >
                 {(url) =>
                   kind === "image" ? (
@@ -136,12 +159,14 @@ function FileCardBody(props: { readonly bag: MediaViewerBag }): ReactElement {
                       data-testid="docs-file-audio"
                       style={{ width: "100%" }}
                     />
+                  ) : href === null ? (
+                    downloadFailed(REFUSED_DOWNLOAD)
                   ) : (
                     <Flex vertical gap="small" align="flex-start">
                       <Typography.Text type="secondary">
                         {t(DOCS_I18N_KEYS.editorDownloadOnly)}
                       </Typography.Text>
-                      {downloadButton(url)}
+                      {downloadButton()}
                     </Flex>
                   )
                 }

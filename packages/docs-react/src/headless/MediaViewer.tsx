@@ -29,6 +29,7 @@ export interface MediaViewerBag {
    * link — a state, not a nullable string: `null` used to mean "still
    * minting" and "the mint failed" at once, and the skins built on it greyed
    * the download button out with no reason a person could read.
+   * The address is handed over as minted: check it with `safeHref` from `@stapel/core/url` before opening or linking it.
    */
   readonly urlState: LoadState<string>;
   /** The URL may expire — mint a fresh one. */

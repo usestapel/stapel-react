@@ -47,11 +47,11 @@ Paths are relative to `/billing/api/v1/`.
 - useBillingCapabilities (query) → getCapabilities : UseQueryResult< BillingCapabilities, StapelApiError >
 - useCancelSubscription (mutation) → cancelSubscription : UseMutationResult< Subscription, StapelApiError, void >
 - useCatalog (query) → getCatalog : UseQueryResult<Catalog, StapelApiError>
-- useCreateCheckout (mutation) → createCheckout : UseMutationResult< CheckoutSession, StapelApiError, CheckoutRequest >
+- useCreateCheckout (mutation) → createCheckout : UseMutationResult< WebAnswer<CheckoutSession, "checkout_url">, StapelApiError, CheckoutRequest >
 - useCreatePayment (mutation) → createPayment : UseMutationResult<Payment, StapelApiError, PaymentCreate>
 - useMockPayment (mutation) → mockPayment : UseMutationResult< PaymentMockResult, StapelApiError, { readonly paymentId: string; readonly outcome: PaymentMockOutcome } >
 - useMyPayments (query) → listPayments : UseQueryResult<PaymentList, StapelApiError>
-- useOpenCustomerPortal (mutation) → getCustomerPortal : UseMutationResult< CustomerPortal, StapelApiError, void >
+- useOpenCustomerPortal (mutation) → getCustomerPortal : UseMutationResult< WebAnswer<CustomerPortal, "portal_url">, StapelApiError, void >
 - usePayment (query) → getPayment : UseQueryResult<Payment, StapelApiError>
 - usePaymentOptions (query) → getPaymentOptions : UseQueryResult<PaymentOptions, StapelApiError>
 - usePaymentQuote (query) → quotePayment : UseQueryResult<PaymentQuote, StapelApiError>

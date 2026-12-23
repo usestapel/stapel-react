@@ -1437,6 +1437,7 @@
       "attachmentExtension",
       "attachmentIdentity",
       "attachmentMedium",
+      "attachmentSource",
       "attachmentToImage",
       "attachmentTypeForFile",
       "attachmentUrl",

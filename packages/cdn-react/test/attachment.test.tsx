@@ -8,7 +8,7 @@
  * no request, and that the count agrees with its noun.
  */
 import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MediaAttachment, MediaGalleryField, MediaUploadField } from "../src/default/index.js";
 import { createI18n } from "@stapel/core";
 import { CDN_I18N_KEYS, cdnI18nBundleEn } from "../src/index.js";
@@ -452,5 +452,48 @@ describe("the image slot is a slot", () => {
     await waitFor(() => {
       expect(screen.getByTestId("cdn-image-variants-pending")).toBeTruthy();
     });
+  });
+});
+
+describe("<MediaAttachment/> — where the open control leads", () => {
+  const fileMeta = () =>
+    asMeta(fileRow({ hash: HASH })["render_meta"] as Record<string, unknown>);
+  const imageMeta = (url: string) =>
+    asMeta(
+      renderMeta({
+        ref: IMAGE_REF,
+        variants: [{ tier: "original", url, width: 640, height: 480 }],
+      })
+    );
+  const draw = (ref: string, meta: CdnRenderMeta, href?: string) =>
+    render(
+      <TestHarness server={quiet()}>
+        <MediaAttachment mediaRef={ref} meta={meta} {...(href === undefined ? {} : { href })} />
+      </TestHarness>
+    );
+
+  it.each(["blob:https://shop.example/5f0c", "media/invoice.pdf", "HTTPS://Shop.Example/terms"])(
+    "gives both controls a host address as written: %s",
+    (href) => {
+      draw(FILE_REF, fileMeta(), href);
+      expect(screen.getByTestId("cdn-attachment-download").getAttribute("href")).toBe(href);
+      cleanup();
+      draw(IMAGE_REF, imageMeta("data:text/html,x"), href);
+      expect(screen.getByTestId("cdn-attachment-open").getAttribute("href")).toBe(href);
+    }
+  );
+
+  it("draws no control for a stored address with another scheme", () => {
+    draw(IMAGE_REF, imageMeta("data:text/html,x"));
+    expect(screen.getByTestId("cdn-attachment-image")).toBeTruthy();
+    expect(screen.queryByTestId("cdn-attachment-open")).toBeNull();
+  });
+
+  it.each([
+    ["HTTPS://Shop.Example/terms", "https://shop.example/terms"],
+    ["/terms", "/terms"],
+  ])("links a stored address %s", (url, expected) => {
+    draw(IMAGE_REF, imageMeta(url));
+    expect(screen.getByTestId("cdn-attachment-open").getAttribute("href")).toBe(expected);
   });
 });

@@ -9,6 +9,7 @@ import {
   useCancelSubscription,
   useOpenCustomerPortal,
 } from "../model/mutations.js";
+import { addressError } from "../model/webAnswer.js";
 
 /** Render-prop bag for {@link Subscription}. */
 export interface SubscriptionBag {
@@ -38,7 +39,8 @@ export interface SubscriptionBag {
   readonly isPaid: boolean | null;
   /** The initial subscription read is in flight. */
   readonly isLoading: boolean;
-  /** The read, the cancel, or the portal request failed. */
+  /** The read, the cancel, or the portal request failed; a portal answer
+   * without a web address is a failure too. */
   readonly isError: boolean;
   /** The error, when `isError` (a localizable `StapelApiError`), else null. */
   readonly error: StapelApiError | null;
@@ -50,7 +52,8 @@ export interface SubscriptionBag {
   openPortal(): void;
   /** A portal request is in flight. */
   readonly isOpeningPortal: boolean;
-  /** The customer-portal URL from the last `openPortal`, else null. */
+  /** The customer-portal URL from the last `openPortal`, else null. Already
+   * resolved and limited to web addresses (`https:`, `http:`). */
   readonly portalUrl: string | null;
 }
 
@@ -75,6 +78,7 @@ export function Subscription(props: {
   const portalMutation = useOpenCustomerPortal();
   const subscription = query.data ?? null;
   const status = (subscription?.status ?? null) as SubscriptionStatus | null;
+  const noAddress = addressError(portalMutation.data?.portal_url);
   return props.children({
     subscription,
     plan: subscription?.plan ?? null,
@@ -83,9 +87,16 @@ export function Subscription(props: {
       subscription?.is_active ?? (status === "active" || status === "trialing"),
     isPaid: subscription?.is_paid ?? null,
     isLoading: query.isLoading,
-    isError: query.isError || cancelMutation.isError || portalMutation.isError,
+    isError:
+      query.isError ||
+      cancelMutation.isError ||
+      portalMutation.isError ||
+      noAddress !== null,
     error:
-      query.error ?? cancelMutation.error ?? portalMutation.error ?? null,
+      query.error ??
+      cancelMutation.error ??
+      portalMutation.error ??
+      noAddress,
     cancel: () => {
       cancelMutation.mutate();
     },

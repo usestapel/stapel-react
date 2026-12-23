@@ -780,6 +780,11 @@ describe("the default sign-in door carries the way back", () => {
     expect(href("/login?next=%2Fcart&error=x")).toBe("/login?next=%2Fcart");
   });
 
+  it("reads an empty `next` on a sign-in page as the root, a missing one as none", () => {
+    expect(href("/login?next=")).toBe("/login?next=%2F");
+    expect(href("/login?error=x")).toBe("/login");
+  });
+
   it.each([
     "//other.example",
     "/\\other.example",

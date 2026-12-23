@@ -193,8 +193,8 @@ function QrJourney(props: {
 }
 
 export interface QrDeviceLinkPanelProps {
-  /** Where the scanning device lands after it receives the session. Relative
-   * path or full same-origin URL. Defaults to `/`. This is the panel's
+  /** Where the scanning device lands after it receives the session. A
+   * relative path (`/...`). Defaults to `/`. This is the panel's
    * primary use case: hand off to e.g. a live meeting/call page, not just
    * "back to the app". */
   readonly redirectUrl?: string;

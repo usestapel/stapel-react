@@ -71,6 +71,8 @@ import {
 } from "./labels.js";
 import type { ThemeModeProp } from "./types.js";
 import { PurchasesNotice } from "./PurchasesNotice.js";
+import { assignLocation } from "./redirect.js";
+import { addressError } from "../model/webAnswer.js";
 
 /** The plan the backend hands every caller who has bought nothing. */
 const FREE_PLAN = "free";
@@ -82,10 +84,6 @@ export interface SubscriptionCardProps extends ThemeModeProp {
    * test passes a spy.
    */
   readonly onPortalUrl?: (url: string) => void;
-}
-
-function assignLocation(url: string): void {
-  globalThis.location.assign(url);
 }
 
 /** The plan's display NAME from the catalogue, or a title-cased slug when the
@@ -190,9 +188,10 @@ function SubscriptionBody(props: {
         />
       ) : null}
 
-      {portal.isError ? (
-        <PurchasesNotice thrown={portal.error} testId="billing-portal-failed" />
-      ) : null}
+      <PurchasesNotice
+        thrown={portal.error ?? addressError(portal.data?.portal_url)}
+        testId="billing-portal-failed"
+      />
       {cancel.isError ? (
         <PurchasesNotice thrown={cancel.error} testId="billing-cancel-failed" />
       ) : null}
@@ -208,7 +207,7 @@ function SubscriptionBody(props: {
           onClick={() => {
             portal.mutate(undefined, {
               onSuccess: (data) => {
-                props.go(data.portal_url);
+                if (data.portal_url !== null) props.go(data.portal_url);
               },
             });
           }}

@@ -83,4 +83,20 @@ describe("the DSA marking is legible and the card is tappable", () => {
     renderCard(item({ title: "Bosch" }));
     expect(screen.queryByTestId("search-result-link")).toBeNull();
   });
+
+  it("shows the card as text when the stored address has another scheme", () => {
+    renderCard(item({ title: "Bosch", url: "data:text/html,x" }));
+    expect(screen.queryByTestId("search-result-link")).toBeNull();
+    expect(screen.getByTestId("search-result-card").textContent).toContain("Bosch");
+  });
+
+  it.each([
+    ["https://shop.example/l/5", "https://shop.example/l/5"],
+    ["  HTTPS://Shop.example/a/../l/5", "https://shop.example/l/5"],
+    ["/l/5", "/l/5"],
+    ["/a/../l/5", "/l/5"],
+  ])("links %j as %j", (url, href) => {
+    renderCard(item({ title: "Bosch", url }));
+    expect(screen.getByTestId("search-result-link").getAttribute("href")).toBe(href);
+  });
 });

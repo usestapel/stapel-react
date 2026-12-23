@@ -38,6 +38,7 @@
  * the backend's own posture (`stapel_chat/attachments.py`: "a message with one
  * dead attachment still renders the other nine") mirrored on this side.
  */
+import { safeHref } from "@stapel/core/url";
 import type { StapelImage, VariantMeta } from "@stapel/image";
 import type { Attachment, ChatMessage } from "../api/types.js";
 import { readLocation } from "./location.js";
@@ -264,11 +265,13 @@ export function resolveAttachmentHref(
 }
 
 /**
- * The URL a medium can honestly be opened at, or `null`.
+ * The address for a media `src`, or `null`. Not for a link: no scheme rule is
+ * applied, so `blob:` and `data:` come back as they are. A link takes
+ * {@link attachmentUrl}.
  *
  * `href` first: it is the module's own link that does not expire — every
  * request re-checks the reader's access and redirects to a freshly signed URL —
- * so a download button and a `<video src>` keep working long after a signed
+ * so a player and a download link keep working long after a signed
  * ladder URL would have lapsed. The ladder is the fallback for a deployment
  * that sends no `href` (no CDN metadata, or a non-media type), and `null` is
  * the answer when neither exists: a link built out of the opaque key is the one
@@ -276,7 +279,7 @@ export function resolveAttachmentHref(
  *
  * `base` is the chat runtime's `baseUrl`; see {@link resolveAttachmentHref}.
  */
-export function attachmentUrl(
+export function attachmentSource(
   attachment: Attachment,
   base?: string | null
 ): string | null {
@@ -287,6 +290,17 @@ export function attachmentUrl(
   const image = attachmentToImage(attachment);
   if (image.url !== "") return image.url;
   return null;
+}
+
+/**
+ * {@link attachmentSource} as the `href` of a link, or `null` when there is no
+ * address or `safeHref` does not accept it. Draw the returned value.
+ */
+export function attachmentUrl(
+  attachment: Attachment,
+  base?: string | null
+): string | null {
+  return safeHref(attachmentSource(attachment, base));
 }
 
 /** What a document's badge shows: the extension, uppercase, without its dot. */

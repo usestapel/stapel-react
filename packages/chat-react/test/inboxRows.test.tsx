@@ -502,6 +502,14 @@ describe("the inbox row leads to the listing, without taking the thread with it"
     expect(link.textContent).toContain("Bicycle, almost new");
   });
 
+  it("shows the title as text when the card's address has another scheme", async () => {
+    const people = peopleSlot();
+    renderInbox([withListingSubject(listingCard({ url: "data:text/html,x" }))], people.slot);
+    const title = await screen.findByTestId("chat-row-subject-title");
+    expect(title.textContent).toBe("Bicycle, almost new");
+    expect(screen.queryByTestId("chat-row-subject-link")).toBeNull();
+  });
+
   it("keeps the row's own control — the thread still opens", async () => {
     // The whole risk of adding a second destination to a row that IS one
     // control: the two hit areas are separate, and the row's own is untouched.

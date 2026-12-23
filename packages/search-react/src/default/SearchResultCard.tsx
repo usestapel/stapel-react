@@ -52,6 +52,7 @@ import { Card, Flex, Typography } from "antd";
 import { Image } from "@stapel/image";
 import { SkinCarousel } from "@stapel/tokens-antd/skin";
 import { useFormat, useT } from "@stapel/core";
+import { safeHref } from "@stapel/core/url";
 import type { Format } from "@stapel/core";
 import { cssVar, fontSize, fontWeight, radii, spacing } from "@stapel/tokens";
 import type { SearchItem } from "../api/types.js";
@@ -295,7 +296,9 @@ function CardPhotoStrip(props: {
  * not passed `renderCard` was a wall of text with the tap target missing
  * (class C-NOPRIMARY). `card.url` is the conventional field a doc type stores
  * it in; without one the card stays exactly what it was, because inventing a
- * destination is worse than not having one.
+ * destination is worse than not having one. The stored value is checked by
+ * `safeHref`, and the anchor carries what it returns; a refused value leaves
+ * the card without a link.
  */
 const CARD_LINK: CSSProperties = {
   color: "inherit",
@@ -310,7 +313,7 @@ export function SearchResultCard(props: SearchCardProps): ReactElement {
   const resolve = useSearchRuntime().resolveImage;
   const title = text(card["title"]) ?? t(SEARCH_I18N_KEYS.resultsUntitled);
   const price = formatCardPrice(format, text(card["price"]), text(card["currency"]));
-  const href = text(card["url"]);
+  const href = safeHref(card["url"]);
   const location = text(card["location"]);
   const distance =
     props.item.distance_km !== null
@@ -352,13 +355,13 @@ export function SearchResultCard(props: SearchCardProps): ReactElement {
       size="small"
       data-testid="search-result-card"
       data-promoted={props.item.promoted ? "true" : "false"}
-      {...(href !== undefined ? { hoverable: true } : {})}
+      {...(href !== null ? { hoverable: true } : {})}
       styles={{ body: { padding: spacing[3] } }}
     >
       <Flex vertical gap={spacing[2]}>
         {/* A SIBLING of the anchor, never a child — see `CardPhotoStrip`. */}
         <CardPhotoStrip photos={photos} title={title} />
-        {href === undefined ? (
+        {href === null ? (
           body
         ) : (
           <a href={href} style={CARD_LINK} data-testid="search-result-link">

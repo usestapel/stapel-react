@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Button, Flex, InputNumber, Space, Spin, Typography, theme as antdTheme } from "antd";
 import { useT } from "@stapel/core";
+import { safeHref } from "@stapel/core/url";
 import { EmptyState, ErrorAlert, Page } from "@stapel/tokens-antd/skin";
 import type { CartLine } from "../api/types.js";
 import { ORDERS_I18N_KEYS } from "../i18n/keys.js";
@@ -84,6 +85,7 @@ function CartLineRow(props: { readonly line: CartLine }): ReactElement {
   const remove = useRemoveCartLine();
   const { line } = props;
   const busy = update.isPending || remove.isPending;
+  const href = safeHref(line.url);
   return (
     <div
       data-testid={ORDERS_TESTIDS.cartLine}
@@ -98,7 +100,7 @@ function CartLineRow(props: { readonly line: CartLine }): ReactElement {
       }}
     >
       <Typography.Text strong style={{ flex: "1 1 12rem" }}>
-        {line.url !== null ? <a href={line.url}>{line.title}</a> : line.title}
+        {href === null ? line.title : <a href={href}>{line.title}</a>}
       </Typography.Text>
       <InputNumber
         aria-label={t(ORDERS_I18N_KEYS.cartQuantity)}

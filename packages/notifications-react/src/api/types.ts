@@ -9,6 +9,7 @@
  * openapi-typescript under-describe the runtime, apply a small documented
  * correction (see auth-react `api/types.ts` for the three canonical patterns).
  */
+import { safeHref } from "@stapel/core/url";
 import type { components } from "./generated/schema.js";
 
 /** The generated schema table — the one source of truth for wire shapes. */
@@ -249,18 +250,19 @@ export const FEED_LINK_KEYS: readonly ["listing_url", "chat_url", "notifications
   ["listing_url", "chat_url", "notifications_chat_url"];
 
 /**
- * The first declared deep link on a feed item, or `undefined`.
+ * The first declared deep link on a feed item that {@link safeHref} accepts, as
+ * the value it returned, or `undefined`.
  *
  * Order is the declaration order above, so a row that carries both a listing
  * and a chat link opens the listing — the subject of the notification, not the
- * channel it was discussed in. Non-string values are ignored: `data` is typed
- * `additionalProperties: {}` on the wire, so a number there is a server bug,
- * not a URL.
+ * channel it was discussed in. A key whose value is not accepted (not a string,
+ * not an address, another scheme) is passed over; links with other schemes are
+ * shown as text.
  */
 export function feedItemLink(item: FeedItem): string | undefined {
   for (const key of FEED_LINK_KEYS) {
-    const value = item.data[key];
-    if (typeof value === "string" && value.length > 0) return value;
+    const href = safeHref(item.data[key]);
+    if (href !== null) return href;
   }
   return undefined;
 }

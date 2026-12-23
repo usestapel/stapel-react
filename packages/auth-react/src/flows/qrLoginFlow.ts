@@ -1,6 +1,7 @@
 import type { Analytics } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
 import type { AuthTokens, QrType } from "../api/types.js";
+import { validRedirectUrl } from "../api/urls.js";
 import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { toFlowError } from "./errors.js";
@@ -16,6 +17,13 @@ const SESSION_NOT_ADOPTED: FlowError = {
   status: undefined,
   message: undefined,
   language: undefined,
+};
+
+/** The return path is not a relative path. The code is the server's own for
+ *  this, so a skin that draws `error` already has the words. */
+const INVALID_RETURN_PATH: FlowError = {
+  ...SESSION_NOT_ADOPTED,
+  code: "error.400.invalid_redirect_url",
 };
 
 /**
@@ -46,7 +54,11 @@ export type QrLoginState =
 
 export interface QrLoginFlow {
   readonly machine: FlowMachine<QrLoginState>;
-  /** Generate a QR and begin the poll loop. */
+  /**
+   * Generate a QR and begin the poll loop. `redirectUrl` is a relative path
+   * (`/...`), sent as it resolves; blank names none. Anything else goes to
+   * `error` and nothing is sent.
+   */
   start(
     type: QrType,
     redirectUrl: string,
@@ -188,10 +200,15 @@ export function createQrLoginFlow(deps: QrLoginFlowDeps): QrLoginFlow {
     allowUnauthenticatedScanner?: boolean
   ): Promise<void> {
     clearTimer();
-    params = { type, redirectUrl, allowUnauth: allowUnauthenticatedScanner };
+    const target = redirectUrl && validRedirectUrl(redirectUrl);
+    if (target === null) {
+      machine.to({ step: "error", error: INVALID_RETURN_PATH });
+      return;
+    }
+    params = { type, redirectUrl: target, allowUnauth: allowUnauthenticatedScanner };
     await machine.run(
       { step: "generating", type },
-      () => deps.api.qrGenerate(type, redirectUrl, allowUnauthenticatedScanner),
+      () => deps.api.qrGenerate(type, target, allowUnauthenticatedScanner),
       {
         resolve: (r): QrLoginState => ({
           step: "awaitingScan",

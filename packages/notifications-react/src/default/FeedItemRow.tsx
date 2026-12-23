@@ -15,7 +15,8 @@
  *   created_at       → relative time on the right, in a `<time>` carrying the
  *                      exact instant for anything that wants it
  *   data             → the deep link: the whole row becomes the link when one
- *                      of the three declared keys is present
+ *                      of the three declared keys holds an address `safeHref`
+ *                      accepts
  *   id               → the React key, and the id the socket merge upserts on
  *
  * ── Why the whole row is the link, and why it is an `<a>` ─────────────────
