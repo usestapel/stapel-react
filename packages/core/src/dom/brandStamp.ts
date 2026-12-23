@@ -11,8 +11,8 @@
  */
 export const BRAND_META_NAME = "stapel-brand";
 
-/** Where `SiteProvider` remembers a `site/` answer whose brand is not the
- * fallback's: core's repository key scheme, `localStorage`, per origin. */
+/** Where `SiteProvider` remembers a `site/` answer whose brand is one
+ * of `sites` and not the fallback's: core's repository key scheme, `localStorage`, per origin. */
 export const SITE_MEMORY_STORAGE_KEY = "stapel:repo:site:last-good";
 
 /** A host as the registry and the browser both spell it: lowercase, and

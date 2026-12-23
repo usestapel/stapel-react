@@ -253,9 +253,10 @@ an antd skin and a hand-written chrome flip on the same notification.
 frame. Until then the brand comes from what the browser already holds, in this
 order:
 
-1. the remembered answer (`SiteProvider` keeps it per origin, only where its
-   brand is not `fallback`'s);
-2. the server's stamp in the HTML;
+1. the server's stamp in the HTML;
+2. the remembered answer (`SiteProvider` keeps it per origin in
+   `localStorage`, only for a brand in `sites` that is not `fallback`'s; any
+   other answer drops it);
 3. the hostname, looked up in `sites`;
 4. `fallback`.
 
@@ -284,9 +285,12 @@ const head = themeBootstrapScript() + brandBootstrapScript({ fallback, sites });
 ```
 
 Put the script after the stamp and the icon link; it sees only the markup
-above it. With no options it reads the first two sources. `sites` is optional
-in both places: without it a stamped host has the right colours on the first
-frame and `fallback`'s name and logo until `site/` answers. A single-brand
+above it. It is deterministic for given options, so under a
+Content-Security-Policy hash it or pass a nonce to the script element, as for
+the theme script. Give both readers the same `fallback` and `sites`. `sites`
+is optional: without it a stamped host has the right colours on the first
+frame and `fallback`'s name and logo until `site/` answers, and nothing is
+remembered. A single-brand
 host needs neither the script nor the stamp.
 
 ### The composer keymap

@@ -414,7 +414,7 @@ export type { SlotPlaceholderProps } from "./slotPlaceholder.js";
 // resolved at RUNTIME from `GET <baseUrl>/site/` (`stapel_core.sites`), never
 // baked into the image — so one container serves
 // two domains under two identities. `SiteProvider` renders the brand the
-// browser already knows (remembered answer, server stamp, hostname, else the
+// browser already knows (server stamp, remembered answer, hostname, else the
 // container's `fallback`) on the first frame, replaces it when the answer
 // lands, keeps it when the answer never does, and reflects `data-brand`/`lang` onto `<html>`
 // so scoped tokens and the accessibility tree follow without React.

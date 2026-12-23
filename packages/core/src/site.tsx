@@ -29,10 +29,11 @@
  * before the first child renders, so no colour transition starts from another
  * brand. The sources, in order (`siteColdStart.ts`):
  *
- *   1. the remembered answer — kept only where it differs from `fallback`;
- *   2. the server's stamp — `<meta name="stapel-brand" content="<theme>">`,
+ *   1. the server's stamp — `<meta name="stapel-brand" content="<theme>">`,
  *      else `<html data-brand>`, else an icon link rewritten to the logo of
  *      another brand in `sites`;
+ *   2. the remembered answer — kept only for a brand in `sites` that is not
+ *      `fallback`'s, and dropped by any other answer;
  *   3. the hostname, looked up in `sites`;
  *   4. `fallback`.
  *
@@ -248,7 +249,7 @@ export function SiteProvider(props: SiteProviderProps): ReactElement {
         root.setAttribute(BRAND_ATTRIBUTE, start.theme);
       }
     }
-    return { ...start, fallback };
+    return { ...start, fallback, sites };
   });
   // Hydration must repeat the server's markup, which knew only `fallback`;
   // React re-renders with the client value before the browser paints.
@@ -265,7 +266,7 @@ export function SiteProvider(props: SiteProviderProps): ReactElement {
     void fetchSite(client)
       .then((resolved) => {
         if (!live) return;
-        rememberSite(resolved, cold.fallback);
+        rememberSite(resolved, cold.fallback, cold.sites);
         setAnswer(resolved);
       })
       .catch((error: unknown) => {

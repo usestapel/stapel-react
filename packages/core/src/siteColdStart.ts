@@ -1,7 +1,8 @@
 /**
  * Which brand to wear before `site/` answers, from what the browser already
- * holds. Order: the remembered answer, the server's stamp in the HTML, the
- * hostname, the fallback. `brandBootstrapScript` (`@stapel/core/dom`) is the
+ * holds. Order: the server's stamp in the HTML, the remembered answer, the
+ * hostname, the fallback. The stamp leads because it is about this request; a
+ * host moved to another brand must not show a returning visitor the old one. `brandBootstrapScript` (`@stapel/core/dom`) is the
  * same decision as an inline script; the two are tested against one table.
  */
 import { BRAND_META_NAME, SITE_MEMORY_STORAGE_KEY, bareHost } from "./dom/brandStamp.js";
@@ -20,29 +21,38 @@ export const themeOf = (site: Site): string => site.brand?.theme ?? "";
 
 const wearing = (site: Site): ColdStart => ({ site, theme: themeOf(site) });
 
-function remembered(parse: (raw: unknown) => Site): Site | undefined {
+const carries = (theme: string, fallback: Site, sites: readonly Site[]): boolean =>
+  theme !== "" && [fallback, ...sites].some((site) => themeOf(site) === theme);
+
+/** Only a brand this build carries: any other has no tokens here to wear. */
+function remembered(
+  fallback: Site,
+  sites: readonly Site[],
+  parse: (raw: unknown) => Site
+): Site | undefined {
   try {
     const site = parse(
       JSON.parse(reachableLocalStorage()?.getItem(SITE_MEMORY_STORAGE_KEY) ?? "null")
     );
-    return site.brand === null ? undefined : site;
+    return carries(themeOf(site), fallback, sites) ? site : undefined;
   } catch {
     return undefined;
   }
 }
 
 /**
- * Remember an answer the next load could not guess from `fallback`. A host
- * whose answer IS its fallback's brand stores nothing, and drops what an
- * earlier identity left.
+ * Remember an answer the next load could not guess from `fallback`. Every
+ * other answer (the fallback's own brand, none, one the build does not carry)
+ * stores nothing and drops what an earlier identity left.
  */
-export function rememberSite(site: Site, fallback: Site): void {
+export function rememberSite(site: Site, fallback: Site, sites: readonly Site[]): void {
   try {
     const area = reachableLocalStorage();
-    if (site.brand !== null && themeOf(site) !== themeOf(fallback)) {
+    // Removed first, so a write refused for quota cannot leave the old brand.
+    area?.removeItem(SITE_MEMORY_STORAGE_KEY);
+    const theme = themeOf(site);
+    if (theme !== themeOf(fallback) && carries(theme, fallback, sites)) {
       area?.setItem(SITE_MEMORY_STORAGE_KEY, JSON.stringify(site));
-    } else {
-      area?.removeItem(SITE_MEMORY_STORAGE_KEY);
     }
   } catch {
     // Quota or a blocked area: the next load falls through to the stamp.
@@ -55,8 +65,7 @@ export function coldStart(
   parse: (raw: unknown) => Site
 ): ColdStart {
   if (typeof document === "undefined") return wearing(fallback);
-  const memory = remembered(parse);
-  if (memory !== undefined) return wearing(memory);
+  const memory = remembered(fallback, sites, parse);
 
   const hostname = bareHost(window.location.hostname);
   const here = sites.find((site) => site.brand !== null && bareHost(site.host) === hostname);
@@ -66,8 +75,8 @@ export function coldStart(
       .querySelector<HTMLMetaElement>(`meta[name=${BRAND_META_NAME}]`)
       ?.content.trim() || document.documentElement.getAttribute(BRAND_ATTRIBUTE);
   if (theme) {
-    // This host's own entry first: two hosts may share a brand, not a locale.
-    const carried = [here ?? fallback, fallback, ...sites].find((s) => themeOf(s) === theme);
+    // This host's own answer or entry first: hosts may share a brand, not a locale.
+    const carried = [memory ?? fallback, here ?? fallback, fallback, ...sites].find((s) => themeOf(s) === theme);
     return { site: carried ?? fallback, theme };
   }
 
@@ -76,5 +85,5 @@ export function coldStart(
   const byIcon = icon
     ? sites.find((s) => s.brand?.logo === icon && themeOf(s) !== themeOf(fallback))
     : undefined;
-  return wearing(byIcon ?? here ?? fallback);
+  return wearing(byIcon ?? memory ?? here ?? fallback);
 }

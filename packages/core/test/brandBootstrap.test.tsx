@@ -4,7 +4,7 @@
  * and held to the answer `SiteProvider` gives on its first render: one table,
  * two readers.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { createStapelClient } from "../src/client.js";
 import {
@@ -60,21 +60,46 @@ interface Case {
 
 const CASES: readonly Case[] = [
   {
-    name: "remembered answer beats the stamp",
+    name: "stamp beats the remembered answer",
     memory: JSON.stringify(NORTH),
     head: meta("east"),
+    sites: [SOUTH, NORTH, EAST],
+    brand: "east",
+  },
+  {
+    name: "icon of another carried brand beats the remembered answer",
+    memory: JSON.stringify(EAST),
+    head: NORTH_LOGO,
+    sites: [SOUTH, NORTH, EAST],
     brand: "north",
   },
   {
-    name: "corrupt memory falls through to the stamp",
-    memory: "{not json",
-    head: meta("north"),
+    name: "remembered answer beats the hostname",
+    memory: JSON.stringify(NORTH),
+    sites: [SOUTH, NORTH, EAST],
     brand: "north",
+  },
+  {
+    name: "remembered brand the build does not carry is ignored",
+    memory: JSON.stringify(NORTH),
+    sites: [SOUTH, EAST],
+    brand: "east",
+  },
+  {
+    name: "remembered brand is ignored with no sites to check it against",
+    memory: JSON.stringify(NORTH),
+    brand: "south",
+  },
+  {
+    name: "corrupt memory falls through",
+    memory: "{not json",
+    sites: [SOUTH, NORTH, EAST],
+    brand: "east",
   },
   {
     name: "remembered answer without a brand falls through",
     memory: JSON.stringify({ ...NORTH, brand: null }),
-    head: meta("east"),
+    sites: [SOUTH, NORTH, EAST],
     brand: "east",
   },
   { name: "stamp beats the hostname", head: meta("north"), sites: [EAST, NORTH], brand: "north" },
@@ -128,7 +153,8 @@ describe("brandBootstrapScript and SiteProvider's first render agree", () => {
 });
 
 describe("brandBootstrapScript", () => {
-  it("reads memory and the stamp with no options, and touches nothing without them", () => {
+  it("reads the stamp with no options, and touches nothing without one", () => {
+    localStorage.setItem(SITE_MEMORY_STORAGE_KEY, JSON.stringify(NORTH));
     run(brandBootstrapScript());
     expect(root.getAttributeNames()).toEqual([]);
     document.head.innerHTML = meta("north");
@@ -143,10 +169,49 @@ describe("brandBootstrapScript", () => {
     expect(root.getAttribute("data-brand")).toBe("north");
   });
 
-  it("cannot be broken out of its script element, and is deterministic", () => {
-    const fallback = site("</script><script>alert(1)</script>", "south.test");
-    const script = brandBootstrapScript({ fallback });
-    expect(script).not.toContain("</script>");
-    expect(script).toBe(brandBootstrapScript({ fallback }));
+  it("survives storage whose getter throws", () => {
+    const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    try {
+      run(brandBootstrapScript({ fallback: SOUTH, sites: [SOUTH, EAST] }));
+      expect(blocked).toHaveBeenCalled();
+      expect(root.getAttribute("data-brand")).toBe("east");
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
+  it.each([
+    "</script><script>alert(1)</script>",
+    "<!--<script>",
+    "]]>",
+    '"],"");alert(1);//',
+    "\\\"'`${1}",
+    "\u2028\u2029",
+  ])("stays one script element and one value for %j in any field", (hostile) => {
+    const evil: Site = {
+      ...site(hostile, EAST.host),
+      brand: { key: "x", name: "x", title: "x", logo: hostile, theme: hostile, legal: {} },
+    };
+    const elsewhere: Site = { ...evil, host: hostile };
+    for (const options of [
+      { fallback: evil },
+      { fallback: SOUTH, sites: [elsewhere, evil] },
+    ]) {
+      const script = brandBootstrapScript(options);
+      const parsed = new DOMParser().parseFromString(`<script>${script}</script>`, "text/html");
+      expect(parsed.scripts).toHaveLength(1);
+      expect(parsed.scripts[0]?.textContent).toBe(script);
+      expect(parsed.body.childNodes).toHaveLength(0);
+      root.removeAttribute("data-brand");
+      run(script);
+      expect(root.getAttribute("data-brand")).toBe(hostile);
+    }
+  });
+
+  it("is deterministic, so a CSP hash holds", () => {
+    const options = { fallback: SOUTH, sites: [SOUTH, NORTH] };
+    expect(brandBootstrapScript(options)).toBe(brandBootstrapScript(structuredClone(options)));
   });
 });
