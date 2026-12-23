@@ -19,6 +19,14 @@
  *   denied   — drop the overlay (the card snaps back) and surface `reason_key`.
  *   failed   — drop the overlay and surface the transport failure.
  *
+ * ── A failed re-read ──────────────────────────────────────────────────────
+ *
+ * Once cards are loaded they stay on screen: a later read that fails raises
+ * `stale` instead of turning the load into `failed`. A 403 or 404 on the
+ * board or its cards is the exception: everything cached about the board is
+ * dropped and the load is `failed` until BOTH reads are made again; one of
+ * them answering alone is dropped too.
+ *
  * ── Filters ───────────────────────────────────────────────────────────────
  *
  * `column`, `category` and `assigneeId` are the server's own filters and travel
@@ -26,16 +34,30 @@
  * title filter runs in the client — putting it in the key would refetch the
  * whole board on every keystroke and get the same bytes back.
  */
-import { useCallback, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import {
   actionAvailable,
   actionBlocked,
   firstBlock,
+  loadFailed,
+  loadReady,
   loadStateFromQuery,
   mapLoad,
   requireLoaded,
 } from "@stapel/core";
-import type { ActionAvailability, LoadState } from "@stapel/core";
+import type {
+  ActionAvailability,
+  LoadState,
+  StapelApiError,
+} from "@stapel/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { TASKS_EVENTS } from "../analytics/events.js";
 import { isMoveResult } from "../api/enums.js";
 import type { BoardCardsFilters } from "../api/tasksApi.js";
@@ -63,6 +85,9 @@ import {
 } from "../model/move.js";
 import type { MoveOutcome, MoveState } from "../model/move.js";
 import {
+  dropRefusedReads,
+  isAccessRefusal,
+  rereadCards,
   useAddColumn,
   useBoardCardsQuery,
   useBoardQuery,
@@ -110,6 +135,25 @@ export interface BoardBag {
   readonly reorderingColumns: boolean;
   readonly reorderError: unknown;
   readonly refetch: () => void;
+  /** The last re-read failed; what is on screen is the earlier answer. */
+  readonly stale: boolean;
+  /** Why, while `stale`; `null` otherwise. */
+  readonly staleError: unknown;
+  /** Re-read board and cards, keeping what is on screen meanwhile. Skip it
+   * while `moveState.step` is `dragging` or `dropping`. */
+  readonly refresh: () => void;
+}
+
+/** The part of the filters the server applies — what the card read is keyed by. */
+export function serverFiltersOf(filters: BoardFilters): BoardCardsFilters {
+  const next: { column?: string; category?: string; assigneeId?: string } = {};
+  if (filters.column !== undefined && filters.column !== "")
+    next.column = filters.column;
+  if (filters.category !== undefined && filters.category !== "")
+    next.category = filters.category;
+  if (filters.assigneeId !== undefined && filters.assigneeId !== "")
+    next.assigneeId = filters.assigneeId;
+  return next;
 }
 
 interface Overlay {
@@ -136,29 +180,35 @@ export function useBoard(
   const [moveState, dispatch] = useReducer(moveReducer, initialMoveState);
   const analytics = useTasksAnalytics();
 
-  const serverFilters = useMemo<BoardCardsFilters>(() => {
-    const next: {
-      column?: string;
-      category?: string;
-      assigneeId?: string;
-    } = {};
-    if (filters.column !== undefined && filters.column !== "")
-      next.column = filters.column;
-    if (filters.category !== undefined && filters.category !== "")
-      next.category = filters.category;
-    if (filters.assigneeId !== undefined && filters.assigneeId !== "")
-      next.assigneeId = filters.assigneeId;
-    return next;
-  }, [filters.assigneeId, filters.category, filters.column]);
+  const serverFilters = useMemo(
+    () => serverFiltersOf(filters),
+    [filters]
+  );
 
   const boardQuery = useBoardQuery(boardId);
   const cardsQuery = useBoardCardsQuery(boardId, serverFilters);
+  const queryClient = useQueryClient();
   const moveMutation = useMoveTask();
   const addColumnMutation = useAddColumn();
   const reorderMutation = useReorderColumns();
   const write = useWrite();
 
-  const payload = cardsQuery.data;
+  const refused: StapelApiError | null =
+    [cardsQuery.error, boardQuery.error].find(isAccessRefusal) ?? null;
+  // Also when data lands beside a refusal: nothing is cached under it.
+  useEffect(() => {
+    if (refused !== null) {
+      void dropRefusedReads(queryClient, boardId ?? "", scopeKey, refused);
+    }
+  }, [
+    boardId,
+    boardQuery.data,
+    cardsQuery.data,
+    queryClient,
+    refused,
+    scopeKey,
+  ]);
+  const payload = refused === null ? cardsQuery.data : undefined;
   /** The board as the SERVER last described it — the rollback target. */
   const assembled = useMemo<BoardMap | null>(
     () => (payload === undefined ? null : assembleBoard(payload)),
@@ -178,17 +228,29 @@ export function useBoard(
     [effective, text]
   );
 
+  // Loaded cards outlive a failed re-read (the query turns to `error` but
+  // keeps its data).
+  const loaded = useMemo<LoadState<BoardCards>>(
+    () =>
+      refused !== null
+        ? loadFailed(refused)
+        : payload !== undefined
+          ? loadReady(payload)
+          : loadStateFromQuery<BoardCards>(cardsQuery),
+    [cardsQuery, payload, refused]
+  );
+
   const cardsState = useMemo<LoadState<BoardMap>>(
     () =>
-      mapLoad(loadStateFromQuery(cardsQuery), () =>
+      mapLoad(loaded, () =>
         visible === null ? new Map<string, readonly []>() : visible
       ),
-    [cardsQuery, visible]
+    [loaded, visible]
   );
 
   const columnsState = useMemo<LoadState<readonly Column[]>>(
-    () => mapLoad(loadStateFromQuery(cardsQuery), orderedColumns),
-    [cardsQuery]
+    () => mapLoad(loaded, orderedColumns),
+    [loaded]
   );
 
   /** Keeps `move` out of the render loop's dependency churn. */
@@ -288,14 +350,37 @@ export function useBoard(
     [boardId, reorderMutation, write]
   );
 
+  const reread = useCallback(
+    (options?: { cancelRefetch: boolean }) => {
+      void boardQuery.refetch(options);
+      if (refused === null) void cardsQuery.refetch(options);
+      else rereadCards(queryClient, boardId ?? "", scopeKey, options);
+    },
+    [boardId, boardQuery, cardsQuery, queryClient, refused, scopeKey]
+  );
+
   const refetch = useCallback(() => {
     setOverlay(null);
     setDeferredIds(new Set<string>());
-    void boardQuery.refetch();
-    void cardsQuery.refetch();
-  }, [boardQuery, cardsQuery]);
+    reread();
+  }, [reread]);
 
-  const boardState = loadStateFromQuery(boardQuery);
+  // Joins a read in flight: a caller's timer must not cancel every answer.
+  const refresh = useCallback(() => {
+    reread({ cancelRefetch: false });
+  }, [reread]);
+
+  const boardState =
+    refused !== null
+      ? loadFailed(refused)
+      : boardQuery.data !== undefined
+        ? loadReady(boardQuery.data)
+        : loadStateFromQuery<Board>(boardQuery);
+  const staleError =
+    refused !== null
+      ? null
+      : ((payload !== undefined ? cardsQuery.error : null) ??
+        (boardQuery.data !== undefined ? boardQuery.error : null));
   const addColumn = firstBlock(
     boardId === undefined || boardId === ""
       ? actionBlocked(TASKS_I18N_KEYS.boardNoBoard)
@@ -326,5 +411,8 @@ export function useBoard(
     reorderingColumns: reorderMutation.isPending,
     reorderError: reorderMutation.error,
     refetch,
+    stale: staleError !== null,
+    staleError,
+    refresh,
   };
 }

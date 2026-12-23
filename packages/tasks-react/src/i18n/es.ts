@@ -61,6 +61,8 @@ export const tasksI18nBundleEs: I18nDictionary = {
 
   "tasks.board.truncated":
     "Mostrando las {count} tarjetas más recientes. Filtra para ver el resto.",
+  "tasks.board.stale": "Se muestran las tarjetas cargadas antes.",
+  "tasks.board.staleRetry": "Actualizar",
   "tasks.board.emptyColumn": "Nada por aquí",
   "tasks.board.empty": "Este tablero todavía no tiene columnas.",
   "tasks.board.noBoard": "Ningún tablero seleccionado",

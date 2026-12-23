@@ -281,13 +281,15 @@ describe("<TaskSheet> — comments", () => {
     expect(screen.getByText("Enter — send, Ctrl/⌘/Shift+Enter — new line.")).toBeTruthy();
   });
 
-  it("the send button states why it is off while the box is empty", async () => {
+  it("says why nothing was sent only after a send is tried", async () => {
     setViewport(PHONE);
     renderSheet([]);
     await screen.findByTestId("tasks-comment-input");
-    const gate = document.querySelector('[data-testid="tasks-comment-send-gate"]');
-    expect(gate?.getAttribute("data-stapel-gated")).toBe("blocked");
-    expect(gate?.textContent).toContain("Write something first");
+    expect(screen.queryByText("Write something first.")).toBeNull();
+    fireEvent.click(screen.getByTestId("tasks-comment-send"));
+    expect(screen.getByRole("alert").textContent).toBe("Write something first.");
+    fireEvent.change(screen.getByTestId("tasks-comment-input"), { target: { value: "a" } });
+    expect(screen.queryByText("Write something first.")).toBeNull();
   });
 });
 

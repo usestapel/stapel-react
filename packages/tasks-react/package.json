@@ -57,12 +57,12 @@
     {
       "name": "index — the skin and the ru/es locales must NOT be in the main bundle",
       "path": "dist/index.js",
-      "limit": "12 KB"
+      "limit": "12.5 KB"
     },
     {
       "name": "default skin subpath (opt-in: antd + the token bridge). @dnd-kit is ignored: it is the board's drag engine, declared here so a host gets it automatically, and measuring a vendored engine as this pair's own weight would report a number no change to this package can move.",
       "path": "dist/default/index.js",
-      "limit": "20 KB",
+      "limit": "20.5 KB",
       "ignore": [
         "@dnd-kit/core",
         "@dnd-kit/sortable",

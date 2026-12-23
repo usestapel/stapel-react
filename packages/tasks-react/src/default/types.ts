@@ -1,3 +1,6 @@
+import type { FlowError } from "@stapel/core";
+import type { ReactNode } from "react";
+
 /**
  * The props every skin component in this package shares.
  *
@@ -22,3 +25,32 @@ export const COLUMN_WIDTH = "18rem";
 export const BOARD_MIN_HEIGHT = "20rem";
 export const SHEET_WIDTH = 720;
 export const CREATE_SHEET_WIDTH = 560;
+
+/**
+ * The side and top/bottom padding of `<KanbanBoard>` and `<BoardsPane>`. A
+ * host sets either property on any ancestor; unset, each screen keeps its own
+ * spacing step.
+ */
+export const PADDING_INLINE_VAR = "--stapel-tasks-padding-inline";
+export const PADDING_BLOCK_VAR = "--stapel-tasks-padding-block";
+
+/** A screen's `padding`, read through the two properties above. */
+export function screenPadding(fallback: number): string {
+  const px = `${String(fallback)}px`;
+  return `var(${PADDING_BLOCK_VAR}, ${px}) var(${PADDING_INLINE_VAR}, ${px})`;
+}
+
+/** How tall the card's bottom sheet is on a phone. */
+export type PhoneSheetHeight = "content" | "full";
+
+/** A read that failed, as a host's own error view receives it. */
+export interface TasksFailure {
+  /** The backend's `code` and `params`, plus the HTTP `status`. */
+  readonly error: FlowError;
+  readonly retry: () => void;
+  /** `true`: earlier data is still on screen; this is shown beside it. */
+  readonly stale: boolean;
+}
+
+/** Return `undefined` to keep the skin's own view for that failure. */
+export type TasksErrorRenderer = (failure: TasksFailure) => ReactNode;

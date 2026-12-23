@@ -129,6 +129,31 @@ exist or may not be read is closed and reported as `null`.
 Switching `openTaskId` from one card to another discards a title or description
 typed and not yet blurred: those two are saved on blur only.
 
+### What a host can adjust
+
+```tsx
+const list = <BoardsPane onOpenBoard={open} onBoardCreated={(board) => open(board.id)} />;
+
+const screen = (
+<KanbanBoard
+  boardId={boardId}
+  backSlot={<a href="/tasks">Boards</a>}
+  phoneSheetHeight="full"                          // default "content"
+  cardsRefetch={{ intervalMs: 15_000, isPaused }}  // default: no poll
+  renderError={({ error, retry }) =>
+    error.status === 403 ? <NoAccess code={error.code} onRetry={retry} /> : undefined
+  }
+/>
+);
+```
+
+Gutters: set `--stapel-tasks-padding-inline` / `--stapel-tasks-padding-block`
+on any ancestor of either screen.
+
+A transient failure of a re-read keeps the loaded cards on screen
+(`BoardBag.stale`, `staleError`, `refresh()`). A failed first read, or a 403 or
+404 on the board or its cards, replaces the board.
+
 ## Headless
 
 ```tsx

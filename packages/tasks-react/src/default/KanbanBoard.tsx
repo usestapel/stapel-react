@@ -47,7 +47,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { Button, Flex, Input, Tag, Typography, theme } from "antd";
-import { matchLoad, useBreakpoint, useT } from "@stapel/core";
+import { matchLoad, useBreakpoint, useErrorText, useT } from "@stapel/core";
+import type { FlowError } from "@stapel/core";
 import { radii, spacing } from "@stapel/tokens";
 import {
   EmptyState,
@@ -59,12 +60,17 @@ import {
 } from "@stapel/tokens-antd/skin";
 import type { Column, Task } from "../api/types.js";
 import { useBoard } from "../headless/useBoard.js";
+import { isAccessRefusal } from "../model/queries.js";
+import { useCardsPoll } from "./useCardsPoll.js";
+import type { BoardCardsRefetch } from "./useCardsPoll.js";
 import { useCreateTask } from "../headless/useCreateTask.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
 import type { BoardMap } from "../model/board.js";
 import { useTasksRuntime } from "../model/context.js";
 import { HoldThreadsContext } from "../model/holdThreads.js";
 import { outcomeOf } from "../model/move.js";
+import { hostFailure } from "./failure.js";
+import { useTitleAttempt } from "./titleAttempt.js";
 import { useOpenTask } from "./useOpenTask.js";
 import { ColumnManager } from "./ColumnManager.js";
 import { FiltersBar } from "./FiltersBar.js";
@@ -72,8 +78,12 @@ import { Notice } from "./Notice.js";
 import { TaskCard } from "./TaskCard.js";
 import { TaskSheet } from "./TaskSheet.js";
 import { columnLabel, categoryLabel, wipOf } from "./labels.js";
-import { BOARD_MIN_HEIGHT, COLUMN_WIDTH } from "./types.js";
-import type { ThemeModeProp } from "./types.js";
+import { BOARD_MIN_HEIGHT, COLUMN_WIDTH, screenPadding } from "./types.js";
+import type {
+  PhoneSheetHeight,
+  TasksErrorRenderer,
+  ThemeModeProp,
+} from "./types.js";
 
 /** dnd-kit ids of the column drop zones, namespaced away from card UUIDs. */
 const COLUMN_PREFIX = "column:";
@@ -98,6 +108,17 @@ export interface KanbanBoardProps extends ThemeModeProp {
   readonly openTaskId?: string | null;
   /** Fires when a card is opened or closed, controlled or not. */
   readonly onOpenTaskChange?: (taskId: string | null) => void;
+  /** The open card was closed because the server refused it or its board
+   * (403, 404); `onOpenTaskChange(null)` is called with it. */
+  readonly onOpenTaskRefused?: (error: FlowError) => void;
+  /** The card sheet on a phone. Default `"content"`: as tall as the card. */
+  readonly phoneSheetHeight?: PhoneSheetHeight;
+  /** Poll the cards, e.g. `{ intervalMs: 15000, isPaused }`. Default: none. */
+  readonly cardsRefetch?: BoardCardsRefetch;
+  /** Drawn before the board's name, e.g. a link back to the list. */
+  readonly backSlot?: ReactNode;
+  /** The host's own view of a failed read. */
+  readonly renderError?: TasksErrorRenderer;
   readonly "data-testid"?: string;
 }
 
@@ -107,10 +128,16 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
   const breakpoint = useBreakpoint();
   const phone = breakpoint === "phone";
   const bag = useBoard(props.boardId);
+  useCardsPoll(props.boardId, bag, props.cardsRefetch);
+  const errorText = useErrorText();
   const [openTaskId, setOpenTaskId, holdThreads, openCardId] = useOpenTask(
     props.boardId,
     props.openTaskId,
-    props.onOpenTaskChange
+    props.onOpenTaskChange,
+    props.onOpenTaskRefused,
+    bag.cards.status === "failed" && isAccessRefusal(bag.cards.error)
+      ? bag.cards.error
+      : null
   );
   const [managingColumns, setManagingColumns] = useState(false);
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
@@ -185,6 +212,23 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
     return column === undefined ? key : columnLabel(t, column);
   }, [bag.moveState.toColumn, columns, t]);
 
+  const failedView =
+    bag.cards.status === "failed"
+      ? hostFailure(props.renderError, bag.cards.error, bag.refetch)
+      : undefined;
+  const staleView = bag.stale
+    ? hostFailure(props.renderError, bag.staleError, bag.refresh, true)
+    : undefined;
+  const title = (
+    <Typography.Title level={4} style={{ margin: 0 }}>
+      {matchLoad(bag.board, {
+        loading: () => t(TASKS_I18N_KEYS.boardsLoading),
+        failed: () => t(TASKS_I18N_KEYS.boardsFailed),
+        ready: (board) => board.name,
+      })}
+    </Typography.Title>
+  );
+
   if (props.boardId === undefined || props.boardId === "") {
     return (
       <SkinTheme
@@ -208,17 +252,18 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
       <Flex
         vertical
         gap={spacing[3]}
-        style={{ padding: spacing[3] }}
+        style={{ padding: screenPadding(spacing[3]) }}
         data-testid={props["data-testid"] ?? "tasks-board"}
       >
         <Flex align="center" justify="space-between" gap={spacing[3]} wrap>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            {matchLoad(bag.board, {
-              loading: () => t(TASKS_I18N_KEYS.boardsLoading),
-              failed: () => t(TASKS_I18N_KEYS.boardsFailed),
-              ready: (board) => board.name,
-            })}
-          </Typography.Title>
+          {props.backSlot === undefined ? (
+            title
+          ) : (
+            <Flex align="center" gap={spacing[2]}>
+              {props.backSlot}
+              {title}
+            </Flex>
+          )}
           {runtime.canManageBoards ? (
             <Button
               onClick={() => {
@@ -255,6 +300,31 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
           onDismiss={bag.acknowledgeMove}
         />
 
+        {!bag.stale ? null : staleView !== undefined ? (
+          staleView
+        ) : (
+          <Notice
+            tone="warning"
+            testId="tasks-board-stale"
+            action={
+              <Button
+                size="small"
+                onClick={bag.refresh}
+                data-testid="tasks-board-stale-retry"
+                data-analytics="none"
+                data-analytics-reason="retry of a failed re-read; the read hook reports its own outcome"
+              >
+                {t(TASKS_I18N_KEYS.boardStaleRetry)}
+              </Button>
+            }
+          >
+            {`${t(TASKS_I18N_KEYS.boardStale)} ${errorText(bag.staleError) ?? ""}`}
+          </Notice>
+        )}
+
+        {failedView !== undefined ? (
+          failedView
+        ) : (
         <LoadBoundary
           state={bag.cards}
           onRetry={bag.refetch}
@@ -326,6 +396,7 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
             )
           }
         </LoadBoundary>
+        )}
       </Flex>
 
       <HoldThreadsContext.Provider value={holdThreads}>
@@ -343,6 +414,12 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
             void bag.move(id, columnKey, size);
           }}
           {...(props.mode !== undefined ? { mode: props.mode } : {})}
+          {...(props.phoneSheetHeight !== undefined
+            ? { phoneSheetHeight: props.phoneSheetHeight }
+            : {})}
+          {...(props.renderError !== undefined
+            ? { renderError: props.renderError }
+            : {})}
         />
       </HoldThreadsContext.Provider>
 
@@ -533,6 +610,10 @@ function ColumnPanel(props: {
   const droppable = useDroppable({ id: columnDroppableId(props.column.key) });
   const wip = wipOf(props.cards, props.column);
   const composer = useCreateTask(props.boardId, props.column.key);
+  const titled = useTitleAttempt(composer.title, composer.submit);
+  const add = (): void => {
+    if (titled.attempt()) void composer.run();
+  };
 
   const style: CSSProperties = {
     flex: props.full ? "1 1 auto" : `0 0 ${COLUMN_WIDTH}`,
@@ -603,28 +684,28 @@ function ColumnPanel(props: {
         </Flex>
       </SortableContext>
 
-      <Flex gap={spacing[1]}>
+      <Flex gap={spacing[1]} align="flex-start">
         <Input
           size="small"
+          {...titled.inputProps}
           value={composer.title}
           placeholder={t(TASKS_I18N_KEYS.boardAddCardPlaceholder)}
           aria-label={t(TASKS_I18N_KEYS.boardAddCard)}
           onChange={(event) => {
+            titled.typed();
             composer.setTitle(event.target.value);
           }}
-          onPressEnter={() => {
-            void composer.run();
-          }}
+          onPressEnter={add}
+          data-analytics="none"
+          data-analytics-reason="Enter is a shortcut for the add button; the created card is measured by tasks.task.created"
           data-testid={`tasks-add-card-${props.column.key}`}
         />
         <GatedButton
-          gate={composer.submit}
+          gate={titled.gate}
           size="small"
           type="primary"
           loading={composer.creating}
-          onClick={() => {
-            void composer.run();
-          }}
+          onClick={add}
           testId={`tasks-add-card-submit-${props.column.key}`}
           data-analytics="none"
           data-analytics-reason="the created card is measured by tasks.task.created on success, not by the click"
@@ -632,6 +713,7 @@ function ColumnPanel(props: {
           {t(TASKS_I18N_KEYS.boardAddCardSubmit)}
         </GatedButton>
       </Flex>
+      {titled.hint}
       <ErrorAlert
         thrown={composer.error}
         variant="inline"

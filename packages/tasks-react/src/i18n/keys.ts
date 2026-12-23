@@ -97,6 +97,8 @@ export const TASKS_I18N_KEYS = {
 
   // moves
   moveApplied: "tasks.move.applied",
+  boardStale: "tasks.board.stale",
+  boardStaleRetry: "tasks.board.staleRetry",
   moveDeferred: "tasks.move.deferred",
   moveDenied: "tasks.move.denied",
   moveFailed: "tasks.move.failed",
@@ -232,6 +234,8 @@ export const tasksI18nBundleEn: I18nDictionary = {
 
   "tasks.board.truncated":
     "Showing the newest {count} cards. Filter to see the rest.",
+  "tasks.board.stale": "Showing the cards loaded earlier.",
+  "tasks.board.staleRetry": "Refresh",
   "tasks.board.emptyColumn": "Nothing here",
   "tasks.board.empty": "This board has no columns yet.",
   "tasks.board.noBoard": "No board selected",

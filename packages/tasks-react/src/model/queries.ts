@@ -28,12 +28,15 @@ import {
 } from "@tanstack/react-query";
 import type {
   QueryClient,
+  QueryKey,
+  RefetchOptions,
   UseMutationResult,
   UseQueryResult,
 } from "@tanstack/react-query";
 import {
   loadStateFromQuery,
   useActiveSessionReady,
+  errorStatus,
 } from "@stapel/core";
 import type { LoadState, StapelApiError } from "@stapel/core";
 import type { ChecklistState } from "../api/enums.js";
@@ -113,6 +116,123 @@ export function useBoardQuery(
     queryFn: ({ signal }) => api.board(boardId ?? "", { signal }),
     enabled: sessionReady && boardId !== undefined && boardId !== "",
   });
+}
+
+/** 403, 404: the server's answer about access, not a passing fault. A 401 is
+ * not one: a refresh that got no answer leaves the session valid. */
+export function isAccessRefusal(error: unknown): boolean {
+  const status = errorStatus(error);
+  return status === 403 || status === 404;
+}
+
+/** The unscoped length of each key a board owns. */
+const KEY_LENGTH: Readonly<Record<string, number>> = {
+  board: 3,
+  columns: 3,
+  cards: 4,
+  feed: 4,
+  task: 3,
+  comments: 3,
+  checklist: 3,
+};
+
+/** `["tasks", kind, …, scope?]`; the scope is absent when there is none. */
+function scoped(
+  key: QueryKey,
+  length: number,
+  scope: string | null
+): boolean {
+  return scope === null ? key.length === length : key[length] === scope;
+}
+
+/** Re-read every mounted card list of one board: a refusal held by any view of
+ * it holds all of them. */
+export function rereadCards(
+  client: QueryClient,
+  rawId: string,
+  scope: string | null,
+  options: RefetchOptions | undefined
+): void {
+  void client.refetchQueries(
+    {
+      queryKey: tasksQueryKeys.cardsPrefix(canonicalId(rawId)),
+      type: "active",
+      predicate: (query) => scoped(query.queryKey, 4, scope),
+    },
+    options
+  );
+}
+
+/**
+ * A refused board takes everything cached about it in this scope along: its
+ * reads, its cards' reads and its row in the boards list. Reads in flight are
+ * cancelled first, so a late answer cannot refill the cache. A read someone
+ * still observes is left holding the refusal and no data.
+ */
+export async function dropRefusedReads(
+  client: QueryClient,
+  rawId: string,
+  scope: string | null,
+  error: unknown
+): Promise<void> {
+  const id = canonicalId(rawId);
+  const cache = client.getQueryCache();
+  const all = { queryKey: tasksQueryKeys.all };
+  const same = (a: unknown): boolean =>
+    String(a).toLowerCase() === id.toLowerCase();
+  const cardIds = new Set<unknown>();
+  for (const { queryKey, state } of cache.findAll(all)) {
+    const data = state.data as (BoardCards & Task) | undefined;
+    if (queryKey[1] === "cards" && same(queryKey[2])) {
+      for (const group of Object.values({ ...data?.cards })) {
+        for (const card of group) cardIds.add(card.id.toLowerCase());
+      }
+    } else if (queryKey[1] === "task" && same(data?.board_id)) {
+      cardIds.add(data?.id.toLowerCase());
+    }
+  }
+
+  const ofBoard = ({ queryKey }: { readonly queryKey: QueryKey }): boolean => {
+    const [, kind, of] = queryKey;
+    const length = KEY_LENGTH[String(kind)];
+    return (
+      length !== undefined &&
+      scoped(queryKey, length, scope) &&
+      (length === 4 || kind === "board" || kind === "columns"
+        ? same(of)
+        : cardIds.has(String(of).toLowerCase()))
+    );
+  };
+  const isList = ({ queryKey }: { readonly queryKey: QueryKey }): boolean =>
+    queryKey[1] === "boards" && scoped(queryKey, 2, scope);
+
+  await client.cancelQueries({
+    ...all,
+    predicate: (query) =>
+      ofBoard(query) || (isList(query) && query.state.data !== undefined),
+  });
+  for (const query of cache.findAll(all)) {
+    if (ofBoard(query)) {
+      if (query.getObserversCount() === 0) cache.remove(query);
+      else {
+        query.setState({
+          data: undefined,
+          error: error as StapelApiError,
+          status: "error",
+        });
+      }
+    } else if (isList(query)) {
+      client.setQueryData<readonly Board[]>(query.queryKey, (rows) =>
+        rows?.filter((row) => !same(row.id))
+      );
+      // Writing stamps it fresh: the next mount or focus has to read it.
+      void client.invalidateQueries({
+        queryKey: query.queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+    }
+  }
 }
 
 /** The board-shaped card read — the kanban screen's only card request. */

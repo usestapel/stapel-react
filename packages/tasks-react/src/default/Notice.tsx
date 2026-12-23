@@ -28,6 +28,8 @@ export interface NoticeProps {
   readonly children: ReactNode;
   /** Present a dismiss control. Omitted, the notice stays until its cause does. */
   readonly onDismiss?: () => void;
+  /** A control beside the message, e.g. a retry. */
+  readonly action?: ReactNode;
   readonly testId?: string;
 }
 
@@ -57,6 +59,7 @@ export function Notice(props: NoticeProps): ReactElement {
     >
       <Flex align="center" justify="space-between" gap={spacing[2]}>
         <Typography.Text>{props.children}</Typography.Text>
+        {props.action}
         {props.onDismiss !== undefined ? (
           <Button
             type="text"
