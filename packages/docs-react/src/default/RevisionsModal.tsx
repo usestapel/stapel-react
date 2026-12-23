@@ -184,13 +184,16 @@ export function RevisionsModal(props: RevisionsModalProps): ReactElement {
       ? actionBlocked(DOCS_I18N_KEYS.revisionsNameBlockedEmpty)
       : actionAvailable();
 
-  const download = useDownload(async (revisionId: string) => {
-    const minted = await api.getRevisionDownloadUrl(
-      props.documentId,
-      revisionId
-    );
-    return minted.url;
-  });
+  const download = useDownload(
+    async (revisionId: string) => {
+      const minted = await api.getRevisionDownloadUrl(
+        props.documentId,
+        revisionId
+      );
+      return minted.url;
+    },
+    { retry: false }
+  );
 
   return (
     <SkinTheme

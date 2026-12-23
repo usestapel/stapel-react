@@ -196,16 +196,18 @@ describe("<RevisionsModal/> download", () => {
 });
 
 const SURFACES = [
-  ["<DocumentListPane/>", downloadFromList, "docs-list-error", "d-1/download"],
+  ["<DocumentListPane/>", downloadFromList, "docs-list-error", "d-1/download", 3],
   [
     "<RevisionsModal/>",
     downloadRevision,
     "docs-revisions-error",
     "d-1/revisions/rev-1/download",
+    // The dialog asks once: the host's retry setting does not apply to it.
+    1,
   ],
 ] as const;
 
-describe.each(SURFACES)("%s mint", (_name, start, errorId, path) => {
+describe.each(SURFACES)("%s mint", (_name, start, errorId, path, attempts) => {
   it("opens nothing once the surface is gone", async () => {
     serve(MINTED);
     let release: () => void = () => undefined;
@@ -243,7 +245,7 @@ describe.each(SURFACES)("%s mint", (_name, start, errorId, path) => {
     expect(requests).toBe(1);
   });
 
-  it("retries a failed mint as many times as the host asks, no more", async () => {
+  it(`sends ${String(attempts)} request(s) for a failed mint under retry: 2`, async () => {
     serve(null);
     let requests = 0;
     server.use(
@@ -254,6 +256,6 @@ describe.each(SURFACES)("%s mint", (_name, start, errorId, path) => {
     );
     await start(2);
     expect(await screen.findByTestId(errorId)).toBeDefined();
-    expect(requests).toBe(3);
+    expect(requests).toBe(attempts);
   });
 });

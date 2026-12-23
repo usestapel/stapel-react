@@ -32,12 +32,16 @@ export interface Download<TVariables> {
  * Mint on the click, then open. A refusal is the mint's answer and not its
  * failure, so a host's retry setting does not ask again; and nothing opens
  * once the surface is gone, because the opening belongs to the `mutate` call.
+ * `retry: false` keeps a failed mint to one request; left out, the host's
+ * default for mutations applies.
  */
 export function useDownload<TVariables>(
-  mint: (variables: TVariables) => Promise<string>
+  mint: (variables: TVariables) => Promise<string>,
+  options: { readonly retry?: false } = {}
 ): Download<TVariables> {
   const mutation = useMutation<string | null, unknown, TVariables>({
     mutationFn: async (variables) => downloadHref(await mint(variables)),
+    ...options,
   });
   return {
     start: (variables) => {
