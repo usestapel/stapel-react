@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import {
@@ -418,6 +418,108 @@ describe("open-redirect defence (auth-sa.md §19.2)", () => {
     expect(safeNextPath("https://app.example.com/x?y=1", origin)).toBe("/x?y=1");
     expect(safeNextPath("https://evil.com/x", origin)).toBeNull();
     expect(safeNextPath("//evil.com", origin)).toBeNull();
+  });
+
+  const OWN = "https://app.example.com";
+  /** What a page reads from `?next=`. */
+  const decoded = (value: string): string =>
+    new URLSearchParams(`next=${value}`).get("next") ?? "";
+  const REFUSED: readonly string[] = [
+    "/\\other.example",
+    decoded("/%5Cother.example"),
+    "/\t/other.example",
+    "/\n/other.example",
+    "/\r\\other.example",
+    ".//other.example",
+    "\\.\\\\other.example",
+    `${OWN}//other.example`,
+    "//other.example",
+    "///other.example",
+    "\\\\other.example",
+    " //other.example",
+    "https://other.example",
+    `${OWN}@other.example`,
+    `${OWN}.other.example`,
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "",
+    "/.//other.example",
+    "/x/..//other.example",
+    "/\\",
+    "\\/",
+    "\\\\",
+    "\\/other.example",
+    "HtTpS://other.example",
+    "JaVaScRiPt:alert(1)",
+    "//user@other.example",
+    "https://user@other.example",
+    "https://app.example.com:8443/x",
+    "http://app.example.com/x",
+    "//app.example.com:8443/x",
+  ];
+  /** Every control character, and the space. */
+  const BLANKS: readonly string[] = Array.from({ length: 0x21 }, (_, code) =>
+    String.fromCharCode(code)
+  );
+  const FOLLOWED: readonly (readonly [string, string])[] = [
+    ["/inbox", "/inbox"],
+    ["/a?x=1&y=2#h", "/a?x=1&y=2#h"],
+    ["/@name", "/@name"],
+    ["/login?next=//other.example", "/login?next=//other.example"],
+    [decoded("/%252F%252Fother.example"), "/%2F%2Fother.example"],
+  ];
+
+  it.each(REFUSED)("%j is refused once resolved", (raw) => {
+    expect(safeNextPath(raw, OWN)).toBeNull();
+    expect(validRedirectUrl(raw)).toBeNull();
+  });
+
+  it.each(BLANKS)("%j in front of the leading slashes changes nothing", (blank) => {
+    for (const raw of [`${blank}//other.example`, `${blank}${blank}/\\other.example`]) {
+      expect(safeNextPath(raw, OWN)).toBeNull();
+      expect(validRedirectUrl(raw)).toBeNull();
+    }
+    expect(safeNextPath(`${blank}/inbox`, OWN)).toBe("/inbox");
+  });
+
+  it.each(BLANKS)("%j inside the leading slashes never leads to another origin", (blank) => {
+    // A browser drops these three wherever they are; the others stay, encoded,
+    // as the first segment of an own path.
+    const dropped = blank === "\t" || blank === "\n" || blank === "\r";
+    for (const slash of ["/", "\\"]) {
+      const raw = `/${blank}${slash}other.example`;
+      const own = `/${encodeURIComponent(blank)}/other.example`;
+      expect(safeNextPath(raw, OWN)).toBe(dropped ? null : own);
+      expect(validRedirectUrl(raw)).toBe(dropped ? null : own);
+      expect(new URL(raw, OWN).origin === OWN).toBe(!dropped);
+    }
+  });
+
+  it.each(FOLLOWED)("%j is followed as %j", (raw, path) => {
+    expect(safeNextPath(raw, OWN)).toBe(path);
+    expect(validRedirectUrl(raw)).toBe(path);
+    // The path stays itself when a browser resolves it again.
+    expect(new URL(path, OWN).href).toBe(`${OWN}${path}`);
+  });
+
+  it("an absolute address of the own origin is a path for safeNextPath only", () => {
+    expect(safeNextPath(`${OWN}/x?y=1#z`, OWN)).toBe("/x?y=1#z");
+    expect(safeNextPath(OWN, OWN)).toBe("/");
+    expect(safeNextPath(`${OWN}:443/x`, OWN)).toBe("/x");
+    expect(safeNextPath("HTTPS://APP.example.com/x", OWN)).toBe("/x");
+    expect(validRedirectUrl(`${OWN}/x?y=1#z`)).toBeNull();
+  });
+
+  it("safeNextPath takes the page's origin, and refuses all without one", () => {
+    expect(safeNextPath(`${window.location.origin}/x`)).toBe("/x");
+    vi.stubGlobal("window", undefined);
+    try {
+      expect(safeNextPath("/inbox")).toBeNull();
+      expect(safeNextPath("/inbox", OWN)).toBe("/inbox");
+      expect(validRedirectUrl("/inbox")).toBe("/inbox");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("safeScanRedirect only accepts same-origin /auth/api/v1/qr/ paths", () => {

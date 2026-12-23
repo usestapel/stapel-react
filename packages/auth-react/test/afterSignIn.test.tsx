@@ -88,6 +88,32 @@ function serveCapabilities(): AuthRuntime {
   return createAuthRuntime({ baseUrl: BASE });
 }
 
+describe("the return path of the address", () => {
+  const original = window.location;
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+    window.history.replaceState(null, "", "/");
+  });
+
+  it.each([
+    ["/%5Cother.example", "/home"],
+    ["%2Finbox", "/inbox"],
+  ])("?next=%s leads to %s", async (next, target) => {
+    const runtime = serveCapabilities();
+    window.history.replaceState(null, "", `/login?next=${next}`);
+    const assign = vi.fn();
+    const { search, href, origin } = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...original, search, href, origin, assign },
+    });
+    render(wrap(runtime, <AuthPanel mode="light" afterSignInHref="/home" />));
+    await screen.findByRole("tab", { name: "Email" });
+    act(() => runtime.session.adopt(authResponse("LOGGED_IN")));
+    await waitFor(() => expect(assign.mock.calls).toEqual([[target]]));
+  });
+});
+
 describe("<AuthPanel onAuthenticated/>", () => {
   it("fires once when a sign-in lands on the open panel", async () => {
     const runtime = serveCapabilities();

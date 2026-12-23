@@ -197,7 +197,8 @@ export interface AuthPanelProps {
   /**
    * Called once when a sign-in on this panel lands (the session turns
    * `authenticated` with a non-guest user while the panel is mounted). Hand
-   * it the router: `onAuthenticated={() => navigate(next ?? "/app")}`.
+   * it the router: `onAuthenticated={() => navigate(safeNextPath(next) ?? "/app")}`.
+   * A return path from the address always goes through `safeNextPath`.
    *
    * Absent, the panel leaves the sign-in page itself: to a safe `?next=`
    * path when the URL carries one, else to {@link afterSignInHref}. A panel

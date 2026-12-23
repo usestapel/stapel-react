@@ -148,40 +148,48 @@ export function authUrls(baseUrl: string): AuthUrls {
 }
 
 /**
+ * The path a browser goes to for `raw` on a page of `origin`, or `null` when
+ * that is not a page of this origin. Resolved first, then checked: the text
+ * alone does not say where it leads.
+ */
+function ownPath(raw: string, origin: string): string | null {
+  if (raw.length === 0) return null;
+  try {
+    const url = new URL(raw, origin);
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    return url.origin === origin && path.startsWith("/") && !path.startsWith("//") ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stands in for the origin where only a relative path is accepted. */
+const ANY_ORIGIN = "https://origin.invalid";
+
+/**
  * `redirect_url` for magic-link / QR generation must be a **relative** path
  * starting with a single `/` (auth-sa.md §8/§15 — open-redirect defence).
- * Returns the path unchanged when valid, else `null`.
+ * Returns the resolved path to send, else `null`.
  */
 export function validRedirectUrl(raw: string): string | null {
-  if (raw.length === 0) return null;
-  if (!raw.startsWith("/")) return null;
-  if (raw.startsWith("//")) return null;
-  return raw;
+  return raw.startsWith("/") ? ownPath(raw, ANY_ORIGIN) : null;
 }
 
 /**
- * auth-sa.md §19.2 `safeNextPath`: accept a relative path (single leading `/`,
- * not `//`) or a same-origin absolute URL reduced to `pathname+search+hash`.
- * Anything cross-origin / unrecognised returns `null`; callers fall back to a
- * safe default (e.g. `/app`).
+ * auth-sa.md §19.2 `safeNextPath`: accept a relative path or a same-origin
+ * absolute URL, resolved and reduced to `pathname+search+hash` with a single
+ * leading `/`. Anything else returns `null`, as does everything where no origin
+ * is known (no `window` and no `origin`); callers fall back to a safe default
+ * (e.g. `/app`). Navigate to the returned path, not to `raw`.
  */
 export function safeNextPath(
   raw: string | null | undefined,
   origin?: string
 ): string | null {
-  if (raw == null || raw.length === 0) return null;
-  if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
   const selfOrigin =
     origin ??
     (typeof window !== "undefined" ? window.location.origin : undefined);
-  if (selfOrigin === undefined) return null;
-  try {
-    const url = new URL(raw, selfOrigin);
-    if (url.origin !== selfOrigin) return null;
-    return `${url.pathname}${url.search}${url.hash}`;
-  } catch {
-    return null;
-  }
+  return raw == null || selfOrigin === undefined ? null : ownPath(raw, selfOrigin);
 }
 
 /**

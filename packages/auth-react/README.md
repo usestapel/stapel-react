@@ -366,6 +366,16 @@ for a backend that sends none) and hands back a gate whose reason is
 `useOtpCodeEntry` submits once when every cell is filled and re-arms on a fresh
 error, which also clears the field (`onCleared` to refocus).
 
+A host that passes `onAuthenticated` and returns people to where they came from
+puts the value of the address through `safeNextPath` and goes to its result:
+
+```tsx
+import { safeNextPath } from "@stapel/auth-react";
+
+const next = new URLSearchParams(window.location.search).get("next");
+<AuthPanel onAuthenticated={() => navigate(safeNextPath(next) ?? "/app")} />;
+```
+
 ## Phone numbers
 
 Every phone field of the default skin takes a number in any common format and
