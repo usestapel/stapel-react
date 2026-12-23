@@ -158,7 +158,10 @@ function serve(overrides: Partial<Backend> = {}): Backend {
   return backend;
 }
 
-function runtimeOf(signedInAs: string | null = "u_1"): AuthRuntime {
+function runtimeOf(
+  signedInAs: string | null = "u_1",
+  bootstrapProbe: "off" | "always" = "off"
+): AuthRuntime {
   // The session is there before the provider restores it, as after a reload.
   const stored = new Map<string, unknown>();
   const storage = {
@@ -167,7 +170,7 @@ function runtimeOf(signedInAs: string | null = "u_1"): AuthRuntime {
     del: (key: string) => Promise.resolve(void stored.delete(key)),
     keys: () => Promise.resolve([...stored.keys()]),
   } as PersistStorage;
-  const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe: "off", storage });
+  const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe, storage });
   if (signedInAs !== null) {
     runtime.session.adopt({
       ...authResponse(),
@@ -545,7 +548,7 @@ describe("a stale bearer token on the sign-in screen", () => {
     });
     return createOtpFlow({
       api: runtime.api,
-      isGuest: () => runtime.session.getState().user?.is_anonymous === true,
+      account: runtime.session.getAccount,
     });
   }
 
@@ -582,7 +585,10 @@ describe("a stale bearer token on the sign-in screen", () => {
     const flow = signIn(true);
     await flow.requestCode("email", "a@b.com");
     expect(sent).toEqual(["Bearer stale"]);
-    expect(flow.machine.getState().step).toBe("requestError");
+    expect(flow.machine.getState()).toMatchObject({
+      step: "requestError",
+      error: { code: "stapel.http.503", status: 503 },
+    });
   });
 });
 
@@ -648,6 +654,164 @@ describe("a guest who signs in by code", () => {
     expect(backend.bodies).toEqual([plain(), { ...plain(), [FIELD]: false }]);
     expect(runtime.session.getState().status).toBe("anonymous");
     await waitFor(() => cellNow(0));
+  });
+});
+
+describe("a sign-in before the session is known", () => {
+  const RETRY = "The service is temporarily unavailable. Please try again shortly.";
+
+  /** What each call said about the account: `undefined` = nothing. */
+  const said = (backend: Backend): unknown[] => backend.bodies.map((body) => body[FIELD]);
+
+  function flowOf(runtime: AuthRuntime): ReturnType<typeof createOtpFlow> {
+    return createOtpFlow({
+      api: runtime.api,
+      account: runtime.session.getAccount,
+      onAuthenticated: (result) => runtime.session.adopt(result),
+    });
+  }
+
+  /** The restore stays in its refresh until the returned function is called. */
+  function slowRefresh(backend: Backend): () => void {
+    let go = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/token/refresh/`, async () => {
+        await held;
+        if (!backend.refresh) return refusal("error.401.refresh_invalid", 401);
+        return HttpResponse.json({ access: "a", refresh: "r" });
+      })
+    );
+    return go;
+  }
+
+  it("during a slow restore: request, resend and verify name nobody", async () => {
+    const backend = serve({ guest: true });
+    const go = slowRefresh(backend);
+    const runtime = runtimeOf(null, "always");
+    const restored = runtime.session.restore();
+    expect(runtime.session.getAccount()).toBe("unknown");
+    const flow = flowOf(runtime);
+    await flow.requestCode("email", "ada@example.com");
+    await flow.resend();
+    await flow.submitCode("123456");
+    expect(backend.calls.filter((call) => call !== "me")).toEqual(["request", "request", "verify"]);
+    expect(said(backend)).toEqual([undefined, undefined, undefined]);
+    expect(runtime.session.getState().user?.id).toBe("u_1");
+    go();
+    await restored;
+    expect(runtime.session.getState().user?.id).toBe("u_1");
+  });
+
+  it("after a restore without an answer: the same, and the guest's account is kept", async () => {
+    const backend = serve({ guest: true, access: false, refreshDown: true });
+    const runtime = runtimeOf(null, "always");
+    await runtime.session.restore();
+    expect(runtime.session.getState().status).toBe("anonymous");
+    expect(runtime.session.getAccount()).toBe("unknown");
+    backend.refreshDown = false;
+    const flow = flowOf(runtime);
+    await flow.requestCode("email", "ada@example.com");
+    // The refresh of that call has found the guest.
+    expect(runtime.session.getAccount()).toBe("guest");
+    await flow.resend();
+    await flow.submitCode("123456");
+    expect(said(backend)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(runtime.session.getState().user?.id).toBe("u_1");
+  });
+
+  it("without an answer from me/ either", async () => {
+    const backend = serve({ guest: true });
+    server.use(http.get(`${BASE}/me/`, () => HttpResponse.json({}, { status: 503 })));
+    const runtime = runtimeOf(null, "always");
+    await runtime.session.restore();
+    expect(runtime.session.getAccount()).toBe("unknown");
+    await flowOf(runtime).requestCode("email", "ada@example.com");
+    expect(said(backend)).toEqual([undefined]);
+  });
+
+  it("the form says to try again while the refresh is down, then goes on", async () => {
+    const backend = serve({ guest: true, access: false, refreshDown: true });
+    const runtime = runtimeOf(null, "always");
+    render(wrap(runtime, <OtpPanel channel="email" />));
+    await settle();
+    await send();
+    await screen.findByText(RETRY);
+    expect(said(backend)).toEqual([undefined]);
+    backend.refreshDown = false;
+    await send();
+    await enter();
+    await screen.findByText("Verified");
+    expect(new Set(said(backend))).toEqual(new Set([undefined]));
+    expect(runtime.session.getState().user?.id).toBe("u_1");
+  });
+
+  it("a server that answered that nobody is signed in: a sign-in", async () => {
+    const backend = serve({ access: false, refresh: false });
+    const runtime = runtimeOf(null, "always");
+    await runtime.session.restore();
+    expect(runtime.session.getAccount()).toBe("none");
+    // A later outage does not unsay it.
+    backend.refreshDown = true;
+    await runtime.session.getSessionManager().refresh();
+    const flow = flowOf(runtime);
+    await flow.requestCode("email", "ada@example.com");
+    await flow.resend();
+    await flow.submitCode("123456");
+    expect(said(backend)).toEqual([false, false, false]);
+  });
+
+  it("an answer that comes later is taken from the next call on", async () => {
+    const backend = serve({ access: false, refresh: false, refreshDown: true });
+    const runtime = runtimeOf(null, "always");
+    await runtime.session.restore();
+    const flow = flowOf(runtime);
+    await flow.requestCode("email", "ada@example.com");
+    backend.refreshDown = false;
+    await runtime.session.getSessionManager().refresh();
+    expect(runtime.session.getAccount()).toBe("none");
+    await flow.submitCode("123456");
+    expect(said(backend)).toEqual([undefined, false]);
+  });
+
+  it("an answer that comes within the call is taken by its repeat", async () => {
+    const backend = serve({ access: false, refreshDown: true });
+    const runtime = runtimeOf(null, "always");
+    await runtime.session.restore();
+    backend.refreshDown = false;
+    backend.before = () => {
+      // Refused for the refresh cookie, which then turns out to be revoked.
+      queueMicrotask(() => {
+        backend.refresh = false;
+      });
+    };
+    await flowOf(runtime).requestCode("email", "ada@example.com");
+    expect(said(backend)).toEqual([undefined, false]);
+  });
+
+  it("signing out settles it", async () => {
+    serve({ refreshDown: true });
+    const runtime = runtimeOf(null, "always");
+    await runtime.session.restore();
+    expect(runtime.session.getAccount()).toBe("unknown");
+    await runtime.session.logout();
+    expect(runtime.session.getAccount()).toBe("none");
+  });
+
+  it("a hint that the restore was told not to follow leaves it open", async () => {
+    document.cookie = "stapel_auth_hint=1; path=/";
+    try {
+      const runtime = runtimeOf(null);
+      await runtime.session.restore();
+      expect(runtime.session.getAccount()).toBe("unknown");
+    } finally {
+      document.cookie = "stapel_auth_hint=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    }
+    const without = runtimeOf(null);
+    await without.session.restore();
+    expect(without.session.getAccount()).toBe("none");
   });
 });
 

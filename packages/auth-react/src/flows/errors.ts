@@ -1,4 +1,4 @@
-import { toFlowError as coreToFlowError } from "@stapel/core";
+import { StapelApiError, toFlowError as coreToFlowError } from "@stapel/core";
 import type { FlowError } from "@stapel/core";
 import { classifyWebauthnError } from "../webauthn.js";
 import type { WebauthnFailure } from "../webauthn.js";
@@ -16,6 +16,12 @@ export { isErrorCode } from "@stapel/core";
  */
 export function toFlowError(error: unknown): FlowError {
   return coreToFlowError(error, "auth.error.unknown");
+}
+
+/** For a call that needed a refresh which got no answer: to be tried again. */
+export function unavailableError(): StapelApiError {
+  const code = "stapel.http.503";
+  return new StapelApiError({ code, message: code, status: 503 });
 }
 
 /**

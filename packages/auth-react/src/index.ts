@@ -252,6 +252,7 @@ export { createAuthSession } from "./model/session.js";
 export type {
   AuthSession,
   AuthSessionState,
+  SessionAccount,
   AuthSessionOptions,
   TeardownReason,
 } from "./model/session.js";

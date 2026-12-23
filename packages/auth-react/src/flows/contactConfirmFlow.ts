@@ -5,6 +5,7 @@ import { isFirstLoginChallenge, isTotpChallenge } from "../api/types.js";
 import type { AuthResponse, OtpChannel, OtpRequestOptions } from "../api/types.js";
 import { createContactCodeFlow } from "./contactCodeFlow.js";
 import type { ContactCodeFlow, ContactCodeState } from "./contactCodeFlow.js";
+import { unavailableError } from "./errors.js";
 import type { FlowError } from "./errors.js";
 
 /** Both calls confirm a contact instead of signing in. */
@@ -12,9 +13,6 @@ const CONFIRM_ONLY: OtpRequestOptions = { forCurrentAccount: true };
 
 /** Only the change flow replaces a contact the account already confirmed. */
 const CHANGE_REQUIRED = "error.403.change_requires_current";
-
-/** Shown when the session is there but its refresh got no answer. */
-const UNAVAILABLE = "stapel.http.503";
 
 /** The server's own answer to these calls when nobody is signed in. */
 const SIGNED_OUT = "error.401.sign_in_required";
@@ -91,7 +89,7 @@ export function createContactConfirmFlow(deps: ContactConfirmFlowDeps): ContactC
       return await task();
     } catch (error) {
       if (!unavailable || error instanceof OtherAccountError || !isEnded(error)) throw error;
-      throw new StapelApiError({ code: UNAVAILABLE, message: UNAVAILABLE, status: 503 });
+      throw unavailableError();
     } finally {
       stop();
     }

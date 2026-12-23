@@ -13,6 +13,7 @@ import type { FlowMachine } from "@stapel/core";
 import { AUTH_FLOWS } from "./generated/flows.gen.js";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import type { SessionAccount } from "../model/session.js";
 import { signInCall, toSignInError } from "./signInCall.js";
 
 /**
@@ -117,8 +118,11 @@ export interface OtpFlowDeps {
   readonly analytics?: Analytics | null;
   /** Called with the session-bearing response on success (token persistence). */
   readonly onAuthenticated?: (result: AuthResponse) => void;
-  /** Is the current session a guest's? The sign-in then keeps its account. */
-  readonly isGuest?: () => boolean;
+  /**
+   * Whose session is there now (`session.getAccount`). A guest's account is kept
+   * by the sign-in. Default: nobody's.
+   */
+  readonly account?: () => SessionAccount;
   /**
    * WHERE THIS SIGN-UP CAME FROM — carried on the verify call, which is the
    * request that registers an account on this channel (the request half only
@@ -155,7 +159,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
   ): Promise<void> {
     await machine.run(
       { step: "requesting", channel, value },
-      () => signInCall(deps.isGuest, (o) => deps.api.otpRequest(channel, value, captchaToken, o)),
+      () => signInCall(deps.account, (o) => deps.api.otpRequest(channel, value, captchaToken, o)),
       {
         resolve: (r): OtpState => ({
           step: "codeSent",
@@ -214,7 +218,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           typeof deps.attribution === "function"
             ? deps.attribution()
             : deps.attribution;
-        return signInCall(deps.isGuest, (o) =>
+        return signInCall(deps.account, (o) =>
           deps.api.otpVerify(channel, value, code, attribution === undefined ? o : { ...o, attribution })
         );
       },

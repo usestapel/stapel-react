@@ -3563,6 +3563,7 @@
       "Remediation",
       "ResendCooldown",
       "SecurityStatus",
+      "SessionAccount",
       "SessionDeviceType",
       "SignupAttribution",
       "SsoDiscoveryBag",

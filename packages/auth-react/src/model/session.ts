@@ -49,9 +49,17 @@ interface PersistedSession {
   readonly releasedNotice?: ReleasedNotice;
 }
 
+/**
+ * Whose session a sign-in would take over. `"unknown"`: the session is still
+ * being looked for, or the look at the start of the page got no answer.
+ */
+export type SessionAccount = "none" | "unknown" | "guest" | "member";
+
 export interface AuthSession {
   getState(): AuthSessionState;
   subscribe(listener: () => void): () => void;
+  /** Whose session this is; `"none"` only once that is known. */
+  getAccount(): SessionAccount;
   /** For `createStapelClient({ getToken })`. Header mode only; cookie mode → null. */
   getAccessToken(): string | null;
   /** For `createStapelClient({ onAuthRefresh })`. Delegates to the core `SessionManager`. */
@@ -294,6 +302,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   //: for a session, not a check of one — so its failure must never be
   //: reported as a loss (see `settleRefreshFailure`).
   let probing = false;
+  //: Nobody is signed in as far as this page knows, but the server never said
+  //: so: a guest's cookies may still be there. Holds until it answers.
+  let unanswered = false;
   //: The released-contact notice, persisted with the session.
   let releasedNotice: ReleasedNotice | undefined;
   //: The page was opened by an OAuth redirect that reported it; raised once
@@ -328,6 +339,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     next: { user: StapelUser | null; tokens: AuthTokens | null },
     released = false
   ): void {
+    if (next.user !== null) unanswered = false;
     // The notice belongs to one account.
     if (state.user !== null && state.user.id !== next.user?.id) releasedNotice = undefined;
     const status = computeStatus(next.user, next.tokens);
@@ -470,10 +482,12 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
             error
           );
           if (sessionManager.getStatus() === "initializing") {
+            unanswered = state.user === null;
             sessionManager.markUnauthenticated();
           }
           return REFRESH_UNAVAILABLE;
         }
+        unanswered = false;
         const code = error instanceof StapelApiError ? error.code : "";
         const reason: TeardownReason = code === REFRESH_REVOKED ? "revoked" : "expired";
         const wasProbe = probing;
@@ -509,6 +523,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   // registry every other `@stapel/*-react` pair uses, instead of a bespoke
   // inline call site. Runs on BOTH `logout()` and an involuntary `sessionLost()`.
   sessionManager.registerLogoutHook(() => {
+    unanswered = false;
     setState({ user: null, tokens: null });
     const storage = options.storage;
     // RETURNED, not fire-and-forget (owner-reported live incident,
@@ -623,6 +638,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
           "stapel-auth: token refresh succeeded but user resolution could not reach a verdict — keeping the tokens",
           error
         );
+        unanswered = true;
         if (sessionManager.getStatus() === "initializing") {
           sessionManager.markUnauthenticated();
         }
@@ -638,6 +654,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         "stapel-auth: token refresh succeeded but user resolution was rejected — clearing tokens, settling unauthenticated",
         error
       );
+      unanswered = false;
       setState({ user: null, tokens: null });
       persist();
       await settleRefreshFailure("expired");
@@ -734,7 +751,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   async function bootstrapProbe(): Promise<void> {
     if (!shouldRunBootstrapProbe()) {
       // Policy declines (see `shouldRunBootstrapProbe`) — no hint cookie, or
-      // `"off"`. Nothing to try; settle definitively, no network call.
+      // `"off"`. Nothing to try; settle definitively, no network call. A hint
+      // nobody followed up still leaves the account open.
+      unanswered = cookieMode && hasAuthHintCookie();
       sessionManager.markUnauthenticated();
       return;
     }
@@ -751,6 +770,12 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     } finally {
       probing = false;
     }
+  }
+
+  function getAccount(): SessionAccount {
+    if (state.user !== null) return state.user.is_anonymous ? "guest" : "member";
+    // A status set from outside says there is a session, not whose.
+    return sessionManager.getStatus() === "unauthenticated" && !unanswered ? "none" : "unknown";
   }
 
   async function restore(): Promise<void> {
@@ -803,6 +828,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         listeners.delete(listener);
       };
     },
+    getAccount,
     getAccessToken,
     onAuthRefresh,
     adopt,

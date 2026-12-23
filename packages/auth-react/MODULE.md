@@ -199,11 +199,14 @@ each call too, and nothing is sent when that fails. An answer for another accoun
 is never adopted: the session is signed out and the person signs in again.
 
 The sign-in (`createOtpFlow`) sends `forCurrentAccount: false` in both calls, so
-it goes on over an expired session. For a guest session (`isGuest`) it sends
-neither value: the server then keeps the guest's account. A host that calls
+it goes on over an expired session. For a guest session it sends
+neither value: the server then keeps the guest's account. The same while the
+session is not known (`session.getAccount()` is `"unknown"`): it is still being
+restored, or the refresh at the start of the page got no answer. A host that calls
 `api.otpRequest`/`otpVerify` itself follows the same rule. A stale bearer token is
 refreshed; failing that, the sign-in goes out without it (`flows/signInCall.ts`,
-core's `omitToken`), except for a guest whose session is still there.
+core's `omitToken`), except for a guest whose session is, or may be, still there:
+that is an error to try again.
 
 The package has no control for switching accounts. A host that adds one signs out
 first (`session.logout()`), then requests the code.

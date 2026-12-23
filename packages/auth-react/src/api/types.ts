@@ -239,7 +239,8 @@ export interface OtpRequestOptions {
    * - `false`: a sign-in or sign-up with no session to keep. It goes on when the
    *   access token of an earlier session has expired.
    * - omitted: refused with a 401 while that earlier session can be refreshed.
-   *   For a guest, whose account the sign-in keeps.
+   *   For a guest, whose account the sign-in keeps, and while it is not known
+   *   yet whether the session is a guest's.
    *
    * A server that does not know the field ignores it.
    */
