@@ -23,6 +23,7 @@ import { I18nProvider, createI18n } from "@stapel/core";
 import type { Attachment, ChatMessage } from "../src/api/types.js";
 import {
   attachmentMedium,
+  attachmentSource,
   attachmentToImage,
   attachmentTypeForFile,
   attachmentUrl,
@@ -35,6 +36,7 @@ import {
 } from "../src/index.js";
 import type { AttachmentUpload ,
   useAttachmentDraft} from "../src/index.js";
+import { AttachmentChips } from "../src/default/ComposeAttachments.js";
 import { MessageAttachments } from "../src/default/MessageAttachments.js";
 import { MessageComposer } from "../src/headless/MessageComposer.js";
 import { mockServer, TestHarness } from "./harness.js";
@@ -220,6 +222,80 @@ describe("the stable link — `href` before any signed URL", () => {
     const link = screen.getByTestId("chat-attachment-download");
     expect(link.getAttribute("href")).toBe(`https://chat.test${HREF}`);
     expect(screen.queryByTestId("chat-attachment-no-link")).toBeNull();
+  });
+});
+
+describe("a document's address is checked before it is a link", () => {
+  function renderDocument(overrides: Partial<Attachment>): void {
+    render(
+      <Localized>
+        <MessageAttachments
+          message={withAttachments(
+            attachment({
+              key: "file/x",
+              type: "file",
+              name: "a.pdf",
+              variants: [],
+              ...overrides,
+            })
+          )}
+        />
+      </Localized>
+    );
+  }
+
+  it.each([
+    ["href", { href: "data:text/html,x" }],
+    ["ladder", { href: null, variants: [{ tier: "original", url: "data:text/html,x" }] }],
+  ] as [string, Partial<Attachment>][])(
+    "another scheme in the %s is shown as text",
+    (_source, overrides) => {
+      renderDocument(overrides);
+      expect(screen.queryByTestId("chat-attachment-download")).toBeNull();
+      expect(screen.getByTestId("chat-attachment-name").textContent).toBe("a.pdf");
+      expect(screen.getByTestId("chat-attachment-no-link")).toBeTruthy();
+    }
+  );
+
+  it("an API base does not change the answer", () => {
+    const doc = attachment({ type: "file", href: " data:text/html,x" });
+    expect(attachmentUrl(doc, "https://api.example/chat/api/v1")).toBeNull();
+  });
+
+  it.each([
+    ["https://files.example/a.pdf", "https://files.example/a.pdf"],
+    [" https://FILES.example/x/../a.pdf", "https://files.example/a.pdf"],
+    ["/files/a.pdf?v=1", "/files/a.pdf?v=1"],
+  ])("%s links to %s", (href, drawn) => {
+    renderDocument({ href });
+    expect(screen.getByTestId("chat-attachment-download").getAttribute("href")).toBe(drawn);
+    expect(screen.queryByTestId("chat-attachment-no-link")).toBeNull();
+  });
+
+  it("the media source has no scheme rule, the link does", () => {
+    const clip = attachment({ type: "video", href: "blob:https://app.example/1" });
+    expect(attachmentSource(clip)).toBe("blob:https://app.example/1");
+    expect(attachmentUrl(clip)).toBeNull();
+  });
+
+  it("players keep an address that is not a link", () => {
+    const { container } = render(
+      <Localized>
+        <MessageAttachments
+          message={withAttachments(
+            attachment({ key: "video/x", type: "video", href: "blob:https://app.example/1" }),
+            attachment({ key: "audio/x", type: "audio", href: "blob:https://app.example/2" })
+          )}
+        />
+      </Localized>
+    );
+    fireEvent.click(screen.getByTestId("chat-attachment-video-play"));
+    expect(container.querySelector("video")?.getAttribute("src")).toBe(
+      "blob:https://app.example/1"
+    );
+    expect(container.querySelector("audio")?.getAttribute("src")).toBe(
+      "blob:https://app.example/2"
+    );
   });
 });
 
@@ -740,6 +816,27 @@ describe("the pending list and what reaches the wire", () => {
 });
 
 describe("the preview is an enhancement, never a condition", () => {
+  it("a picture still uploading shows itself from its object URL", async () => {
+    const upload: AttachmentUpload = () => new Promise(() => {});
+    let add: ((files: readonly File[]) => void) | undefined;
+    render(
+      <TestHarness server={mockServer({})}>
+        <MessageComposer conversationId={CONVERSATION_ID} upload={upload}>
+          {({ attachments }) => {
+            add = attachments?.add;
+            return attachments === null ? null : <AttachmentChips draft={attachments} />;
+          }}
+        </MessageComposer>
+      </TestHarness>
+    );
+    await act(async () => {
+      add?.([pngFile()]);
+    });
+    const chip = screen.getByTestId("chat-attach-chip");
+    expect(chip.getAttribute("data-phase")).toBe("uploading");
+    expect(chip.querySelector("img")?.getAttribute("src")).toMatch(/^blob:/);
+  });
+
   it("attaches a photo on a page with no object-URL API at all", async () => {
     // Without the guard this throws INSIDE a state updater and the person
     // loses the attachment, not the thumbnail.

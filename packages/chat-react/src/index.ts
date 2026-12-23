@@ -439,6 +439,7 @@ export {
   attachmentClock,
   attachmentExtension,
   attachmentMedium,
+  attachmentSource,
   attachmentToImage,
   attachmentUrl,
   isAnimated,

@@ -137,6 +137,23 @@ describe("the thread says what it is about", () => {
     );
   });
 
+  it("an address with another scheme leaves the card without a link", async () => {
+    renderThread(withSubject(listingCard({ url: "data:text/html,x" })));
+    await waitFor(() => expect(screen.getByTestId("chat-subject")).toBeTruthy());
+    expect(screen.getByTestId("chat-subject-title").textContent).toBe(
+      "Bicycle, almost new"
+    );
+    expect(screen.queryByTestId("chat-subject-link")).toBeNull();
+  });
+
+  it("an accepted address is drawn in its resolved form", async () => {
+    renderThread(withSubject(listingCard({ url: "https://SHOP.example/x/../l/42" })));
+    await waitFor(() => expect(screen.getByTestId("chat-subject-link")).toBeTruthy());
+    expect(screen.getByTestId("chat-subject-link").getAttribute("href")).toBe(
+      "https://shop.example/l/42"
+    );
+  });
+
   it("a deleted listing is drawn with its own sentence, not as an empty box", async () => {
     renderThread(withSubject(listingCard({ state: "gone", title: "", url: "", image: null })));
     await waitFor(() => expect(screen.getByTestId("chat-subject")).toBeTruthy());

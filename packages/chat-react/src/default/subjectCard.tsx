@@ -36,6 +36,7 @@ import type { CSSProperties, ReactElement } from "react";
 import { Flex, Typography, theme as antdTheme } from "antd";
 import { useI18n, useT } from "@stapel/core";
 import type { LinkComponent } from "@stapel/core";
+import { safeHref } from "@stapel/core/url";
 import { radii, spacing } from "@stapel/tokens-antd";
 import type { Subject } from "../api/types.js";
 import { useChatRuntime } from "../model/context.js";
@@ -48,7 +49,7 @@ export interface SubjectCardView {
   readonly price: string;
   /** A photo to draw, already a URL (a CDN variant or an inline preview). */
   readonly imageUrl: string | null;
-  /** Where the thing itself lives. */
+  /** Where the thing itself lives, checked by `safeHref`; `""` when there is no link. */
   readonly href: string;
   /** `available` / `unavailable` / `gone`, or `""` when the card says nothing. */
   readonly state: string;
@@ -134,7 +135,7 @@ export function readSubjectCard(
     title: text(card["title"]),
     price,
     imageUrl: imageUrl(record(card["image"])),
-    href: text(card["url"]),
+    href: safeHref(card["url"]) ?? "",
     state: text(card["state"]),
   };
 }

@@ -59,6 +59,7 @@ import {
   attachmentIdentity,
   attachmentMedium,
   attachmentClock,
+  attachmentSource,
   attachmentToImage,
   attachmentUrl,
   isAnimated,
@@ -239,7 +240,7 @@ function Clip(props: {
   const { attachment } = props;
   const [playing, setPlaying] = useState(false);
   const poster = attachment.poster_url ?? undefined;
-  const source = attachmentUrl(attachment, useApiBase());
+  const source = attachmentSource(attachment, useApiBase());
   const aspect = tileAspect(attachment, 16 / 9) ?? 16 / 9;
   const clock = attachmentClock(attachment.duration_ms);
   const frame: CSSProperties = {
@@ -335,7 +336,7 @@ function Voice(props: { attachment: Attachment }): ReactElement {
   const [playing, setPlaying] = useState(false);
   const [positionMs, setPositionMs] = useState(0);
   const [decodedMs, setDecodedMs] = useState<number | null>(null);
-  const source = attachmentUrl(attachment, useApiBase());
+  const source = attachmentSource(attachment, useApiBase());
   const measuredMs =
     typeof attachment.duration_ms === "number" && attachment.duration_ms > 0
       ? attachment.duration_ms
@@ -577,7 +578,7 @@ function Document(props: {
         </a>
       )}
       {href === null ? (
-        /* No `href` and no ladder: the absence is stated rather than a link
+        /* No address that can be a link: the absence is stated rather than a link
            built out of the opaque key. */
         <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
           {t(CHAT_I18N_KEYS.attachmentNoLink)}
