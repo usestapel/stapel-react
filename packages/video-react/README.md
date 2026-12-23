@@ -15,11 +15,10 @@ See `MODULE.md` for the layer map, extension seams, and persist policy.
 
 | Thing | Floor | Why |
 |---|---|---|
-| `stapel-video` | **0.8.0** (`manifest.json` contract `>=0.8 <0.9`) | the rooms/lobby/participants surface this pair now calls |
+| `stapel-video` | **>= 0.16.0** | the rooms, lobby and call surface; it refuses a call token to any session but the one holding the call, and deletes the media room when a call ends |
 | `stapel-core` **on the backend** | **>= 0.44.2** | the WebSocket **cookie** branch in `stapel_core.django.jwt.channels` and its origin gate |
 | `@stapel/realtime` | >= 0.1.0 (optional peer) | the lobby socket; without it the lobby still works and says it is not live |
 | `livekit-client` | >= 2 (optional peer) | the media session only; its absence is a designed screen |
-| `stapel-video`, for 1:1 calls | **0.16.0** | it refuses a token to any session but the one holding the call, and deletes the media room when a call ends |
 
 **The core floor is the one that bites.** `stapel-video` mounts its lobby socket
 under `JWTAuthMiddlewareStack` and floors `stapel-core>=0.35.0`, so a deployment
@@ -120,8 +119,10 @@ earlier backend gives a second tab its own token for a call in progress.
 - **The id must be unique to a tab.** A duplicated tab copies
   `sessionStorage`, and with it the same session id: the second connection
   evicts the first.
-- **A rejoin enters with microphone and camera off**, whatever `autoPublish`
-  says (`grant.resumed`); the person turns them on.
+- **A rejoin enters with microphone and camera off** under `<CallRoute>`,
+  whatever `autoPublish` says; the person turns them on. A host that mounts
+  `<CallStage>` and `<CallPanel>` itself must pass
+  `autoPublish={!grant.resumed}`: neither component sees the grant.
 - **Sound may need a tap.** `<CallPanel>` shows one when the browser blocks
   playback; a host drawing its own reads `useAudioPlayback(room)`.
 - A hang-up request lost while the page unloads leaves the call on, and the

@@ -8,7 +8,10 @@ the call is over, instead of staying on "connection lost". A reloaded tab with a
 browser blocks sound, the call screen offers a tap to turn it on. The backend
 needs a reconnect grace for a reload to find the call still on. After a "busy"
 refusal the call in progress is shown. A call answered elsewhere stops ringing
-here and is reported as `heldElsewhere`.
+here and is reported as `heldElsewhere`. `joinRoom` (meetings too) and
+`callToken` now send the request once more on `video_join_interrupted`. A host
+that mounts `<CallStage>` and `<CallPanel>` itself passes
+`autoPublish={!grant.resumed}`.
 
 Upgrade: needs stapel-video >= 0.16.0. An earlier backend gives a second tab its
 own token for a call in progress.

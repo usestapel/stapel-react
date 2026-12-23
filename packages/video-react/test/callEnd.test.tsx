@@ -497,7 +497,7 @@ describe("blocked audio playback", () => {
 describe("a token refused for another session", () => {
   it("lets go of the call on Reconnect and reports it held elsewhere", async () => {
     let moved = false;
-    mount(
+    const m = mount(
       {
         "GET /calls/active": { body: { call: accepted() } },
         "POST /token": () =>
@@ -514,6 +514,7 @@ describe("a token refused for another session", () => {
       expect(screen.getByTestId("elsewhere").textContent).toBe("true")
     );
     expect(screen.queryByTestId("video-call-route")).toBeNull();
+    expect(m.api().error ?? undefined).toBeUndefined();
   });
 });
 

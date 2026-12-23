@@ -38,7 +38,7 @@ import type {
 import { VIDEO_I18N_KEYS } from "../i18n/keys.js";
 import { useVideoApi, useVideoRuntime } from "./context.js";
 import { callQueryKeys } from "./queryKeys.js";
-import { isCallLive, isRingExpired } from "./calls.js";
+import { isCallHeldElsewhere, isCallLive, isRingExpired } from "./calls.js";
 
 /** How often the active-call read refreshes itself when nothing is live.
  * Long, because the socket is the fast path and this is the safety net; a
@@ -227,7 +227,10 @@ export function useCallActions(): CallActionsBag {
 
   const remint = useMutation({
     mutationFn: (callId: string) => api.callToken(callId, session),
-    onError: setError,
+    // A call held by another session is state (`heldElsewhere`), not a failure.
+    onError: (failure) => {
+      if (!isCallHeldElsewhere(failure)) setError(failure);
+    },
   });
 
   const busy =
