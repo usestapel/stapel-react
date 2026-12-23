@@ -80,12 +80,12 @@
       "limit": "16.95 KB"
     },
     {
-      "name": "phone subpath (opt-in: the phone field's logic with libphonenumber-js min metadata). The metadata is nearly all of it. Measured 36.01 KB. Raised 36.2 -> 36.7 KB for the opt-in country flag's loader and `prefixCountry`; its table is `@stapel/core/phone`, loaded on demand and not counted here. Measured 36.64 KB.",
+      "name": "phone subpath (opt-in: the phone field's logic with libphonenumber-js min metadata). The metadata is nearly all of it. Measured 36.01 KB. Raised 36.2 -> 36.7 KB for the opt-in country flag's loader and `prefixCountry`; its table is `@stapel/core/phone`, loaded on demand and not counted here. Measured 36.52 KB.",
       "path": "dist/phone.js",
       "limit": "36.7 KB"
     },
     {
-      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Raised 73.5 -> 74 KB for the code step, now the package's own row of cells: about 1.02 KB against about 0.89 KB for the antd one it replaces. Measured 73.57 KB. Raised 74 -> 79 KB for the delayed change form, the contact confirmation form and the two contact notices, with about 1% to spare. Measured 78.17 KB. The opt-in country flag in the phone field (its box, the globe and the loader of `@stapel/core/phone`) adds about 0.65 KB.",
+      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Raised 73.5 -> 74 KB for the code step, now the package's own row of cells: about 1.02 KB against about 0.89 KB for the antd one it replaces. Measured 73.57 KB. Raised 74 -> 79.7 KB for the opt-in country flag in the phone field (its box, the globe and the loader of `@stapel/core/phone`), the delayed change form, the contact confirmation form and the two contact notices, with about 1% to spare. Measured 78.96 KB.",
       "path": "dist/default/index.js",
       "limit": "79.7 KB"
     }
