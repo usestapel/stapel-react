@@ -12,7 +12,7 @@ Closes several dead ends in the navigation: a guest's phone with no menu at all,
 - **A dock tab stays lit on its section's child pages**, with `aria-current="true"` there and `"page"` on the page it links to. Selection state only, no switch.
 - **The dock tab of a section with no page of its own opens the section's first child.** This applies to the admin section `resolveNav` adds by itself; if you mount a page at `/admin`, set `"admin.root": { "ownPage": true }`.
 - **The default sign-in button links to `/login?next=<current address>`** so signing in returns a visitor to the page they left. `signIn={{ href: "/login" }}` is the previous link. `next` includes the router's basename. Under a hash router the link stays `#/login`.
-- **A section no longer unfolds over the page on load** at a child's address, in the top menu and in the tablet glyph rail. No switch: hover, touch and the keyboard open it as before, and Space and a bare `click` event (assistive technology, voice control) now do too.
+- **A section no longer unfolds over the page on load** at a child's address, in the top menu and in the tablet glyph rail. No switch: hover, touch and the keyboard open it as before, and Space now does too. So does a `click` event with no pointer over the title (assistive technology, voice control), except after the title has been touched (the tap itself opens it) and while a pointer rests on a title whose popup was closed.
 
 **Known limit:** the dock holds five tabs, and the dock chrome has no other menu, so a sixth top-level entry has no link on a phone.
 

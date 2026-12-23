@@ -215,8 +215,10 @@ The shape is `@stapel/core`'s `SignInCta`, as in every pair with a sign-in door.
 ### Sections — a top-level entry with children
 
 A section of the top menu, or of `<AppShell/>`'s glyph rail, opens on hover,
-touch, Enter, Space, the arrow keys and a bare `click` event, which is what
-assistive technology and voice control send. `submenuTrigger="click"` on either chrome
+touch, Enter, Space and the arrow keys. A `click` event with no pointer over the
+title, as assistive technology and voice control may send, opens it too, except
+after the title has been touched (the tap itself opens it) and while a pointer
+rests on a title whose popup was closed. `submenuTrigger="click"` on either chrome
 turns hover off. It never opens by itself on load.
 
 In every menu of both chromes the first row inside a section is the section's own
