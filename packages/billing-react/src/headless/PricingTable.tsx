@@ -4,6 +4,7 @@ import type { LoadState, StapelApiError } from "@stapel/core";
 import type { CheckoutRequest, CreditPackage, Plan } from "../api/types.js";
 import { useCatalog } from "../model/queries.js";
 import { useCreateCheckout } from "../model/mutations.js";
+import { addressError } from "../model/webAnswer.js";
 
 /**
  * A checkout selection — pass exactly one of `package` / `plan` (the backend
@@ -46,7 +47,8 @@ export interface PricingTableBag {
   checkout(selection: CheckoutSelection): void;
   /** A checkout call is in flight (redirect pending). */
   readonly isCheckingOut: boolean;
-  /** The checkout WRITE failed (the read's failure lives in `state`). */
+  /** The checkout WRITE failed, or succeeded without a web address (the read's
+   * failure lives in `state`). */
   readonly isError: boolean;
   /**
    * The checkout error, when `isError` (a localizable `StapelApiError`), else
@@ -56,7 +58,8 @@ export interface PricingTableBag {
   readonly error: StapelApiError | null;
   /**
    * The hosted Stripe Checkout URL from the last successful `checkout`, else
-   * null. The host redirects the browser here (`window.location.assign`).
+   * null. Already resolved and limited to web addresses (`https:`, `http:`);
+   * the host redirects the browser here (`window.location.assign`).
    */
   readonly checkoutUrl: string | null;
   /** Re-read the catalogue — the retry affordance for the failed arm. */
@@ -81,6 +84,8 @@ export function PricingTable(props: {
 }): ReactNode {
   const query = useCatalog();
   const mutation = useCreateCheckout();
+  const error =
+    mutation.error ?? addressError(mutation.data?.checkout_url);
   const state = mapLoad(
     loadStateFromQuery(query),
     (catalog): PricingCatalog => ({
@@ -94,8 +99,8 @@ export function PricingTable(props: {
       mutation.mutate(selection);
     },
     isCheckingOut: mutation.isPending,
-    isError: mutation.isError,
-    error: mutation.error ?? null,
+    isError: error !== null,
+    error,
     checkoutUrl: mutation.data?.checkout_url ?? null,
     refetch: () => {
       void query.refetch();

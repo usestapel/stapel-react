@@ -59,6 +59,7 @@ import { TransactionHistory } from "./TransactionHistory.js";
 import { WalletBalance } from "./WalletBalance.js";
 import { WalletSettings } from "./WalletSettings.js";
 import { columnsForWidth, useElementWidth } from "./elementWidth.js";
+import { assignLocation } from "./redirect.js";
 import type { ThemeModeProp } from "./types.js";
 
 export interface WalletPanelProps extends ThemeModeProp {
@@ -68,12 +69,6 @@ export interface WalletPanelProps extends ThemeModeProp {
    * its router's navigate, and a test passes a spy.
    */
   readonly onCheckoutUrl?: (url: string) => void;
-}
-
-/** The default redirect. Module-level so its identity is stable across
- * renders (it is an effect dependency). */
-function assignLocation(url: string): void {
-  globalThis.location.assign(url);
 }
 
 /**
