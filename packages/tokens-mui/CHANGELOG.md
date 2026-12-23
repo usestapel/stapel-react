@@ -1,5 +1,12 @@
 # @stapel/tokens-mui
 
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies [5858300]
+  - @stapel/tokens@0.10.0
+
 ## 0.3.5
 
 ### Patch Changes
