@@ -11,8 +11,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
 import type { PersistStorage } from "@stapel/core";
-import { AuthProvider, createAuthRuntime, createOtpFlow, registerAuthI18n } from "../../src/index.js";
-import type { AuthRuntime, OtpChannel } from "../../src/index.js";
+import {
+  AuthProvider,
+  PasswordlessLogin,
+  createAuthRuntime,
+  createOtpFlow,
+  registerAuthI18n,
+} from "../../src/index.js";
+import type { AuthRuntime, AuthSession, OtpChannel } from "../../src/index.js";
 import { OtpPanel } from "../../src/default/panels.js";
 import { SecuritySettings } from "../../src/default/SecuritySettings.js";
 import { AuthenticatorChangePanel } from "../../src/default/security/AuthenticatorChangePanel.js";
@@ -812,6 +818,91 @@ describe("a sign-in before the session is known", () => {
     const without = runtimeOf(null);
     await without.session.restore();
     expect(without.session.getAccount()).toBe("none");
+  });
+});
+
+describe("a session of the host's own", () => {
+  /** Methods on the prototype: they work only when called on the object. */
+  class HostSession implements AuthSession {
+    readonly #inner: AuthSession;
+    constructor(inner: AuthSession) {
+      this.#inner = inner;
+    }
+    getState(): ReturnType<AuthSession["getState"]> {
+      return this.#inner.getState();
+    }
+    subscribe(listener: () => void): () => void {
+      return this.#inner.subscribe(listener);
+    }
+    getAccount(): ReturnType<AuthSession["getAccount"]> {
+      return this.#inner.getAccount();
+    }
+    getAccessToken(): string | null {
+      return this.#inner.getAccessToken();
+    }
+    onAuthRefresh(): Promise<string | null> {
+      return this.#inner.onAuthRefresh();
+    }
+    adopt(response: Parameters<AuthSession["adopt"]>[0]): void {
+      this.#inner.adopt(response);
+    }
+    dismissContactReleased(): void {
+      this.#inner.dismissContactReleased();
+    }
+    setTokens(tokens: Parameters<AuthSession["setTokens"]>[0]): ReturnType<AuthSession["setTokens"]> {
+      return this.#inner.setTokens(tokens);
+    }
+    logout(): Promise<void> {
+      return this.#inner.logout();
+    }
+    restore(): Promise<void> {
+      return this.#inner.restore();
+    }
+    getSessionManager(): ReturnType<AuthSession["getSessionManager"]> {
+      return this.#inner.getSessionManager();
+    }
+  }
+
+  async function signInWith(session: AuthSession, runtime: AuthRuntime): Promise<void> {
+    render(
+      wrap(
+        { ...runtime, session },
+        <PasswordlessLogin>
+          {({ state, requestCode, submitCode }) => (
+            <>
+              <button onClick={() => requestCode("email", "ada@example.com")}>request</button>
+              <button onClick={() => submitCode("123456")}>verify</button>
+              <output>{state.step}</output>
+            </>
+          )}
+        </PasswordlessLogin>
+      )
+    );
+    await settle();
+    fireEvent.click(screen.getByText("request"));
+    await screen.findByText("codeSent");
+    fireEvent.click(screen.getByText("verify"));
+    await screen.findByText("authenticated");
+  }
+
+  it.each([
+    ["nobody", false, [false, false]],
+    ["a guest", true, [undefined, undefined]],
+  ] as const)("written as a class, for %s", async (_name, guest, said) => {
+    const backend = serve({ guest });
+    const runtime = runtimeOf(null);
+    if (guest) runtime.session.adopt({ ...authResponse(), user: testUser({ is_anonymous: true }) });
+    await signInWith(new HostSession(runtime.session), runtime);
+    expect(backend.bodies.map((body) => body[FIELD])).toEqual(said);
+  });
+
+  it("without getAccount counts as nobody's", async () => {
+    const backend = serve();
+    const runtime = runtimeOf(null);
+    const older: Partial<AuthSession> = { ...runtime.session };
+    delete older.getAccount;
+    await signInWith(older as AuthSession, runtime);
+    expect(backend.bodies.map((body) => body[FIELD])).toEqual([false, false]);
   });
 });
 

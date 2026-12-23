@@ -389,7 +389,10 @@ ordinary error there, to be tried again.
 Signing in to another account is the person's own step: a control that offers it
 calls `session.logout()` first and requests the code after that. While a session
 is valid the server applies the code to it. A sign-in page shown because the
-session ran out needs no sign-out.
+session ran out needs no sign-out. With `bootstrapProbe: "off"` and the session
+hint cookie present, a code sign-in over an expired session that can still be
+refreshed continues as the existing account, so there too a host that offers
+switching accounts signs out first.
 
 A sign-in page that shares its `onSessionLost` handler with the rest of the app
 should ignore the call while it is on screen: the stale session can end in the

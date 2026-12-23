@@ -23,6 +23,7 @@ import {
 } from "../src/index.js";
 import type { AuthRuntime, OtpChannel, StapelUser } from "../src/index.js";
 import { ContactReleasedNotice } from "../src/default/ContactReleasedNotice.js";
+import { AuthPanel } from "../src/default/index.js";
 import { OtpPanel } from "../src/default/panels.js";
 import { SecuritySettings } from "../src/default/SecuritySettings.js";
 import { AuthenticatorChangePanel } from "../src/default/security/AuthenticatorChangePanel.js";
@@ -526,6 +527,35 @@ describe("contacts to confirm again", () => {
     expect(contactsToConfirm(null)).toEqual([]);
     expect(contactsToConfirm(testUser())).toEqual([]);
   });
+});
+
+it("a refused return path gives way to the default target after Continue", async () => {
+  serve();
+  const email = { id: "email", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "" };
+  const doc = capabilitiesDoc({ passkey: false, sso: false, email: true, phone: false, totp: false });
+  server.use(
+    http.get(`${BASE}/capabilities/`, () => HttpResponse.json({ ...(doc as object), methods: [email] }))
+  );
+  window.history.replaceState(null, "", "/login?next=/%5Cother.example");
+  const original = window.location;
+  const assign = vi.fn();
+  const { search, href, origin } = original;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { ...original, search, href, origin, assign },
+  });
+  try {
+    const runtime = runtimeOf();
+    render(wrap(runtime, <AuthPanel mode="light" afterSignInHref="/home" />));
+    await screen.findByRole("textbox");
+    act(() => runtime.session.adopt({ ...authResponse(), [FLAG]: true }));
+    const next = await screen.findByRole("button", { name: "Continue" });
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(next);
+    await waitFor(() => expect(assign.mock.calls).toEqual([["/home"]]));
+  } finally {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  }
 });
 
 it.each([

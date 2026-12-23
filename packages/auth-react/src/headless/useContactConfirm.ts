@@ -49,7 +49,7 @@ export function useContactConfirm(channel: OtpChannel): ContactConfirm {
           session.getSessionManager().on("session:refresh-unavailable", ({ status }) => {
             if (status === "authenticated") listener();
           }),
-        onConfirmed: session.adopt,
+        onConfirmed: (result) => session.adopt(result),
         onOtherAccount: () => void session.logout(),
       }),
     [api, channel, analytics, session, queryClient]
