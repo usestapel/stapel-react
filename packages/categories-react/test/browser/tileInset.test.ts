@@ -15,13 +15,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import type { ViteDevServer } from "vite";
-import { BOXES, WIDTHS, measureCards, measureFlat, measureSkeleton, open, servePage } from "./harness.js";
-import type { CardTile, FlatSection } from "./harness.js";
+import { BOXES, WIDTHS, measureCards, measureFlat, measureSkeleton, open, servePage, unpackBaseline } from "./harness.js";
+import type { CardTile, PackedBaseline } from "./harness.js";
 
-const BASELINE = JSON.parse(readFileSync(new URL("./flat-baseline.json", import.meta.url), "utf8")) as Record<
-  string,
-  Record<string, FlatSection>
->;
+const BASELINE = JSON.parse(
+  readFileSync(new URL("./flat-baseline.json", import.meta.url), "utf8")
+) as PackedBaseline;
 
 let browser: Browser;
 let server: ViteDevServer;
@@ -133,7 +132,7 @@ describe.each(BOXES)("tiles, %s-box", (box) => {
       try {
         await open(flat, server, "flat", box);
         const now = await measureFlat(flat);
-        const recorded = BASELINE[`${box} ${String(width)}`] ?? {};
+        const recorded = unpackBaseline(BASELINE, `${box} ${String(width)}`);
         expect(Object.keys(now)).toEqual(Object.keys(recorded));
         const moved: string[] = [];
         for (const [variant, section] of Object.entries(recorded)) {

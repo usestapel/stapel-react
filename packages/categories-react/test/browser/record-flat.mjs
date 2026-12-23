@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { BOXES, WIDTHS, measureFlat, open, servePage } from "./harness.ts";
+import { BOXES, WIDTHS, measureFlat, open, packBaseline, servePage } from "./harness.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 const ref = process.argv[2];
@@ -25,18 +25,13 @@ const executablePath =
   process.env.STAPEL_CHROMIUM ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const browser = await chromium.launch({ executablePath });
 const server = await servePage(`${checkout}/src`);
-const lines = [];
+const at = {};
 try {
   for (const box of BOXES)
     for (const width of WIDTHS) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       await open(page, server, "flat", box);
-      const sections = Object.entries(await measureFlat(page));
-      lines.push(
-        `${JSON.stringify(`${box} ${width}`)}: {\n` +
-          sections.map(([name, value]) => `${JSON.stringify(name)}: ${JSON.stringify(value)}`).join(",\n") +
-          "\n}"
-      );
+      at[`${box} ${width}`] = await measureFlat(page);
       await page.close();
     }
 } finally {
@@ -44,8 +39,5 @@ try {
   await server.close();
   rmSync(checkout, { recursive: true, force: true });
 }
-writeFileSync(
-  fileURLToPath(new URL("./flat-baseline.json", import.meta.url)),
-  `{\n"ref": ${JSON.stringify(commit)},\n${lines.join(",\n")}\n}\n`
-);
+writeFileSync(fileURLToPath(new URL("./flat-baseline.json", import.meta.url)), packBaseline(commit, at));
 console.log(`recorded ${commit}`);

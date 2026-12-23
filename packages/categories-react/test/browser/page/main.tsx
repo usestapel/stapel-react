@@ -4,6 +4,10 @@
  *
  * `?surface=card|flat`, `?box=border` for a host with a `border-box` reset.
  * `@tiles` is the source under test, or a recorded ref's (`record-flat.mjs`).
+ *
+ * Flat boxes are compared with recorded numbers, so the flat page draws all
+ * text in `ahem.ttf`: its metrics are the same on every OS. The card page keeps
+ * the machine's fonts, its assertions hold in any.
  */
 import type { ReactElement, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,11 +34,15 @@ style.textContent =
   (query.get("box") === "border" ? "*,*::before,*::after{box-sizing:border-box}" : "") +
   // A host's own picture class: one class, which must beat the skin's rules.
   ".host-avatar{width:40px;height:40px;object-fit:cover;border-radius:20px}" +
-  ".host-badge{position:absolute;top:-6px;right:-6px;width:12px;height:12px;background:red}";
+  ".host-badge{position:absolute;top:-6px;right:-6px;width:12px;height:12px;background:red}" +
+  (surface === "flat"
+    ? "@font-face{font-family:Ahem;src:url(/ahem.ttf);font-display:block}" +
+      "*,*::before,*::after{font-family:Ahem!important}"
+    : "");
 document.head.append(style);
 
 // Short names fit on one line and the long one is clamped in any font, so no
-// box height depends on which fonts the machine has.
+// card height depends on which fonts the machine has.
 const NAMES = ["Aa", "Bb", "Mmmm ".repeat(40).trim(), "Dd"];
 const row = (name: string, i: number): Category =>
   categoryRow(i + 1, `c${String(i + 1)}`, name, null, "", "", {
@@ -85,7 +93,8 @@ const KINDS: Record<string, ((src: string) => ReactNode) | undefined> = {
     </svg>
   ),
   // Text is not held to the picture's box, so it is measured on flat only.
-  ...(surface === "flat" ? { emoji: () => <span style={{ fontSize: 28 }}>🚗</span> } : {}),
+  // A letter, not an emoji: an emoji is drawn by the OS's own font.
+  ...(surface === "flat" ? { glyph: () => <span style={{ fontSize: 28 }}>X</span> } : {}),
 };
 
 /** Enough rows for a three-digit "+N". */

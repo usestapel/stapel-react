@@ -48,6 +48,14 @@ export async function open(
     undefined,
     { timeout: 60_000 }
   );
+  if (surface !== "flat") return;
+  // Recorded numbers mean nothing in a substitute font.
+  const faces = await page.evaluate(async () => {
+    const loaded = await document.fonts.load("16px Ahem");
+    await document.fonts.ready;
+    return loaded.length;
+  });
+  if (faces === 0) throw new Error("the flat page did not load ahem.ttf");
 }
 
 /** One section's boxes, `[x, y, width, height]` from its tile's own corner. */
@@ -60,6 +68,50 @@ export interface FlatSection {
     /** The caption's offset and height; its width is the font's business. */
     readonly caption: readonly number[] | null;
   }>;
+}
+
+/**
+ * `flat-baseline.json`. Most tiles and many sections measure the same, so each
+ * distinct one is written once and named by its index.
+ */
+export interface PackedBaseline {
+  readonly ref: string;
+  readonly tiles: ReadonlyArray<FlatSection["tiles"][number]>;
+  /** `[height, ...indexes into tiles]`. */
+  readonly sections: ReadonlyArray<readonly number[]>;
+  /** `"<box> <width>"` to variant to an index into `sections`. */
+  readonly at: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+export function packBaseline(ref: string, at: Record<string, Record<string, FlatSection>>): string {
+  const tiles: string[] = [];
+  const sections: string[] = [];
+  const index = (list: string[], value: unknown) => {
+    const text = JSON.stringify(value);
+    const found = list.indexOf(text);
+    return found === -1 ? list.push(text) - 1 : found;
+  };
+  const rows = Object.entries(at).map(([key, variants]) => {
+    const names = Object.entries(variants).map(
+      ([name, s]) =>
+        `${JSON.stringify(name)}: ${String(index(sections, [s.height, ...s.tiles.map((t) => index(tiles, t))]))}`
+    );
+    return `${JSON.stringify(key)}: {\n${names.join(",\n")}\n}`;
+  });
+  return (
+    `{\n"ref": ${JSON.stringify(ref)},\n"tiles": [\n${tiles.join(",\n")}\n],\n` +
+    `"sections": [\n${sections.join(",\n")}\n],\n"at": {\n${rows.join(",\n")}\n}\n}\n`
+  );
+}
+
+/** One `"<box> <width>"` of the baseline, as `measureFlat` returns it. */
+export function unpackBaseline(packed: PackedBaseline, key: string): Record<string, FlatSection> {
+  return Object.fromEntries(
+    Object.entries(packed.at[key] ?? {}).map(([name, i]) => {
+      const [height = NaN, ...tiles] = packed.sections[i] ?? [];
+      return [name, { height, tiles: tiles.flatMap((t) => packed.tiles[t] ?? []) }];
+    })
+  );
 }
 
 export function measureFlat(page: Page): Promise<Record<string, FlatSection>> {
