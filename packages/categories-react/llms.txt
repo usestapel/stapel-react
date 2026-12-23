@@ -138,7 +138,7 @@ const ix = useInteraction();
 - categories.picker → <CategoryPickerField> [on a phone|the closed trigger|inline|too general|chosen|outage]  demo/CategoryPickerField.demo.tsx
 - categories.quick-search → <CategoryQuickSearchPanel> [counted|counting|a floor, not a total|no fields]  demo/CategoryQuickSearchPanel.demo.tsx
 - categories.search-hits → <CategorySearchHits> [ranked|one hit|nothing matched]  demo/CategorySearchHits.demo.tsx
-- categories.tile-grid → <CategoryTileGrid> [tiles|no art|host tiles|inside a category|compact flat|card tiles|reserved rows|nothing featured|outage]  demo/CategoryTileGrid.demo.tsx
+- categories.tile-grid → <CategoryTileGrid> [tiles|no art|host tiles|inside a category|compact flat|card tiles|card compact tiles|card dense tiles|reserved rows|nothing featured|outage]  demo/CategoryTileGrid.demo.tsx
 - categories.tree → <CategoryTreePane> [roots|one level down|leaf|partial catalogue|outage]  demo/CategoryTreePane.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 
