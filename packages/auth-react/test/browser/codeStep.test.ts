@@ -12,6 +12,7 @@ import type { Browser, CDPSession, Locator, Page, Route } from "playwright-core"
 import { createServer } from "vite";
 import type { ViteDevServer } from "vite";
 import pkg from "../../package.json";
+import { capabilitiesDoc, testUser } from "../helpers.js";
 
 const PAGE = fileURLToPath(new URL("./page", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -61,8 +62,12 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
   afterAll(() => server.close());
   afterEach(() => page.context().close());
 
-  /** Open the page and find the cells. */
-  async function visit(search: string, before: () => Promise<void>): Promise<void> {
+  /** Open the page and find the cells. `answers` go before the sign-in's own, by path. */
+  async function visit(
+    search: string,
+    before: () => Promise<void>,
+    answers: Readonly<Record<string, unknown>> = {}
+  ): Promise<void> {
     const context = await browser.newContext(devices["Pixel 7"]);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     page = await context.newPage();
@@ -70,16 +75,22 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     const answer = (route: Route, status: number, json: object): Promise<void> => route.fulfill({ status, json });
     await page.route("**/auth/api/**", (route) => {
       const url = route.request().url();
+      const body = route.request().postDataJSON() as { code?: string } | null;
+      if (body?.code !== undefined) sent.push(body.code);
+      const given = answers[new URL(url).pathname.slice("/auth/api".length)];
+      if (given !== undefined) return answer(route, 200, given as object);
       if (url.includes("/capabilities/")) return answer(route, 200, capabilities());
       if (url.includes("/request/")) return answer(route, 200, { target: "•••", resend_cooldown_seconds: 30 });
-      if (!url.includes("/verify/")) return answer(route, 401, { status: 401, error: "error.401", params: {} });
-      sent.push((route.request().postDataJSON() as { code: string }).code);
+      if (body?.code === undefined) return answer(route, 401, { status: 401, error: "error.401", params: {} });
       return answer(route, 400, { status: 400, error: "error.400.invalid_code", localizable_error: "Wrong.", params: {} });
     });
     await page.goto(`${server.resolvedUrls?.local[0] ?? ""}${search}`);
     expect(await page.locator("html").getAttribute("data-antd")).toBe(pkg.devDependencies[antd].slice("npm:antd@".length));
     keyboard = await context.newCDPSession(page);
     await before();
+    await atCells();
+  }
+  async function atCells(): Promise<void> {
     cells = page.getByRole("group").getByRole("textbox");
     await expect.poll(() => cells.count(), { timeout: 20_000 }).toBe(6);
     await expect.poll(focused).toBe(0);
@@ -90,6 +101,39 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
       const phone = page.getByRole("textbox").first();
       await phone.fill("9161234567");
       await phone.press("Enter");
+    });
+  const press = (name: string): Promise<void> => page.getByRole("button", { name, exact: true }).click();
+  async function sendTo(email: string, button: string): Promise<void> {
+    await page.getByRole("textbox").fill(email);
+    await press(button);
+  }
+  const sentAnswer = { message: "sent", target: "•••" };
+  /** The email card of the settings, brought to its first code step by `before`. */
+  const openContact = (account: Parameters<typeof testUser>[0], before: () => Promise<void>): Promise<void> =>
+    visit("?contact", before, {
+      "/capabilities/": capabilitiesDoc({
+        passkey: false,
+        sso: false,
+        delayedContactChange: true,
+        currentAccountProof: true,
+      }),
+      "/me/": testUser(account),
+      "/email/change/delayed/status/": { has_pending_change: false },
+      "/email/change/delayed/request-new/": sentAnswer,
+      "/email/change/instant/request-old/": sentAnswer,
+      "/email/change/instant/verify-old/": { status: "OLD_VERIFIED", change_token: "t", expires_at: "2099-01-01T00:00:00Z" },
+      "/email/change/instant/request-new/": sentAnswer,
+    });
+  const toConfirm = (): Promise<void> =>
+    openContact({ email: null, contacts_to_confirm: ["email"] }, async () => {
+      await press("Confirm email");
+      await sendTo("new@app.example", "Send code");
+    });
+  const toDelayed = (): Promise<void> =>
+    openContact({ email: "old@app.example" }, async () => {
+      await press("Change email");
+      await press("No access to your old email?");
+      await sendTo("new@app.example", "Send code to new email");
     });
   /** The field in a form, `typed` into it and the first cell focused again. */
   async function openForm(typed: string): Promise<void> {
@@ -251,6 +295,42 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await page.keyboard.press("Backspace");
     expect(await values()).toEqual(["1", "", "3", "", "", ""]);
     expect(await focused()).toBe(1);
+  });
+
+  it.each([
+    ["confirming a contact", toConfirm],
+    ["the delayed change", toDelayed],
+  ])("%s: retyped or pasted, a full row is sent once", async (_name, go) => {
+    await go();
+    await page.keyboard.type("12");
+    await cells.first().focus();
+    await page.keyboard.type("193456");
+    await sentOnce("193456");
+    await expect.poll(values).toEqual(["", "", "", "", "", ""]);
+    await expect.poll(focused).toBe(0);
+    sent.length = 0;
+    await pasteText("654 321");
+    await sentOnce("654321");
+  });
+
+  it("the change with both codes: each is sent once, by its button", async () => {
+    await openContact({ email: "old@app.example" }, async () => {
+      await press("Change email");
+      await press("Send code");
+    });
+    await page.keyboard.type("123456");
+    await cells.first().focus();
+    await page.keyboard.type("193456");
+    await page.waitForTimeout(300);
+    expect(sent).toEqual([]);
+    await press("Confirm");
+    await sentOnce("193456");
+    sent.length = 0;
+    await sendTo("new@app.example", "Send code to new email");
+    await atCells();
+    await pasteText("654 321");
+    await press("Confirm");
+    await sentOnce("654321");
   });
 
   it("Tab leaves the cells from any of them", async () => {

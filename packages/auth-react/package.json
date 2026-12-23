@@ -65,17 +65,17 @@
   },
   "size-limit": [
     {
-      "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS). Raised 25.75 -> 25.8 KB for error.403.first_party_session_required (stapel-auth 0.57). Measured 25.76 KB. Raised 25.8 -> 26.3 KB for the phone-field copy and the runtime `phone` option, with about 1% to spare so the next copy key fits. Measured 26.04 KB. Raised 26.3 -> 29.9 KB for the delayed contact change (door, request flow, hooks, copy), the contact notices (session flag, hooks, copy) and confirming a contact for the current account (flow, hook, copy, whom each code call is for), with about 1% to spare. Measured 29.56 KB. No phone library here: see the /phone entry.",
+      "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS). Raised 25.75 -> 25.8 KB for error.403.first_party_session_required (stapel-auth 0.57). Measured 25.76 KB. Raised 25.8 -> 26.3 KB for the phone-field copy and the runtime `phone` option, with about 1% to spare so the next copy key fits. Measured 26.04 KB. Raised 26.3 -> 30.1 KB for the delayed contact change (door, request flow, hooks, copy), the contact notices (session flag, hooks, copy) and confirming a contact for the current account (flow, hook, copy, whom each code call is for), with about 1% to spare. Measured 29.78 KB. No phone library here: see the /phone entry.",
       "path": "dist/index.js",
-      "limit": "29.9 KB"
+      "limit": "30.1 KB"
     },
     {
-      "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI). Raised 19 -> 19.3 KB for the phone-field copy, with about 1% to spare. Measured 19.09 KB. Raised 19.3 -> 19.75 KB for the delayed contact change and contact notice copy, with about 1% to spare. Measured 19.56 KB.",
+      "name": "i18n/ru subpath (opt-in locale: en floor + generated ru + ru UI). Raised 19 -> 19.3 KB for the phone-field copy, with about 1% to spare. Measured 19.09 KB. Raised 19.3 -> 19.75 KB for the delayed contact change and contact notice copy, with about 1% to spare. Measured 19.59 KB.",
       "path": "dist/i18n/ru.js",
       "limit": "19.75 KB"
     },
     {
-      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI). Raised 16.1 -> 16.15 KB for error.403.first_party_session_required. Measured 16.11 KB. Raised 16.15 -> 16.5 KB for the phone-field copy, with about 1% to spare. Measured 16.32 KB. Raised 16.5 -> 16.95 KB for the delayed contact change and contact notice copy, with about 1% to spare. Measured 16.78 KB.",
+      "name": "i18n/es subpath (opt-in locale: en floor + generated es errors + es UI). Raised 16.1 -> 16.15 KB for error.403.first_party_session_required. Measured 16.11 KB. Raised 16.15 -> 16.5 KB for the phone-field copy, with about 1% to spare. Measured 16.32 KB. Raised 16.5 -> 16.95 KB for the delayed contact change and contact notice copy, with about 1% to spare. Measured 16.77 KB.",
       "path": "dist/i18n/es.js",
       "limit": "16.95 KB"
     },
@@ -85,7 +85,7 @@
       "limit": "36.7 KB"
     },
     {
-      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Raised 73.5 -> 74 KB for the code step, now the package's own row of cells: about 1.02 KB against about 0.89 KB for the antd one it replaces. Measured 73.57 KB. Raised 74 -> 79 KB for the delayed change form, the contact confirmation form and the two contact notices, with about 1% to spare. Measured 77.90 KB. The opt-in country flag in the phone field (its box, the globe and the loader of `@stapel/core/phone`) adds about 0.65 KB.",
+      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Raised 73.5 -> 74 KB for the code step, now the package's own row of cells: about 1.02 KB against about 0.89 KB for the antd one it replaces. Measured 73.57 KB. Raised 74 -> 79 KB for the delayed change form, the contact confirmation form and the two contact notices, with about 1% to spare. Measured 78.17 KB. The opt-in country flag in the phone field (its box, the globe and the loader of `@stapel/core/phone`) adds about 0.65 KB.",
       "path": "dist/default/index.js",
       "limit": "79.7 KB"
     }
