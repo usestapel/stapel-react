@@ -10,13 +10,14 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { HashRouter, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { ReactElement } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
 import type { NavEntry } from "@stapel/core";
 import { PublicShell } from "../src/default/PublicShell.js";
 import type { PublicShellProps } from "../src/default/PublicShell.js";
 import { AppShell } from "../src/default/AppShell.js";
+import { SectionNav } from "../src/default/SectionNav.js";
 import { DOCK_CLEARANCE, NavDock } from "../src/default/NavDock.js";
 import { ADMIN_ROOT_ID, resolveNav } from "../src/headless/resolveNav.js";
 import type { ResolvedNavEntry } from "../src/headless/resolveNav.js";
@@ -73,8 +74,8 @@ function Where(): ReactElement {
   return <output data-testid="where">{pathname}</output>;
 }
 
-function show(shell: ReactElement, at: string): void {
-  const i18n = createI18n({ locale: "en" });
+function show(shell: ReactElement, at: string, locale = "en"): void {
+  const i18n = createI18n({ locale });
   registerShellI18n(i18n);
   render(
     <I18nProvider i18n={i18n}>
@@ -263,6 +264,74 @@ describe("the horizontal menu: a section opens, and holds its own page", () => {
   });
 });
 
+describe("a section title answers a click no pointer came with", () => {
+  const wait = (ms = 300): Promise<void> => act(() => new Promise((done) => setTimeout(done, ms)));
+  const title = (): HTMLElement =>
+    document.querySelector<HTMLElement>('[aria-haspopup="true"][aria-controls]') as HTMLElement;
+  const open = (): string | null => title().getAttribute("aria-expanded");
+
+  describe.each([
+    ["top bar", DESKTOP, (props: object) => <PublicShell nav={TOP_BAR_NAV} {...props} />],
+    ["glyph rail", 820, (props: object) => <AppShell nav={SECTION_NAV} {...props} />],
+  ])("%s", (_where, width, shell) => {
+    it("opens on a bare click, stays for a second one, and closes on a click outside", async () => {
+      setViewportWidth(width);
+      show(shell({}), "/s");
+      act(() => title().click());
+      await wait();
+      expect(open()).toBe("true");
+      expect(popupRows()).toEqual(["Overview", "Security", "Contacts"]);
+
+      act(() => title().click());
+      fireEvent.pointerDown(document.querySelector(".ant-menu-submenu-popup .ant-menu") as Element);
+      await wait();
+      expect(open()).toBe("true");
+
+      act(() => screen.getByTestId("where").click());
+      await wait();
+      expect(open()).toBe("false");
+    });
+
+    it("follows a row it opened", async () => {
+      setViewportWidth(width);
+      show(shell({}), "/s");
+      act(() => title().click());
+      await wait();
+      act(() => document.querySelector<HTMLElement>(".ant-menu-submenu-popup a")?.click());
+      await wait();
+      expect(where()).toBe("/settings");
+      expect(open()).toBe("false");
+    });
+
+    it("leaves a section that hover opened open under the click that follows", async () => {
+      setViewportWidth(width);
+      show(shell({}), "/s");
+      fireEvent.pointerEnter(title());
+      await wait();
+      expect(open()).toBe("true");
+      const states: (string | null)[] = [];
+      const seen = new MutationObserver(() => states.push(open()));
+      seen.observe(title(), { attributeFilter: ["aria-expanded"] });
+      fireEvent.click(title(), { detail: 1 });
+      await wait();
+      seen.disconnect();
+      expect(states).toEqual([]);
+      expect(open()).toBe("true");
+    });
+
+    it("leaves `submenuTrigger=\"click\"` a toggle", async () => {
+      setViewportWidth(width);
+      show(shell({ submenuTrigger: "click" }), "/s");
+      act(() => title().click());
+      await wait();
+      expect(open()).toBe("true");
+      act(() => title().click());
+      await wait();
+      expect(open()).toBe("false");
+    });
+  });
+});
+
 describe("the inline menu: the same own-page row", () => {
   it("reaches the section's page from the phone sheet, and closes the sheet", async () => {
     setViewportWidth(PHONE);
@@ -311,6 +380,54 @@ describe("the inline menu: the same own-page row", () => {
     show(<AppShell nav={tree([child("Queue", ADMIN_ROOT_ID, "/admin/queue", 1)])} staff />, "/admin/queue");
     expect(screen.queryByText("Overview")).toBeNull();
     expect(screen.getByText("Queue")).toBeDefined();
+  });
+});
+
+describe("a locale without the `Overview` key names the own page after its section", () => {
+  const KEY = "shell.section.overview";
+  const twice = (scope: HTMLElement): void => {
+    expect(within(scope).getAllByText("Settings")).toHaveLength(2);
+    expect(document.body.textContent).not.toContain(KEY);
+  };
+
+  it("in the top bar", async () => {
+    setViewportWidth(DESKTOP);
+    show(<PublicShell nav={TOP_BAR_NAV} submenuTrigger="click" />, "/s", "de");
+    fireEvent.click(document.querySelector(".ant-menu-submenu-title") as HTMLElement);
+    await waitFor(() =>
+      expect(document.querySelector(".ant-menu-submenu-popup .ant-menu-item")?.textContent).toBe("Settings")
+    );
+    expect(document.body.textContent).not.toContain(KEY);
+  });
+
+  it("in the phone sheet", async () => {
+    setViewportWidth(PHONE);
+    show(<PublicShell nav={SECTION_NAV} />, "/settings", "de");
+    fireEvent.click(screen.getByTestId("public-shell-menu-trigger"));
+    twice(await screen.findByTestId("public-shell-menu"));
+  });
+
+  it("in the rail", () => {
+    setViewportWidth(DESKTOP);
+    show(<AppShell nav={SECTION_NAV} />, "/settings", "de");
+    twice(screen.getByTestId("app-shell-menu"));
+  });
+
+  it("in the glyph rail", async () => {
+    setViewportWidth(820);
+    show(<AppShell nav={SECTION_NAV} submenuTrigger="click" />, "/s", "de");
+    fireEvent.click(document.querySelector(".ant-menu-submenu-title") as HTMLElement);
+    await waitFor(() =>
+      expect(document.querySelector(".ant-menu-submenu-popup .ant-menu-item")?.textContent).toBe("Settings")
+    );
+    expect(document.body.textContent).not.toContain(KEY);
+  });
+
+  it("in the dock chrome's row", () => {
+    setViewportWidth(PHONE);
+    show(<PublicShell nav={SECTION_NAV} phoneChrome="dock" />, "/settings", "de");
+    expect(screen.getByTestId("public-shell-section-nav-item-Settings").textContent).toBe("Settings");
+    expect(document.body.textContent).not.toContain(KEY);
   });
 });
 
@@ -479,6 +596,61 @@ describe("dock chrome: the active section's pages above the content", () => {
     }
   });
 
+  it("draws the focus ring on the pill, inside the 48px target", () => {
+    setViewportWidth(PHONE);
+    showPublic(SECTION_NAV, "/settings", dock);
+    const link = within(nav()).getAllByRole("link")[0] as HTMLElement;
+    expect(link.style.minHeight).toBe("48px");
+    expect(link.style.outline).toBe("none");
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+    expect(css).toContain(`a:focus-visible>.${link.firstElementChild?.className ?? "?"}{outline:3px solid`);
+  });
+
+  it("measures the fade again when a chip changes width", () => {
+    setViewportWidth(PHONE);
+    let resized = (): void => undefined;
+    const seen: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(run: () => void) {
+          resized = run;
+        }
+        observe(el: Element): void {
+          seen.push(el);
+        }
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+    );
+    let chip = 100;
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element
+    ) {
+      const index = [...(this.parentElement?.children ?? [])].indexOf(this);
+      return this.tagName === "NAV" ? new DOMRect(0, 0, 390, 48) : new DOMRect(index * chip, 0, chip, 48);
+    });
+    try {
+      const i18n = createI18n({ locale: "en" });
+      registerShellI18n(i18n);
+      render(
+        <I18nProvider i18n={i18n}>
+          <MemoryRouter>
+            <SectionNav section={SECTION_NAV[1] as ResolvedNavEntry} activeId="Settings" />
+          </MemoryRouter>
+        </I18nProvider>
+      );
+      expect(seen).toEqual([nav(), ...nav().children]);
+      expect(nav().style.maskImage).toBe("");
+      chip = 200;
+      act(() => resized());
+      expect(nav().style.maskImage).toContain("transparent");
+    } finally {
+      rect.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("takes `sectionNav={false}`, and a node in its place", () => {
     setViewportWidth(PHONE);
     showPublic(SECTION_NAV, "/settings", { ...dock, sectionNav: false });
@@ -550,6 +722,25 @@ describe("the default sign-in door carries the way back", () => {
     expect(href(`/login?next=${encodeURIComponent(`${window.location.origin}/cart`)}`)).toBe(
       "/login?next=%2Fcart"
     );
+  });
+
+  it.each(["#/s?q=1", "#/login?next=%2Fcart"])("adds none under a hash router: %s", (at) => {
+    setViewportWidth(DESKTOP);
+    window.location.hash = at;
+    const i18n = createI18n({ locale: "en" });
+    registerShellI18n(i18n);
+    try {
+      render(
+        <I18nProvider i18n={i18n}>
+          <HashRouter>
+            <PublicShell nav={FLAT_NAV} />
+          </HashRouter>
+        </I18nProvider>
+      );
+      expect(screen.getByTestId("public-shell-sign-in").getAttribute("href")).toBe("#/login");
+    } finally {
+      window.location.hash = "";
+    }
   });
 
   it("follows a host's own `signIn` door as written", () => {

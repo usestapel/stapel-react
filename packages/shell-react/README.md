@@ -199,7 +199,9 @@ basename, so a visitor who signs in returns to the page they left
 pages under it nothing is added; a `next` already in the address is kept if it
 resolves to a path of this origin. `next` includes the router's basename, because
 it is meant for a full-page navigation; a host that feeds it to `navigate()` must
-strip the basename first.
+strip the basename first. Under a hash router the link is a bare `#/login`: its
+query would sit inside the hash, where a page reading `location.search` does not
+see it.
 
 ```tsx
 // `href` is used as written; `onSignIn` is for a host that opens a modal.
@@ -213,11 +215,13 @@ The shape is `@stapel/core`'s `SignInCta`, as in every pair with a sign-in door.
 ### Sections — a top-level entry with children
 
 A section of the top menu, or of `<AppShell/>`'s glyph rail, opens on hover,
-touch, Enter, Space and the arrow keys. `submenuTrigger="click"` on either chrome
+touch, Enter, Space, the arrow keys and a bare `click` event, which is what
+assistive technology and voice control send. `submenuTrigger="click"` on either chrome
 turns hover off. It never opens by itself on load.
 
 In every menu of both chromes the first row inside a section is the section's own
-page, labelled `shell.section.overview` ("Overview"), because the section's title
+page, labelled `shell.section.overview` ("Overview"; the section's own label in a
+locale without that key), because the section's title
 only opens the section. There is no such row when a child is mounted at the same
 address, or when the section has no page (`ownPage: false`, above).
 
@@ -271,7 +275,8 @@ on a section (`Settings` with `Security` and `Contacts` under it) the shell draw
 one row of links above the page: "Overview" for the section's own page, then its
 children, `aria-current="page"` on the current one. The row never wraps; it scrolls
 inside itself and fades at an edge with more behind it. It is 48px high with a 12px
-gap below, and pushes the page down by that much. If the section's own page already
+gap below: the page moves down by 48px where its heading's top margin collapses
+with the gap, by up to 60px otherwise. If the section's own page already
 lists its sub-pages, turn the row off with `sectionNav={false}`;
 `sectionNav={<MyTabs />}` is drawn in its place, on the same pages.
 

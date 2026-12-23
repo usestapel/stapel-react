@@ -929,16 +929,20 @@ function returnPath(raw: string | null): string | null {
  *
  * `useHref` rather than the bare location: `next` is followed as a document
  * address, so it has to carry the router's basename. On the sign-in pages a
- * `next` already in the address is kept and none is made up.
+ * `next` already in the address is kept and none is made up. A hash router
+ * gets the bare link: its query sits inside the hash, where a sign-in page
+ * reading `location.search` does not see it.
  */
 function useSignInHref(): string {
   const location = useLocation();
   const here = useHref(location);
+  // Asked of a fixed path: an ordinary address may carry a `#` of its own.
+  const hashRouter = useHref("/").includes("#");
   const signingIn = `${location.pathname}/`.startsWith(`${SIGN_IN_PATH}/`);
   const next = returnPath(
     signingIn ? new URLSearchParams(location.search).get("next") : here
   );
-  return next === null ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`;
+  return next === null || hashRouter ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`;
 }
 
 /** The default `accountSlot`: the entry point that must never be absent. */

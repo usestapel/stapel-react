@@ -25,6 +25,7 @@ import { LockGlyph, resolveNavIcon } from "../headless/icons.js";
 import { activeSection, findActive, flatten, openNavGate, sectionPages } from "../headless/navModel.js";
 import type { NavBadges, NavGate } from "../headless/navModel.js";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
+import { ownPageLabel } from "./ownPageLabel.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
 
 /**
@@ -205,7 +206,7 @@ export function toMenuItems(
           children: sectionPages(entry).map((page) =>
             page === entry
               ? {
-                  ...one(page, true, t(SHELL_I18N_KEYS.sectionOverview)),
+                  ...one(page, true, ownPageLabel(entry, t)),
                   key: entry.id + OWN_PAGE_SUFFIX,
                 }
               : one(page)
@@ -226,6 +227,35 @@ export function toMenuItems(
     }
     return one(entry);
   });
+}
+
+/**
+ * Opens a section for a click no pointer came with: assistive technology and
+ * voice control send a bare `click`, and antd's hover trigger waits for a
+ * pointer to enter. The title is told one did, so antd opens, places and closes
+ * the popup its own way; with no pointer to leave again, a press outside
+ * stands in for the leaving.
+ */
+function openWithoutPointer(target: EventTarget): void {
+  const title =
+    target instanceof Element ? target.closest<HTMLElement>('[aria-haspopup="true"]') : null;
+  if (title === null || title.getAttribute("aria-expanded") === "true") return;
+  // A pointer is on it: hover is already opening it.
+  if (title.matches(":hover")) return;
+  title.dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
+
+  const listening = new AbortController();
+  const leave = (event: Event): void => {
+    const at = event.target instanceof Node ? event.target : null;
+    const popup = document.getElementById(title.getAttribute("aria-controls") ?? "");
+    if (title.contains(at) || popup?.contains(at) === true) return;
+    listening.abort();
+    title.dispatchEvent(new window.MouseEvent("mouseout", { bubbles: true }));
+  };
+  // Both: a bare click has no press before it either.
+  for (const type of ["pointerdown", "click"]) {
+    window.addEventListener(type, leave, { capture: true, signal: listening.signal });
+  }
 }
 
 /** What opens a section drawn as a popup — antd's `triggerSubMenuAction`. */
@@ -362,6 +392,9 @@ export function NavMenu(props: NavMenuProps): ReactElement {
         defaultOpenKeys={openKeys}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
+        {...(popups && props.submenuTrigger !== "click"
+          ? { onClickCapture: (event) => openWithoutPointer(event.target) }
+          : {})}
         {...(props.submenuTrigger === undefined
           ? {}
           : { triggerSubMenuAction: props.submenuTrigger })}
