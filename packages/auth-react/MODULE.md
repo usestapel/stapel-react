@@ -430,14 +430,17 @@ toolkit and another phone library reproduces it as is.
     typed unless they are a whole number themselves.
 13. The field is a telephone field to the platform: telephone keyboard,
     telephone autofill, left-to-right in every locale.
-14. Where the project turns it on, the field starts with the flag of the country
-    its prefix names, at every keystroke, and a globe while no calling code
-    matches. `+7` is Russia unless 6 or 7 follows (Kazakhstan); `+1` is split by
-    area code. While the digits have not told the countries of a shared code
-    apart, the field's default country is shown if it is one of them. The box
-    keeps one width. There is no country picker. The rules and
-    their table are `@stapel/core/phone`, with a decision table other platforms
-    run (`packages/core/test/fixtures/phone-cases.json`).
+14. Where the project turns it on, the field starts with a flag at every
+    keystroke. While digits entered without a `+` are not yet a number, it is the
+    default country's: the dial code shown is the field's, not the person's.
+    Otherwise (a `+`, `00`, or a finished number) it is the country the phone
+    library reads in the number, the one rule 10 names; while it reads none, the
+    prefix decides: `+7` is Russia unless 6 or 7 follows (Kazakhstan), `+1` is
+    split by area code, a shared code not settled by its digits gives the default
+    country if it is one of them. A globe while no calling code matches. The box
+    keeps one width. There is no country picker. The prefix rules and their table
+    are `@stapel/core/phone`, with a decision table other platforms run
+    (`packages/core/test/fixtures/phone-cases.json`).
 
 Turn it on with `createAuthRuntime({ phone: { flag: true } })`; it is off by
 default. A headless host reads `usePhoneEntry(...).prefixCountry`; the antd

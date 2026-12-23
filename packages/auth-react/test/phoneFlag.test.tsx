@@ -28,11 +28,11 @@ describe("the flag follows the typed prefix", () => {
     const field = await openPhone(on());
     typeText(field, "912");
     await shows("RU");
-    expect(screen.getByRole("img", { name: "RU" }).textContent).toBe("\u{1F1F7}\u{1F1FA}");
+    expect(screen.getByRole("img", { name: "Russia" }).textContent).toBe("\u{1F1F7}\u{1F1FA}");
     selectAll(field);
     typeText(field, "+7707");
     await shows("KZ");
-    expect(screen.getByRole("img", { name: "KZ" }).textContent).toBe("\u{1F1F0}\u{1F1FF}");
+    expect(screen.getByRole("img", { name: "Kazakhstan" }).textContent).toBe("\u{1F1F0}\u{1F1FF}");
     expect(await phoneField()).toBe(field);
   });
 
@@ -40,14 +40,13 @@ describe("the flag follows the typed prefix", () => {
     serve(server);
     const field = await openPhone(on());
     await shows("RU");
-    const width = box()?.style.width;
+    expect(box()?.style.width).toBe("1.5em");
     backspace(field);
     expect(field.value).toBe("+");
     await shows("globe");
     expect(box()?.querySelector("svg")).not.toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
-    expect(width).toBeTruthy();
-    expect(box()?.style.width).toBe(width);
+    expect(box()?.style.width).toBe("1.5em");
   });
 
   it.each([
@@ -71,10 +70,53 @@ describe("the flag follows the typed prefix", () => {
   });
 });
 
-describe("the default country settles a shared code until the digits do", () => {
-  it("is Kazakhstan on a bare +7, and Russia once 9 follows", async () => {
+/** The flag after every key. */
+async function keyByKey(defaultCountry: string, keys: string): Promise<string[]> {
+  serve(server);
+  const field = await openPhone(on(defaultCountry));
+  await shows(defaultCountry);
+  return [...keys].map((key) => {
+    typeText(field, key);
+    return box()?.dataset["phoneFlag"] ?? "";
+  });
+}
+
+describe("digits typed without a + are read in the default country", () => {
+  it.each([
+    ["RU", "79123456789"],
+    ["KZ", "87071234567"],
+    ["CA", "14165550123"],
+    ["JM", "18765550123"],
+    ["RU", "9123456789"],
+    ["KZ", "7071234567"],
+    ["CA", "4165550123"],
+    ["DE", "015112345678"],
+    ["GB", "07400123456"],
+  ])("keeps %s at every key of %s", async (region, keys) => {
+    expect(await keyByKey(region, keys)).toEqual([...keys].map(() => region));
+  });
+
+  it.each([
+    ["RU", "87071234567", "KZ"],
+    ["CA", "2125550123", "US"],
+  ])("moves off %s only once %s is a number of %s", async (region, keys, iso2) => {
+    const seen = await keyByKey(region, keys);
+    expect(seen).toEqual([...keys].map((_, at) => (at === keys.length - 1 ? iso2 : region)));
+  });
+
+  it("reads digits after 00 as international", async () => {
+    const seen = await keyByKey("RU", "0049");
+    expect(seen.at(-1)).toBe("DE");
+  });
+});
+
+describe("the default country settles a shared code of an international entry", () => {
+  it("is Kazakhstan on a bare +7, and Russia once +79 is typed", async () => {
     serve(server);
     const field = await openPhone(on("KZ"));
+    await shows("KZ");
+    selectAll(field);
+    typeText(field, "+7");
     await shows("KZ");
     typeText(field, "9");
     await shows("RU");
@@ -83,8 +125,8 @@ describe("the default country settles a shared code until the digits do", () => 
   it("is Canada under +1 until the area code is typed", async () => {
     serve(server);
     const field = await openPhone(on("CA"));
-    await shows("CA");
-    typeText(field, "21");
+    selectAll(field);
+    typeText(field, "+121");
     await shows("CA");
     typeText(field, "2");
     await shows("US");
@@ -95,6 +137,45 @@ describe("the default country settles a shared code until the digits do", () => 
       wrapper: ({ children }: { children: ReactNode }) => wrap(children, on()),
     });
     await waitFor(() => expect(hook.result.current.prefixCountry?.iso2).toBe("GG"));
+  });
+});
+
+describe("the flag and the line under the field name one country", () => {
+  const line = (): string => document.querySelector(".stapel-auth-phone-line")?.textContent ?? "";
+
+  it.each([
+    ["+447781123456", "GG", "Guernsey"],
+    ["+5993181234", "BQ", "Caribbean Netherlands"],
+    ["+262639012345", "YT", "Mayotte"],
+    ["+18001852575", "DO", "Dominican Republic"],
+  ])("for %s", async (number, iso2, name) => {
+    serve(server);
+    const field = await openPhone(on());
+    selectAll(field);
+    paste(field, number);
+    await shows(iso2);
+    expect(line()).toContain(name);
+    expect(screen.getByRole("img", { name })).toBe(box());
+  });
+
+  it("back on the default country's code", async () => {
+    serve(server);
+    const field = await openPhone(on());
+    selectAll(field);
+    paste(field, "+447781123456");
+    selectAll(field);
+    paste(field, "+77071234567");
+    await shows("KZ");
+    expect(line()).toContain("Kazakhstan");
+  });
+
+  it("shows Kazakhstan for +76, where the library names no country", async () => {
+    serve(server);
+    const field = await openPhone(on());
+    selectAll(field);
+    paste(field, "+76001234567");
+    await shows("KZ");
+    expect(line()).toBe("");
   });
 });
 

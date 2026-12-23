@@ -3,6 +3,7 @@
  * clients in other languages run too, and against the metadata of
  * libphonenumber-js (a test-only dependency), which the table is held to.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 import metadata from "libphonenumber-js/metadata.full.json";
@@ -91,6 +92,13 @@ describe("against the library's metadata", () => {
     for (const national of ["6001234567", "6123456789", "6999999999"]) {
       expect(parsePhoneNumberFromString(`+7${national}`)?.isValid() ?? false).toBe(false);
     }
+  });
+});
+
+// Safari before 16.4 refuses a lookbehind, and the whole module with it.
+describe("the source", () => {
+  it("has no lookbehind and no named group", () => {
+    expect(readFileSync("src/phone.ts", "utf8")).not.toContain("(?<");
   });
 });
 

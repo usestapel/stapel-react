@@ -30,16 +30,18 @@ const GLOBE: ReactElement = (
 
 export function PhoneFlag(props: {
   readonly country: PhoneCountry | null;
+  /** The country's name; the ISO code where there is none. */
+  readonly label: string | null;
   readonly overrides?: PhoneFlagOverrides | undefined;
 }): ReactElement {
-  const { country, overrides } = props;
+  const { country, label, overrides } = props;
   const key = country?.iso2 ?? "globe";
   const drawn = overrides?.[key] ?? (country === null ? GLOBE : loadedFlagEmoji(country.iso2));
   return (
     <span
       data-phone-flag={key}
       style={BOX}
-      {...(country === null ? { "aria-hidden": true } : { role: "img", "aria-label": country.iso2 })}
+      {...(country === null ? { "aria-hidden": true } : { role: "img", "aria-label": label ?? country.iso2 })}
     >
       {drawn}
     </span>

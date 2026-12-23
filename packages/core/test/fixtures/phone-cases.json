@@ -340,5 +340,6 @@
   {"input": "+1", "prefer": "C", "iso2": "US"},
   {"input": "+", "prefer": "KZ", "iso2": null},
   {"input": "", "prefer": "CA", "iso2": null},
-  {"input": "+3", "prefer": "VA", "iso2": null}
+  {"input": "+3", "prefer": "VA", "iso2": null},
+  {"input": "+٧٩", "iso2": null}
 ]

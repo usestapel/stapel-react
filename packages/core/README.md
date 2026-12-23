@@ -410,6 +410,10 @@ The rules run unchanged in another language against
 [`test/fixtures/phone-cases.json`](./test/fixtures/phone-cases.json), rows of
 `{ input, iso2, prefer? }`.
 
+Porting notes: read digits from ASCII `0-9` only and drop everything else (other
+scripts' digits included, so `+٧٩` is `null`), and uppercase `prefer`
+independently of the locale.
+
 ## Quick start
 
 One `<StapelProvider>` composes the three core providers

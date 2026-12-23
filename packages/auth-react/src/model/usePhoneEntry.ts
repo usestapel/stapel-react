@@ -55,10 +55,10 @@ export interface PhoneEntry {
   /** Country of the number entered so far, `null` while ambiguous. */
   readonly country: string | null;
   /**
-   * Country named by the prefix the field shows, for a flag: `+79` is `RU`,
-   * `+77` is `KZ`; a shared code the digits have not settled gives
-   * {@link PhoneEntryOptions.country} if it is one of the code's, else the main
-   * one (`@stapel/core/phone`).
+   * The country for a flag: the default one while national digits are being
+   * entered; else {@link PhoneEntry.country} once the digits name one, else the
+   * prefix's by `@stapel/core/phone` (`+76` is `KZ`), where a shared code gives
+   * {@link PhoneEntryOptions.country} if it is one of the code's.
    * `null` for none (draw a globe); `undefined` unless the runtime has
    * `phone.flag`.
    */
@@ -194,12 +194,24 @@ interface Entry {
   readonly country: string | null;
   /** Digits of the number to ask about, see {@link PhoneEntry.suggestion}. */
   readonly foreign: string | null;
+  /** National digits still being entered, see {@link unfinishedBare}. */
+  readonly bare: UnfinishedBare | null;
+}
+
+type UnfinishedBare = BareEntry & { readonly country: string };
+
+/** `entry` while its `digits` are no number yet: the dial code in them is the field's. */
+function unfinishedBare(digits: string, entry: BareEntry | null): UnfinishedBare | null {
+  if (entry === null || entry.country === null) return null;
+  const dial = dialDigits(entry.country);
+  if (dial === "" || !digits.startsWith(dial) || isKnownPhone(`+${digits}`)) return null;
+  return { ...entry, country: entry.country };
 }
 
 function entryFrom(value: string, country: string | null): Entry {
   return value === ""
-    ? { digits: null, e164: "", prefill: null, country, foreign: null }
-    : { digits: readPhoneDigits(value, country), e164: value, prefill: value, country, foreign: null };
+    ? { digits: null, e164: "", prefill: null, country, foreign: null, bare: null }
+    : { digits: readPhoneDigits(value, country), e164: value, prefill: value, country, foreign: null, bare: null };
 }
 
 export function usePhoneEntry(options: PhoneEntryOptions): PhoneEntry {
@@ -277,6 +289,7 @@ export function usePhoneEntry(options: PhoneEntryOptions): PhoneEntry {
       prefill: null,
       country,
       foreign,
+      bare: unfinishedBare(next, bare),
     });
     const before = callingCodeOf(raw) ?? shownCode.current ?? dial;
     const after = callingCodeOf(next);
@@ -284,7 +297,10 @@ export function usePhoneEntry(options: PhoneEntryOptions): PhoneEntry {
     if (after !== null && after !== before) {
       // The first typed digits of a shared code do not tell its countries apart.
       const unsure = typing.current && isSharedCode(after);
-      const named = after === dial ? country : unsure ? null : phoneCountry(next);
+      // Back on the default code the line names the default, unless a flag
+      // beside it shows the country read from the number.
+      const own = prefixCountry === undefined || unfinishedBare(next, bare) !== null ? null : phoneCountry(next);
+      const named = after === dial ? (own ?? country) : unsure ? null : phoneCountry(next);
       setSwitched({ country: named, dialCode: `+${after}` });
     } else if (foreign !== null) setSwitched(null);
     if (e164 !== current.e164) {
@@ -293,7 +309,12 @@ export function usePhoneEntry(options: PhoneEntryOptions): PhoneEntry {
   };
   const binding = useMaskedInput(spec, raw, apply);
   const { foreign } = current;
-  const prefixCountry = usePrefixCountry(`+${raw}`, country);
+  const prefixCountry = usePrefixCountry({
+    digits: raw,
+    country,
+    named: phoneCountry(raw),
+    bare: current.bare,
+  });
 
   return {
     input: { ...binding, type: "tel", inputMode: "tel", autoComplete: "tel", dir: "ltr" },

@@ -48,7 +48,7 @@ function preferred(callingCode: string, digits: string, prefer: string): boolean
   if (!/^[A-Z]{2}$/.test(prefer)) return false;
   if (callingCode === "1") return digits.length < 4 && (prefer === "US" || AREAS.includes(prefer));
   if (callingCode === "7") return digits.length === 1 && (prefer === "RU" || prefer === "KZ");
-  return new RegExp(`(?<!\\d)${callingCode}(?:[A-Z]{2})*?${prefer}`).test(SHARED);
+  return new RegExp(`(?:^|[A-Z])${callingCode}(?:[A-Z]{2})*?${prefer}`).test(SHARED);
 }
 
 function areaCountry(area: string): string {
@@ -76,7 +76,7 @@ export function phoneCountry(input: string, options?: { readonly prefer?: string
   if (!/[+\uFF0B]/.test(input) && digits.startsWith("00")) digits = digits.slice(2);
   for (let length = 1; length <= 3 && length <= digits.length; length += 1) {
     const callingCode = digits.slice(0, length);
-    let iso2 = new RegExp(`(?<!\\d)${callingCode}([A-Z]{2})`).exec(CODES)?.[1];
+    let iso2 = new RegExp(`(?:^|[A-Z])${callingCode}([A-Z]{2})`).exec(CODES)?.[1];
     if (iso2 === undefined) continue;
     if (callingCode === "1" && digits.length >= 4) iso2 = areaCountry(digits.slice(1, 4));
     if (callingCode === "7" && /^7[67]/.test(digits)) iso2 = "KZ";

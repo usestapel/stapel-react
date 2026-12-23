@@ -88,7 +88,15 @@ export function PhoneField(props: PhoneFieldProps): ReactElement {
         {...rest}
         {...(phone.prefixCountry === undefined
           ? {}
-          : { prefix: <PhoneFlag country={phone.prefixCountry} overrides={flagOverrides} /> })}
+          : {
+              prefix: (
+                <PhoneFlag
+                  country={phone.prefixCountry}
+                  label={regionName(phone.prefixCountry?.iso2, locale)}
+                  overrides={flagOverrides}
+                />
+              ),
+            })}
         {...input}
         ref={ref}
         onFocus={(event) => {
@@ -125,13 +133,18 @@ export function PhoneField(props: PhoneFieldProps): ReactElement {
 
 /** "Germany (+49)", or the dial code alone where it names no country. */
 function countryName({ country, dialCode }: PhoneSwitch, locale: string): string {
-  if (country === null || typeof Intl.DisplayNames !== "function") return dialCode;
+  const name = regionName(country, locale);
+  return name === null ? dialCode : `${name} (${dialCode})`;
+}
+
+/** The localised name of an ISO code, `null` where the platform has none. */
+function regionName(country: string | null | undefined, locale: string): string | null {
+  if (!country || typeof Intl.DisplayNames !== "function") return null;
   try {
-    const name = new Intl.DisplayNames([locale], { type: "region", fallback: "none" }).of(country);
-    return name === undefined ? dialCode : `${name} (${dialCode})`;
+    return new Intl.DisplayNames([locale], { type: "region", fallback: "none" }).of(country) ?? null;
   } catch {
     // A tag such as "en_US" is refused with a RangeError.
-    return dialCode;
+    return null;
   }
 }
 

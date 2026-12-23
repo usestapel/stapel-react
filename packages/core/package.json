@@ -69,7 +69,7 @@
       "limit": "0.4 KB"
     },
     {
-      "name": "phone -- the country of a number by its prefix: the calling codes of every country, the +1 area codes and flagEmoji. No React, not re-exported from the index. Measured 1087 B. Raised 1.12 -> 1.29 KB for `prefer` and the members of the shared codes it is checked against. Measured 1259 B.",
+      "name": "phone -- the country of a number by its prefix: the calling codes of every country, the +1 area codes and flagEmoji. No React, not re-exported from the index. Measured 1249 B.",
       "path": "dist/phone.js",
       "limit": "1.29 KB"
     }
