@@ -343,7 +343,7 @@ export function RevisionsModal(props: RevisionsModalProps): ReactElement {
                         <GatedButton
                           gate={actionAvailable()}
                           onClick={() => {
-                            download.mutate(selectedId);
+                            download.start(selectedId);
                           }}
                           testId="docs-revision-download"
                           data-analytics="none"

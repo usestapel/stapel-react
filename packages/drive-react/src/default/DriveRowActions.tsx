@@ -198,6 +198,8 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
     close();
   };
 
+  // While the address is prepared the other actions are disabled: success
+  // closes the sheet, which would discard a prompt or a write started meanwhile.
   const doDownload = (): void => {
     if (row === null || row.kind !== "document") return;
     setRefused(null);
@@ -253,6 +255,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-open"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -266,6 +269,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-star"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -284,6 +288,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-rename"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -296,6 +301,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             type="text"
             style={actionStyle}
             data-testid="drive-action-move"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
             onClick={() => {
@@ -322,6 +328,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
               type="text"
               style={actionStyle}
               data-testid="drive-action-history"
+              disabled={exportUrl.isPending}
               data-analytics="none"
               data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
               onClick={() => {
@@ -336,6 +343,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
               type="text"
               style={actionStyle}
               data-testid="drive-action-share"
+              disabled={exportUrl.isPending}
               data-analytics="none"
               data-analytics-reason="the host app wraps drive row actions with its own tracked(); pairs carry no @stapel/analytics runtime dependency by architecture"
               onClick={() => {
@@ -350,6 +358,7 @@ function DriveRowActionsBody(props: DriveRowActionsProps): ReactElement {
             danger
             style={actionStyle}
             data-testid="drive-action-trash"
+            disabled={exportUrl.isPending}
             data-analytics="none"
             data-analytics-reason="opens the destructive confirmation — the confirmed trash carries the tracked action"
             onClick={() => {

@@ -461,6 +461,7 @@ export interface ExportUrlVariables {
  * opaque and may expire, so this is mutation-shaped: resolve on click, hand
  * to the browser). For rendered exports (`?format=pdf`) use
  * `api.exportDocument`, which resolves the binary itself.
+ * The address is handed over as minted: check it with `safeHref` from `@stapel/core/url` before opening or linking it.
  */
 export function useExportUrl(): UseMutationResult<
   string,

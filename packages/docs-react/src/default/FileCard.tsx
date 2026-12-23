@@ -33,7 +33,11 @@ import { MediaViewer } from "../headless/MediaViewer.js";
 import type { MediaViewerBag } from "../headless/MediaViewer.js";
 import { formatBytes } from "../model/format.js";
 import { DOCS_I18N_KEYS } from "../i18n/keys.js";
-import { downloadHref, openDownload, refusedDownload } from "./download.js";
+import {
+  downloadHref,
+  openDownload,
+  REFUSED_DOWNLOAD,
+} from "./download.js";
 
 export interface FileCardProps {
   readonly documentId: string;
@@ -67,7 +71,7 @@ function FileCardBody(props: { readonly bag: MediaViewerBag }): ReactElement {
     bag.urlState.status === "ready" ? downloadHref(bag.urlState.data) : null;
   const download = requireLoaded(
     bag.urlState.status === "ready" && href === null
-      ? loadFailed(refusedDownload())
+      ? loadFailed(REFUSED_DOWNLOAD)
       : bag.urlState,
     () => actionAvailable()
   );
@@ -156,7 +160,7 @@ function FileCardBody(props: { readonly bag: MediaViewerBag }): ReactElement {
                       style={{ width: "100%" }}
                     />
                   ) : href === null ? (
-                    downloadFailed(refusedDownload())
+                    downloadFailed(REFUSED_DOWNLOAD)
                   ) : (
                     <Flex vertical gap="small" align="flex-start">
                       <Typography.Text type="secondary">

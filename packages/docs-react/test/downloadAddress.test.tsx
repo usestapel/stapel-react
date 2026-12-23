@@ -7,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
 import { createDocsRuntime } from "../src/model/runtime.js";
 import { DocsProvider } from "../src/headless/DocsProvider.js";
@@ -80,37 +80,48 @@ function serve(url: string | null): void {
   );
 }
 
-function mount(children: ReactNode): void {
+/** `retry` is the host's default for mutations. */
+function mount(children: ReactNode, retry = 0): () => void {
   const runtime = createDocsRuntime({ baseUrl: BASE });
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry, retryDelay: 0 },
+    },
   });
   const i18n = createI18n({ locale: "en" });
   registerDocsI18n(i18n);
-  const tree: ReactElement = (
+  return render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>
         <DocsProvider runtime={runtime}>{children}</DocsProvider>
       </I18nProvider>
     </QueryClientProvider>
-  );
-  render(tree);
+  ).unmount;
 }
 
 function spyOpen() {
   return vi.spyOn(window, "open").mockImplementation(() => null);
 }
 
-async function downloadFromList(): Promise<void> {
-  mount(<DocumentListPane workspaceId="ws-1" folderId={null} />);
+async function downloadFromList(retry = 0): Promise<() => void> {
+  const unmount = mount(
+    <DocumentListPane workspaceId="ws-1" folderId={null} />,
+    retry
+  );
   fireEvent.contextMenu(await screen.findByText(DOCUMENT.title));
   fireEvent.click(await screen.findByText("Download"));
+  return unmount;
 }
 
-async function downloadRevision(): Promise<void> {
-  mount(<RevisionsModal documentId="d-1" open onClose={() => undefined} />);
+async function downloadRevision(retry = 0): Promise<() => void> {
+  const unmount = mount(
+    <RevisionsModal documentId="d-1" open onClose={() => undefined} />,
+    retry
+  );
   fireEvent.click(await screen.findByText(REVISION.name));
   fireEvent.click(await screen.findByTestId("docs-revision-download"));
+  return unmount;
 }
 
 describe("<DocumentListPane/> download", () => {
@@ -181,5 +192,68 @@ describe("<RevisionsModal/> download", () => {
       expect(opened).toHaveBeenCalledWith(NORMALISED, "_blank", "noopener")
     );
     expect(screen.queryByTestId("docs-revisions-error")).toBeNull();
+  });
+});
+
+const SURFACES = [
+  ["<DocumentListPane/>", downloadFromList, "docs-list-error", "d-1/download"],
+  [
+    "<RevisionsModal/>",
+    downloadRevision,
+    "docs-revisions-error",
+    "d-1/revisions/rev-1/download",
+  ],
+] as const;
+
+describe.each(SURFACES)("%s mint", (_name, start, errorId, path) => {
+  it("opens nothing once the surface is gone", async () => {
+    serve(MINTED);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    server.use(
+      http.get(`${BASE}/documents/${path}`, async () => {
+        asked = true;
+        await held;
+        return HttpResponse.json({ url: MINTED });
+      })
+    );
+    const opened = spyOpen();
+    const unmount = await start();
+    await waitFor(() => expect(asked).toBe(true));
+    unmount();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("asks once for an address it does not accept, whatever the retry setting", async () => {
+    serve(REFUSED);
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/documents/${path}`, () => {
+        requests += 1;
+        return HttpResponse.json({ url: REFUSED });
+      })
+    );
+    await start(2);
+    expect(await screen.findByTestId(errorId)).toBeDefined();
+    expect(requests).toBe(1);
+  });
+
+  it("retries a failed mint as many times as the host asks, no more", async () => {
+    serve(null);
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/documents/${path}`, () => {
+        requests += 1;
+        return new HttpResponse(null, { status: 500 });
+      })
+    );
+    await start(2);
+    expect(await screen.findByTestId(errorId)).toBeDefined();
+    expect(requests).toBe(3);
   });
 });
