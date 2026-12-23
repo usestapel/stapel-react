@@ -1,5 +1,24 @@
 # @stapel/core
 
+## 0.38.0
+
+### Minor Changes
+
+- f2e8906: A build that serves several brands now paints its first frame in the host's own brand. `SiteProvider` puts `data-brand` on `<html>` during its first render instead of in an effect after it, so antd colours no longer fade in from the default brand.
+
+  Before `site/` answers, the brand comes from, in order:
+
+  1. the server's stamp: `<meta name="stapel-brand" content="<theme>">`, else a `data-brand` already on `<html>`, else an icon link rewritten to the logo of another brand in `sites`;
+  2. the remembered `site/` answer, kept per origin in `localStorage`, only for a brand from `sites` that differs from the fallback's (any other answer clears it);
+  3. the entry of `sites` whose `host` equals `location.hostname` (case and a leading `www.` aside);
+  4. `fallback`.
+
+  New optional `SiteProvider` prop `sites`: the sites the build carries. A multi-brand host without a server stamp must pass `sites` to both the script and the provider; without it nothing is remembered and the hostname is not looked up.
+
+  `@stapel/core/dom` gains `brandBootstrapScript({ fallback, sites? }?)`, the same decision as an inline `<head>` script to put beside `themeBootstrapScript()`, plus `BRAND_META_NAME` and `SITE_MEMORY_STORAGE_KEY`. With no options the script reads only the stamp.
+
+  A `data-brand` already in the HTML now counts as the server's stamp, so write it only where the server knows the host's brand. `themeBootstrapScript()` returns the same string as before. A single-brand host with no stamp ends with the same attributes and stores nothing. Under a CSP, joining the two scripts into one element changes its hash.
+
 ## 0.37.0
 
 ### Minor Changes

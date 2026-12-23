@@ -1,5 +1,13 @@
 # @stapel/image
 
+## 0.6.3
+
+### Patch Changes
+
+- **If your resolver returns different URLs on every call (per-request signatures, `meta.url` included), memoise it on the reference.** Such a `meta` now reads as a new picture each time: the placeholder shows and the image loads again, and if the parent re-renders faster than the load finishes, it never appears. Before, a same-tier URL change was ignored. The same reload happens once when refetched data re-signs every URL of the picture on screen.
+
+  A mounted `<Image>` handed another picture now loads it, with no `key` needed. It used to keep the previous photo when the new one's pick was the same tier or smaller, and carried one picture's error state over to the next. The new picture's placeholder shows at once. The upgrade-only (no downgrade) rule now applies within one picture, recognised by an unchanged `meta.url` or a painted file that `meta` still lists.
+
 ## 0.6.2
 
 ### Patch Changes

@@ -1,5 +1,0 @@
----
-"@stapel/core": patch
----
-
-A build that serves several brands paints its first frame in the host's own brand. `SiteProvider` puts `data-brand` on `<html>` during its first render instead of in an effect after it, so antd colours no longer fade in from the default brand. The brand comes from, in order: the remembered `site/` answer (kept per origin in `localStorage`, only where its brand is not `fallback`'s), the server's stamp in the HTML, the hostname, `fallback`. The stamp is `<meta name="stapel-brand" content="<theme>">`; a `data-brand` already on `<html>` and an icon link rewritten to another carried brand's logo are read too. New optional prop `sites`: the sites the build carries, so the name and logo are right on the first frame as well. `@stapel/core/dom` gains `brandBootstrapScript({ fallback, sites? }?)`, the same decision as an inline `<head>` script to put beside `themeBootstrapScript()`, plus `BRAND_META_NAME` and `SITE_MEMORY_STORAGE_KEY`. `themeBootstrapScript()` returns the same string as before, so a CSP hash holds, and a single-brand host with no stamp ends with the same attributes and stores nothing.
