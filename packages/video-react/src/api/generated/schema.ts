@@ -17,6 +17,15 @@ export interface paths {
          *     Answers the CALLER's token. The callee's is minted by ``accept`` and
          *     never travels on the ring frame.
          *
+         *     With a ``client_call_id`` the request is idempotent: a repeat answers the
+         *     call the first one placed, with a fresh token while it is live, and rings
+         *     it if the first attempt never did. After a 503 the same key places the
+         *     call anew. A key whose call gave way to a simultaneous one answers 409
+         *     busy, and one that comes back with another callee, thread or media 409
+         *     ``video_call_key_reused``; both take a new key.
+         *
+         *     ``token`` and ``url`` are empty when the call is already over.
+         *
          *     **Permissions:** `IsAuthenticated`
          */
         post: operations["video_api_v1_calls_create"];
@@ -59,6 +68,12 @@ export interface paths {
         /**
          * @description ``POST /calls/{id}/accept`` — the callee picks up, and gets a token.
          *
+         *     A retry-safe accept requires a ``client_session_id``: repeated with the
+         *     same one it returns 200 with a fresh token. Any other accept of an
+         *     answered call is 409 ``video_call_state``; a client that sent no session
+         *     and lost the response reads the call and posts to ``/token``. 503 leaves
+         *     the call ringing, so accepting again may succeed.
+         *
          *     **Permissions:** `IsAuthenticated`
          */
         post: operations["video_api_v1_calls_accept_create"];
@@ -80,6 +95,9 @@ export interface paths {
         /**
          * @description ``POST /calls/{id}/decline`` — the callee says no.
          *
+         *     Repeating it, or declining a call that is already over, returns 200 with
+         *     the call as it stands. Declining an accepted call is 409.
+         *
          *     **Permissions:** `IsAuthenticated`
          */
         post: operations["video_api_v1_calls_decline_create"];
@@ -99,7 +117,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description ``POST /calls/{id}/hangup`` — either party ends it.
+         * @description ``POST /calls/{id}/hangup`` — either party ends it, at once.
+         *
+         *     Hanging up a call that is already over returns 200 with the call as it
+         *     stands.
          *
          *     **Permissions:** `IsAuthenticated`
          */
@@ -127,6 +148,15 @@ export interface paths {
          *     hard ceiling on coming back from a tunnel — and the failure looks like a
          *     network fault rather than an expiry. Live calls only: re-minting a grant
          *     for a call that is over would hand out a key to a room nobody is in.
+         *
+         *     The callee of a call that is still ringing gets 409
+         *     ``video_call_not_accepted``: their first token comes from ``accept``. The
+         *     caller already holds one from ``POST /calls`` and may renew it.
+         *
+         *     A party naming another ``client_session_id`` than the one that placed or
+         *     accepted the call gets 409 ``video_call_other_session``: the call is still on,
+         *     and stays on that device. Without one, or when the call or ``accept`` named
+         *     none, the token is minted. A client keeps its session id across restarts.
          *
          *     **Permissions:** `IsAuthenticated`
          */
@@ -156,6 +186,44 @@ export interface paths {
          *     **Permissions:** `IsAuthenticated`
          */
         get: operations["video_api_v1_calls_active_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/video/api/v1/media/admission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description ``GET /video/api/v1/media/admission`` — may this media connection open?
+         *
+         *     Asked by the reverse proxy in front of the media server, once per connection
+         *     (nginx ``auth_request``), not by clients. ``X-Original-URI`` carries the
+         *     original request target with its query and ``X-Original-Authorization`` the
+         *     original header; the signed media token in either is the only credential
+         *     read.
+         *
+         *     204 lets the connection through. 403 refuses it, also when no token was
+         *     presented at all, and any method but GET, of this request or of the original one
+         *     (``X-Original-Method``): the media server reads a token from a form body, which
+         *     is not seen here. 503 means there is no verdict, also when the proxy did not name
+         *     the original method: a client may retry it, and stops on a 403. The body is
+         *     always empty.
+         *
+         *     The request headers hold a live credential, so Django's own report of a 4xx or
+         *     5xx, which passes the request on to loggers and mail, is switched off. What is
+         *     worth knowing is logged by :mod:`stapel_video.admission`, without the token.
+         *
+         *     **Permissions:** `AllowAny`
+         */
+        get: operations["video_api_v1_media_admission_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -388,8 +456,10 @@ export interface components {
             thread_key?: string;
             /** @description audio / video. Defaults to video */
             media?: string;
-            /** @description A stable per-browser id, exactly as on */
+            /** @description Unique per tab and device, never shared by two tabs */
             client_session_id?: string | null;
+            /** @description The client's own idempotency key for this call, unique */
+            client_call_id?: string | null;
         };
         /** @description One call, as both parties see it. */
         CallResponse: {
@@ -397,9 +467,9 @@ export interface components {
             id: string;
             /** @description The chat conversation this call hangs off, echoed back */
             thread_key: string;
-            /** @description Who rang */
+            /** @description Who rang. "" once that account was erased */
             caller_id: string;
-            /** @description Who was rung */
+            /** @description Who was rung. "" once that account was erased */
             callee_id: string;
             /** @description The provider room ref (``call-<id>``) — the name the */
             room_name: string;
@@ -420,9 +490,9 @@ export interface components {
             /** @description When the ring runs out, while it is ringing; null */
             expires_at?: string | null;
         };
-        /** @description Accept a call, or re-mint its token. */
+        /** @description Accept or decline a call, or re-mint its token. */
         CallSessionRequest: {
-            /** @description See ``CallCreateRequest`` */
+            /** @description Unique per tab and device, never shared by two tabs */
             client_session_id?: string | null;
         };
         /** @description A call plus the credential and address one party dials with. */
@@ -459,7 +529,7 @@ export interface components {
         };
         /** @description Join a room. */
         JoinRequest: {
-            /** @description A stable per-browser id the client keeps across */
+            /** @description Unique per tab and device, never shared by two tabs */
             client_session_id?: string | null;
         };
         /** @description The outcome of a join attempt. */
@@ -526,7 +596,7 @@ export interface components {
             access_level?: string | null;
             /** @description Whether the lobby starts on. Omit for the configured */
             admit_required?: boolean | null;
-            /** @description Stable per-browser mark — see JoinRequest */
+            /** @description Unique per tab and device — see JoinRequest */
             client_session_id?: string | null;
         };
         /** @description A video room. */
@@ -679,7 +749,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CallSessionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CallSessionRequest"];
+                "multipart/form-data": components["schemas"]["CallSessionRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -755,6 +831,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ActiveCallResponse"];
                 };
+            };
+        };
+    };
+    video_api_v1_media_admission_retrieve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Always forwarded by the proxy; absent only when the client sent no Authorization header. */
+                "X-Original-Authorization"?: string;
+                /** @description The original request's method; anything but GET is refused, and without it there is no verdict (503). */
+                "X-Original-Method": string;
+                "X-Original-URI": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No response body */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No response body */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

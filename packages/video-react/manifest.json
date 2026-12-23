@@ -4,7 +4,7 @@
   "version": "0.4.1",
   "backend": {
     "module": "stapel-video",
-    "contract": ">=0.14 <0.15"
+    "contract": ">=0.16 <0.17"
   },
   "layers": [
     "api",
@@ -41,7 +41,7 @@
       "method": "POST",
       "path": "/video/api/v1/calls/{call_id}/decline",
       "tag": "Video",
-      "request": null,
+      "request": "CallSessionRequest",
       "response": "CallResponse"
     },
     "video_api_v1_calls_hangup_create": {
@@ -64,6 +64,13 @@
       "tag": "Video",
       "request": "CallSessionRequest",
       "response": "MediaTokenResponse"
+    },
+    "video_api_v1_media_admission_retrieve": {
+      "method": "GET",
+      "path": "/video/api/v1/media/admission",
+      "tag": "Video",
+      "request": null,
+      "response": null
     },
     "video_api_v1_rooms_create": {
       "method": "POST",
@@ -321,6 +328,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -421,10 +433,30 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.409.video_call_key_reused": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.video_call_not_accepted": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
+    "error.409.video_call_other_session": {
+      "status": 409,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.409.video_call_state": {
       "status": 409,
       "params": [],
       "remediation": "fix_input"
+    },
+    "error.409.video_join_interrupted": {
+      "status": 409,
+      "params": [],
+      "remediation": "retry"
     },
     "error.410.gone": {
       "status": 410,
@@ -629,6 +661,7 @@
     "error.400.video_invalid_webhook",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",
@@ -649,7 +682,11 @@
     "error.408.request_timeout",
     "error.409.conflict",
     "error.409.video_call_busy",
+    "error.409.video_call_key_reused",
+    "error.409.video_call_not_accepted",
+    "error.409.video_call_other_session",
     "error.409.video_call_state",
+    "error.409.video_join_interrupted",
     "error.410.gone",
     "error.413.payload_too_large",
     "error.415.unsupported_media_type",

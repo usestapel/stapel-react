@@ -211,6 +211,13 @@
     "en": "Payment required"
   },
   {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
+  },
+  {
     "code": "error.403.forbidden",
     "status": 403,
     "params": [],
@@ -351,11 +358,39 @@
     "en": "You are already on a call"
   },
   {
+    "code": "error.409.video_call_key_reused",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This client_call_id was already used for a different call"
+  },
+  {
+    "code": "error.409.video_call_not_accepted",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Accept the call before joining it"
+  },
+  {
+    "code": "error.409.video_call_other_session",
+    "status": 409,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "This call is held on another device"
+  },
+  {
     "code": "error.409.video_call_state",
     "status": 409,
     "params": [],
     "remediation": "fix_input",
     "en": "This call is no longer in a state that allows this"
+  },
+  {
+    "code": "error.409.video_join_interrupted",
+    "status": 409,
+    "params": [],
+    "remediation": "retry",
+    "en": "Your place in this room changed meanwhile. Join again"
   },
   {
     "code": "error.410.gone",

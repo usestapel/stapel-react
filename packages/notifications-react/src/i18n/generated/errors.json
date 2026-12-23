@@ -175,6 +175,15 @@
     "en": "Quiet hours need a start and an end time in HH:MM format."
   },
   {
+    "code": "error.400.invalid_quiet_hours_mode",
+    "status": 400,
+    "params": [
+      "type"
+    ],
+    "remediation": "fix_input",
+    "en": "Not a quiet-hours choice for {type}."
+  },
+  {
     "code": "error.400.invalid_timezone",
     "status": 400,
     "params": [

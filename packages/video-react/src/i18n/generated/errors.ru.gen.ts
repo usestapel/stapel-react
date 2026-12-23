@@ -8,7 +8,7 @@ import type { VideoErrorCode } from "./errors.gen.js";
 /**
  * `ru` texts for the backend error codes this catalog carries.
  *
- * PARTIAL, and deliberately typed to say so: 15 key(s) owned by
+ * PARTIAL, and deliberately typed to say so: 19 key(s) owned by
  * stapel_video are absent, because that owner ships no locale catalog
  * (ERRORS_LOCALE_EXEMPT_OWNERS). English for them still comes from the registry
  * artifact via the en bundle; the pair layers its own authored `ru`
@@ -41,6 +41,7 @@ export const videoErrorBundleRu: Partial<Record<VideoErrorCode, string>> = {
   "error.400.verification_invalid_factor": "Этот способ подтверждения недоступен",
   "error.401.unauthorized": "Требуется аутентификация",
   "error.402.payment_required": "Требуется оплата",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",
   "error.403.network_blocked": "Запросы из этой сети не разрешены.",
   "error.403.verification_enrollment_required": "Требуется регистрация фактора подтверждения.",

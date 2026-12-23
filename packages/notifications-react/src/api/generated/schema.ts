@@ -11,7 +11,7 @@ export interface paths {
         };
         /**
          * Which notification screens exist here
-         * @description One boolean per route block — push devices, feed, inbox, preferences. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Read it before rendering a bell, an inbox or a settings screen.
+         * @description One boolean per route block — push devices, feed, inbox, preferences. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Plus what a client renders by, such as the types with a quiet-hours choice. Read it before rendering a bell, an inbox or a settings screen.
          *
          *     **Permissions:** `AllowAny`
          */
@@ -135,7 +135,7 @@ export interface paths {
         };
         /**
          * Get notification feed
-         * @description Returns push notification log entries for the authenticated user, ordered by created_at desc. Each row carries `read_at` — null while unread — and the page envelope carries `unread_count`, the number of unread rows in the WHOLE feed, so a bell badge is answered by the same request that fills the list.
+         * @description Returns push notification log entries for the authenticated user, ordered by created_at desc. Each row carries `read_at` — null while unread — and the page envelope carries `unread_count`, the number of unread rows in the WHOLE feed, so a bell badge is answered by the same request that fills the list. With FEED_INCLUDE_UNDELIVERED on the feed also lists pushes that were muted, held by quiet hours or summarized by a digest, each with `delivery_state`; muted rows are not counted in `unread_count`.
          *
          *     **Permissions:** `IsAuthenticated`
          */
@@ -267,7 +267,7 @@ export interface paths {
         };
         /**
          * Get notification preferences
-         * @description Every declared category with one switch per channel its notifications use (`enabled` is the caller's effective answer, `default` the server's), and the quiet-hours window. With `scope_key` the switches are the ones that apply inside that scope.
+         * @description Every declared category with one switch per channel its notifications use (`enabled` is the caller's effective answer, `default` the server's), the quiet-hours window and, for each type that offers the choice, what the window does to it. With `scope_key` the switches are the ones that apply inside that scope.
          *
          *     **Permissions:** `IsNotAnonymousUser`
          */
@@ -279,7 +279,7 @@ export interface paths {
         head?: never;
         /**
          * Change notification preferences
-         * @description Set switches (`enabled: null` returns a switch to its default — or, with `scope_key`, to the caller's general answer) and/or the quiet-hours window. All-or-nothing: one invalid switch changes nothing. A mandatory category cannot be switched. Answers the preferences as they now are.
+         * @description Set switches (`enabled: null` returns a switch to its default — or, with `scope_key`, to the caller's general answer) and/or the quiet-hours window and/or modes; what is omitted stays. All-or-nothing: one invalid value changes nothing. A mandatory category cannot be switched. Answers the preferences as they now are.
          *
          *     **Permissions:** `IsNotAnonymousUser`
          */
@@ -542,6 +542,11 @@ export interface components {
              * @example 2026-03-17T11:04:52Z
              */
             read_at?: string | null;
+            /**
+             * @description What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (switched off, or dropped by its quiet-hours mode; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours)
+             * @example delivered
+             */
+            delivery_state?: string | null;
         };
         /** @description Mark feed rows read. Send exactly one of ``ids`` or ``all``. */
         FeedReadRequest: {
@@ -703,10 +708,43 @@ export interface components {
              * @example false
              */
             preferences: boolean;
+            /**
+             * @description feed/ also lists muted, held and summarized pushes, each item with delivery_state (FEED_INCLUDE_UNDELIVERED)
+             * @example false
+             */
+            feed_undelivered: boolean;
+            /**
+             * @description How pushes held by quiet hours go out when the window ends (QUIET_HOURS_RELEASE) — digest (one push for the held inbox items, the rest one by one), summary (one push for all of them; each feed item reads summarized), each (one by one)
+             * @example digest
+             */
+            quiet_hours_release: string;
+            /**
+             * @description Notification types whose quiet-hours mode the caller may choose in preferences/; empty when there is none, or preferences/ is not mounted
+             * @example [
+             *       "call.incoming"
+             *     ]
+             */
+            quiet_hours_choice: string[];
+            /**
+             * @description Whether the push provider can take a sent notification back from a device
+             * @example true
+             */
+            push_cancel: boolean;
         };
-        /** @enum {unknown} */
+        /**
+         * @description The explicit null of a nullable enumerated field.
+         * @enum {unknown}
+         */
         NullEnum: null;
+        /**
+         * @description Paging direction from an anchor: `next` the items after it, `prev` the items before it, `center` a page around it.
+         * @default next
+         * @enum {string}
+         */
+        PageDirectionEnum: "next" | "prev" | "center";
+        /** @description One page of the list: its rows plus the anchors, flags and counts that move to the neighbouring pages. */
         PaginatedFeedItemResponseList: {
+            /** @description The rows of this page, in the order of the list. */
             items: components["schemas"]["FeedItemResponse"][];
             /**
              * @description Anchor value for next page. Opaque string; pass it back as `anchor` unchanged.
@@ -739,7 +777,9 @@ export interface components {
              */
             unread_count: number;
         };
+        /** @description One page of the list: its rows plus the anchors, flags and counts that move to the neighbouring pages. */
         PaginatedInboxItemResponseList: {
+            /** @description The rows of this page, in the order of the list. */
             items: components["schemas"]["InboxItemResponse"][];
             /**
              * @description Anchor value for next page. Opaque string; pass it back as `anchor` unchanged.
@@ -783,11 +823,11 @@ export interface components {
              * @example ws:8f14e45f
              */
             scope_key?: string | null;
+            /** @description Quiet-hours modes to set; the others stay */
+            quiet_hours_modes?: components["schemas"]["QuietHoursModeRequest"][];
         };
         /**
-         * @description * `granted` - granted
-         *     * `denied` - denied
-         *     * `unknown` - unknown
+         * @description The installation's notification permission as last reported by the device. `granted`: the OS or browser lets the app show notifications (iOS provisional counts as granted). `denied`: the person or the OS refused. `unknown`: not asked yet, or cannot be determined.
          * @enum {string}
          */
         PermissionEnum: "granted" | "denied" | "unknown";
@@ -845,13 +885,55 @@ export interface components {
              * @example ws:8f14e45f
              */
             scope_key?: string | null;
+            /**
+             * @description One item per type whose quiet-hours mode the caller may choose; absent when there is none
+             * @example [
+             *       {
+             *         "notification_type": "call.incoming",
+             *         "mode": "silent",
+             *         "default": "silent"
+             *       }
+             *     ]
+             */
+            quiet_hours_modes?: components["schemas"]["QuietHoursModeItem"][] | null;
+        };
+        /** @description What the quiet-hours window does to one notification type. */
+        QuietHoursModeItem: {
+            /**
+             * @description Notification type
+             * @example call.incoming
+             */
+            notification_type: string;
+            /**
+             * @description The mode in force — notify (as usual), silent (delivered without sound), off (not delivered; the inbox keeps it) or hold (sent when the window ends; only as a default)
+             * @example silent
+             */
+            mode: string;
+            /**
+             * @description The mode without the caller's choice
+             * @example silent
+             */
+            default: string;
+        };
+        /** @description Choose what the quiet-hours window does to one notification type. */
+        QuietHoursModeRequest: {
+            /**
+             * @description A type listed in quiet_hours_modes
+             * @example call.incoming
+             */
+            notification_type: string;
+            /**
+             * @description notify, silent or off; null returns to the default
+             * @example off
+             */
+            mode?: string | null;
         };
         /**
          * @description The caller's quiet-hours window.
          *
          *     During it, ordinary pushes and SMS are held and sent when it ends (several
          *     held pushes arrive as one summary); the inbox fills as usual; critical
-         *     notifications are not held.
+         *     notifications are not held. A type may behave otherwise: quiet_hours_modes.
          */
         QuietHoursSetting: {
             /**
@@ -1005,6 +1087,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The device token to remove (URL-encoded). */
                 token: string;
             };
             cookie?: never;
@@ -1041,6 +1124,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The device registration id, as listed by the devices list. */
                 device_id: number;
             };
             cookie?: never;
@@ -1125,8 +1209,8 @@ export interface operations {
             query?: {
                 /** @description Opaque anchor from a previous page's next_anchor or prev_anchor (exclusive) */
                 anchor?: string;
-                /** @description Pagination direction */
-                direction?: "next" | "prev" | "center";
+                /** @description Which way to page from `anchor`: `next` returns the items after it (older ones, the list is newest first), `prev` the items before it (newer ones), `center` a page around it. Without an anchor the list starts at its newest item. */
+                direction?: components["schemas"]["PageDirectionEnum"];
                 /** @description Number of items (default 20, max 50) */
                 limit?: number;
             };
@@ -1186,8 +1270,8 @@ export interface operations {
                 anchor?: string;
                 /** @description Only this category. */
                 category?: string;
-                /** @description Pagination direction */
-                direction?: "next" | "prev" | "center";
+                /** @description Which way to page from `anchor`: `next` returns the items after it (older ones, the list is newest first), `prev` the items before it (newer ones), `center` a page around it. Without an anchor the list starts at its newest item. */
+                direction?: components["schemas"]["PageDirectionEnum"];
                 /** @description Number of items (default 20, max 50) */
                 limit?: number;
                 /** @description Only this scope. */

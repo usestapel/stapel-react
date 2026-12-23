@@ -4,7 +4,7 @@
   "version": "0.15.0",
   "backend": {
     "module": "stapel-notifications",
-    "contract": ">=0.35 <0.36"
+    "contract": ">=0.37 <0.38"
   },
   "layers": [
     "api",
@@ -348,6 +348,13 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.invalid_quiet_hours_mode": {
+      "status": 400,
+      "params": [
+        "type"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.invalid_timezone": {
       "status": 400,
       "params": [
@@ -678,6 +685,7 @@
     "error.400.invalid_locale",
     "error.400.invalid_platform",
     "error.400.invalid_quiet_hours",
+    "error.400.invalid_quiet_hours_mode",
     "error.400.invalid_timezone",
     "error.400.notification_category_mandatory",
     "error.400.read_target_required",

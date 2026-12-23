@@ -1,6 +1,6 @@
 # @stapel/video-react 0.4.1
 
-Headless React flow pair for stapel-video (contract >=0.14 <0.15) — business + state, zero visual opinion.
+Headless React flow pair for stapel-video (contract >=0.16 <0.17) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -28,6 +28,7 @@ Paths are relative to `/video/api/v1/`.
 - video_api_v1_calls_hangup_create: POST /calls/{call_id}/hangup
 - video_api_v1_calls_retrieve: GET /calls/{call_id}
 - video_api_v1_calls_token_create: POST /calls/{call_id}/token
+- video_api_v1_media_admission_retrieve: GET /media/admission
 - video_api_v1_rooms_create: POST /rooms
 - video_api_v1_rooms_join_create: POST /rooms/{join_code}/join
 - video_api_v1_rooms_lobby_admit_create: POST /rooms/{join_code}/lobby/admit
@@ -51,7 +52,7 @@ Paths are relative to `/video/api/v1/`.
 - useIncomingCall() → { readonly call: CallResponse | undefined; readonly peerId:…
 
 ## Errors (render t(code, params); UX from remediation)
-58 keys (full catalog: manifest.json §errors). By remediation: fix_input 23 · retry 22 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+63 keys (full catalog: manifest.json §errors). By remediation: fix_input 26 · retry 23 · verify 5 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
