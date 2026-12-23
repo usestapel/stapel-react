@@ -1,6 +1,6 @@
 # @stapel/tasks-react 0.2.0
 
-Headless React flow pair for stapel-tasks (contract >=0.4 <0.5) — business + state, zero visual opinion.
+Headless React flow pair for stapel-tasks (contract >=0.5 <0.6) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -48,25 +48,25 @@ Paths are relative to `/tasks/api/v1/`.
 - tasks_api_v1_tasks_retrieve: GET /tasks/{task_id}
 
 ## Query hooks (server state; keys come only from the key factory)
-- useAddChecklistItem (mutation) → addChecklistItem : UseMutationResult<ChecklistItem, StapelApiError, string>
-- useAddColumn (mutation) → addColumn : UseMutationResult<Column, StapelApiError, ColumnCreateBody>
-- useAddComment (mutation) → addComment : UseMutationResult<Comment, StapelApiError, string>
-- useArchiveBoard (mutation) → archiveBoard : UseMutationResult< ArchivedResponse, StapelApiError, string >
-- useArchiveTask (mutation) → archiveTask : UseMutationResult<ArchivedResponse, StapelApiError, undefined>
-- useAssign (mutation) → assign : UseMutationResult<Task, StapelApiError, readonly string[]>
+- useAddChecklistItem (mutation) → addChecklistItem : UseMutationResult< ChecklistItem, StapelApiError, Write<ChecklistItemVariables> >
+- useAddColumn (mutation) → addColumn : UseMutationResult< Column, StapelApiError, Write<AddColumnVariables> >
+- useAddComment (mutation) → addComment : UseMutationResult< Comment, StapelApiError, Write<CommentVariables> >
+- useArchiveBoard (mutation) → archiveBoard : UseMutationResult< ArchivedResponse, StapelApiError, Write<string> >
+- useArchiveTask (mutation) → archiveTask : UseMutationResult< ArchivedResponse, StapelApiError, Write<CardVariables> >
+- useAssign (mutation) → assign : UseMutationResult< Task, StapelApiError, Write<AssignVariables> >
 - useBoardCardsQuery (query) → boardCards : UseQueryResult<BoardCards, StapelApiError>
 - useBoardQuery (query) → board : UseQueryResult<Board, StapelApiError>
 - useBoardsQuery (query) → boards : UseQueryResult< readonly Board[], StapelApiError >
 - useChecklistQuery (query) → checklist : UseQueryResult<readonly ChecklistItem[], StapelApiError>
 - useCommentsQuery (query) → comments : UseQueryResult<readonly Comment[], StapelApiError>
-- useCreateBoard (mutation) → createBoard : UseMutationResult< Board, StapelApiError, BoardCreateBody >
-- useCreateTaskMutation (mutation) → createTask : UseMutationResult<Task, StapelApiError, TaskCreateBody>
-- useMoveTask (mutation) → moveTask : UseMutationResult< MoveResponse, StapelApiError, MoveVariables >
-- useReorderColumns (mutation) → reorderColumns : UseMutationResult<readonly Column[], StapelApiError, readonly string[]>
-- useSetChecklistState (mutation) → setChecklistState : UseMutationResult<ChecklistItem, StapelApiError, ChecklistStateVariables>
+- useCreateBoard (mutation) → createBoard : UseMutationResult< Board, StapelApiError, Write<BoardCreateBody> >
+- useCreateTaskMutation (mutation) → createTask : UseMutationResult< Task, StapelApiError, Write<CreateTaskVariables> >
+- useMoveTask (mutation) → moveTask : UseMutationResult< MoveResponse, StapelApiError, Write<MoveVariables> >
+- useReorderColumns (mutation) → reorderColumns : UseMutationResult< readonly Column[], StapelApiError, Write<ReorderColumnsVariables> >
+- useSetChecklistState (mutation) → setChecklistState : UseMutationResult< ChecklistItem, StapelApiError, Write<ChecklistStateVariables> >
 - useTaskQuery (query) → task : UseQueryResult<Task, StapelApiError>
-- useUpdateBoard (mutation) → updateBoard : UseMutationResult<Board, StapelApiError, BoardUpdateBody>
-- useUpdateTask (mutation) → updateTask : UseMutationResult<Task, StapelApiError, TaskUpdateBody>
+- useUpdateBoard (mutation) → updateBoard : UseMutationResult< Board, StapelApiError, Write<UpdateBoardVariables> >
+- useUpdateTask (mutation) → updateTask : UseMutationResult< Task, StapelApiError, Write<UpdateTaskVariables> >
 - useVocabularyQuery (query) → presets : UseQueryResult< BoardVocabulary, StapelApiError >
 
 ## Other hooks (call shape; a REQUIRED option missing is a type error)
@@ -76,7 +76,7 @@ Paths are relative to `/tasks/api/v1/`.
 - useCreateTask(boardId: string | undefined, initialColumn?: string) → CreateTaskBag
 
 ## Errors (render t(code, params); UX from remediation)
-70 keys (full catalog: manifest.json §errors). By remediation: fix_input 37 · retry 20 · verify 5 · wait_and_retry 5 · contact_support 2 · reauthenticate 1.
+72 keys (full catalog: manifest.json §errors). By remediation: fix_input 38 · retry 20 · verify 5 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.description_too_long [400] → fix_input {max_length}
 - error.400.description_too_short [400] → fix_input {min_length}

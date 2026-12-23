@@ -100,7 +100,9 @@ export const tasksI18nBundleEs: I18nDictionary = {
   "tasks.task.descriptionPlaceholder": "¿Qué hay que hacer?",
   "tasks.task.column": "Columna",
   "tasks.task.priority": "Prioridad",
-  "tasks.task.priorityNone": "Ninguna",
+  "tasks.task.priorityNone": "Sin prioridad",
+  "tasks.task.priorityClear": "Quitar la prioridad",
+  "tasks.task.dueClear": "Quitar la fecha límite",
   "tasks.task.due": "Fecha límite",
   "tasks.task.assignees": "Responsables",
   "tasks.task.assigneesReadOnly":

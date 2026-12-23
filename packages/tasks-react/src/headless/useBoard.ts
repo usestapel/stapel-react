@@ -55,7 +55,7 @@ import {
   orderedColumns,
 } from "../model/board.js";
 import type { BoardMap } from "../model/board.js";
-import { useTasksAnalytics } from "../model/context.js";
+import { useTasksAnalytics, useTasksRuntime } from "../model/context.js";
 import {
   initialMoveState,
   keepsOptimisticPlacement,
@@ -69,6 +69,7 @@ import {
   useMoveTask,
   useReorderColumns,
 } from "../model/queries.js";
+import { useWrite } from "../model/write.js";
 
 export interface BoardFilters {
   readonly column?: string;
@@ -121,7 +122,13 @@ export function useBoard(
   boardId: string | undefined,
   initialFilters: BoardFilters = {}
 ): BoardBag {
-  const [filters, setFiltersState] = useState<BoardFilters>(initialFilters);
+  const { scopeKey } = useTasksRuntime();
+  // Filters name a workspace's people and columns: another one starts over.
+  const [held, setHeld] = useState({ scopeKey, filters: initialFilters });
+  if (held.scopeKey !== scopeKey) {
+    setHeld({ scopeKey, filters: initialFilters });
+  }
+  const filters = held.scopeKey === scopeKey ? held.filters : initialFilters;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [deferredIds, setDeferredIds] = useState<ReadonlySet<string>>(
     () => new Set<string>()
@@ -147,8 +154,9 @@ export function useBoard(
   const boardQuery = useBoardQuery(boardId);
   const cardsQuery = useBoardCardsQuery(boardId, serverFilters);
   const moveMutation = useMoveTask();
-  const addColumnMutation = useAddColumn(boardId ?? "");
-  const reorderMutation = useReorderColumns(boardId ?? "");
+  const addColumnMutation = useAddColumn();
+  const reorderMutation = useReorderColumns();
+  const write = useWrite();
 
   const payload = cardsQuery.data;
   /** The board as the SERVER last described it — the rollback target. */
@@ -190,10 +198,10 @@ export function useBoard(
   payloadRef.current = payload;
 
   const setFilters = useCallback((next: BoardFilters) => {
-    setFiltersState(next);
+    setHeld((was) => ({ ...was, filters: next }));
   }, []);
   const clearFilters = useCallback(() => {
-    setFiltersState({});
+    setHeld((was) => ({ ...was, filters: {} }));
   }, []);
 
   const beginDrag = useCallback((taskId: string) => {
@@ -229,11 +237,9 @@ export function useBoard(
         map: applyMove(current, taskId, toColumn, index, category),
       });
       try {
-        const answer = await moveMutation.mutateAsync({
-          taskId,
-          toColumn,
-          index,
-        });
+        const answer = await moveMutation.mutateAsync(
+          write({ taskId, toColumn, index })
+        );
         // `result` is a bare string on the wire (`MoveResponse.result`); a
         // value outside the vocabulary is treated as a refusal rather than
         // trusted into the union — an unknown answer must not keep a card
@@ -261,21 +267,25 @@ export function useBoard(
         return "failed";
       }
     },
-    [analytics, cardsQuery, moveMutation]
+    [analytics, cardsQuery, moveMutation, write]
   );
 
   const runAddColumn = useCallback(
     async (body: ColumnCreateBody): Promise<void> => {
-      await addColumnMutation.mutateAsync(body);
+      await addColumnMutation.mutateAsync(
+        write({ boardId: boardId ?? "", body })
+      );
     },
-    [addColumnMutation]
+    [addColumnMutation, boardId, write]
   );
 
   const reorderColumns = useCallback(
     async (keys: readonly string[]): Promise<void> => {
-      await reorderMutation.mutateAsync(keys);
+      await reorderMutation.mutateAsync(
+        write({ boardId: boardId ?? "", keys })
+      );
     },
-    [reorderMutation]
+    [boardId, reorderMutation, write]
   );
 
   const refetch = useCallback(() => {

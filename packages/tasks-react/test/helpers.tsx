@@ -85,11 +85,19 @@ export function setViewport(width: number): void {
   window.dispatchEvent(new Event("resize"));
 }
 
+export function testQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+}
+
 export function Harness(props: {
   children: ReactNode;
   locale?: string;
   fetch?: typeof globalThis.fetch;
   runtime?: Partial<CreateTasksRuntimeOptions>;
+  /** Pass one to keep the cache across renders and remounts. */
+  queryClient?: QueryClient;
 }): ReactElement {
   const locale = props.locale ?? "en";
   const engine = createI18n({ locale });
@@ -101,9 +109,7 @@ export function Harness(props: {
     fetch: props.fetch ?? routedFetch({}),
     ...props.runtime,
   });
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const queryClient = props.queryClient ?? testQueryClient();
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={engine}>

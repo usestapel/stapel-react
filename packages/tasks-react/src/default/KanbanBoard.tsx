@@ -63,7 +63,9 @@ import { useCreateTask } from "../headless/useCreateTask.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
 import type { BoardMap } from "../model/board.js";
 import { useTasksRuntime } from "../model/context.js";
+import { HoldThreadsContext } from "../model/holdThreads.js";
 import { outcomeOf } from "../model/move.js";
+import { useOpenTask } from "./useOpenTask.js";
 import { ColumnManager } from "./ColumnManager.js";
 import { FiltersBar } from "./FiltersBar.js";
 import { Notice } from "./Notice.js";
@@ -87,6 +89,15 @@ export interface KanbanBoardProps extends ThemeModeProp {
    * rendering an empty frame.
    */
   readonly boardId?: string;
+  /**
+   * Controls which card is open, e.g. from the URL: an id, or `null` for none.
+   * Omit to let the board keep it. A card that is not on this board, does not
+   * exist or may not be read is closed and reported as
+   * `onOpenTaskChange(null)`.
+   */
+  readonly openTaskId?: string | null;
+  /** Fires when a card is opened or closed, controlled or not. */
+  readonly onOpenTaskChange?: (taskId: string | null) => void;
   readonly "data-testid"?: string;
 }
 
@@ -96,7 +107,11 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
   const breakpoint = useBreakpoint();
   const phone = breakpoint === "phone";
   const bag = useBoard(props.boardId);
-  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [openTaskId, setOpenTaskId, holdThreads, openCardId] = useOpenTask(
+    props.boardId,
+    props.openTaskId,
+    props.onOpenTaskChange
+  );
   const [managingColumns, setManagingColumns] = useState(false);
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
   const now = Date.now();
@@ -204,15 +219,18 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
               ready: (board) => board.name,
             })}
           </Typography.Title>
-          <Button
-            onClick={() => {
-              setManagingColumns(true);
-            }}
-            data-analytics="none"
-            data-analytics-reason="opens the column manager; its own writes are board reads, not funnel steps"
-          >
-            {t(TASKS_I18N_KEYS.boardManageColumns)}
-          </Button>
+          {runtime.canManageBoards ? (
+            <Button
+              onClick={() => {
+                setManagingColumns(true);
+              }}
+              data-testid="tasks-board-manage-columns"
+              data-analytics="none"
+              data-analytics-reason="opens the column manager; its own writes are board reads, not funnel steps"
+            >
+              {t(TASKS_I18N_KEYS.boardManageColumns)}
+            </Button>
+          ) : null}
         </Flex>
 
         <FiltersBar
@@ -310,24 +328,26 @@ export function KanbanBoard(props: KanbanBoardProps): ReactElement {
         </LoadBoundary>
       </Flex>
 
-      <TaskSheet
-        open={openTaskId !== null}
-        {...(openTaskId !== null ? { taskId: openTaskId } : {})}
-        onClose={() => {
-          setOpenTaskId(null);
-        }}
-        columns={columns}
-        onColumnChange={(columnKey) => {
-          const id = openTaskId;
-          if (id === null) return;
-          const size = (cards?.get(columnKey) ?? []).length;
-          void bag.move(id, columnKey, size);
-        }}
-        {...(props.mode !== undefined ? { mode: props.mode } : {})}
-      />
+      <HoldThreadsContext.Provider value={holdThreads}>
+        <TaskSheet
+          open={openTaskId !== null}
+          {...(openTaskId !== null ? { taskId: openTaskId } : {})}
+          onClose={() => {
+            setOpenTaskId(null);
+          }}
+          columns={columns}
+          onColumnChange={(columnKey) => {
+            const id = openCardId;
+            if (id === null) return;
+            const size = (cards?.get(columnKey) ?? []).length;
+            void bag.move(id, columnKey, size);
+          }}
+          {...(props.mode !== undefined ? { mode: props.mode } : {})}
+        />
+      </HoldThreadsContext.Provider>
 
       <SkinDialog
-        open={managingColumns}
+        open={runtime.canManageBoards && managingColumns}
         onClose={() => {
           setManagingColumns(false);
         }}

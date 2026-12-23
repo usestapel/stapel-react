@@ -67,6 +67,39 @@ drives the whole table with and without React.
 | `renderFeatures` (TaskSheet) | `@stapel/attributes-react` editors | a named `SlotPlaceholder`, only when the board HAS `feature_defs` |
 | `onOpenBoard` (BoardsPane) | the container's router | the Open control states that navigation is not wired |
 
+Runtime options that are facts about the person rather than seams:
+`canManageBoards` (default `true`; `false` hides Create board, Archive and
+Manage columns in the skin), `scopeKey` (the workspace) and `scopeHeader` (the
+header that carries it, default `X-Workspace-Id`; `null` sends none). A
+non-null scope is the last element of every query key but `presets`, so
+`tasksQueryKeys.task(id)` is still the prefix that invalidates every
+workspace's copy. A UUID board id is lower-cased at the read key. A card or
+filters chosen on screen are dropped when the scope changes.
+
+Every mutation is sent by the runtime it was made under, however late: queued
+behind another write of the card, or paused offline while the host switches
+workspace. Its variables are plain data, so core can persist a paused one; one
+restored after a reload has no function to run and is not sent. Card-write
+queues are per workspace. Core persists the whole `QueryClient`, so clear it
+(`purgePersistedCache`) on a user switch if another user's pending writes must
+not be carried into the next record.
+
+## Card writes
+
+`PATCH tasks/{id}` and `assign` of one card go out one at a time, in the order
+they were made (`model/cardWrites.ts`): both answer the whole row, so answers
+that overtake each other would leave an older card on screen. Writes of
+different cards do not wait for each other.
+
+Each fetch attempt of those two requests has its own time limit
+(`writeTimeoutMs` of `createTasksRuntime`, 30 s by default), so one hung request
+cannot hold the queue. The time a person takes over a step-up confirmation or a
+token refresh is not counted; nor is it bounded, so a `getToken` or
+`onAuthRefresh` that never settles still holds the queue. A timed-out write is an ordinary refusal under its
+field; the server may still have applied it, so the card is re-read once nothing
+is queued. `useTask().savingFields` names what is sent or waiting, and the sheet
+says "Saving…" under those fields. Closing the tab drops writes still queued.
+
 ## The comment box keymap (package contract)
 
 `TaskSheet`'s comment box follows `@stapel/core/dom`'s composer keymap
@@ -90,6 +123,5 @@ the rule in every locale.
 
 ## Verification
 
-`pnpm turbo run lint test build size --filter=@stapel/tasks-react` — 95 tests,
-0 lint findings. `node scripts/gen-demos.mjs --strict` covers all five skin
+`pnpm turbo run lint test build size --filter=@stapel/tasks-react`. `node scripts/gen-demos.mjs --strict` covers all five skin
 components with a phone variant each.

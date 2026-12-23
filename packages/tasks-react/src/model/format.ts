@@ -40,3 +40,11 @@ export function shortId(id: string): string {
 export function idInitials(id: string): string {
   return shortId(id).slice(0, 2).toUpperCase();
 }
+
+/** A UUID in the server's lower-case spelling, so an id typed into a URL and
+ * one the server answered with name the same cache entry. */
+export function canonicalId(id: string): string {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    ? id.toLowerCase()
+    : id;
+}

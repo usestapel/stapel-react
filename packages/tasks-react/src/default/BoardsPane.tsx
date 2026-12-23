@@ -29,6 +29,7 @@ import {
 import { actionAvailable, actionBlocked } from "@stapel/core";
 import { useBoards } from "../headless/useBoards.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
+import { useTasksRuntime } from "../model/context.js";
 import { BoardCreateSheet } from "./BoardCreateSheet.js";
 import type { ThemeModeProp } from "./types.js";
 
@@ -46,6 +47,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
   const t = useT();
   const format = useFormat();
   const bag = useBoards();
+  const { canManageBoards } = useTasksRuntime();
   const [creating, setCreating] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
 
@@ -61,7 +63,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
     [props]
   );
 
-  const createButton = (
+  const createButton = canManageBoards ? (
     <GatedButton
       gate={bag.create}
       type="primary"
@@ -74,7 +76,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
     >
       {t(TASKS_I18N_KEYS.boardsCreate)}
     </GatedButton>
-  );
+  ) : null;
 
   return (
     <SkinTheme
@@ -104,7 +106,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
             <EmptyState
               title={t(TASKS_I18N_KEYS.boardsEmpty)}
               hint={t(TASKS_I18N_KEYS.boardsEmptyHint)}
-              action={createButton}
+              {...(createButton !== null ? { action: createButton } : {})}
               testId="tasks-boards-empty"
             />
           }
@@ -158,16 +160,19 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
                       {/* Archiving is reversible and is not the row's headline
                           action, so it is a neutral control beside the primary
                           one rather than a red button of equal weight. */}
-                      <Button
-                        size="small"
-                        onClick={() => {
-                          setArchivingId(board.id);
-                        }}
-                        data-analytics="none"
-                        data-analytics-reason="opens the archive confirm; the archive itself is a board-list refetch"
-                      >
-                        {t(TASKS_I18N_KEYS.boardsArchive)}
-                      </Button>
+                      {canManageBoards ? (
+                        <Button
+                          size="small"
+                          data-testid={`tasks-board-archive-${board.id}`}
+                          onClick={() => {
+                            setArchivingId(board.id);
+                          }}
+                          data-analytics="none"
+                          data-analytics-reason="opens the archive confirm; the archive itself is a board-list refetch"
+                        >
+                          {t(TASKS_I18N_KEYS.boardsArchive)}
+                        </Button>
+                      ) : null}
                     </Flex>
                   </Flex>
                 </List.Item>
@@ -178,7 +183,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
       </Flex>
 
       <SkinConfirm
-        open={archivingId !== null}
+        open={canManageBoards && archivingId !== null}
         danger
         title={t(TASKS_I18N_KEYS.boardsArchiveQuestion)}
         body={t(TASKS_I18N_KEYS.boardsArchiveBody)}
@@ -198,7 +203,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
       />
 
       <BoardCreateSheet
-        open={creating}
+        open={canManageBoards && creating}
         onClose={() => {
           setCreating(false);
         }}

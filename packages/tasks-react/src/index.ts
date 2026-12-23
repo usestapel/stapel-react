@@ -137,7 +137,12 @@ export type { BoardsBag } from "./headless/useBoards.js";
 export { useBoard } from "./headless/useBoard.js";
 export type { BoardBag, BoardFilters } from "./headless/useBoard.js";
 export { useTask } from "./headless/useTask.js";
-export type { TaskBag, EditableField } from "./headless/useTask.js";
+export type {
+  TaskBag,
+  EditableField,
+  TaskFieldName,
+  TaskFieldErrors,
+} from "./headless/useTask.js";
 export { useCreateTask } from "./headless/useCreateTask.js";
 export type { CreateTaskBag } from "./headless/useCreateTask.js";
 export { BoardView } from "./headless/BoardView.js";

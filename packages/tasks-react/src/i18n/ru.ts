@@ -101,6 +101,8 @@ export const tasksI18nBundleRu: I18nDictionary = {
   "tasks.task.column": "Колонка",
   "tasks.task.priority": "Приоритет",
   "tasks.task.priorityNone": "Без приоритета",
+  "tasks.task.priorityClear": "Убрать приоритет",
+  "tasks.task.dueClear": "Убрать срок",
   "tasks.task.due": "Срок",
   "tasks.task.assignees": "Исполнители",
   "tasks.task.assigneesReadOnly":

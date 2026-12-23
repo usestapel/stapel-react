@@ -181,6 +181,7 @@ describe("<TaskSheet> — save on blur, per field", () => {
     renderSheet(sent);
     const due = await screen.findByTestId("tasks-task-due");
     fireEvent.change(due, { target: { value: "" } });
+    fireEvent.blur(due);
     await waitFor(() => {
       expect(sent).toHaveLength(1);
     });

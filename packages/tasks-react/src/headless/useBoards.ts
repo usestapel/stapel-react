@@ -24,6 +24,7 @@ import {
   useBoardsQuery,
   useCreateBoard,
 } from "../model/queries.js";
+import { useWrite } from "../model/write.js";
 
 export interface BoardsBag {
   readonly boards: LoadState<readonly Board[]>;
@@ -45,24 +46,25 @@ export function useBoards(): BoardsBag {
   const analytics = useTasksAnalytics();
   const createMutation = useCreateBoard();
   const archiveMutation = useArchiveBoard();
+  const write = useWrite();
   const boards = loadStateFromQuery(query);
 
   const runCreate = useCallback(
     async (body: BoardCreateBody): Promise<Board> => {
-      const board = await createMutation.mutateAsync(body);
+      const board = await createMutation.mutateAsync(write(body));
       analytics?.track(TASKS_EVENTS.boardCreated, {
         preset: body.preset ?? "simple",
       });
       return board;
     },
-    [analytics, createMutation]
+    [analytics, createMutation, write]
   );
 
   const archive = useCallback(
     async (boardId: string): Promise<void> => {
-      await archiveMutation.mutateAsync(boardId);
+      await archiveMutation.mutateAsync(write(boardId));
     },
-    [archiveMutation]
+    [archiveMutation, write]
   );
 
   const refetch = useCallback(() => {

@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "backend": {
     "module": "stapel-tasks",
-    "contract": ">=0.4 <0.5"
+    "contract": ">=0.5 <0.6"
   },
   "layers": [
     "api",
@@ -366,12 +366,14 @@
         [
           "tasks",
           "checklist",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ],
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -386,7 +388,8 @@
         [
           "tasks",
           "comments",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -401,7 +404,8 @@
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -412,7 +416,8 @@
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -423,6 +428,7 @@
         "tasks",
         "cards",
         "{boardId}",
+        "{…}",
         "{…}"
       ]
     },
@@ -432,7 +438,8 @@
       "queryKey": [
         "tasks",
         "board",
-        "{boardId}"
+        "{boardId}",
+        "{…}"
       ]
     },
     "useBoardsQuery": {
@@ -440,7 +447,8 @@
       "operation": "boards",
       "queryKey": [
         "tasks",
-        "boards"
+        "boards",
+        "{…}"
       ]
     },
     "useChecklistQuery": {
@@ -449,7 +457,8 @@
       "queryKey": [
         "tasks",
         "checklist",
-        "{taskId}"
+        "{taskId}",
+        "{…}"
       ]
     },
     "useCommentsQuery": {
@@ -458,7 +467,8 @@
       "queryKey": [
         "tasks",
         "comments",
-        "{taskId}"
+        "{taskId}",
+        "{…}"
       ]
     },
     "useCreateBoard": {
@@ -484,12 +494,14 @@
         [
           "tasks",
           "checklist",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ],
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -499,7 +511,8 @@
       "queryKey": [
         "tasks",
         "task",
-        "{taskId}"
+        "{taskId}",
+        "{…}"
       ]
     },
     "useUpdateBoard": {
@@ -513,7 +526,8 @@
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -717,6 +731,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.tasks_invalid_assignees": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.tasks_invalid_checklist_state": {
       "status": 400,
       "params": [],
@@ -779,6 +798,11 @@
       "status": 402,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -1052,6 +1076,7 @@
     "error.400.field.required",
     "error.400.field.unique",
     "error.400.invalid_ad_id",
+    "error.400.tasks_invalid_assignees",
     "error.400.tasks_invalid_checklist_state",
     "error.400.tasks_invalid_column",
     "error.400.tasks_invalid_feature_defs",
@@ -1064,6 +1089,7 @@
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.tasks_forbidden",
@@ -1232,9 +1258,11 @@
     "tasks.task.description",
     "tasks.task.descriptionPlaceholder",
     "tasks.task.due",
+    "tasks.task.dueClear",
     "tasks.task.features",
     "tasks.task.loading",
     "tasks.task.priority",
+    "tasks.task.priorityClear",
     "tasks.task.priorityNone",
     "tasks.task.save",
     "tasks.task.saving",
@@ -1357,6 +1385,8 @@
       "TaskBag",
       "TaskCreateBody",
       "TaskFeedParams",
+      "TaskFieldErrors",
+      "TaskFieldName",
       "TaskMoveBody",
       "TaskPage",
       "TaskUpdateBody",

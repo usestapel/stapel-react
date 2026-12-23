@@ -570,7 +570,11 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** @description Patch a card (only provided fields change). */
+        /**
+         * @description Patch a card (only provided fields change).
+         *
+         *     Send ``priority`` or ``due_at`` as ``null`` to clear it.
+         */
         PatchedTaskUpdateRequest: {
             /** @description New title */
             title?: string | null;

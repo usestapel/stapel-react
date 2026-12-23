@@ -83,6 +83,52 @@ also drop targets — not five desktop columns squeezed into 390px.
 Both surfaces are also nav entries (`tasks.boards`, `tasks.board`), so a
 scaffolded container mounts them without wiring.
 
+### Who manages boards, which workspace, which card
+
+```tsx
+const runtime = createTasksRuntime({
+  baseUrl: "/tasks/api/v1/",
+  scopeKey: workspaceId,            // one runtime per workspace (memoize it)
+  canManageBoards: isWorkspaceAdmin // false hides create / archive / columns
+});
+
+// the open card lives in the URL
+<KanbanBoard
+  boardId={boardId}
+  openTaskId={searchParams.get("task")}
+  onOpenTaskChange={(taskId) => setTaskParam(taskId)}
+/>
+```
+
+`scopeKey` is sent as `X-Workspace-Id`, the header stapel-workspaces reads the
+active workspace from. It goes on every request, because a workspace-aware
+provider filters each board and card read by it, and it ends every query key
+but the vocabulary's, so one workspace's cache is never painted under another.
+A cross-origin host has to allow the header in CORS. A write made offline is
+sent to the workspace it was made in; one that only survived a reload is not
+sent.
+
+**Do not render the pane until the workspace id is known.** Only `undefined`
+means "no scope"; a blank string (`workspace?.id ?? ""`), `null`, or anything
+with control or non-ASCII characters makes `createTasksRuntime` throw rather
+than list or create in a fallback workspace.
+
+A provider that reads something else gets `scopeHeader: "X-Your-Header"`, or
+`scopeHeader: null` (cache partition only) with the header set through core's
+`defaultHeaders`. A `defaultHeaders` entry with the same name as `scopeHeader`,
+in any letter case, is replaced. A `scopeHeader` that is not an HTTP header
+name throws too.
+
+`canManageBoards` only hides controls; the backend is what refuses. Both
+default to what the pair did without them.
+
+With `openTaskId` the board is controlled: it reports every open and close and
+changes nothing until the prop does. A card that is not on this board, does not
+exist or may not be read is closed and reported as `null`.
+
+Switching `openTaskId` from one card to another discards a title or description
+typed and not yet blurred: those two are saved on blur only.
+
 ## Headless
 
 ```tsx

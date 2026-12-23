@@ -17,6 +17,6 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["src", "demo"],
+  "include": ["src", "demo", "test/**/*.test-d.ts"],
   "exclude": ["demo/generated"]
 }

@@ -105,7 +105,11 @@ export interface TasksApi {
 
   task(taskId: string, options?: RequestExtras): Promise<Task>;
 
-  updateTask(taskId: string, body: TaskUpdateBody): Promise<Task>;
+  updateTask(
+    taskId: string,
+    body: TaskUpdateBody,
+    options?: RequestExtras
+  ): Promise<Task>;
 
   archiveTask(taskId: string): Promise<ArchivedResponse>;
 
@@ -121,7 +125,11 @@ export interface TasksApi {
   ): Promise<MoveResponse>;
 
   /** Replace the assignee set. A full replace, not a delta. */
-  assign(taskId: string, assigneeIds: readonly string[]): Promise<Task>;
+  assign(
+    taskId: string,
+    assigneeIds: readonly string[],
+    options?: RequestExtras
+  ): Promise<Task>;
 
   // ── comments & checklist ─────────────────────────────────────────────────
 
@@ -146,7 +154,7 @@ export interface TasksApi {
   ): Promise<ChecklistItem>;
 }
 
-/** Per-call extras every read accepts (TanStack hands the query's signal in). */
+/** Per-call extras: reads get the query's signal, card writes their deadline. */
 export interface RequestExtras {
   readonly signal?: AbortSignal;
 }
@@ -242,7 +250,8 @@ export function createTasksApi(client: StapelClient): TasksApi {
     task: (taskId, options) =>
       client.get<Task>(`tasks/${taskId}`, readOptions(options)),
 
-    updateTask: (taskId, body) => client.patch<Task>(`tasks/${taskId}`, body),
+    updateTask: (taskId, body, options) =>
+      client.patch<Task>(`tasks/${taskId}`, body, readOptions(options)),
 
     archiveTask: (taskId) =>
       client.delete<ArchivedResponse>(`tasks/${taskId}`),
@@ -260,10 +269,12 @@ export function createTasksApi(client: StapelClient): TasksApi {
       }
     },
 
-    assign: (taskId, assigneeIds) =>
-      client.post<Task>(`tasks/${taskId}/assign`, {
-        assignee_ids: [...assigneeIds],
-      }),
+    assign: (taskId, assigneeIds, options) =>
+      client.post<Task>(
+        `tasks/${taskId}/assign`,
+        { assignee_ids: [...assigneeIds] },
+        readOptions(options)
+      ),
 
     comments: (taskId, options) =>
       client.get<readonly Comment[]>(
