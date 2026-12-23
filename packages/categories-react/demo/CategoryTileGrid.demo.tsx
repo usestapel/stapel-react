@@ -123,13 +123,43 @@ export default defineDemo({
     },
     "card tiles": {
       description:
-        "tileSurface=\"card\" — the filled tile this grid used to draw for everybody, kept for a surface that was designed around it. The default is now \"flat\": no fill and no border at rest (every other variant here), with the same token fill and the same radius arriving on hover and on keyboard focus, where it means «this is the one you are about to open». A dozen filled boxes on a landing outweigh the art inside them, which is the whole finding.",
+        "tileSurface=\"card\" — a filled tile, for a surface designed around one. A fill always comes with an inset, 12px around a regular tile, so the picture never touches the edge. The default is \"flat\": no fill at rest.",
       viewport: "phone",
       step: "ready-card-surface",
       render: () => (
         <CategoriesDemoHarness seed={SEEDED}>
           <CategoryTileGrid
             tileSurface="card"
+            renderIcon={(reference) => <Art reference={reference} />}
+          />
+        </CategoriesDemoHarness>
+      ),
+    },
+    "card compact tiles": {
+      description:
+        "size=\"compact\" with tileSurface=\"card\" — the name first, the picture at the far end of the row, both inside an 8px inset.",
+      viewport: "phone",
+      step: "ready-card-compact",
+      render: () => (
+        <CategoriesDemoHarness seed={SEEDED}>
+          <CategoryTileGrid
+            tileSurface="card"
+            size="compact"
+            renderIcon={(reference) => <Art reference={reference} />}
+          />
+        </CategoriesDemoHarness>
+      ),
+    },
+    "card dense tiles": {
+      description:
+        "density=\"compact\" with tileSurface=\"card\" — the picture over the name, inside an 8px inset; the columns are 8px wider at their floor, so the name keeps the width it has flat.",
+      viewport: "phone",
+      step: "ready-card-dense",
+      render: () => (
+        <CategoriesDemoHarness seed={SEEDED}>
+          <CategoryTileGrid
+            tileSurface="card"
+            density="compact"
             renderIcon={(reference) => <Art reference={reference} />}
           />
         </CategoriesDemoHarness>

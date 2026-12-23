@@ -24,6 +24,12 @@ CompactFlat.parameters = { stapel: {"viewport":"desktop","step":"ready-compact-f
 export const CardTiles = (): ReactElement => renderDemoVariant(demo, "card tiles");
 CardTiles.storyName = "card tiles";
 CardTiles.parameters = { stapel: {"viewport":"phone","step":"ready-card-surface"} };
+export const CardCompactTiles = (): ReactElement => renderDemoVariant(demo, "card compact tiles");
+CardCompactTiles.storyName = "card compact tiles";
+CardCompactTiles.parameters = { stapel: {"viewport":"phone","step":"ready-card-compact"} };
+export const CardDenseTiles = (): ReactElement => renderDemoVariant(demo, "card dense tiles");
+CardDenseTiles.storyName = "card dense tiles";
+CardDenseTiles.parameters = { stapel: {"viewport":"phone","step":"ready-card-dense"} };
 export const ReservedRows = (): ReactElement => renderDemoVariant(demo, "reserved rows");
 ReservedRows.storyName = "reserved rows";
 ReservedRows.parameters = { stapel: {"viewport":"desktop","step":"reserved-rows"} };

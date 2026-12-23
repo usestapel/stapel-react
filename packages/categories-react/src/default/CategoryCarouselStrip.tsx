@@ -20,6 +20,7 @@ import { CATEGORIES_I18N_KEYS } from "../i18n/keys.js";
 import { CategoryLink } from "./CategoryLink.js";
 import type { LinkComponentProp } from "./CategoryLink.js";
 import {
+  CARD_TILE_CLASS,
   CATEGORY_TILE_CLASS,
   CATEGORY_TILE_FLAT_CLASS,
   CATEGORY_TILE_STYLE_HREF,
@@ -101,14 +102,12 @@ export function CategoryCarouselStrip(
       {...(flat ? { style: { color: cssVar("text") } } : {})}
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
     >
-      {/* The tiles' hover and focus fill — `<CategoryTileGrid>`'s own rule set,
-          not a second copy of it. Hoisted and deduped by the same `href`, so a
-          landing drawing both a strip and a grid ships it once. */}
-      {flat && (
-        <style href={CATEGORY_TILE_STYLE_HREF} precedence="default">
-          {categoryTileCss()}
-        </style>
-      )}
+      {/* The tiles' own rule set — `<CategoryTileGrid>`'s, not a second copy
+          of it. Hoisted and deduped by the same `href`, so a landing drawing
+          both a strip and a grid ships it once. */}
+      <style href={CATEGORY_TILE_STYLE_HREF} precedence="default">
+        {categoryTileCss()}
+      </style>
       <CategoryCarousel
         {...(props.basePath !== undefined ? { basePath: props.basePath } : {})}
       >
@@ -187,6 +186,9 @@ export function CategoryCarouselStrip(
                         size="small"
                         hoverable
                         data-category-slug={entry.category.slug}
+                        className={CARD_TILE_CLASS}
+                        /* The inset is this skin's, not the host theme's. */
+                        styles={{ body: { padding: spacing[3] } }}
                       >
                         {link}
                       </Card>

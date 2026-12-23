@@ -51,6 +51,7 @@
     "test": "tsc -p tsconfig.test.json && vitest run --exclude test/prodBundlePurity.test.ts",
     "lint": "eslint .",
     "size": "size-limit",
+    "test:browser": "node test/browser/run.mjs",
     "test:pack": "vitest run test/prodBundlePurity.test.ts"
   },
   "size-limit": [
@@ -104,10 +105,12 @@
     "@types/react-dom": "^19.1.0",
     "antd": "^6.5.0",
     "jsdom": "^26.1.0",
+    "playwright-core": "^1.66.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "size-limit": "^11.2.0",
     "typescript": "^5.8.3",
+    "vite": "^6.0.0",
     "vitest": "^3.2.4"
   },
   "engines": {

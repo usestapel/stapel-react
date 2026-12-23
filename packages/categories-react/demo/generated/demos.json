@@ -72,7 +72,7 @@
         },
         {
           "id": "card tiles",
-          "description": "tileSurface=\"card\" — the strip as it was: an antd Card per entry inside a raised wrapper. The default is now \"flat\" (every other variant here), the same word and the same default `<CategoryTileGrid>` takes, because a landing that draws both must not be flat in one row and panelled in the next: no fill and no border on the wrapper or on a tile, and the token fill arriving under the pointer or a keyboard focus from the grid's own rule set rather than a second copy of it.",
+          "description": "tileSurface=\"card\" — an antd Card per entry inside a raised wrapper, padded 12px whatever the host theme pads a card with. The default is \"flat\", as on `<CategoryTileGrid>`: no fill and no border at rest, the fill arriving under the pointer or keyboard focus.",
           "viewport": "desktop",
           "step": "ready-card-surface"
         },
@@ -498,9 +498,21 @@
         },
         {
           "id": "card tiles",
-          "description": "tileSurface=\"card\" — the filled tile this grid used to draw for everybody, kept for a surface that was designed around it. The default is now \"flat\": no fill and no border at rest (every other variant here), with the same token fill and the same radius arriving on hover and on keyboard focus, where it means «this is the one you are about to open». A dozen filled boxes on a landing outweigh the art inside them, which is the whole finding.",
+          "description": "tileSurface=\"card\" — a filled tile, for a surface designed around one. A fill always comes with an inset, 12px around a regular tile, so the picture never touches the edge. The default is \"flat\": no fill at rest.",
           "viewport": "phone",
           "step": "ready-card-surface"
+        },
+        {
+          "id": "card compact tiles",
+          "description": "size=\"compact\" with tileSurface=\"card\" — the name first, the picture at the far end of the row, both inside an 8px inset.",
+          "viewport": "phone",
+          "step": "ready-card-compact"
+        },
+        {
+          "id": "card dense tiles",
+          "description": "density=\"compact\" with tileSurface=\"card\" — the picture over the name, inside an 8px inset; the columns are 8px wider at their floor, so the name keeps the width it has flat.",
+          "viewport": "phone",
+          "step": "ready-card-dense"
         },
         {
           "id": "reserved rows",

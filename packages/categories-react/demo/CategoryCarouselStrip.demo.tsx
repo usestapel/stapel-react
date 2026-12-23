@@ -74,7 +74,7 @@ export default defineDemo({
     },
     "card tiles": {
       description:
-        "tileSurface=\"card\" — the strip as it was: an antd Card per entry inside a raised wrapper. The default is now \"flat\" (every other variant here), the same word and the same default `<CategoryTileGrid>` takes, because a landing that draws both must not be flat in one row and panelled in the next: no fill and no border on the wrapper or on a tile, and the token fill arriving under the pointer or a keyboard focus from the grid's own rule set rather than a second copy of it.",
+        "tileSurface=\"card\" — an antd Card per entry inside a raised wrapper, padded 12px whatever the host theme pads a card with. The default is \"flat\", as on `<CategoryTileGrid>`: no fill and no border at rest, the fill arriving under the pointer or keyboard focus.",
       viewport: "desktop",
       step: "ready-card-surface",
       render: () => (

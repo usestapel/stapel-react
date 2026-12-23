@@ -16,6 +16,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { spacing } from "@stapel/tokens-antd";
 import {
   CATEGORY_TILE_CLASS,
   CATEGORY_TILE_FLAT_CLASS,
@@ -372,6 +373,50 @@ describe("size=compact + tileSurface=card — the 2026-09-04 anatomy, exactly", 
     // now the tint role rather than the sunken grey, the same move the regular
     // card tile makes.
     expect(tile.style.background).toBe("var(--stapel-brand-subtle)");
+  });
+});
+
+/** The jsdom half of the inset gate; `test/browser/` measures the boxes. */
+describe('a "card" tile is padded from the spacing scale', () => {
+  it.each([
+    ["regular", "regular", `${String(spacing[3])}px`],
+    ["compact", "compact", `${String(spacing[2])}px`],
+  ] as const)("size=%s", async (_name, size, padding) => {
+    const tile = await mount("card", size);
+    expect(tile.style.padding).toBe(padding);
+  });
+
+  it("density=compact, on all four sides", async () => {
+    render(
+      <TestProviders server={mockServer(OK)}>
+        <CategoryTileGrid entries={ENTRIES} density="compact" tileSurface="card" />
+      </TestProviders>
+    );
+    const tile = await waitFor(() => {
+      const found = screen
+        .getByTestId("categories-tile-grid-list")
+        .querySelector<HTMLElement>(`.${CATEGORY_TILE_CLASS}`);
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(tile.style.paddingBlock).toBe(`${String(spacing[2])}px`);
+    expect(tile.style.paddingInline).toBe(`${String(spacing[2])}px`);
+    // The column is wider by the added padding, so the caption is not narrower.
+    expect(
+      screen.getByTestId("categories-tile-grid-list").style.gridAutoColumns
+    ).toContain("clamp(104px,");
+  });
+
+  it("the strip's card, whatever the host theme pads a card with", async () => {
+    render(
+      <TestProviders server={mockServer(OK)}>
+        <CategoryCarouselStrip tileSurface="card" />
+      </TestProviders>
+    );
+    await waitFor(() => screen.getByTestId("categories-carousel-list"));
+    const bodies = [...document.querySelectorAll<HTMLElement>(".ant-card-body")];
+    expect(bodies.length).toBe(ENTRIES.length);
+    for (const body of bodies) expect(body.style.padding).toBe(`${String(spacing[3])}px`);
   });
 });
 

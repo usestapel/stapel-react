@@ -465,6 +465,28 @@ style.
 parameter takes, so a host that routes categories through its feed passes its
 own `href` builder and hands the path straight over.
 
+## The tile's surface: `tileSurface`
+
+A tile has no backing, or a backing with an inset around what it draws.
+
+| value | at rest | on hover and keyboard focus |
+|---|---|---|
+| `"flat"` (default) | no fill, no border | the neutral `surface-sunken` fill |
+| `"card"` | the `brand-subtle` fill; an antd `Card` on the strip | unchanged |
+
+`<CategoryTileGrid tileSurface>`, `<CategoryCarouselStrip tileSurface>` and
+`<CategoryPage subcategoryTileSurface>` take the same two words.
+
+| filled tile | padding | picture radius |
+|---|---|---|
+| regular | 12px (`spacing[3]`) | 4px (`radii.sm`) |
+| `size="compact"` | 8px (`spacing[2]`) | 4px |
+| `density="compact"` | 8px | 4px |
+| strip card | 12px | 4px |
+
+A picture from `renderIcon` is held inside the tile's picture box, whatever its
+own size. `test:browser` measures these insets in Chrome.
+
 ## Tiles draw `catalog_icon` when it is already an address
 
 A tile's art has three arms, in this order, and **every one of them may
