@@ -8,6 +8,7 @@
  * is the inbox's unread count when `inbox_id` is present or the message is
  * the quiet-hours digest (`notifications.digest`), else the feed's.
  */
+import { safeHref } from "@stapel/core/url";
 import type { NotificationPriority } from "../api/types.js";
 
 export interface PushData {
@@ -35,7 +36,8 @@ function str(value: unknown): string | undefined {
 /** The typed push data, or `undefined` for a payload that is not contract
  * `v: "1"` or lacks a required key. Legacy link keys (`chat_url`,
  * `listing_url`, `notifications_chat_url`) are read only when `url` is
- * absent. */
+ * absent. `url` is the value `safeHref` returned; a value it does not accept
+ * is left out. */
 export function readPushData(data: Readonly<Record<string, unknown>>): PushData | undefined {
   if (data["v"] !== "1") return undefined;
   const notificationId = str(data["notification_id"]);
@@ -44,11 +46,12 @@ export function readPushData(data: Readonly<Record<string, unknown>>): PushData 
   const badgeText = str(data["badge"]);
   if (notificationId === undefined || notificationType === undefined || group === undefined) return undefined;
   if (badgeText === undefined || !/^[0-9]+$/.test(badgeText)) return undefined;
-  const url =
+  const url = safeHref(
     str(data["url"]) ??
-    str(data["chat_url"]) ??
-    str(data["listing_url"]) ??
-    str(data["notifications_chat_url"]);
+      str(data["chat_url"]) ??
+      str(data["listing_url"]) ??
+      str(data["notifications_chat_url"])
+  );
   const inboxId = str(data["inbox_id"]);
   const category = str(data["category"]);
   const priority = str(data["priority"]);
@@ -58,7 +61,7 @@ export function readPushData(data: Readonly<Record<string, unknown>>): PushData 
     group,
     badge: Number(badgeText),
     digest: notificationType === NOTIFICATION_DIGEST_TYPE,
-    ...(url !== undefined ? { url } : {}),
+    ...(url !== null ? { url } : {}),
     ...(inboxId !== undefined ? { inboxId } : {}),
     ...(category !== undefined ? { category } : {}),
     ...((PRIORITIES as readonly string[]).includes(priority ?? "")
