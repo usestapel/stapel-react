@@ -91,7 +91,7 @@
     }
   ],
   "peerDependencies": {
-    "@stapel/core": ">=0.39.0 <1.0.0",
+    "@stapel/core": ">=0.40.0 <1.0.0",
     "@stapel/tokens": ">=0.8.0",
     "@stapel/tokens-antd": ">=0.7.0",
     "@tanstack/react-query": "^5.52.1",
