@@ -12,7 +12,7 @@ import { actionAvailable } from "@stapel/core";
 import { ListingComposerPage } from "../src/default/index.js";
 import type { ListingDraft } from "../src/index.js";
 import { CLEARED_FIELDS_META_KEY } from "../src/model/draft.js";
-import { TestProviders, mockServer } from "./harness.js";
+import { TestProviders, createTestQueryClient, mockServer } from "./harness.js";
 import type { MockServer } from "./harness.js";
 import { DRAFT, FEATURES, detail } from "./fixtures.js";
 
@@ -42,9 +42,16 @@ function statefulServer(initial: ListingDraft): MockServer {
     "/listings/42/draft/": () => ({ body: twin }),
     "/listings/42/save-draft/": (call) => {
       const body = call.body as Record<string, unknown>;
+      // DRF's CharField trims on write.
+      const trimmed = Object.fromEntries(
+        Object.entries(body).map(([key, value]) => [
+          key,
+          typeof value === "string" ? value.trim() : value,
+        ])
+      );
       twin = {
         ...twin,
-        ...body,
+        ...trimmed,
         draft_meta: {
           ...(twin["draft_meta"] as Record<string, unknown>),
           ...(body["draft_meta"] as Record<string, unknown> | undefined),
@@ -55,16 +62,29 @@ function statefulServer(initial: ListingDraft): MockServer {
   });
 }
 
-function open(server: MockServer, images: typeof GALLERY | undefined = GALLERY) {
-  return render(
-    <TestProviders server={server}>
-      <ListingComposerPage
-        listingId={42}
-        features={FEATURES}
-        {...(images !== undefined ? { images } : {})}
-      />
+type Gallery = { refs: readonly string[]; settled: typeof GALLERY.settled };
+
+function page(
+  server: MockServer,
+  images: Gallery = GALLERY,
+  queryClient = createTestQueryClient()
+) {
+  return (
+    <TestProviders server={server} queryClient={queryClient}>
+      <ListingComposerPage listingId={42} features={FEATURES} images={images} />
     </TestProviders>
   );
+}
+
+function open(...args: Parameters<typeof page>) {
+  return render(page(...args));
+}
+
+async function retype(name: "title" | "description", value: string): Promise<void> {
+  fireEvent.change(input(name), { target: { value } });
+  await act(async () => {
+    fireEvent.blur(input(name));
+  });
 }
 
 function input(name: "title" | "description" | "price"): HTMLInputElement {
@@ -177,6 +197,83 @@ describe("a deliberately cleared field stays cleared", () => {
   });
 });
 
+describe("a cleared field, continued", () => {
+  it("stays cleared on a reopen in the same session, from the cached draft", async () => {
+    const server = statefulServer(EMPTY_TWIN);
+    const queryClient = createTestQueryClient();
+    // The app's default: a cached read is fresh for a while and not refetched.
+    queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
+    const first = open(server, GALLERY, queryClient);
+    await waitFor(() => {
+      expect(input("description").value).toBe("Barely used, one owner.");
+    });
+    await retype("description", "");
+    await savedBody(server);
+    first.unmount();
+
+    open(server, GALLERY, queryClient);
+    await waitFor(() => {
+      expect(input("title").value).toBe("Bosch GSB 1200");
+    });
+    expect(input("description").value).toBe("");
+    await act(async () => {
+      fireEvent.blur(input("title"));
+    });
+    expect((await savedBody(server, 2))["description_draft"]).toBe("");
+  });
+
+  it("counts a field left holding only whitespace, which the server stores empty", async () => {
+    const server = statefulServer(EMPTY_TWIN);
+    const first = open(server);
+    await waitFor(() => {
+      expect(input("description").value).toBe("Barely used, one owner.");
+    });
+    await retype("description", "   ");
+    expect((await savedBody(server))["draft_meta"]).toEqual({
+      [CLEARED_FIELDS_META_KEY]: ["description"],
+    });
+    first.unmount();
+
+    open(server);
+    await waitFor(() => {
+      expect(input("title").value).toBe("Bosch GSB 1200");
+    });
+    expect(input("description").value).toBe("");
+  });
+});
+
+describe("a gallery the host did not fill", () => {
+  const EMPTY_GALLERY: Gallery = { refs: [], settled: actionAvailable() };
+
+  it("neither deletes the listing's photos nor records them as cleared", async () => {
+    const server = statefulServer(EMPTY_TWIN);
+    open(server, EMPTY_GALLERY);
+    await waitFor(() => {
+      expect(input("title").value).toBe("Bosch GSB 1200");
+    });
+    await retype("title", "Bosch GSB 1200 v2");
+    const body = await savedBody(server);
+    expect(body["images_draft"]).toEqual(["image/9f2c1a"]);
+    expect(body).not.toHaveProperty("draft_meta");
+  });
+
+  it("is a person's own removal once the gallery has held a photo", async () => {
+    const server = statefulServer(EMPTY_TWIN);
+    const queryClient = createTestQueryClient();
+    const view = open(server, GALLERY, queryClient);
+    await waitFor(() => {
+      expect(input("title").value).toBe("Bosch GSB 1200");
+    });
+    view.rerender(page(server, EMPTY_GALLERY, queryClient));
+    await act(async () => {
+      fireEvent.blur(input("title"));
+    });
+    const body = await savedBody(server);
+    expect(body["images_draft"]).toEqual([]);
+    expect(body["draft_meta"]).toEqual({ [CLEARED_FIELDS_META_KEY]: ["images"] });
+  });
+});
+
 describe("a form that has not been filled in yet writes nothing", () => {
   it("does not save blanks over the row while /draft/ is still in flight", async () => {
     const base = statefulServer({ ...EMPTY_TWIN, title_draft: "Draft title" });
@@ -226,6 +323,24 @@ describe("a form that has not been filled in yet writes nothing", () => {
     });
     await act(async () => {
       await Promise.resolve();
+    });
+    expect(server.matching("/listings/42/save-draft/")).toHaveLength(0);
+  });
+
+  it("does not put the published half over a draft it failed to read", async () => {
+    const server = mockServer({
+      "/listings/42/": { body: detail({ id: 42 }) },
+      "/listings/42/draft/": { status: 500, body: {} },
+      "/listings/42/save-draft/": { body: DRAFT },
+    });
+    open(server);
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("listings-composer-footer").textContent
+      ).toContain("We could not load this listing");
+    });
+    await act(async () => {
+      fireEvent.blur(input("title"));
     });
     expect(server.matching("/listings/42/save-draft/")).toHaveLength(0);
   });

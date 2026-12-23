@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import {
   actionAvailable,
   actionBlocked,
+  errorStatus,
   firstBlock,
   loadFailed,
   loadLoading,
@@ -118,9 +119,10 @@ import { useMandateGate } from "./useMandateGate.js";
  * for every reopened listing, live or not. A successful read is not a written
  * twin, though: a column nobody wrote answers its empty default, so each empty
  * twin field falls back to its published value (`draftValuesOverPublished`)
- * unless the draft records that it was cleared. When the read fails — the
+ * unless the draft records that it was cleared. When the read 404s — the
  * backend predates the route — the whole form is seeded from the published
- * half. `draftNotReadable`
+ * half; any other failure leaves the form unseeded and unsaveable, because the
+ * row may hold edits this composer has not seen. `draftNotReadable`
  * narrows to exactly that fallback case: the draft read failed AND the
  * published half is empty too, so there is truly nothing to show.
  */
@@ -128,7 +130,10 @@ import { useMandateGate } from "./useMandateGate.js";
 /** The two members of `@stapel/cdn-react`'s upload bag this composer needs.
  * Declared structurally so the dependency stays a wiring decision. */
 export interface ListingImagesBag {
-  /** Settled CDN references in display order — the value of `images_draft`. */
+  /** Settled CDN references in display order — the value of `images_draft`.
+   * On an edit, start the queue holding the listing's photos (README, "Editing
+   * a listing"). A bag that has never held a reference is read as one the host
+   * did not fill, and the row's own photos are kept. */
   readonly refs: readonly string[];
   /** Available when every pick has a reference; blocked WITH the reason
    * (still uploading / one failed) otherwise. */
@@ -383,8 +388,9 @@ export function useListingComposer(
   //
   // The draft-twin read (`GET {id}/draft/`, 0.21.1) wins field by field; a
   // twin field that is empty and not recorded as cleared shows the published
-  // value, and a read that failed for any reason leaves the published half
-  // alone. Waiting for `listingDraft` to settle too (not only `existing`)
+  // value. A 404 leaves the published half alone; any other failure seeds
+  // nothing, since the published half could then be saved over edits the row
+  // still holds. Waiting for `listingDraft` to settle too (not only `existing`)
   // is what stops a live listing with unpublished edits from flashing its
   // published content before the true draft lands.
   const seeded = useRef(false);
@@ -407,11 +413,13 @@ export function useListingComposer(
           ),
     [existing.data, runtime.currency]
   );
+  const draftFailed =
+    listingDraft.status === "error" && errorStatus(listingDraft.error) !== 404;
   useEffect(() => {
     if (seeded.current) return;
     const detail = existing.data;
     if (detail === undefined || publishedValues === undefined) return;
-    if (listingDraft.status === "pending") return;
+    if (listingDraft.status === "pending" || draftFailed) return;
     seeded.current = true;
     setSeedLanded(true);
     setListingId(detail.id);
@@ -430,6 +438,7 @@ export function useListingComposer(
   }, [
     existing.data,
     publishedValues,
+    draftFailed,
     listingDraft.status,
     listingDraft.data,
     runtime.currency,
@@ -573,7 +582,18 @@ export function useListingComposer(
 
   // The gallery is the upload bag's, whenever there is one: two sources of
   // truth for the same list is how a publish sends photos the person removed.
-  const images = options.images?.refs ?? values.images;
+  //
+  // Except on an edit whose bag has never held a reference: that is a queue
+  // the host did not start with the listing's photos, not a person removing
+  // them, and its empty list would delete the gallery.
+  const bagRefs = options.images?.refs;
+  const bagHeldRefs = useRef(false);
+  if (bagRefs !== undefined && bagRefs.length > 0) bagHeldRefs.current = true;
+  const images =
+    bagRefs === undefined ||
+    (options.listingId !== undefined && !bagHeldRefs.current)
+      ? values.images
+      : bagRefs;
   // Same rule for the category when the container holds it: the schema on
   // screen is read for the container's id, so a local copy that drifted from
   // it would ask one category's questions and file the listing under another.
@@ -702,7 +722,7 @@ export function useListingComposer(
   const seedGate: ActionAvailability = seedLanded
     ? actionAvailable()
     : actionBlocked(
-        existing.status === "error"
+        existing.status === "error" || draftFailed
           ? LISTINGS_I18N_KEYS.detailLoadFailed
           : LISTINGS_I18N_KEYS.detailLoading
       );

@@ -238,16 +238,19 @@ function twinFieldEmpty(values: ListingDraftValues, field: TwinField): boolean {
     case "location": {
       const { locationId, locationLabel, lat, lon } = values.location;
       return (
-        locationId.length === 0 &&
-        locationLabel.length === 0 &&
+        locationId.trim().length === 0 &&
+        locationLabel.trim().length === 0 &&
         lat === null &&
         lon === null
       );
     }
     case "features":
       return !Object.values(values.features).some(answeredFeatureValue);
+    case "images":
+      return values.images.length === 0;
     default:
-      return values[field].length === 0;
+      // Trimmed because the server trims: whitespace is stored as `""`.
+      return values[field].trim().length === 0;
   }
 }
 

@@ -337,10 +337,18 @@ api.saveDraft(id, draftPatchFromValues(values, features, { fields: ["images_draf
 published or not. A twin field that comes back empty shows the published value,
 because the wire spells "never written" and "cleared" the same way; a field the
 person emptied on purpose is named in `draft_meta.composer_cleared_fields` by
-the save that emptied it and stays empty. When the read itself fails (the
-backend predates the route) the whole form is seeded from the published half.
-Until the listing has reached the form, save and publish are blocked, so an
-early blur cannot write blanks over the row.
+the save that emptied it and stays empty. When the read 404s (the backend
+predates the route) the whole form is seeded from the published half. Until the
+listing has reached the form, and for as long as either read has failed, save
+and publish are blocked, so an early blur cannot write over the row.
+
+**Editing a listing: start the upload queue with its photos.** `useUploadQueue`
+reads `initialRefs` once, on mount, so mount the composer and its queue after
+`useListing(id)` and `useListingDraft(id)` have settled, and pass the draft's
+`images_draft` when it is not empty, otherwise the published `images` (or
+nothing, when `composer_cleared_fields` names `images`). A queue that has never
+held a reference is taken as not filled: the listing's photos are kept and sent
+back, not deleted, but the person cannot see or remove them.
 
 ### Every switched-off publish button says which of seven reasons it is
 

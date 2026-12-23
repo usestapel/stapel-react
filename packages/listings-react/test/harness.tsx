@@ -146,8 +146,18 @@ function mandateState(mandate: TestMandate): MandateState {
   return mandateResolved(mandate);
 }
 
+/** No retries: a test asserting a refusal must see it on the first answer. */
+export function createTestQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+}
+
 export function TestProviders(props: {
   server: MockServer;
+  /** Pass one client to two renders to keep the cache between them, as one SPA
+   * session does. Absent: a fresh client, as a page load has. */
+  queryClient?: QueryClient;
   locale?: string;
   mandate?: TestMandate;
   /** Off by default so a test can prove the "photos cannot be shown" branch. */
@@ -172,10 +182,7 @@ export function TestProviders(props: {
     registerListingsI18nEs(i18n);
     registerAttributesI18nEs(i18n);
   }
-  const queryClient = new QueryClient({
-    // No retries: a test asserting a refusal must see it on the first answer.
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const queryClient = props.queryClient ?? createTestQueryClient();
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>

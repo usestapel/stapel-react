@@ -98,7 +98,10 @@ export function useSaveDraft(): UseMutationResult<
   return useMutation({
     mutationFn: (input: SaveDraftInput) => api.saveDraft(input.id, input.body),
     retry: false,
-    onSuccess: (_data, input) => {
+    onSuccess: (data, input) => {
+      // The response is the draft read's own shape. Left stale, a composer
+      // reopened in the same session seeds from the draft before this save.
+      queryClient.setQueryData(listingsQueryKeys.draft(input.id), data);
       invalidateListing(queryClient, input.id);
     },
   });
