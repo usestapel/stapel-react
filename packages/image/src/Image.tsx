@@ -61,6 +61,33 @@ function tierRank(variant: VariantMeta): number {
   return numeric === null ? Number.NaN : numeric;
 }
 
+/** A variant that was loaded (or refused), and the picture it was loaded for. */
+interface Loaded {
+  readonly variant: VariantMeta;
+  /** `meta.url` at the time the load started. */
+  readonly picture: string;
+}
+
+/**
+ * Whether what was loaded is still the picture `meta` describes: the same
+ * `meta.url`, or a file that `meta` (or the current pick) still names. One
+ * mounted `<Image>` can be handed another picture, and nothing learned about
+ * the previous one applies to it.
+ */
+function isSamePicture(
+  loaded: Loaded,
+  meta: StapelImage,
+  targetUrl: string | undefined
+): boolean {
+  const { url } = loaded.variant;
+  return (
+    (meta.url !== "" && loaded.picture === meta.url) ||
+    url === targetUrl ||
+    url === meta.url ||
+    meta.variants.some((variant) => variant.url === url)
+  );
+}
+
 const FILL: CSSProperties = {
   position: "absolute",
   inset: 0,
@@ -302,6 +329,8 @@ function DefaultImageError(props: { alt: string }): ReactElement {
  * 4. Upgrades only: a re-measure that picks a variant no bigger than the one
  *    already rendered is ignored; a bigger pick loads off-DOM and swaps in
  *    only after `decode()` — never a flash of empty slot, never a downgrade.
+ *    This holds within one picture: handed a different one, the component
+ *    starts over from that picture's placeholder.
  * 5. The decoded image fades in over the placeholder — an enhancement, never a
  *    gate: where there is no frame loop to ride (a backgrounded tab, a
  *    prerender) it is shown at once, without the transition. See {@link Reveal}.
@@ -321,10 +350,10 @@ export function Image({
   );
   const dpr = useDevicePixelRatio();
 
-  const [displayed, setDisplayed] = useState<VariantMeta | undefined>(undefined);
-  const [failed, setFailed] = useState<VariantMeta | undefined>(undefined);
+  const [painted, setPainted] = useState<Loaded | undefined>(undefined);
+  const [refused, setRefused] = useState<Loaded | undefined>(undefined);
   const [reveal, setReveal] = useState<Reveal>("pending");
-  const displayedRef = useRef<VariantMeta | undefined>(undefined);
+  const paintedRef = useRef<Loaded | undefined>(undefined);
 
   const previewKind = previewKindOf(meta);
   const previewSrc = previewSrcOf(meta);
@@ -393,18 +422,25 @@ export function Image({
   const targetRef = useRef<VariantMeta | undefined>(target);
   targetRef.current = target;
   const targetUrl = target?.url;
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
 
   useEffect(() => {
     const pick = targetRef.current;
     if (pick === undefined || targetUrl === undefined) {
       return;
     }
-    const current = displayedRef.current;
+    const source = metaRef.current;
+    const onScreen = paintedRef.current;
+    const current =
+      onScreen !== undefined && isSamePicture(onScreen, source, targetUrl)
+        ? onScreen.variant
+        : undefined;
     // ── The upgrade-only rule lives HERE, and only here ────────────────────
     //
     // "Never downgrade" is a statement about what is ON SCREEN: replacing a
     // painted variant with a smaller one is a visible regression, not an
-    // optimization. It is therefore checked against `displayedRef` — the
+    // optimization. It is therefore checked against `paintedRef` — the
     // variant actually decoded and committed — and NOT by freezing the ruler
     // in `useImageSlot`, which is where it used to live and which made the
     // measurement itself a maximum (see that hook's doc). Before anything is
@@ -455,9 +491,14 @@ export function Image({
       if (cancelled) {
         return;
       }
-      displayedRef.current = pick;
-      setDisplayed(pick);
-      setFailed(undefined);
+      const next: Loaded = { variant: pick, picture: source.url };
+      paintedRef.current = next;
+      setPainted(next);
+      setRefused(undefined);
+      // Another picture fades in like a first one.
+      if (current === undefined) {
+        setReveal("pending");
+      }
     };
     // A load that does not arrive is NOT a load. Committing on `onerror` (or
     // on a rejected `decode()`, which is what a fetch failure resolves to)
@@ -468,7 +509,7 @@ export function Image({
       if (cancelled) {
         return;
       }
-      setFailed(pick);
+      setRefused({ variant: pick, picture: source.url });
     };
     loader.src = pick.url;
     if (typeof loader.decode === "function") {
@@ -484,6 +525,16 @@ export function Image({
       cancelled = true;
     };
   }, [targetUrl]);
+
+  // What was loaded counts only while it belongs to the picture in `meta`.
+  const displayed =
+    painted !== undefined && isSamePicture(painted, meta, targetUrl)
+      ? painted.variant
+      : undefined;
+  const failed =
+    refused !== undefined && isSamePicture(refused, meta, targetUrl)
+      ? refused.variant
+      : undefined;
 
   useEffect(() => {
     if (displayed === undefined || reveal !== "pending") {
