@@ -60,6 +60,11 @@ import { Image } from "@stapel/image";
 4. Upgrades only: a bigger pick loads off-DOM and swaps after `decode()`;
    an equal-or-smaller pick is ignored — never a blank frame, never a
    visual downgrade.
+   The rule holds within one picture, recognised by `meta.url` or by a file
+   `meta` still lists. Handed another one, a mounted `<Image>` starts over from
+   that picture's placeholder — no `key` needed. A resolver whose URLs change
+   on every call (per-request signatures) reads as a new picture each time, so
+   memoise it on the reference.
 5. The decoded image fades in over the blur — an ENHANCEMENT, never a gate.
    Where there are no frames to spend (a backgrounded or occluded tab, a
    prerender, a screenshot runner) it is shown at once and without the

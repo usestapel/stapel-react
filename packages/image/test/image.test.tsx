@@ -350,6 +350,155 @@ describe("<Image>", () => {
     });
   });
 
+  describe("another picture on the same mounted component", () => {
+    /** An unmeasured ladder: the tier is all there is to compare. */
+    function photo(id: string): StapelImage {
+      return {
+        source: "cdn",
+        url: `cdn://${id}/original.webp`,
+        mime: "image/webp",
+        width: null,
+        height: null,
+        aspect: null,
+        square: false,
+        preview_b64: `data:image/webp;base64,${id}`,
+        variants: PREVIEW_TIERS.map((tier) => ({
+          tier: String(tier),
+          branch: "w" as const,
+          url: `cdn://${id}/${String(tier)}w.webp`,
+          width: null,
+          height: null,
+        })),
+      };
+    }
+
+    /** `decode()` that settles only when the test says so, by url. */
+    function holdDecodes(): Map<string, { ok: () => void; fail: () => void }> {
+      const held = new Map<string, { ok: () => void; fail: () => void }>();
+      Object.defineProperty(window.HTMLImageElement.prototype, "decode", {
+        configurable: true,
+        writable: true,
+        value: function decode(this: HTMLImageElement): Promise<void> {
+          return new Promise<void>((resolve, reject) => {
+            held.set(this.src, {
+              ok: () => { resolve(); },
+              fail: () => { reject(new DOMException("boom", "EncodingError")); },
+            });
+          });
+        },
+      });
+      return held;
+    }
+
+    async function settle(run: () => void): Promise<void> {
+      await act(async () => {
+        run();
+        await Promise.resolve();
+      });
+    }
+
+    async function measure(width: number, height: number): Promise<void> {
+      act(() => {
+        lastObserver().trigger(width, height);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+    }
+
+    const src = (): string | null | undefined =>
+      screen.queryByAltText("photo")?.getAttribute("src");
+
+    it("loads the new picture at the same tier", async () => {
+      const { rerender } = render(<Image meta={photo("one")} alt="photo" />);
+      await measure(700, 525);
+      expect(src()).toBe("cdn://one/720w.webp");
+      rerender(<Image meta={photo("two")} alt="photo" />);
+      await waitFor(() => {
+        expect(src()).toBe("cdn://two/720w.webp");
+      });
+    });
+
+    it("loads the new picture even when its pick is smaller", async () => {
+      const link: StapelImage = {
+        ...photo("small"),
+        url: "cdn://small/only.webp",
+        width: 100,
+        height: 100,
+        variants: [],
+      };
+      const { rerender } = render(<Image meta={portraitMeta()} alt="photo" />);
+      await measure(700, 400);
+      expect(src()).toBe("cdn://img/720w.webp");
+      rerender(<Image meta={link} alt="photo" />);
+      await waitFor(() => {
+        expect(src()).toBe("cdn://small/only.webp");
+      });
+    });
+
+    it("keeps the painted tier when the same picture is offered a lower one", async () => {
+      const { rerender } = render(<Image meta={photo("one")} alt="photo" />);
+      await measure(700, 525);
+      rerender(<Image meta={photo("one")} alt="photo" />);
+      await measure(200, 150);
+      expect(src()).toBe("cdn://one/720w.webp");
+    });
+
+    it("shows the new picture's placeholder, not the old photo, while it loads", async () => {
+      const held = holdDecodes();
+      const { container, rerender } = render(<Image meta={photo("one")} alt="photo" />);
+      await measure(700, 525);
+      await settle(() => { held.get("cdn://one/720w.webp")?.ok(); });
+      await waitFor(() => {
+        expect(screen.getByAltText("photo").style.opacity).toBe("1");
+      });
+
+      rerender(<Image meta={photo("two")} alt="photo" />);
+      expect(src()).toBeUndefined();
+      expect(
+        container.querySelector("img[aria-hidden='true']")?.getAttribute("src")
+      ).toBe("data:image/webp;base64,two");
+
+      await settle(() => { held.get("cdn://two/720w.webp")?.ok(); });
+      expect(src()).toBe("cdn://two/720w.webp");
+    });
+
+    it("does not resurrect the old picture from an upgrade still in flight", async () => {
+      const held = holdDecodes();
+      const { rerender } = render(<Image meta={photo("one")} alt="photo" />);
+      await measure(200, 150);
+      await settle(() => { held.get("cdn://one/240w.webp")?.ok(); });
+      await measure(700, 525); // the 720w upgrade of picture one is now in flight
+      rerender(<Image meta={photo("two")} alt="photo" />);
+      await settle(() => { held.get("cdn://two/720w.webp")?.ok(); });
+      await settle(() => { held.get("cdn://one/720w.webp")?.ok(); });
+      expect(src()).toBe("cdn://two/720w.webp");
+    });
+
+    it("reports the new picture's failure instead of keeping the old photo", async () => {
+      const held = holdDecodes();
+      const { rerender } = render(<Image meta={photo("one")} alt="photo" />);
+      await measure(700, 525);
+      await settle(() => { held.get("cdn://one/720w.webp")?.ok(); });
+      rerender(<Image meta={photo("two")} alt="photo" />);
+      await settle(() => { held.get("cdn://two/720w.webp")?.fail(); });
+      expect(src()).toBeUndefined();
+      expect(screen.getByTestId("stapel-image-error")).not.toBeNull();
+    });
+
+    it("does not carry one picture's error over to the next", async () => {
+      const held = holdDecodes();
+      const { rerender } = render(<Image meta={photo("one")} alt="photo" />);
+      await measure(700, 525);
+      await settle(() => { held.get("cdn://one/720w.webp")?.fail(); });
+      expect(screen.getByTestId("stapel-image-error")).not.toBeNull();
+      rerender(<Image meta={photo("two")} alt="photo" />);
+      expect(screen.queryByTestId("stapel-image-error")).toBeNull();
+      await settle(() => { held.get("cdn://two/720w.webp")?.ok(); });
+      expect(src()).toBe("cdn://two/720w.webp");
+    });
+  });
+
   it("passes through img props and applies fit", async () => {
     render(<Image meta={portraitMeta()} alt="photo" fit="contain" loading="lazy" />);
     const ro = lastObserver();
