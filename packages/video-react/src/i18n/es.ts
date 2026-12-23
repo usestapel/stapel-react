@@ -192,6 +192,7 @@ export const videoI18nBundleEs: I18nDictionary = {
   "video.call.reconnecting": "Reconectando…",
   "video.call.connection_lost": "Se ha perdido la conexión",
   "video.call.reconnect": "Reconectar",
+  "video.call.enable_audio": "Toca para activar el sonido",
   "video.call.media_session_artist": "Llamada",
 
   "video.call.mic_blocked":

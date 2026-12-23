@@ -24,9 +24,12 @@
  *    self-healing rather than permanent.
  * 3. **The clock.** The ring ends on the SERVER's `expires_at`, mirrored
  *    locally — the frame is the confirmation, not the trigger.
- * 4. **Cross-tab arbitration.** Every tab shows the overlay; exactly one rings
+ * 4. **The way back in.** After a page reload the grant is gone; the provider
+ *    asks for a new one with this tab's `clientSessionId`, and the server
+ *    refuses it when the call belongs to another session.
+ * 5. **Cross-tab arbitration.** Every tab shows the overlay; exactly one rings
  *    aloud, and a verdict anywhere dismisses it everywhere.
- * 5. **The out-of-focus channel.** A browser notification and a vibration when
+ * 6. **The out-of-focus channel.** A browser notification and a vibration when
  *    the page is hidden, because a backgrounded tab has a socket and no eyes.
  *
  * ── What it deliberately does NOT own ────────────────────────────────────
@@ -55,7 +58,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useT } from "@stapel/core";
 import type { CallResponse, CallTokenResponse } from "../api/types.js";
 import { VIDEO_I18N_KEYS } from "../i18n/keys.js";
-import { useVideoRuntime } from "../model/context.js";
+import { useVideoApi, useVideoRuntime } from "../model/context.js";
 import {
   useActiveCall,
   useCallActions,
@@ -67,7 +70,15 @@ import {
   decodeCallEvent,
 } from "../model/callInbox.js";
 import type { CallFrameLike, CallInboxEvent } from "../model/callInbox.js";
-import { callRole, isRinging, otherPartyId } from "../model/calls.js";
+import {
+  callRole,
+  isCallBusy,
+  isCallHeldElsewhere,
+  isCallStateConflict,
+  isJoinInterrupted,
+  isRinging,
+  otherPartyId,
+} from "../model/calls.js";
 import { openCallTabBus } from "../model/callTabs.js";
 import type { CallTabBus } from "../model/callTabs.js";
 
@@ -77,6 +88,9 @@ import type { CallTabBus } from "../model/callTabs.js";
 export interface CallGrant {
   readonly token: string;
   readonly url: string;
+  /** Taken up without a gesture on this page (a rejoin): enter with the
+   * microphone and camera off. */
+  readonly resumed?: boolean;
 }
 
 /**
@@ -112,6 +126,9 @@ export interface CallsState {
   readonly ringsAloud: boolean;
   /** Milliseconds left on the ring, against the server's deadline. */
   readonly ringRemainingMs: number | undefined;
+  /** The live call is held by another device or tab of this person: it was
+   * answered there, or the server refused this session a token for it. */
+  readonly heldElsewhere: boolean;
   /** The first read is still in flight. */
   readonly loading: boolean;
   readonly error: unknown;
@@ -127,11 +144,15 @@ export interface CallsApi extends CallsState {
   readonly accept: () => Promise<void>;
   readonly decline: () => Promise<void>;
   readonly hangup: () => Promise<void>;
-  /** Re-mint the media grant — what a manual Reconnect uses. */
+  /** Re-mint the media grant — what a manual Reconnect uses. Resolves with
+   * `undefined`, and ends the call here, when the server says it is over. */
   readonly remint: () => Promise<CallGrant | undefined>;
   /** Re-read `/calls/active`. Wired to reconnect already; exposed so a host
    * can pin it to its own "came back online" signal too. */
   readonly refresh: () => void;
+  /** This call is over, on evidence other than a frame — a deleted media room.
+   * Closes it in this browser without a server write. */
+  readonly markEnded: (callId: string) => void;
   readonly gate: CallActionsBag["gate"];
 }
 
@@ -210,6 +231,14 @@ export interface CallsProviderProps {
    * it off rather than fighting it. */
   readonly notifyWhenHidden?: boolean;
   /**
+   * Take up, without a click, the live call this tab's `clientSessionId`
+   * holds — after a page reload, or after a `video_call_busy` refusal. Default
+   * on; it does nothing when the runtime has no `clientSessionId`. It relies on
+   * the server refusing a token to any other session: turn it off against a
+   * backend that does not.
+   */
+  readonly rejoinOnMount?: boolean;
+  /**
    * How this provider is fed live frames — the TRANSPORT SEAM, not a test
    * hook.
    *
@@ -246,6 +275,7 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
     userId,
     enabled = true,
     notifyWhenHidden = true,
+    rejoinOnMount = true,
     subscribe,
     openBus = openCallTabBus,
   } = props;
@@ -254,17 +284,41 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
 
   const active = useActiveCall({ enabled: enabled && userId !== undefined });
   const actions = useCallActions();
+  const api = useVideoApi();
+  const session = runtime.clientSessionId;
   const [held, setHeld] = useState<HeldGrant | undefined>(undefined);
   const heldRef = useRef<HeldGrant | undefined>(undefined);
   heldRef.current = held;
+  // The ref moves with the call, not with the next render: a frame handled in
+  // between has to see that this tab already holds the grant.
+  const hold = useCallback((next: HeldGrant | undefined): void => {
+    heldRef.current = next;
+    setHeld(next);
+  }, []);
   const grant = useMemo<CallGrant | undefined>(
-    () => (held === undefined ? undefined : { token: held.token, url: held.url }),
+    () =>
+      held === undefined
+        ? undefined
+        : {
+            token: held.token,
+            url: held.url,
+            ...(held.resumed === true ? { resumed: true } : {}),
+          },
     [held]
   );
   const [ringOwner, setRingOwner] = useState<string | undefined>(undefined);
   const [remaining, setRemaining] = useState<number | undefined>(undefined);
 
-  const call = active.call;
+  // Calls known to be over. A read that still answers one of them is older
+  // than the news.
+  const [endedIds, setEndedIds] = useState<ReadonlySet<string>>(new Set());
+  const endedRef = useRef(new Set<string>());
+  const [elsewhereId, setElsewhereId] = useState<string | undefined>(undefined);
+
+  const call =
+    active.call !== undefined && !endedIds.has(String(active.call.id))
+      ? active.call
+      : undefined;
   const callId = call?.id;
   const role = call !== undefined ? callRole(call, userId) : undefined;
   const ringing = isRinging(call);
@@ -356,6 +410,121 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
     [userId]
   );
 
+  // ── the end of a call ───────────────────────────────────────────────────
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const markEnded = useCallback(
+    (id: string): void => {
+      endedRef.current.add(id);
+      setEndedIds(new Set(endedRef.current));
+      if (heldRef.current?.callId === id) hold(undefined);
+      const current = activeRef.current;
+      if (current.call !== undefined && String(current.call.id) === id) {
+        current.setCall(null);
+      }
+      refresh();
+    },
+    [hold, refresh]
+  );
+
+  // ── the way back into a call ────────────────────────────────────────────
+  const joining = useRef(new Set<string>());
+  const accepting = useRef<string | undefined>(undefined);
+  // Calls this browser is hanging up or declining right now.
+  const leaving = useRef(new Set<string>());
+  // The next read answered after this stamp is looked at for a call to take
+  // up: the mount's own read at first, the re-read after a busy refusal later.
+  const [mountedAt] = useState(() => Date.now() - 1);
+  const rejoinAfter = useRef<number | undefined>(mountedAt);
+
+  const rejoin = useCallback(
+    (id: string): void => {
+      if (!rejoinOnMount || session === undefined) return;
+      if (
+        joining.current.has(id) ||
+        accepting.current === id ||
+        heldRef.current?.callId === id
+      ) {
+        return;
+      }
+      joining.current.add(id);
+      void api
+        .callToken(id, { client_session_id: session })
+        .then(
+          (next) => {
+            if (
+              endedRef.current.has(id) ||
+              leaving.current.has(id) ||
+              heldRef.current?.callId === id
+            ) {
+              return;
+            }
+            setElsewhereId(undefined);
+            hold({ callId: id, token: next.token, url: next.url, resumed: true });
+          },
+          (error: unknown) => {
+            // A second interrupted answer means the place in the call is gone.
+            if (isCallStateConflict(error) || isJoinInterrupted(error)) {
+              markEnded(id);
+            } else if (isCallHeldElsewhere(error)) {
+              setElsewhereId(id);
+            } else {
+              // Not a verdict about the call: ask again on the next read.
+              rejoinAfter.current = activeRef.current.updatedAt;
+            }
+          }
+        )
+        .finally(() => {
+          joining.current.delete(id);
+        });
+    },
+    [api, session, rejoinOnMount, hold, markEnded]
+  );
+
+  useEffect(() => {
+    const after = rejoinAfter.current;
+    if (after === undefined || active.loading || active.updatedAt <= after) return;
+    rejoinAfter.current = undefined;
+    if (call === undefined) return;
+    // A callee's ring has no token to take: theirs comes from accepting it.
+    if (call.state === "accepted" || (ringing && role === "caller")) {
+      rejoin(String(call.id));
+    }
+  }, [active.loading, active.updatedAt, call, ringing, role, rejoin]);
+
+  // Decline and hang-up: a token answered while the write is on its way is not
+  // taken, and afterwards the call is over here.
+  const leave = useCallback(
+    async (
+      id: string,
+      write: (callId: string) => Promise<unknown>
+    ): Promise<void> => {
+      leaving.current.add(id);
+      try {
+        await write(id);
+        markEnded(id);
+        announceResolved(id);
+      } catch (error) {
+        // Still on: let the next read take it up again.
+        rejoinAfter.current = activeRef.current.updatedAt;
+        throw error;
+      } finally {
+        leaving.current.delete(id);
+      }
+    },
+    [markEnded, announceResolved]
+  );
+
+  // A busy refusal means there is a call this browser may not know about.
+  const recoverFromBusy = useCallback(
+    (error: unknown): void => {
+      if (!isCallBusy(error)) return;
+      rejoinAfter.current = activeRef.current.updatedAt;
+      refresh();
+    },
+    [refresh]
+  );
+
   // ── the realtime subscription ───────────────────────────────────────────
   const onEvent = useCallback(
     (event: CallInboxEvent): void => {
@@ -365,28 +534,35 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       // the re-read is the same call that repairs a frame we never got.
       switch (event.kind) {
         case "incoming":
-        case "accepted":
           refresh();
           return;
+        case "accepted": {
+          // `answeredBySession` is on the callee's inbox only.
+          const by = event.answeredBySession;
+          if (by !== undefined && heldRef.current?.callId !== event.callId) {
+            if (session !== undefined && by === session) {
+              rejoin(event.callId);
+            } else if (session !== undefined || by !== null) {
+              setElsewhereId(event.callId);
+              setDismissed(event.callId);
+            }
+          }
+          refresh();
+          return;
+        }
         case "declined":
         case "ended":
           // THE END, and the only frame that withdraws a grant. Named by call
           // id, because a frame about a call this browser is not in must not
           // take the credential for the one it is in — the same rule
           // `applyCallEvent` keeps for the row.
-          if (
-            heldRef.current !== undefined &&
-            heldRef.current.callId === String(event.callId)
-          ) {
-            setHeld(undefined);
-          }
-          refresh();
+          markEnded(event.callId);
           return;
         default:
           return;
       }
     },
-    [refresh]
+    [refresh, rejoin, markEnded, session]
   );
 
   const streamKey = userId !== undefined ? callInboxStreamKey(userId) : undefined;
@@ -473,7 +649,7 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       return;
     }
     if (call !== undefined) {
-      if (String(call.id) !== heldId) setHeld(undefined);
+      if (String(call.id) !== heldId) hold(undefined);
       absence.current = null;
       return;
     }
@@ -484,10 +660,10 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       return;
     }
     if (active.updatedAt > seen.at) {
-      setHeld(undefined);
+      hold(undefined);
       absence.current = null;
     }
-  }, [call, held, active.updatedAt, refresh]);
+  }, [call, held, active.updatedAt, refresh, hold]);
 
   const value = useMemo<CallsApi>(() => {
     const outgoing = ringing && role === "caller";
@@ -528,18 +704,24 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       outgoing,
       connected,
       grant,
+      heldElsewhere: elsewhereId !== undefined && elsewhereId === callId,
       ringsAloud: incoming && (ringOwner === undefined || ringOwner === owned),
       ringRemainingMs: remaining,
       loading: active.loading,
       error: active.error ?? actions.error,
       gate: actions.gate,
       place: async (args) => {
-        const answer = await actions.place({
-          callee_id: args.calleeId,
-          ...(args.threadKey !== undefined ? { thread_key: args.threadKey } : {}),
-          ...(args.media !== undefined ? { media: args.media } : {}),
-        });
-        setHeld({
+        const answer = await actions
+          .place({
+            callee_id: args.calleeId,
+            ...(args.threadKey !== undefined ? { thread_key: args.threadKey } : {}),
+            ...(args.media !== undefined ? { media: args.media } : {}),
+          })
+          .catch((error: unknown) => {
+            recoverFromBusy(error);
+            throw error;
+          });
+        hold({
           callId: String(answer.call.id),
           token: answer.token,
           url: answer.url,
@@ -548,28 +730,54 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       },
       accept: async () => {
         if (callId === undefined) return;
-        const answer = await actions.accept(callId);
-        setHeld({ callId, token: answer.token, url: answer.url });
+        accepting.current = callId;
+        try {
+          const answer = await actions.accept(callId);
+          hold({ callId, token: answer.token, url: answer.url });
+          setElsewhereId(undefined);
+        } catch (error) {
+          recoverFromBusy(error);
+          throw error;
+        } finally {
+          accepting.current = undefined;
+        }
         announceResolved(callId);
       },
       decline: async () => {
         if (callId === undefined) return;
-        await actions.decline(callId);
-        setHeld(undefined);
-        announceResolved(callId);
+        await leave(callId, actions.decline);
       },
       hangup: async () => {
         if (callId === undefined) return;
-        await actions.hangup(callId);
-        setHeld(undefined);
-        announceResolved(callId);
+        await leave(callId, actions.hangup);
       },
       remint: async () => {
         if (callId === undefined) return undefined;
-        const next = await actions.remint(callId);
-        setHeld({ callId, token: next.token, url: next.url });
+        let next: CallGrant;
+        try {
+          next = await actions.remint(callId);
+        } catch (error) {
+          if (isCallStateConflict(error) || isJoinInterrupted(error)) {
+            markEnded(callId);
+          } else if (isCallHeldElsewhere(error)) {
+            setElsewhereId(callId);
+            hold(undefined);
+          } else {
+            throw error;
+          }
+          return undefined;
+        }
+        // A new credential for the same session: whether it was resumed stays.
+        const resumed = heldRef.current?.resumed === true;
+        hold({
+          callId,
+          token: next.token,
+          url: next.url,
+          ...(resumed ? { resumed } : {}),
+        });
         return next;
       },
+      markEnded,
       refresh,
     };
   }, [
@@ -589,6 +797,11 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
     actions,
     announceResolved,
     refresh,
+    elsewhereId,
+    hold,
+    markEnded,
+    recoverFromBusy,
+    leave,
   ]);
 
   return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;

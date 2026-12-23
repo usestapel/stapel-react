@@ -35,7 +35,8 @@
  * conjunction is true, holds the token, the url and the last call row it saw
  * for that id, and survives every later frame that merely fails to confirm
  * it. What closes it is an END — the provider withdrawing the grant, which is
- * exactly `decline` / `hangup` / `call.ended` — or a DIFFERENT call becoming
+ * `decline` / `hangup` / `call.ended`, a deleted media room, or a token
+ * request answered "that call is over" — or a DIFFERENT call becoming
  * this browser's live one. The grant is the credential for one call and the
  * provider now binds it to that call's id, so "the grant is gone" is a
  * statement about this session and nothing else.
@@ -115,6 +116,7 @@ interface LatchedSession {
   readonly id: string;
   readonly token: string;
   readonly url: string;
+  readonly resumed: boolean;
   readonly call: CallResponse;
   readonly peerId: string | undefined;
 }
@@ -173,7 +175,14 @@ export function CallRoute(props: CallRouteProps): ReactElement | null {
         current.url === grant.url &&
         current.peerId === peerId
           ? current
-          : { id, token: grant.token, url: grant.url, call: live, peerId }
+          : {
+              id,
+              token: grant.token,
+              url: grant.url,
+              resumed: grant.resumed === true,
+              call: live,
+              peerId,
+            }
       );
       return;
     }
@@ -215,6 +224,7 @@ export function CallRoute(props: CallRouteProps): ReactElement | null {
         // the thread gets its line — so both paths go through the provider's
         // hangup rather than through the stage's local disconnect.
         onLeave={() => void calls.hangup()}
+        onRoomDeleted={() => calls.markEnded(session.id)}
         renderMedia={(room: CallRoomLike) => (
           <CallPanel
             room={room as CallMediaRoom}
@@ -223,11 +233,15 @@ export function CallRoute(props: CallRouteProps): ReactElement | null {
             {...(props.mode !== undefined ? { mode: props.mode } : {})}
             {...(cameras !== undefined ? { cameras } : {})}
             {...(connection !== undefined ? { connection } : {})}
-            {...(props.autoPublish !== undefined
-              ? { autoPublish: props.autoPublish }
-              : {})}
+            // A rejoin had no gesture, so it publishes nothing.
+            {...(session.resumed
+              ? { autoPublish: false }
+              : props.autoPublish !== undefined
+                ? { autoPublish: props.autoPublish }
+                : {})}
             onHangup={() => void calls.hangup()}
-            onReconnect={() => void calls.remint()}
+            // A refusal is already on `calls.error`.
+            onReconnect={() => void calls.remint().catch(() => undefined)}
             {...(renderRemote !== undefined
               ? {
                   renderRemote: (context: RemoteMediaContext) => (

@@ -15,7 +15,7 @@ See `MODULE.md` for the layer map, extension seams, and persist policy.
 
 | Thing | Floor | Why |
 |---|---|---|
-| `stapel-video` | **0.8.0** (`manifest.json` contract `>=0.8 <0.9`) | the rooms/lobby/participants surface this pair now calls |
+| `stapel-video` | **>= 0.16.0** | the rooms, lobby and call surface; it refuses a call token to any session but the one holding the call, and deletes the media room when a call ends |
 | `stapel-core` **on the backend** | **>= 0.44.2** | the WebSocket **cookie** branch in `stapel_core.django.jwt.channels` and its origin gate |
 | `@stapel/realtime` | >= 0.1.0 (optional peer) | the lobby socket; without it the lobby still works and says it is not live |
 | `livekit-client` | >= 2 (optional peer) | the media session only; its absence is a designed screen |
@@ -96,6 +96,41 @@ boundary: `period_start`/`period_end` come off the wire.
 The other seven paths in stapel-video's contract (rooms, the lobby verdicts,
 the join grant, the participant list, the provider webhook) are a media-server
 client's, not a data pair's. `manifest.json` still lists the whole contract.
+
+## How a 1:1 call ends, and how a tab gets back into one
+
+Realtime frames are best-effort, so the end of a call does not depend on one:
+
+- **The media room is deleted** (`ROOM_DELETED`): `<CallRoute>` closes the call.
+  A host that mounts `<CallStage>` itself passes `onRoomDeleted` and calls
+  `useCalls().markEnded(callId)`.
+- **A token request answers `error.409.video_call_state`**: `remint()` closes the
+  call and resolves with `undefined`.
+
+`<CallsProvider>` takes a live call back up after a page reload, and after a
+`video_call_busy` refusal, when the runtime has a `clientSessionId`. It asks
+`POST /calls/{id}/token` with that id and joins only if the server grants it.
+It is on by default (`rejoinOnMount`) and **needs stapel-video >= 0.16.0**: an
+earlier backend gives a second tab its own token for a call in progress.
+
+- **The backend needs a reconnect grace.** With `CALL_RECONNECT_GRACE_SECONDS`
+  at its default 0 an answered call ends the moment the page unloads, so there
+  is nothing to return to. The backend recommends 20 for mobile clients.
+- **The id must be unique to a tab.** A duplicated tab copies
+  `sessionStorage`, and with it the same session id: the second connection
+  evicts the first.
+- **A rejoin enters with microphone and camera off** under `<CallRoute>`,
+  whatever `autoPublish` says; the person turns them on. A host that mounts
+  `<CallStage>` and `<CallPanel>` itself must pass
+  `autoPublish={!grant.resumed}`: neither component sees the grant.
+- **Sound may need a tap.** `<CallPanel>` shows one when the browser blocks
+  playback; a host drawing its own reads `useAudioPlayback(room)`.
+- A hang-up request lost while the page unloads leaves the call on, and the
+  reloaded tab rejoins it.
+
+`useCalls().heldElsewhere` is true when the live call belongs to another device
+or tab: its `call.accepted` frame named another session, or a token request
+answered `video_call_other_session`. The pair draws nothing for it.
 
 ## Install
 

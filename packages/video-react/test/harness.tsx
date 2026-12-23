@@ -31,6 +31,8 @@ export const SCOPE = "acme-7f0c";
 export interface RecordedCall {
   readonly url: string;
   readonly method: string;
+  /** The request body, as sent. */
+  readonly body?: string;
 }
 
 /** What a handler may return. */
@@ -39,7 +41,9 @@ export interface HandlerResult {
   readonly body?: unknown;
 }
 
-export type Handler = (call: RecordedCall) => HandlerResult;
+export type Handler = (
+  call: RecordedCall
+) => HandlerResult | Promise<HandlerResult>;
 
 export interface MockServer {
   readonly fetch: typeof globalThis.fetch;
@@ -68,7 +72,11 @@ export function mockServer(
           ? input.href
           : input.url;
     const method = (init?.method ?? "GET").toUpperCase();
-    const call: RecordedCall = { url, method };
+    const call: RecordedCall = {
+      url,
+      method,
+      ...(typeof init?.body === "string" ? { body: init.body } : {}),
+    };
     calls.push(call);
 
     for (const [pattern, route] of Object.entries(routes)) {
@@ -77,7 +85,7 @@ export function mockServer(
       const needle = hasMethod ? rest.join(" ") : pattern;
       if (hasMethod && maybeMethod !== method) continue;
       if (!url.includes(needle)) continue;
-      const result = typeof route === "function" ? route(call) : route;
+      const result = await (typeof route === "function" ? route(call) : route);
       const status = result.status ?? 200;
       return new Response(JSON.stringify(result.body ?? {}), {
         status,
@@ -119,9 +127,10 @@ export function TestProviders(props: {
   server: MockServer;
   locale?: string;
   scopeKey?: string;
+  clientSessionId?: string;
   children: ReactNode;
 }): ReactElement {
-  const { server, locale, scopeKey } = props;
+  const { server, locale, scopeKey, clientSessionId } = props;
   const { runtime, i18n, queryClient } = useMemo(() => {
     const engine: I18nEngine = createI18n({ locale: locale ?? "en" });
     registerVideoI18n(engine);
@@ -131,6 +140,7 @@ export function TestProviders(props: {
         baseUrl: BASE,
         fetch: server.fetch,
         ...(scopeKey !== undefined ? { scopeKey } : {}),
+        ...(clientSessionId !== undefined ? { clientSessionId } : {}),
       }),
       i18n: engine,
       queryClient: new QueryClient({
@@ -142,7 +152,7 @@ export function TestProviders(props: {
         },
       }),
     };
-  }, [server, locale, scopeKey]);
+  }, [server, locale, scopeKey, clientSessionId]);
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>

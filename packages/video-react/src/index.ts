@@ -51,6 +51,11 @@
 
 // ── api ──────────────────────────────────────────────────────────────────────
 export { createVideoApi } from "./api/videoApi.js";
+export { useAudioPlayback } from "./headless/useAudioPlayback.js";
+export type {
+  AudioPlayback,
+  AudioPlaybackRoom,
+} from "./headless/useAudioPlayback.js";
 export type {
   VideoApi,
   ScopeUsageRequest,
