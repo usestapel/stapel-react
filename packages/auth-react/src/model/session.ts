@@ -50,7 +50,7 @@ interface PersistedSession {
 }
 
 /**
- * Whose session a sign-in would take over. `"unknown"`: the session is still
+ * Whose session is there when a sign-in starts. `"unknown"`: the session is still
  * being looked for, or the look at the start of the page got no answer.
  */
 export type SessionAccount = "none" | "unknown" | "guest" | "member";

@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import type { Context } from "react";
 import type { Analytics } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
@@ -43,9 +43,8 @@ export function useAuthAnalytics(): Analytics | null {
 /** Reactive session state (user / tokens / status). Re-renders on change. */
 export function useAuthSessionState(): AuthSessionState {
   const session = useAuthSession();
-  return useSyncExternalStore(
-    session.subscribe,
-    session.getState,
-    session.getState
-  );
+  // Called on the session: a host's own may be a class instance.
+  const subscribe = useCallback((listener: () => void) => session.subscribe(listener), [session]);
+  const getState = useCallback(() => session.getState(), [session]);
+  return useSyncExternalStore(subscribe, getState, getState);
 }

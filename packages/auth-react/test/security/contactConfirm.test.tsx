@@ -3,7 +3,7 @@
  * is read before each call, both calls say whom they are for, and an answer for
  * another account ends the session here instead of replacing it.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -17,6 +17,8 @@ import {
   createAuthRuntime,
   createOtpFlow,
   registerAuthI18n,
+  useAuthSessionState,
+  useContactConfirm,
 } from "../../src/index.js";
 import type { AuthRuntime, AuthSession, OtpChannel } from "../../src/index.js";
 import { OtpPanel } from "../../src/default/panels.js";
@@ -481,15 +483,15 @@ describe("the sign-in screen on the same endpoints", () => {
   it("signed out: one call each, no refresh", async () => {
     const backend = serve({ access: false, refresh: false, strict: false });
     const { api } = runtimeOf(null);
-    await api.otpRequest("email", "a@b.com");
-    await api.otpVerify("email", "a@b.com", "123456");
+    await api.otpRequest("email", "ada@app.example");
+    await api.otpVerify("email", "ada@app.example", "123456");
     expect(backend.calls).toEqual(["request", "verify"]);
   });
 
   it("signed out and refused: one refresh, no second call, no loop", async () => {
     const backend = serve({ access: false, refresh: false, neverSignedIn: true });
     const { api } = runtimeOf(null);
-    await expect(api.otpRequest("email", "a@b.com")).rejects.toMatchObject({ status: 401 });
+    await expect(api.otpRequest("email", "ada@app.example")).rejects.toMatchObject({ status: 401 });
     expect(backend.calls).toEqual(["request", "refresh"]);
   });
 
@@ -561,7 +563,7 @@ describe("a stale bearer token on the sign-in screen", () => {
   it("is refreshed, and the call repeated once", async () => {
     const sent = serveBearer("ok");
     const flow = signIn();
-    await flow.requestCode("email", "a@b.com");
+    await flow.requestCode("email", "ada@app.example");
     expect(sent).toEqual(["Bearer stale", "Bearer fresh"]);
     expect(flow.machine.getState().step).toBe("codeSent");
   });
@@ -569,7 +571,7 @@ describe("a stale bearer token on the sign-in screen", () => {
   it("is dropped when it cannot be refreshed, in both calls", async () => {
     const sent = serveBearer("dead");
     const flow = signIn();
-    await flow.requestCode("email", "a@b.com");
+    await flow.requestCode("email", "ada@app.example");
     expect(sent).toEqual(["Bearer stale", null]);
     await flow.submitCode("123456");
     expect(sent).toEqual(["Bearer stale", null, null]);
@@ -579,7 +581,7 @@ describe("a stale bearer token on the sign-in screen", () => {
   it("is left out of the repeated call when the refresh has no answer", async () => {
     const sent = serveBearer("down");
     const flow = signIn();
-    await flow.requestCode("email", "a@b.com");
+    await flow.requestCode("email", "ada@app.example");
     expect(sent).toEqual(["Bearer stale", null]);
     await flow.submitCode("123456");
     expect(sent).toEqual(["Bearer stale", null, "Bearer stale", null]);
@@ -589,7 +591,7 @@ describe("a stale bearer token on the sign-in screen", () => {
   it("of a guest is not left out then: the error is shown, the guest stays", async () => {
     const sent = serveBearer("down");
     const flow = signIn(true);
-    await flow.requestCode("email", "a@b.com");
+    await flow.requestCode("email", "ada@app.example");
     expect(sent).toEqual(["Bearer stale"]);
     expect(flow.machine.getState()).toMatchObject({
       step: "requestError",
@@ -894,6 +896,47 @@ describe("a session of the host's own", () => {
     if (guest) runtime.session.adopt({ ...authResponse(), user: testUser({ is_anonymous: true }) });
     await signInWith(new HostSession(runtime.session), runtime);
     expect(backend.bodies.map((body) => body[FIELD])).toEqual(said);
+  });
+
+  it("written as a class: its state is read, followed, and subscribed to once", async () => {
+    serve();
+    const runtime = runtimeOf();
+    const session = new HostSession(runtime.session);
+    const subscribe = vi.spyOn(session, "subscribe");
+    function State(): ReactElement {
+      return <output>{useAuthSessionState().user?.email ?? "no email"}</output>;
+    }
+    render(wrap({ ...runtime, session }, <State />));
+    await screen.findByText("no email");
+    const before = subscribe.mock.calls.length;
+    for (const email of ["one@app.example", "two@app.example"]) {
+      act(() => session.adopt({ ...authResponse(), user: testUser({ email }) }));
+      expect(screen.getByRole("status").textContent).toBe(email);
+    }
+    expect(subscribe.mock.calls.length).toBe(before);
+  });
+
+  it("written as a class: a confirmed contact is adopted into it", async () => {
+    serve();
+    const runtime = runtimeOf();
+    const session = new HostSession(runtime.session);
+    function Confirm(): ReactElement {
+      const { state, requestCode, submitCode } = useContactConfirm("email");
+      return (
+        <>
+          <button onClick={() => requestCode("ada@app.example")}>request</button>
+          <button onClick={() => submitCode("123456")}>verify</button>
+          <output>{state.step}</output>
+        </>
+      );
+    }
+    render(wrap({ ...runtime, session }, <Confirm />));
+    await settle();
+    fireEvent.click(screen.getByText("request"));
+    await screen.findByText("codeSent");
+    fireEvent.click(screen.getByText("verify"));
+    await screen.findByText("confirmed");
+    expect(session.getState().user?.email).toBe("ada@app.example");
   });
 
   it("without getAccount counts as nobody's", async () => {

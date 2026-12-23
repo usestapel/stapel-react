@@ -415,7 +415,7 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
 
     it("is not trusted when it was read from another server", async () => {
       serve("on");
-      const other = "https://other.test/auth/api/v1";
+      const other = "https://other.example/auth/api/v1";
       let otherReads = 0;
       server.use(
         http.get(`${other}/capabilities/`, () => {
@@ -439,7 +439,7 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
     });
 
     it("a late answer of another server is not taken for this one's", async () => {
-      const OTHER = "https://other.test/auth/api/v1";
+      const OTHER = "https://other.example/auth/api/v1";
       serve("on");
       let release: () => void = () => undefined;
       let reads = 0;

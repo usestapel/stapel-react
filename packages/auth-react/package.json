@@ -65,7 +65,7 @@
   },
   "size-limit": [
     {
-      "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS). Raised 25.75 -> 25.8 KB for error.403.first_party_session_required (stapel-auth 0.57). Measured 25.76 KB. Raised 25.8 -> 26.3 KB for the phone-field copy and the runtime `phone` option, with about 1% to spare so the next copy key fits. Measured 26.04 KB. Raised 26.3 -> 30.1 KB for the delayed contact change (door, request flow, hooks, copy), the contact notices (session flag, hooks, copy) and confirming a contact for the current account (flow, hook, copy, whom each code call is for), with about 1% to spare. Measured 29.78 KB. No phone library here: see the /phone entry.",
+      "name": "index — the ru/es locales must NOT be in the main bundle (en floor only; the operator console's copy rides here too until a subpath can register its own bundle — see REQUESTS). Raised 25.75 -> 25.8 KB for error.403.first_party_session_required (stapel-auth 0.57). Measured 25.76 KB. Raised 25.8 -> 26.3 KB for the phone-field copy and the runtime `phone` option, with about 1% to spare so the next copy key fits. Measured 26.04 KB. Raised 26.3 -> 30.1 KB for the delayed contact change (door, request flow, hooks, copy), the contact notices (session flag, hooks, copy) and confirming a contact for the current account (flow, hook, copy, whom each code call is for), with about 1% to spare. Measured 29.76 KB. No phone library here: see the /phone entry.",
       "path": "dist/index.js",
       "limit": "30.1 KB"
     },

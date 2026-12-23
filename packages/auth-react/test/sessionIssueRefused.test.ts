@@ -68,7 +68,7 @@ const CASES: readonly [string, string, (deps: Deps) => Promise<Flow>][] = [
   ["the emailed code", "/email/verify/", async (deps) => {
     server.use(http.post(`${BASE}/email/request/`, sent));
     const flow = createOtpFlow(deps);
-    await flow.requestCode("email", "a@b.com");
+    await flow.requestCode("email", "ada@app.example");
     await flow.submitCode("123456");
     return flow;
   }],
@@ -119,13 +119,13 @@ const CASES: readonly [string, string, (deps: Deps) => Promise<Flow>][] = [
   }],
   ["the registration with a password", "/password/register/", async (deps) => {
     const flow = createPasswordRegisterFlow(deps);
-    await flow.register({ email: "a@b.com", password: "secret" } as never);
+    await flow.register({ email: "ada@app.example", password: "secret" } as never);
     return flow;
   }],
   ["the password reset", "/password/reset/email/verify/", async (deps) => {
     server.use(http.post(`${BASE}/password/reset/email/request/`, sent));
     const flow = createPasswordResetFlow(deps);
-    await flow.request("email", "a@b.com");
+    await flow.request("email", "ada@app.example");
     await flow.submit("123456", "new-secret");
     return flow;
   }],
@@ -162,7 +162,7 @@ const CASES: readonly [string, string, (deps: Deps) => Promise<Flow>][] = [
     const flow = createAuthenticatorChangeFlow(deps);
     await flow.startInstant("email");
     await flow.submitOldCode("123456");
-    await flow.requestNew("b@b.com");
+    await flow.requestNew("new@app.example");
     await flow.submitNewCode("123456");
     return flow;
   }],
