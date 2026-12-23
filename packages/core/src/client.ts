@@ -34,6 +34,13 @@ export interface StapelRequestOptions {
     | readonly (string | number | boolean)[]
   >;
   readonly signal?: AbortSignal;
+  /**
+   * Send the request without the client's token and without its 401 → refresh →
+   * retry, for a call that must not depend on the current session (a sign-in
+   * over a session that can no longer be used). Cookies follow `credentials` as
+   * always; an `Authorization` header given in `headers` is still sent.
+   */
+  readonly omitToken?: boolean;
 }
 
 export interface StapelClient {
@@ -169,6 +176,7 @@ export function createStapelClient(options: StapelClientOptions): StapelClient {
   ): Promise<T> {
     const method = requestOptions.method ?? "GET";
     const url = buildUrl(options.baseUrl, path, requestOptions.query);
+    const omitToken = requestOptions.omitToken === true;
 
     let overrideToken: string | undefined;
     let verificationToken: string | undefined;
@@ -182,7 +190,7 @@ export function createStapelClient(options: StapelClientOptions): StapelClient {
           headers.set(key, value);
         }
       }
-      const token = overrideToken ?? (await options.getToken?.());
+      const token = omitToken ? null : (overrideToken ?? (await options.getToken?.()));
       if (token != null && token.length > 0 && !headers.has("authorization")) {
         headers.set("Authorization", `Bearer ${token}`);
       }
@@ -216,7 +224,7 @@ export function createStapelClient(options: StapelClientOptions): StapelClient {
 
       const errorBody = await parseBody(response);
 
-      if (response.status === 401 && options.onAuthRefresh && !triedRefresh) {
+      if (response.status === 401 && options.onAuthRefresh && !triedRefresh && !omitToken) {
         triedRefresh = true;
         const refreshed = await options.onAuthRefresh();
         // `!= null`, NOT `refreshed.length > 0` — an empty string is a

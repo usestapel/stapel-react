@@ -292,6 +292,52 @@ describe("createStapelClient", () => {
     expect(onAuthRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("omitToken: no token and no refresh, for that request only", async () => {
+    const sent: (string | null)[] = [];
+    const getToken = vi.fn(() => "stale");
+    const onAuthRefresh = vi.fn(async () => "fresh");
+    const client = createStapelClient({
+      baseUrl: BASE,
+      getToken,
+      onAuthRefresh,
+      fetch: async (_url, init) => {
+        const bearer = new Headers(init?.headers).get("authorization");
+        sent.push(bearer);
+        return bearer === "Bearer fresh"
+          ? Response.json({ ok: true })
+          : Response.json({ localizable_error: "error.401.unauthorized" }, { status: 401 });
+      },
+    });
+    await expect(client.post("/x", {}, { omitToken: true })).rejects.toMatchObject({ status: 401 });
+    expect(sent).toEqual([null]);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(onAuthRefresh).not.toHaveBeenCalled();
+    await expect(client.post("/x", {})).resolves.toEqual({ ok: true });
+    expect(sent).toEqual([null, "Bearer stale", "Bearer fresh"]);
+  });
+
+  it("omitToken: headers and credentials of the request stay", async () => {
+    let seen: RequestInit | undefined;
+    const client = createStapelClient({
+      baseUrl: BASE,
+      getToken: () => "stale",
+      credentials: "include",
+      defaultHeaders: { "X-App": "1" },
+      fetch: async (_url, init) => {
+        seen = init;
+        return Response.json({});
+      },
+    });
+    await client.get("/x", { omitToken: true, headers: { "X-Own": "2" } });
+    const headers = new Headers(seen?.headers);
+    expect([headers.get("x-app"), headers.get("x-own"), headers.get("authorization")]).toEqual([
+      "1",
+      "2",
+      null,
+    ]);
+    expect(seen?.credentials).toBe("include");
+  });
+
   it("serializes query params and skips undefined", async () => {
     server.use(
       http.get(`${BASE}/v1/items`, ({ request }) => {
