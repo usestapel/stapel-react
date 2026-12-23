@@ -55,6 +55,9 @@ Paths are relative to `/notifications/api/v1/`.
 - usePageVisible() → boolean
 - useInfiniteInbox(filters?: InboxFilters, limit?: number) → UseInfiniteQueryResult<InboxCache, StapelApiError>
 - useDeviceReport(options: UseDeviceReportOptions — required { accountKey: string | null; currentToken: () => Promise<string | null> }, 11 optional) → DeviceReportHandle
+- useDeviceRegistration(options?: UseDeviceRegistrationOptions — 7 optional) → DeviceRegistrationBag
+- usePushPermission(options?: UsePushPermissionOptions — 4 optional) → PushPermissionBag
+- useQuietHours(options?: UseQuietHoursOptions — 1 optional) → QuietHoursBag
 
 ## Errors (render t(code, params); UX from remediation)
 57 keys (full catalog: manifest.json §errors). By remediation: fix_input 29 · retry 13 · verify 6 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.

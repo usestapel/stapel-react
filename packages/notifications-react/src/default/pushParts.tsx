@@ -23,14 +23,7 @@ import {
   LoadList,
   SkinConfirm,
 } from "@stapel/tokens-antd/skin";
-import {
-  actionAvailable,
-  actionBlocked,
-  actionBlockedByFailure,
-  useI18n,
-  useT,
-} from "@stapel/core";
-import type { ActionAvailability } from "@stapel/core";
+import { useI18n, useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens";
 import type { DeviceRegistrationBag, PushState } from "../headless/DeviceRegistration.js";
 import type { DeviceListItem } from "../api/types.js";
@@ -66,35 +59,6 @@ function stateCopy(state: PushState): { label: string; hint?: string } {
   }
 }
 
-/**
- * Why the switch cannot be operated, as an `ActionAvailability` — so the
- * reason is rendered BESIDE the control by `GatedControl`, linked with
- * `aria-describedby`, and never hidden in a tooltip a touch device cannot
- * reach.
- *
- * `unknown` is a gate rather than a switch that silently does nothing: that
- * combination — a control that answers and sends no request — is precisely the
- * defect this rewrite exists to end.
- */
-function gateFor(state: PushState, error: unknown): ActionAvailability {
-  switch (state) {
-    case "unsupported":
-      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushUnsupportedHint);
-    case "denied":
-      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushDeniedHint);
-    case "needs_install":
-      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushNeedsInstallHint);
-    case "unknown":
-      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushUnknownHint);
-    case "failed":
-      return actionBlockedByFailure(error);
-    default:
-      // `loading` is not gated: the Switch's own `loading` disables it, and a
-      // second "Loading…" sentence under a spinner is noise, not information.
-      return actionAvailable();
-  }
-}
-
 export function PushToggleBody(props: {
   bag: DeviceRegistrationBag;
   heading: boolean;
@@ -102,10 +66,6 @@ export function PushToggleBody(props: {
   const t = useT();
   const { bag } = props;
   const copy = stateCopy(bag.state);
-  const gate = gateFor(
-    bag.state,
-    bag.devices.status === "failed" ? bag.devices.error : undefined
-  );
 
   return (
     <Flex vertical gap={spacing[3]}>
@@ -120,7 +80,7 @@ export function PushToggleBody(props: {
         </Flex>
       )}
 
-      <GatedControl gate={gate} layout="stack" testId="push-toggle">
+      <GatedControl gate={bag.gate} layout="stack" testId="push-toggle">
         {(bind) => (
           <Flex align="center" gap={spacing[3]}>
             <Switch

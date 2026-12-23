@@ -70,6 +70,91 @@ Settings: `<PushSettingsPane getToken currentToken appVersion />`,
 triggers, retries, the tokenless `denied` report — is in
 [MODULE.md](./MODULE.md#the-device-report-the-canon-for-every-client).
 
+### Without antd
+
+The panes above are skins over three hooks in the main entry, which has no
+antd in its import graph. Draw your own with them:
+
+```tsx
+import { useI18n, useT } from "@stapel/core";
+import { pushStep } from "@stapel/pwa";
+import { formatDateTime, useDeviceRegistration, useQuietHours } from "@stapel/notifications-react";
+
+export function PushPanel(props: {
+  getToken: () => Promise<string>; // may prompt; called only from enable()
+  currentToken: () => Promise<string | null>; // must not prompt
+}) {
+  const t = useT();
+  const { locale } = useI18n();
+  const push = useDeviceRegistration({ ...props, pushStep });
+  const quiet = useQuietHours();
+  const on = push.state === "on";
+
+  return (
+    <section className="space-y-4">
+      {push.state === "unsupported" && <p>This browser cannot receive push.</p>}
+      {push.state === "denied" && <p>Blocked. Allow notifications in the browser settings.</p>}
+      {push.state === "needs_install" && <p>Add this app to your home screen first.</p>}
+      <button
+        type="button"
+        disabled={!push.gate.available || push.state === "loading" || push.enabling || push.busy}
+        onClick={on ? push.disable : push.enable}
+        data-analytics="none"
+        data-analytics-reason="example"
+      >
+        {on ? "Turn off" : "Turn on"}
+      </button>
+      {push.error !== null && <p role="alert">{t(push.error.code, push.error.params)}</p>}
+
+      {push.devices.status === "ready" && (
+        <ul>
+          {push.devices.data.map((device) => (
+            <li key={device.id}>
+              {device.platform}, {formatDateTime(device.last_seen, locale)}
+              {device.id === push.thisDevice?.id && " (this device)"}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {quiet.window.status === "ready" && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            quiet.save();
+          }}
+        >
+          <input
+            type="time"
+            aria-label="Quiet from"
+            value={quiet.window.data.start}
+            onChange={(event) => quiet.edit({ enabled: true, start: event.target.value })}
+          />
+          <button type="submit" disabled={!quiet.saveGate.available || quiet.saving}>
+            Save
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+```
+
+- `useDeviceRegistration` — `state`, `gate` (the reason as an i18n key),
+  `enable` / `disable` this device, `devices` / `remove`, and `permission`.
+  If an attempt never finishes (a `getToken` that never settles), `reset()`
+  releases it, so `enable` / `disable` work again; a token it delivers later is
+  ignored.
+- `usePushPermission` — the permission alone: `status` (`prompt`, `granted`,
+  `denied`, `unsupported`, `needs_install`) and `request()`, for an app that
+  asks before it has a token to register.
+- `useQuietHours` — the window as a draft: `edit`, `pinTimezone`, `saveGate`,
+  `save`.
+
+Nothing prompts on mount. `needs_install` is told apart from `unsupported`
+only when `pushStep` from `@stapel/pwa` is passed; without it an iOS browser
+tab is `unsupported`.
+
 ## Layers
 
 ```
