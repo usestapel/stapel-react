@@ -25,6 +25,8 @@ afterAll(() => server.close());
 let permission: NotificationPermission;
 let answer: NotificationPermission;
 const prompt = vi.fn(async () => {
+  // The answer arrives later, as a real prompt's does.
+  await Promise.resolve();
   permission = answer;
   return answer;
 });
@@ -267,6 +269,50 @@ describe("useDeviceRegistration", () => {
       result.current.enable();
     });
     await waitFor(() => expect(result.current.state).toBe("on"));
+  });
+
+  it("reset() releases an enable() that never finished and drops its late answer", async () => {
+    const api = registry();
+    const answers: ((token: string) => void)[] = [];
+    const getToken = vi.fn(() => new Promise<string>((resolve) => answers.push(resolve)));
+    const { result } = mountDevice({ getToken });
+    await waitFor(() => expect(result.current.state).toBe("off"));
+    act(() => {
+      result.current.enable();
+    });
+    expect(result.current.enabling).toBe(true);
+    act(() => {
+      result.current.reset();
+    });
+    expect(result.current.enabling).toBe(false);
+    act(() => {
+      result.current.enable();
+    });
+    expect(getToken).toHaveBeenCalledTimes(2);
+
+    // The abandoned answer arrives while the new attempt is still waiting.
+    await act(async () => {
+      answers[0]?.("late");
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(api.posts).toHaveLength(0);
+    expect(result.current.enabling).toBe(true);
+    act(() => {
+      result.current.enable();
+    });
+    expect(getToken).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      answers[1]?.("tok");
+    });
+    await waitFor(() => expect(result.current.state).toBe("on"));
+    await waitFor(() => expect(result.current.enabling).toBe(false));
+    expect(api.posts.map((body) => body["token"])).toEqual(["tok"]);
+    act(() => {
+      result.current.disable();
+    });
+    await waitFor(() => expect(result.current.state).toBe("off"));
+    expect(api.deleted).toEqual(["100"]);
   });
 
   it("disable() removes this device once; a failure leaves it on", async () => {

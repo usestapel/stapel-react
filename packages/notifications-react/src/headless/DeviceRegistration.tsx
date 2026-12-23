@@ -135,7 +135,8 @@ export interface DeviceRegistrationBag {
   readonly error: StapelApiError | null;
   /** Re-read the device list. */
   refetch(): void;
-  /** Clear the mutations' and the block's state. */
+  /** Clear the mutations' and the block's state, and release an `enable` or a
+   * `disable` still running; a token that arrives for it later is dropped. */
   reset(): void;
 
   // ── low-level seam ────────────────────────────────────────────────────────
@@ -343,9 +344,14 @@ export function useDeviceRegistration(
   const registering = useRef(new Set<string>());
   const running = useRef<"enable" | "disable" | null>(null);
   const [enabling, setEnabling] = useState(false);
+  // Bumped by every attempt and by `reset`: a resumed attempt that no longer
+  // holds the current number has been abandoned.
+  const attempts = useRef(0);
   const enable = useCallback((): void => {
     if (getToken === undefined || running.current !== null) return;
     running.current = "enable";
+    const attempt = ++attempts.current;
+    const abandoned = (): boolean => attempt !== attempts.current;
     setEnabling(true);
     setFailure(null);
     void (async () => {
@@ -354,11 +360,12 @@ export function useDeviceRegistration(
         try {
           fresh = await getToken();
         } catch (thrown) {
-          setFailure(classifyPushFailure(thrown));
+          if (!abandoned()) setFailure(classifyPushFailure(thrown));
           return;
         } finally {
           refreshPermission();
         }
+        if (abandoned()) return;
         setToken(fresh);
         // No optimistic flip. The switch's position comes from the devices
         // read, which this mutation invalidates on success — so a registration
@@ -369,6 +376,7 @@ export function useDeviceRegistration(
         // Never without an id: a row registered without one is a second device
         // to the next report.
         const installation = deviceId ?? (await pushInstallationId());
+        if (abandoned()) return;
         const zone = browserTimezone();
         const locale = browserLocale();
         await registerAsync({
@@ -385,8 +393,10 @@ export function useDeviceRegistration(
       } catch {
         // The failure is `error`.
       } finally {
-        running.current = null;
-        setEnabling(false);
+        if (!abandoned()) {
+          running.current = null;
+          setEnabling(false);
+        }
       }
     })();
   }, [getToken, platform, registerAsync, refreshPermission, deviceId, appVersion, accountKey]);
@@ -418,6 +428,7 @@ export function useDeviceRegistration(
     // row is still there, and the report keeps it truthful).
     const account = accountKey ?? deviceReportAccount();
     running.current = "disable";
+    const attempt = ++attempts.current;
     void (async () => {
       const before = account !== null && (await pushOptedOut(account));
       if (account !== null) {
@@ -429,7 +440,7 @@ export function useDeviceRegistration(
       } catch {
         if (account !== null && !before) await setPushOptedOut(false, account);
       } finally {
-        running.current = null;
+        if (attempt === attempts.current) running.current = null;
       }
     })();
   }, [thisDevice, token, removeMutation, unregisterMutation, accountKey]);
@@ -485,6 +496,9 @@ export function useDeviceRegistration(
       void devicesQuery.refetch();
     },
     reset: () => {
+      attempts.current += 1;
+      running.current = null;
+      setEnabling(false);
       registerMutation.reset();
       unregisterMutation.reset();
       removeMutation.reset();

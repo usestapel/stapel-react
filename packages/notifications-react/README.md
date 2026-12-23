@@ -142,6 +142,9 @@ export function PushPanel(props: {
 
 - `useDeviceRegistration` — `state`, `gate` (the reason as an i18n key),
   `enable` / `disable` this device, `devices` / `remove`, and `permission`.
+  If an attempt never finishes (a `getToken` that never settles), `reset()`
+  releases it, so `enable` / `disable` work again; a token it delivers later is
+  ignored.
 - `usePushPermission` — the permission alone: `status` (`prompt`, `granted`,
   `denied`, `unsupported`, `needs_install`) and `request()`, for an app that
   asks before it has a token to register.
