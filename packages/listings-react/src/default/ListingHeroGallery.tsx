@@ -185,7 +185,10 @@ export function ListingHeroGallery(props: ListingHeroGalleryProps): ReactElement
           setOpen(true);
         }}
       >
+        {/* Keyed by the picture: `<Image>` only upgrades within one picture, so
+            a reused instance would keep the previous photograph. */}
         <ListingPhoto
+          key={images[active]}
           {...(images[active] !== undefined ? { imageRef: images[active] } : { imageRef: undefined })}
           alt={alt(active)}
         />
@@ -257,7 +260,9 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
   const t = useT();
   const { images, index, onMove, onClose } = props;
   const total = images.length;
-  const box = useRef<HTMLDivElement>(null);
+  // State, not a ref: the dialog animates in and mounts its content after this
+  // component's first effects, so the effect below has to run when it arrives.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   const gesture = useRef<{ x: number; y: number } | null>(null);
 
   /* A RING, not a line. Wrapping is what makes the two arrows live controls at
@@ -277,10 +282,9 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
      answered here — on the DIALOG element, because its own close control is a
      sibling of this box and a listener here would never hear it. */
   useEffect(() => {
-    const node = box.current;
-    if (node === null) return undefined;
-    node.focus();
-    const dialog = node.closest<HTMLElement>('[role="dialog"]') ?? node;
+    if (box === null) return undefined;
+    box.focus();
+    const dialog = box.closest<HTMLElement>('[role="dialog"]') ?? box;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         onClose();
@@ -315,7 +319,7 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
     return () => {
       dialog.removeEventListener("keydown", onKey);
     };
-  }, [move, onClose]);
+  }, [box, move, onClose]);
 
   /* A FINGER. The same rule the card's strip commits on (`swipeStep`): far
      enough across, and further across than down, so a diagonal thumb scrolling
@@ -351,7 +355,7 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
       data-testid="listings-detail-lightbox"
     >
       <div
-        ref={box}
+        ref={setBox}
         // Focused as the lightbox opens, so a keyboard is inside the surface
         // the mask has cut the rest of the page off from — and so the two
         // arrow keys are live without a Tab first.
@@ -382,6 +386,7 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
           onPointerUp={onPointerUp}
         >
           <ListingPhoto
+            key={images[index]}
             {...(images[index] !== undefined
               ? { imageRef: images[index] }
               : { imageRef: undefined })}
