@@ -124,7 +124,7 @@ own length refusal under. One routing table covers both.
 |---|---|---|
 | 5 | A public read-by-reference for stored images | `Listing.images` is opaque `<type>/<hash>` and nothing in this fleet resolves a stranger's reference (stapel-cdn's `file/exists/` is owner-scoped). Today: a host-supplied `resolveImage`. |
 | 6 | `slug` declared on `FeatureDao` | See §2.2 — it is on the wire and absent from the schema. |
-| 2 (half) | A read that returns the `*_draft` twin **on the detail** | `GET /{pk}/` still serializes the PUBLISHED fields only, so a draft abandoned and reopened later comes back empty in the composer. The LIST half is closed: `my/listings` rows carry `title_draft` / `price_draft` / `images_draft` (0.7.0), and `model/mine.ts` is the one place the published-then-draft fallback lives. |
+| 2 (rest) | A wire that tells a twin field nobody wrote from one that was cleared | `GET /{pk}/draft/` (0.21.1) reads the twin back, but both cases answer `""` / `null` / `[]` / `{}`. Today: the composer shows the published value for an empty twin field and records deliberate clears in `draft_meta.composer_cleared_fields`, which a host writing its own `save-draft` body does not. The LIST half is closed: `my/listings` rows carry `title_draft` / `price_draft` / `images_draft` (0.7.0), and `model/mine.ts` is the one place the published-then-draft fallback lives. |
 
 ### Closed
 

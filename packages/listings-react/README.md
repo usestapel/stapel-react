@@ -334,13 +334,25 @@ api.saveDraft(id, draftPatchFromValues(values, features, { fields: ["images_draf
 
 **Reopening a listing reads the draft twin.** `listingId` seeds the form from
 `GET /{pk}/draft/` (stapel-listings 0.21.1) — what was actually last typed,
-published or not — and falls back to the published half only when that read
-404s: nothing was ever saved into it, or the backend predates the route. A
-build on an older backend keeps working exactly as it did before.
+published or not. A twin field that comes back empty shows the published value,
+because the wire spells "never written" and "cleared" the same way; a field the
+person emptied on purpose is named in `draft_meta.composer_cleared_fields` by
+the save that emptied it and stays empty. When the read 404s (the backend
+predates the route) the whole form is seeded from the published half. Until the
+listing has reached the form, and for as long as either read has failed, save
+and publish are blocked, so an early blur cannot write over the row.
 
-### Every switched-off publish button says which of six reasons it is
+**Editing a listing: start the upload queue with its photos.** `useUploadQueue`
+reads `initialRefs` once, on mount, so mount the composer and its queue after
+`useListing(id)` and `useListingDraft(id)` have settled, and pass the draft's
+`images_draft` when it is not empty, otherwise the published `images` (or
+nothing, when `composer_cleared_fields` names `images`). A queue that has never
+held a reference is taken as not filled: the listing's photos are kept and sent
+back, not deleted, but the person cannot see or remove them.
 
-sign in · choose a category · we could not load what this category asks for ·
+### Every switched-off publish button says which of seven reasons it is
+
+sign in · the listing is still loading · choose a category · we could not load what this category asks for ·
 this build cannot draw one of these details · wait for the photos · fix the
 highlighted fields. They are ordered the way a person would be told, and the
 reason is rendered beside the button.

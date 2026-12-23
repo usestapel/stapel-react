@@ -202,6 +202,98 @@ export function draftValuesFromDetail(
   };
 }
 
+/** The editable answers that exist TWICE on the row — a `*_draft` column and a
+ * published one. `location` and `features` are one answer each: half a place
+ * is a broken place, and a written feature map is written whole. */
+export type TwinField =
+  | "title"
+  | "description"
+  | "price"
+  | "images"
+  | "location"
+  | "features";
+
+const TWIN_FIELDS: readonly TwinField[] = [
+  "title",
+  "description",
+  "price",
+  "images",
+  "location",
+  "features",
+];
+
+/**
+ * The `draft_meta` key under which the composer lists the twin fields a person
+ * emptied on purpose.
+ *
+ * The wire has no other spelling for it: a twin column nobody wrote and one
+ * that was cleared both read `""` / `null` / `[]` / `{}`. `draft_meta` is
+ * stored verbatim and merged by top-level key, so this disturbs no other
+ * writer's entry.
+ */
+export const CLEARED_FIELDS_META_KEY = "composer_cleared_fields";
+
+function twinFieldEmpty(values: ListingDraftValues, field: TwinField): boolean {
+  switch (field) {
+    case "location": {
+      const { locationId, locationLabel, lat, lon } = values.location;
+      return (
+        locationId.trim().length === 0 &&
+        locationLabel.trim().length === 0 &&
+        lat === null &&
+        lon === null
+      );
+    }
+    case "features":
+      return !Object.values(values.features).some(answeredFeatureValue);
+    case "images":
+      return values.images.length === 0;
+    default:
+      // Trimmed because the server trims: whitespace is stored as `""`.
+      return values[field].trim().length === 0;
+  }
+}
+
+/** The fields a draft read says were cleared on purpose. `draft_meta` is
+ * free-form, so anything that is not the composer's own list reads as none. */
+export function clearedFieldsFromMeta(meta: unknown): readonly TwinField[] {
+  if (typeof meta !== "object" || meta === null) return [];
+  const stored = (meta as Record<string, unknown>)[CLEARED_FIELDS_META_KEY];
+  return Array.isArray(stored)
+    ? TWIN_FIELDS.filter((field) => stored.includes(field))
+    : [];
+}
+
+/** Twin fields the form holds empty while the published half has a value. On a
+ * form seeded by {@link draftValuesOverPublished} only an edit gets there. */
+export function clearedTwinFields(
+  values: ListingDraftValues,
+  published: ListingDraftValues
+): readonly TwinField[] {
+  return TWIN_FIELDS.filter(
+    (field) => twinFieldEmpty(values, field) && !twinFieldEmpty(published, field)
+  );
+}
+
+/**
+ * The draft twin over the published half, field by field: an empty twin field
+ * shows the published value unless it is in `cleared`. Fields without a twin
+ * (category, currency, stock…) are one column and come from the draft read.
+ */
+export function draftValuesOverPublished(
+  draft: ListingDraftValues,
+  published: ListingDraftValues,
+  cleared: readonly TwinField[]
+): ListingDraftValues {
+  const masked = clearedTwinFields(draft, published).filter(
+    (field) => !cleared.includes(field)
+  );
+  return {
+    ...draft,
+    ...Object.fromEntries(masked.map((field) => [field, published[field]])),
+  };
+}
+
 /** The wire's shape for `features_draft`: since stapel-listings 0.6.1 fixed
  * the discriminator, this is a map of properly discriminated DTOs. */
 type WireFeaturesDraft = NonNullable<ListingDraftPatch["features_draft"]>;
