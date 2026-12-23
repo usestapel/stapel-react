@@ -31,7 +31,10 @@ import { useBoards } from "../headless/useBoards.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
 import { useTasksRuntime } from "../model/context.js";
 import { BoardCreateSheet } from "./BoardCreateSheet.js";
-import type { ThemeModeProp } from "./types.js";
+import { hostFailure } from "./failure.js";
+import { screenPadding } from "./types.js";
+import type { TasksErrorRenderer, ThemeModeProp } from "./types.js";
+import type { Board } from "../api/types.js";
 
 export interface BoardsPaneProps extends ThemeModeProp {
   /**
@@ -40,6 +43,10 @@ export interface BoardsPaneProps extends ThemeModeProp {
    * that this app wired no navigation instead of pretending to work.
    */
   readonly onOpenBoard?: (boardId: string) => void;
+  /** A board was created here, e.g. to navigate to it. */
+  readonly onBoardCreated?: (board: Board) => void;
+  /** The host's own view of a list that could not be read. */
+  readonly renderError?: TasksErrorRenderer;
   readonly "data-testid"?: string;
 }
 
@@ -78,6 +85,11 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
     </GatedButton>
   ) : null;
 
+  const failedView =
+    bag.boards.status === "failed"
+      ? hostFailure(props.renderError, bag.boards.error, bag.refetch)
+      : undefined;
+
   return (
     <SkinTheme
       surface="base"
@@ -86,7 +98,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
       <Flex
         vertical
         gap={spacing[4]}
-        style={{ padding: spacing[4] }}
+        style={{ padding: screenPadding(spacing[4]) }}
         data-testid={props["data-testid"] ?? "tasks-boards"}
       >
         <Flex align="center" justify="space-between" gap={spacing[3]} wrap>
@@ -98,6 +110,9 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
 
         <ErrorAlert thrown={bag.archiveError} testId="tasks-boards-archive-error" />
 
+        {failedView !== undefined ? (
+          failedView
+        ) : (
         <LoadList
           state={bag.boards}
           onRetry={bag.refetch}
@@ -180,6 +195,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
             />
           )}
         </LoadList>
+        )}
       </Flex>
 
       <SkinConfirm
@@ -210,6 +226,7 @@ export function BoardsPane(props: BoardsPaneProps): ReactElement {
         onCreate={async (body) => {
           const board = await bag.runCreate(body);
           setCreating(false);
+          props.onBoardCreated?.(board);
           return board;
         }}
         creating={bag.creating}

@@ -21,6 +21,7 @@ export { BoardCreateSheet } from "./BoardCreateSheet.js";
 export type { BoardCreateSheetProps } from "./BoardCreateSheet.js";
 export { KanbanBoard } from "./KanbanBoard.js";
 export type { KanbanBoardProps } from "./KanbanBoard.js";
+export type { BoardCardsRefetch } from "./useCardsPoll.js";
 export { TaskSheet } from "./TaskSheet.js";
 export type { TaskSheetProps } from "./TaskSheet.js";
 export { ColumnManager } from "./ColumnManager.js";
@@ -30,5 +31,12 @@ export {
   BOARD_MIN_HEIGHT,
   SHEET_WIDTH,
   CREATE_SHEET_WIDTH,
+  PADDING_INLINE_VAR,
+  PADDING_BLOCK_VAR,
 } from "./types.js";
-export type { ThemeModeProp } from "./types.js";
+export type {
+  ThemeModeProp,
+  TasksFailure,
+  TasksErrorRenderer,
+  PhoneSheetHeight,
+} from "./types.js";

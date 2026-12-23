@@ -57,6 +57,7 @@ import {
   SkinConfirm,
   SkinDialog,
   SkinTheme,
+  SHEET_WRAPPER_CLASS,
 } from "@stapel/tokens-antd/skin";
 import type { ChecklistState } from "../api/enums.js";
 import type { ChecklistItem, Column, Task } from "../api/types.js";
@@ -67,6 +68,8 @@ import { useTasksRuntime } from "../model/context.js";
 import { idInitials } from "../model/format.js";
 import { MoreGlyph } from "./icons.js";
 import { columnLabel } from "./labels.js";
+import { hostFailure } from "./failure.js";
+import { useTitleAttempt } from "./titleAttempt.js";
 import {
   TASK_SHEET_CLEAR,
   TASK_SHEET_NO_PRIORITY,
@@ -74,10 +77,23 @@ import {
   savingTestId,
 } from "./testIds.js";
 import { SHEET_WIDTH } from "./types.js";
-import type { ThemeModeProp } from "./types.js";
+import type {
+  PhoneSheetHeight,
+  TasksErrorRenderer,
+  ThemeModeProp,
+} from "./types.js";
 
 /** The select value of "no priority"; the wire gets `null`. */
 const NO_PRIORITY = "none";
+
+const FULL_MARK = "data-stapel-tasks-sheet-full";
+const FULL_WRAPPER = `.${SHEET_WRAPPER_CLASS}:has([${FULL_MARK}])`;
+/** Outranks the skin's content-fit sheet sizing by the `:has` clause. Only the
+ * phone's sheet has this wrapper, so the desktop modal is untouched. */
+const FULL_SHEET_CSS = [
+  `${FULL_WRAPPER}{height:100dvh !important;max-height:100dvh !important;border-radius:0 !important;padding-top:env(safe-area-inset-top)}`,
+  `${FULL_WRAPPER}>*{height:100%;max-height:100%;flex:1 1 auto}`,
+].join("\n");
 
 export interface TaskSheetProps extends ThemeModeProp {
   readonly open: boolean;
@@ -95,6 +111,10 @@ export interface TaskSheetProps extends ThemeModeProp {
     readonly featureDefs: readonly unknown[];
     readonly disabled: boolean;
   }) => ReactNode;
+  /** The sheet on a phone. Default `"content"`: as tall as the card. */
+  readonly phoneSheetHeight?: PhoneSheetHeight;
+  /** The host's own view of a card that could not be read. */
+  readonly renderError?: TasksErrorRenderer;
   readonly "data-testid"?: string;
 }
 
@@ -102,6 +122,10 @@ export function TaskSheet(props: TaskSheetProps): ReactElement {
   const t = useT();
   const bag = useTask(props.open ? props.taskId : undefined);
   const [archiving, setArchiving] = useState(false);
+  const failedView =
+    bag.task.status === "failed"
+      ? hostFailure(props.renderError, bag.task.error, bag.refetch)
+      : undefined;
 
   return (
     <SkinTheme
@@ -123,6 +147,17 @@ export function TaskSheet(props: TaskSheetProps): ReactElement {
         width={SHEET_WIDTH}
         data-testid={props["data-testid"] ?? "tasks-task-sheet"}
       >
+        {props.phoneSheetHeight === "full" ? (
+          <>
+            <style href="stapel-tasks-sheet-full" precedence="default">
+              {FULL_SHEET_CSS}
+            </style>
+            <div hidden {...{ [FULL_MARK]: "" }} />
+          </>
+        ) : null}
+        {failedView !== undefined ? (
+          failedView
+        ) : (
         <LoadBoundary
           state={bag.task}
           onRetry={bag.refetch}
@@ -151,6 +186,7 @@ export function TaskSheet(props: TaskSheetProps): ReactElement {
             />
           )}
         </LoadBoundary>
+        )}
       </SkinDialog>
     </SkinTheme>
   );
@@ -212,19 +248,6 @@ function TaskBody(props: TaskBodyProps): ReactElement {
       ? actionBlocked(TASKS_I18N_KEYS.gateNoPicker)
       : actionAvailable()
   );
-  const commentGate = firstBlock(
-    canEdit,
-    comment.trim() === ""
-      ? actionBlocked(TASKS_I18N_KEYS.gateCommentEmpty)
-      : actionAvailable()
-  );
-  const stepGate = firstBlock(
-    canEdit,
-    step.trim() === ""
-      ? actionBlocked(TASKS_I18N_KEYS.gateTitleRequired)
-      : actionAvailable()
-  );
-
   // A refusal is kept in `bag.fieldErrors` and rendered under its field.
   const save = (body: Parameters<TaskBag["update"]>[0]): void => {
     bag.update(body).catch(() => undefined);
@@ -525,7 +548,6 @@ function TaskBody(props: TaskBodyProps): ReactElement {
         bag={bag}
         step={step}
         onStep={setStep}
-        gate={stepGate}
         editGate={canEdit}
       />
 
@@ -533,7 +555,6 @@ function TaskBody(props: TaskBodyProps): ReactElement {
         bag={bag}
         comment={comment}
         onComment={setComment}
-        gate={commentGate}
         editGate={canEdit}
         onSend={sendComment}
       />
@@ -606,11 +627,16 @@ function ChecklistSection(props: {
   readonly bag: TaskBag;
   readonly step: string;
   readonly onStep: (next: string) => void;
-  readonly gate: ReturnType<typeof firstBlock>;
   readonly editGate: ReturnType<typeof firstBlock>;
 }): ReactElement {
   const t = useT();
   const { bag } = props;
+  const titled = useTitleAttempt(props.step, props.editGate);
+  const add = (): void => {
+    if (!titled.attempt()) return;
+    bag.addItem(props.step.trim()).catch(() => undefined);
+    props.onStep("");
+  };
   return (
     <Flex vertical gap={spacing[2]}>
       <Typography.Text strong>{t(TASKS_I18N_KEYS.taskChecklist)}</Typography.Text>
@@ -645,30 +671,27 @@ function ChecklistSection(props: {
           </Flex>
         )}
       </LoadList>
-      <Flex gap={spacing[1]}>
+      <Flex gap={spacing[1]} align="flex-start">
         <Input
           size="small"
+          {...titled.inputProps}
           value={props.step}
           placeholder={t(TASKS_I18N_KEYS.checklistPlaceholder)}
           aria-label={t(TASKS_I18N_KEYS.checklistAdd)}
           onChange={(event) => {
+            titled.typed();
             props.onStep(event.target.value);
           }}
-          onPressEnter={() => {
-            if (props.step.trim() === "") return;
-            bag.addItem(props.step.trim()).catch(() => undefined);
-            props.onStep("");
-          }}
+          onPressEnter={add}
+          data-analytics="none"
+          data-analytics-reason="Enter is a shortcut for the add button; adding a step is not a funnel event"
           data-testid="tasks-checklist-input"
         />
         <GatedButton
-          gate={props.gate}
+          gate={titled.gate}
           size="small"
           loading={bag.addingItem}
-          onClick={() => {
-            bag.addItem(props.step.trim()).catch(() => undefined);
-            props.onStep("");
-          }}
+          onClick={add}
           testId="tasks-checklist-add"
           data-analytics="none"
           data-analytics-reason="the state change is measured by tasks.checklist.stateChanged; adding a step is not a funnel event"
@@ -676,6 +699,7 @@ function ChecklistSection(props: {
           {t(TASKS_I18N_KEYS.checklistAdd)}
         </GatedButton>
       </Flex>
+      {titled.hint}
     </Flex>
   );
 }
@@ -751,7 +775,6 @@ function CommentsSection(props: {
   readonly bag: TaskBag;
   readonly comment: string;
   readonly onComment: (next: string) => void;
-  readonly gate: ReturnType<typeof firstBlock>;
   readonly editGate: ReturnType<typeof firstBlock>;
   readonly onSend: () => void;
 }): ReactElement {
@@ -759,6 +782,14 @@ function CommentsSection(props: {
   const format = useFormat();
   const runtime = useTasksRuntime();
   const { bag } = props;
+  const titled = useTitleAttempt(
+    props.comment,
+    props.editGate,
+    TASKS_I18N_KEYS.gateCommentEmpty
+  );
+  const send = (): void => {
+    if (titled.attempt()) props.onSend();
+  };
   return (
     <Flex vertical gap={spacing[2]}>
       <Typography.Text strong>{t(TASKS_I18N_KEYS.taskComments)}</Typography.Text>
@@ -806,15 +837,17 @@ function CommentsSection(props: {
         {(bind) => (
           <Input.TextArea
             {...bind}
+            {...titled.inputProps}
             value={props.comment}
             rows={2}
             placeholder={t(TASKS_I18N_KEYS.commentPlaceholder)}
             aria-label={t(TASKS_I18N_KEYS.commentPlaceholder)}
             onChange={(event) => {
+              titled.typed();
               props.onComment(event.target.value);
             }}
             onKeyDown={(event) => {
-              handleComposerKeyDown(event, { onSend: props.onSend, onChange: props.onComment });
+              handleComposerKeyDown(event, { onSend: send, onChange: props.onComment });
             }}
             data-testid="tasks-comment-input"
             data-analytics="none"
@@ -822,16 +855,17 @@ function CommentsSection(props: {
           />
         )}
       </GatedControl>
+      {titled.hint}
       <Flex align="center" justify="space-between" gap={spacing[2]} wrap>
         <Typography.Text type="secondary">
           {t(TASKS_I18N_KEYS.commentHint)}
         </Typography.Text>
         <GatedButton
-          gate={props.gate}
+          gate={titled.gate}
           type="primary"
           size="small"
           loading={bag.addingComment}
-          onClick={props.onSend}
+          onClick={send}
           testId="tasks-comment-send"
           data-analytics="none"
           data-analytics-reason="the posted comment is measured by tasks.comment.added on success, not by the click"

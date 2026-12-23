@@ -62,6 +62,8 @@ export const tasksI18nBundleRu: I18nDictionary = {
 
   "tasks.board.truncated":
     "Показываем последние карточки: {count}. Отфильтруйте, чтобы увидеть остальные.",
+  "tasks.board.stale": "Показаны карточки, загруженные ранее.",
+  "tasks.board.staleRetry": "Обновить",
   "tasks.board.emptyColumn": "Пусто",
   "tasks.board.empty": "На этой доске ещё нет колонок.",
   "tasks.board.noBoard": "Доска не выбрана",

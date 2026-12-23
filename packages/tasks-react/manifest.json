@@ -1174,6 +1174,8 @@
     "tasks.board.noBoard",
     "tasks.board.noBoardHint",
     "tasks.board.phone.columnSwitcher",
+    "tasks.board.stale",
+    "tasks.board.staleRetry",
     "tasks.board.truncated",
     "tasks.board.wip",
     "tasks.board.wipExceeded",
