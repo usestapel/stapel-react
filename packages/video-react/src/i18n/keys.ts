@@ -230,7 +230,7 @@ export type VideoI18nKey =
  * fallback — a `StapelApiError.code` never renders as a raw key. Hand-polished
  * copy below then OVERRIDES the generated English for the keys users see most.
  *
- * The nine `video_*` codes are written out here rather than left to the
+ * The `video_*` codes are written out here rather than left to the
  * generated spread: they are the sentences the meeting client shows a person
  * mid-flow, the ru/es bundles author them by hand (the module ships no locale
  * catalogue), and locale parity is only checkable over keys all three bundles
@@ -435,6 +435,12 @@ export const videoI18nBundleEn: I18nDictionary = {
   "error.403.video_call_not_allowed": "You cannot call this person",
   "error.409.video_call_busy": "You are already on a call",
   "error.409.video_call_state": "This call has moved on — check it again",
+  "error.409.video_call_key_reused":
+    "That request was already used. Start the call again.",
+  "error.409.video_call_not_accepted": "The call has not been accepted yet",
+  "error.409.video_call_other_session":
+    "The call is on another of your devices or tabs",
+  "error.409.video_join_interrupted": "Joining was interrupted. Try again.",
   "error.503.video_call_provider_unavailable":
     "Calling is unavailable right now. Try again in a moment.",
 };

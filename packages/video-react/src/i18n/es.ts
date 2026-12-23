@@ -11,7 +11,7 @@ export { videoErrorBundleEs } from "./generated/errors.es.gen.js";
  * bundle-purity test).
  *
  * Same two sources as the ru bundle: the generated `videoErrorBundleEs` covers
- * the 42 cross-cutting keys stapel-core owns and localizes, and the 9 keys
+ * the cross-cutting keys stapel-core owns and localizes, and the keys
  * stapel-video owns are authored below because that module ships no
  * `translations/` directory (`ERRORS_LOCALE_EXEMPT_OWNERS`). The generated
  * bundle is typed `Partial` for that reason, which is what makes the gap
@@ -204,7 +204,7 @@ export const videoI18nBundleEs: I18nDictionary = {
   "video.call.camera_switch_failed": "Esa cámara no se pudo usar",
   "video.call.blocked.pending": "Un momento…",
 
-  // Los seis códigos que añadió la superficie de llamadas. El 404 es UNIFORME
+  // Los códigos de la superficie de llamadas. El 404 es UNIFORME
   // para «no existe», «no es tuya» y «ya terminó»: un id de llamada nombra a
   // dos personas y su conversación, así que un 403 confirmaría un id
   // adivinado. La frase tiene que ser cierta en los tres casos.
@@ -213,6 +213,13 @@ export const videoI18nBundleEs: I18nDictionary = {
   "error.403.video_call_not_allowed": "No puedes llamar a esta persona",
   "error.409.video_call_busy": "Ya estás en una llamada",
   "error.409.video_call_state": "La llamada ha cambiado — vuelve a comprobarla",
+  "error.409.video_call_key_reused":
+    "Esta solicitud ya se usó. Vuelve a llamar.",
+  "error.409.video_call_not_accepted": "La llamada aún no se ha aceptado",
+  "error.409.video_call_other_session":
+    "La llamada está en otro de tus dispositivos o pestañas",
+  "error.409.video_join_interrupted":
+    "Se ha interrumpido la conexión. Inténtalo de nuevo.",
   "error.503.video_call_provider_unavailable":
     "Las llamadas no están disponibles ahora mismo. Inténtalo en un momento.",
 };

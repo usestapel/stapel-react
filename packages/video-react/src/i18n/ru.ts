@@ -10,13 +10,13 @@ export { videoErrorBundleRu } from "./generated/errors.ru.gen.js";
  * entry does not import this module — gated by size-limit and the
  * bundle-purity test).
  *
- * TWO SOURCES, ON PURPOSE. The generated `videoErrorBundleRu` covers the 42
- * cross-cutting keys stapel-core owns and localizes. The 9 keys stapel-video
+ * TWO SOURCES, ON PURPOSE. The generated `videoErrorBundleRu` covers the
+ * cross-cutting keys stapel-core owns and localizes. The keys stapel-video
  * owns are NOT in it, and cannot be: the module ships no `translations/`
  * directory at all, so the generator emits a `Partial` bundle and says so in
  * its own header (`ERRORS_LOCALE_EXEMPT_OWNERS`, the stapel-forms /
  * stapel-reviews precedent). They are authored below, beside the UI copy. When
- * upstream ships `translations/errors.ru.json`, these nine lines are deleted
+ * upstream ships `translations/errors.ru.json`, these lines are deleted
  * and the generated bundle covers them — the keys and the texts do not move.
  *
  * Counted copy carries Russian's four CLDR categories where English has two;
@@ -210,7 +210,7 @@ export const videoI18nBundleRu: I18nDictionary = {
   "video.call.camera_switch_failed": "Эта камера недоступна",
   "video.call.blocked.pending": "Секунду…",
 
-  // The six codes the call surface added. The 404 is UNIFORM over "no such
+  // The codes of the call surface. The 404 is UNIFORM over "no such
   // call", "not your call" and "already over": a call id names two people and
   // the conversation they are having, so a 403 would confirm a guessed id. The
   // sentence has to be true of all three, which is why it does not say the
@@ -220,6 +220,13 @@ export const videoI18nBundleRu: I18nDictionary = {
   "error.403.video_call_not_allowed": "Вы не можете позвонить этому человеку",
   "error.409.video_call_busy": "Вы уже в звонке",
   "error.409.video_call_state": "Звонок изменил состояние — обновите",
+  "error.409.video_call_key_reused":
+    "Этот запрос уже использован. Позвоните ещё раз.",
+  "error.409.video_call_not_accepted": "Звонок ещё не принят",
+  "error.409.video_call_other_session":
+    "Звонок идёт на другом вашем устройстве или вкладке",
+  "error.409.video_join_interrupted":
+    "Подключение прервалось. Попробуйте ещё раз.",
   "error.503.video_call_provider_unavailable":
     "Звонки сейчас недоступны. Попробуйте через минуту.",
 };

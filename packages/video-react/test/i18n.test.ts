@@ -3,7 +3,7 @@ import { VIDEO_ERROR_CODES, VIDEO_I18N_KEYS, videoI18nBundleEn } from "../src/in
 import { videoErrorBundleRu, videoI18nBundleRu } from "../src/i18n/ru.js";
 import { videoErrorBundleEs, videoI18nBundleEs } from "../src/i18n/es.js";
 
-/** The 9 codes stapel_video owns — the ones the module ships no locale for. */
+/** The codes stapel_video owns — the ones the module ships no locale for. */
 const OWNED = VIDEO_ERROR_CODES.filter((code) => code.includes("video_"));
 
 /** CLDR categories. Which of them a language uses is a fact about the
@@ -50,11 +50,10 @@ describe("all three locales carry every key this pair renders", () => {
 });
 
 describe("the keys stapel-video owns are authored here, not generated", () => {
-  it("finds all fifteen", () => {
-    // Nine from the room lifecycle, six the 1:1 call surface added in the
-    // backend's 0.11.0. The count is asserted rather than derived so a key
+  it("finds every one of them", () => {
+    // The room lifecycle's and the 1:1 call surface's. The count is asserted rather than derived so a key
     // that vanishes from the registry cannot silently stop being checked.
-    expect(OWNED.length).toBe(15);
+    expect(OWNED.length).toBe(19);
   });
 
   it.each([
@@ -71,7 +70,7 @@ describe("the keys stapel-video owns are authored here, not generated", () => {
   it.each([
     ["ru", videoI18nBundleRu],
     ["es", videoI18nBundleEs],
-  ])("the pair's own %s bundle carries all nine", (_locale, bundle) => {
+  ])("the pair's own %s bundle carries all of them", (_locale, bundle) => {
     const missing = OWNED.filter((code) => !(code in bundle));
     expect(missing).toEqual([]);
   });
@@ -82,7 +81,7 @@ describe("the keys stapel-video owns are authored here, not generated", () => {
   ])(
     "the generated %s bundle still covers the cross-cutting core keys",
     (_locale, generated) => {
-      // 51 codes total, 9 owned by stapel_video ⇒ 42 come from stapel-core's
+      // Every code stapel_video does not own comes from stapel-core's
       // catalogue via ERRORS_CATALOG_DIR.
       expect(Object.keys(generated).length).toBe(
         VIDEO_ERROR_CODES.length - OWNED.length
