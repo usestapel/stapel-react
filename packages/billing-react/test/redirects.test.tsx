@@ -314,3 +314,80 @@ describe.each(HOOKS)("$name result", (hook) => {
     expect(server.calls).toHaveLength(1);
   });
 });
+
+const NO_BODY = [
+  ["a 204", () => new Response(null, { status: 204 })],
+  ["an empty 200", () => new Response("", { status: 200 })],
+  [
+    "a JSON null",
+    () =>
+      new Response("null", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+  ],
+] as const;
+
+/** A server whose checkout and portal answers are `reply`, byte for byte. */
+function bare(reply: () => Response) {
+  const rest = mockServer({
+    "GET /wallet/transactions": { body: TRANSACTIONS },
+    "GET /wallet": { body: WALLET },
+    "GET /products": { body: CATALOG },
+    "GET /subscription": { body: SUBSCRIPTION_ACTIVE },
+  });
+  const sent: string[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!/\/(checkout|portal)$/.test(url)) return rest.fetch(input, init);
+    sent.push(url);
+    return reply();
+  }) as typeof globalThis.fetch;
+  return { server: { fetch: fetchImpl, calls: rest.calls }, sent };
+}
+
+describe.each(NO_BODY)("an answer that is %s, on a client that retries writes", (_, reply) => {
+  it.each(FLOWS)("$name: one request and the failed state", async (flow) => {
+    const go = vi.fn();
+    const { server, sent } = bare(reply);
+    render(
+      <TestProviders server={server}>
+        <QueryClientProvider client={retrying()}>
+          {flow.ui(go)}
+        </QueryClientProvider>
+      </TestProviders>
+    );
+    await press(flow.button);
+    await waitFor(() => expect(screen.getByTestId(flow.failed)).toBeTruthy());
+    expect(sent).toHaveLength(1);
+    expect(go).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it.each(HOOKS)("$name: one request, a result with a null address", async (hook) => {
+    const { server, sent } = bare(reply);
+    const queryClient = retrying();
+    const { result } = renderHook(hook.use, {
+      wrapper: ({ children }) => (
+        <TestProviders server={server}>
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        </TestProviders>
+      ),
+    });
+    let data: unknown;
+    await act(async () => {
+      data = await result.current.send();
+    });
+    expect(data).toEqual({ [hook.field]: null });
+    expect(sent).toHaveLength(1);
+  });
+});
+
+it("quotes no HTTP status for an answer without an address", async () => {
+  mount(<WalletPanel mode="light" />, { url: NOT_WEB });
+  await press("billing-offer-buy-credits-500");
+  const alert = await screen.findByTestId("billing-checkout-failed");
+  expect(alert.textContent).not.toMatch(/HTTP/);
+});

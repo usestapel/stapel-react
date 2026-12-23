@@ -6,8 +6,11 @@
 import { StapelApiError } from "@stapel/core";
 import { WEB_SCHEMES, safeHref } from "@stapel/core/url";
 
-/** `T` with the address in `K` checked. */
-export type WebAnswer<T, K extends keyof T> = Omit<T, K> &
+/**
+ * The answer `T` with the address in `K` checked: a web address or `null`. The
+ * other fields are optional, because an answer can arrive without a body.
+ */
+export type WebAnswer<T, K extends keyof T> = Partial<Omit<T, K>> &
   Readonly<Record<K, string | null>>;
 
 /**
@@ -15,12 +18,12 @@ export type WebAnswer<T, K extends keyof T> = Omit<T, K> &
  * request has succeeded either way, so nothing here makes it run again.
  */
 export function webAnswer<T, K extends keyof T>(
-  answer: T,
+  answer: T | null | undefined,
   field: K
 ): WebAnswer<T, K> {
   return {
     ...answer,
-    [field]: safeHref(answer[field], { schemes: WEB_SCHEMES }),
+    [field]: safeHref(answer?.[field], { schemes: WEB_SCHEMES }),
   } as WebAnswer<T, K>;
 }
 
@@ -28,7 +31,8 @@ export function webAnswer<T, K extends keyof T>(
 const NO_ADDRESS = /* @__PURE__ */ new StapelApiError({
   code: "stapel.error.unknown",
   message: "The answer carries no web address",
-  status: 200,
+  // No status is quoted beside the message: the request itself did not fail.
+  status: 0,
 });
 
 /**

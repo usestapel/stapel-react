@@ -1242,7 +1242,8 @@
       "WalletBag",
       "WalletCredits",
       "WalletData",
-      "WalletUpdate"
+      "WalletUpdate",
+      "WebAnswer"
     ]
   }
 }

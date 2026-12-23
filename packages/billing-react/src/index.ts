@@ -99,6 +99,7 @@ export {
   useCancelSubscription,
   useOpenCustomerPortal,
 } from "./model/mutations.js";
+export type { WebAnswer } from "./model/webAnswer.js";
 
 // ── api (wire type aliases) ──────────────────────────────────────────────────
 export type {
