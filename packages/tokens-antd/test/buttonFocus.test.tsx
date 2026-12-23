@@ -48,26 +48,35 @@ describe("toAntdThemeWithButtonFocus", () => {
     expect(css).toContain("var(--vars-stapel-focus-ring,var(--vars-color-primary-border))");
   });
 
-  it("is the only way to the Button override", () => {
+  it("is the only way to the override of the Button border token", () => {
     expect(Object.keys(bridge).filter((name) => /button/i.test(name))).toEqual(["toAntdThemeWithButtonFocus"]);
-    expect(Object.keys(toAntdThemeConfig("light").components?.Button ?? {})).toEqual(["colorPrimaryBorder"]);
+    const plain = toAntdThemeConfig("light").components?.Button;
+    const paired = toAntdThemeWithButtonFocus("light").config.components?.Button;
+    expect(plain).toMatchObject({ stapelFocusRing: colors["focus-ring"].light });
+    expect(paired).toEqual({ ...plain, colorPrimaryBorder: colors["brand-subtle"].light });
+    expect(plain?.colorPrimaryBorder).not.toBe(paired?.colorPrimaryBorder);
   });
 
-  it("makes antd emit the variable on a button; the default config does not", () => {
-    const { unmount } = render(
-      <ConfigProvider theme={toAntdThemeConfig("light")}>
+  it("makes antd emit the variable on a button, as the default config does; stock antd does not", () => {
+    render(
+      <ConfigProvider>
         <Button type="primary">Save</Button>
       </ConfigProvider>
     );
     expect(allCss()).toContain(".ant-btn{");
     expect(allCss()).not.toContain("stapel-focus-ring");
-    unmount();
-    render(
-      <ConfigProvider theme={toAntdThemeWithButtonFocus("light").config}>
-        <Button type="primary">Save</Button>
-      </ConfigProvider>
-    );
-    expect(allCss()).toContain(ring);
+    for (const theme of [toAntdThemeConfig("light"), toAntdThemeWithButtonFocus("light").config]) {
+      cleanup();
+      document.head.querySelectorAll("style").forEach((s) => s.remove());
+      render(
+        <ConfigProvider theme={theme}>
+          <Button type="primary">Save</Button>
+        </ConfigProvider>
+      );
+      expect(allCss()).toContain(ring);
+    }
+    // Without the rule nothing reads it.
+    expect(allCss()).not.toContain("var(--ant-stapel-focus-ring");
   });
 });
 

@@ -222,13 +222,27 @@ describe(`antd-derived contrast per palette (antd ${antdVersion})`, () => {
     }
   });
 
+  it.each(cases)("%s in %s: the plain config inside the focus pair of the other mode", (_name, mode, palette) => {
+    const other = mode === "dark" ? "light" : "dark";
+    hostDocument(palette, other);
+    const outer = toAntdThemeWithButtonFocus(other).config;
+    hostDocument(palette, mode);
+    const plain = toAntdThemeConfig(mode);
+    const nested = nestedIn(outer, plain);
+    expect(failures(measureButtonOutline(nested))).toEqual([]);
+    expect(measurePressedPrimary(nested)).toEqual(measurePressedPrimary(antdOwn(plain)));
+    expect(nested.components).toEqual(plain.components);
+  });
+
   it.each(cases)("%s in %s: Button keeps antd's own values outside the focus pair", (_name, mode, palette) => {
     hostDocument(palette, mode);
     const config = toAntdThemeConfig(mode);
     const tokenOnly: ThemeConfig = { token: toAntdTheme(mode) };
     // `colorPrimaryBgHover` (hovered filled button) and `colorLinkActive`
-    // (pressed link) are contrast fixes; Button does not read the others.
+    // (pressed link) are contrast fixes; Button does not read the others, and
+    // only the focus pair's rule reads `stapelFocusRing`.
     const fixes = [
+      "stapelFocusRing",
       "colorLinkActive",
       "colorPrimaryBgHover",
       "colorPrimaryText",

@@ -289,21 +289,29 @@ export function toAntdThemeConfig(mode: ThemeMode = resolveThemeMode()): ThemeCo
   // which the global `controlItemBgActiveHover` has to carry.
   const step = composite(derived.controlItemBgHover, role(live, "brand-subtle", mode));
   const selectedHover = { controlItemBgActiveHover: step ?? derived.controlItemBgActiveHover };
+  const focusRing = role(live, "focus-ring", mode);
+  // `colorPrimaryBorder` is the fill of a pressed button, under a label of the
+  // same accent. antd emits a component token it does not know as
+  // `--ant-<name>` on `.ant-btn`: `stapelFocusRing` is read only by the rule of
+  // `toAntdThemeWithButtonFocus`. It is set here too, or this config nested in
+  // that one inherits the ring of the other mode.
+  const button: Record<string, string> = {
+    colorPrimaryBorder: derived.colorPrimaryBorder,
+    stapelFocusRing: focusRing,
+  };
   return {
     algorithm,
     // antd paints every `:focus-visible` outline with `colorPrimaryBorder`;
     // derived, it is 1.4:1 on a light card. Here and not in `toAntdTheme`: the
     // components below read it for other things and keep the derived value.
-    token: { ...token, colorPrimaryBorder: role(live, "focus-ring", mode) },
+    token: { ...token, colorPrimaryBorder: focusRing },
     components: {
       // A tooltip's fill is antd's dark spotlight in BOTH modes, so its label
       // must stay light even where `colorTextLightSolid` became near-black
       // for the lavender dark brand fill. Skins ship no tooltips (house
       // rule); this keeps antd's own (a table sorter, a slider) legible.
       Tooltip: { colorTextLightSolid: colors.text.dark },
-      // The fill of a pressed button, under a label of the same accent. Its
-      // focus outline needs a rule: `toAntdThemeWithButtonFocus`.
-      Button: { colorPrimaryBorder: derived.colorPrimaryBorder },
+      Button: button,
       Slider: {
         trackBg: derived.colorPrimaryBorder,
         handleColor: derived.colorPrimaryBorder,
@@ -388,8 +396,9 @@ export interface AntdThemeWithButtonFocus {
  * than the default one (outline 1.1:1), so the two come from one call.
  * `SkinTheme` uses this by itself.
  *
- * The rule reads a variable only this config sets: under any other
- * `ConfigProvider` on the page a button keeps antd's own outline.
+ * The rule reads a variable that this config and {@link toAntdThemeConfig}
+ * set, each for its own mode. Any other provider on the page keeps antd's own
+ * outline, unless it is nested in one of these: then it inherits their colour.
  *
  * `prefix` is antd's class prefix (`ConfigProvider prefixCls`); `cssVarPrefix`
  * its variable prefix (`theme.cssVar.prefix`), the same unless you set it.
@@ -399,12 +408,10 @@ export function toAntdThemeWithButtonFocus(
   prefix = "ant",
   cssVarPrefix: string = prefix
 ): AntdThemeWithButtonFocus {
-  const live = liveTokenScope(mode);
   const base = toAntdThemeConfig(mode);
-  // antd emits a component token it does not know as `--ant-<name>` on `.ant-btn`.
-  const button: Record<string, string> = {
-    colorPrimaryBorder: role(live, "brand-subtle", mode),
-    stapelFocusRing: role(live, "focus-ring", mode),
+  const button = {
+    ...base.components?.Button,
+    colorPrimaryBorder: role(liveTokenScope(mode), "brand-subtle", mode),
   };
   return {
     config: { ...base, components: { ...base.components, Button: button } },

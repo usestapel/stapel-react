@@ -53,6 +53,6 @@ Unchanged: every other hover fill, the Slider, and every Button state but the ho
 
 With `toAntdThemeWithButtonFocus()`, and so inside `SkinTheme`, also:
 
-- button focus outline: light 1.43:1 → 5.79:1, dark 1.57:1 → 6.89:1;
+- button focus outline: light 1.43:1 → 5.79:1, dark 1.57:1 → 6.89:1. With the rule on the page this also holds for buttons under a plain `toAntdThemeConfig()`, nested or beside it, each in its own mode; their pressed fill does not change;
 - pressed filled primary button: light `#ccd7ff` → `#eef0fd`, label 4.06:1 → 5.11:1; dark `#3c4059` → `#232b4d`, 3.33:1 → 4.53:1. This is the fill the button has at rest;
 - pressed text primary button: the same fills, label 9.67:1 → 12.15:1 in light and 8.95:1 → 12.15:1 in dark.

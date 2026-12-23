@@ -96,9 +96,9 @@ Steps icon. Do not "fix" it to a lighter step: the accent antd paints there
 | `brand-subtle`, the fill at rest | 4.53:1 |
 | `surface-sunken` | 5.73:1 |
 
-A lighter accent for these components is not available either. The label of a
-filled Button and the fill of a solid one are the same token (`colorPrimary`),
-and a plain link in a Table row uses the global link colour.
+A lighter accent is not available for the Button and for links in a Table row:
+the label of a filled Button and the fill of a solid one are the same token
+(`colorPrimary`), and a plain link in a row uses the global link colour.
 
 ### Visible keyboard focus on buttons (opt-in)
 
@@ -127,10 +127,14 @@ button 5.11:1 / 4.53:1 instead of 4.06:1 / 3.33:1. **Never use `config` without
 
 - `SkinTheme` applies the pair by itself, with the `csp` nonce of the enclosing
   `ConfigProvider`.
-- The rule reads a variable only this config sets. Buttons under any other
-  `ConfigProvider` keep their own outline, unless that provider is nested in
-  this one: antd merges `components` into those of the enclosing provider, so
-  they inherit the outline colour. Nest this config in itself, not the plain one.
+- The rule reads a variable that this config and `toAntdThemeConfig()` set, each
+  for its own mode. So with the rule on the page, buttons under the plain config
+  get the right outline too, also nested in this one; their pressed fill stays
+  as antd makes it.
+- Buttons under stock antd or `toAntdTheme()` alone keep antd's outline, unless
+  that provider is nested in one of these configs: antd merges `components` into
+  those of the enclosing provider, so they inherit its outline colour, which can
+  be the wrong one for their mode. Use a full config there.
 - Pass your antd class prefix if you set one, and the variable prefix if
   `theme.cssVar.prefix` differs from it:
   `toAntdThemeWithButtonFocus(mode, "host", "vars")`. `SkinTheme` reads both.
@@ -156,7 +160,8 @@ this:
 - that a hover fill lightens in dark, and equals antd's own in both modes
   except for a dark Menu, which takes one step less;
 - that a config nested in the one of the other mode paints what it paints
-  alone, and that the component accents in light are the values antd derives;
+  alone, also the plain config in the focus pair, and that the component accents
+  in light are the values antd derives;
 - that Button and Slider keep antd's own values outside the focus pair;
 - the focus outline at 3:1 on the three surfaces; for Button, and for the label
   of a pressed filled or text primary button at 4.5:1, with the focus pair;
