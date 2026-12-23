@@ -1,5 +1,5 @@
 /**
- * `<DeviceRegistration/>` — "is push on for THIS device?", answered by the
+ * `useDeviceRegistration` / `<DeviceRegistration/>` — "is push on for THIS device?", answered by the
  * server.
  *
  * ── What was wrong, and why it was not a polish item ──────────────────────
@@ -40,9 +40,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { loadStateFromQuery } from "@stapel/core";
-import type { LoadState, StapelApiError } from "@stapel/core";
-import type { DeviceListItem, DeviceTokenResponse, Platform, PushPermission } from "../api/types.js";
+import {
+  actionAvailable,
+  actionBlocked,
+  actionBlockedByFailure,
+  loadStateFromQuery,
+} from "@stapel/core";
+import type { ActionAvailability, LoadState, StapelApiError } from "@stapel/core";
+import type { DeviceListItem, DeviceTokenResponse, Platform } from "../api/types.js";
 import {
   useRegisterDevice,
   useUnregisterDevice,
@@ -52,13 +57,19 @@ import { useDevices } from "../model/queries.js";
 import { canFingerprint, tokenFingerprint } from "../model/fingerprint.js";
 import {
   browserLocale,
-  browserNotificationPermission,
   browserTimezone,
   pushInstallationId,
   pushOptedOut,
   setPushOptedOut,
 } from "../model/deviceReport.js";
 import { deviceReportAccount, deviceReportSettled } from "../model/useDeviceReport.js";
+import { classifyPushFailure } from "../model/pushFailure.js";
+import type { PushBlockedReason } from "../model/pushFailure.js";
+import { NOTIFICATIONS_I18N_KEYS } from "../i18n/keys.js";
+import { usePushPermission } from "./usePushPermission.js";
+import type { PushPermissionBag, UsePushPermissionOptions } from "./usePushPermission.js";
+
+export type { PushBlockedReason } from "../model/pushFailure.js";
 
 /**
  * What the push switch is allowed to say. Every arm is a state the SERVER (or
@@ -86,15 +97,16 @@ export type PushState =
   /** This device is not registered. */
   | "off";
 
-/** Why the toggle cannot act, when the reason is not an API error.
- * `needs_install`: iOS Safari in a tab — web push there needs the app added
- * to the home screen first (the install instructions were shown). */
-export type PushBlockedReason = "denied" | "unsupported" | "token_unavailable" | "needs_install";
-
-/** Render-prop bag for {@link DeviceRegistration}. */
+/** What {@link useDeviceRegistration} returns. */
 export interface DeviceRegistrationBag {
   /** The one state a skin renders. Derived; never assigned. */
   readonly state: PushState;
+  /** Whether the switch can be operated, and the i18n key of the reason when
+   * it cannot. Available while `loading`: draw a busy switch there. */
+  readonly gate: ActionAvailability;
+  /** The permission alone, and the call that asks for it without registering
+   * anything ({@link enable} obtains a token, which may ask by itself). */
+  readonly permission: PushPermissionBag;
   /** The account's registered devices, as a load state a skin cannot
    * flatten — "no devices" and "could not ask" are different screens. */
   readonly devices: LoadState<readonly DeviceListItem[]>;
@@ -102,12 +114,17 @@ export interface DeviceRegistrationBag {
   readonly thisDevice: DeviceListItem | null;
   /** A write is in flight (register / unregister / remove). */
   readonly busy: boolean;
-  /** Obtain a token (this MAY prompt) and register it. No-op without
-   * `getToken`. */
+  /** {@link enable} is running: the token is being obtained (a prompt may be
+   * open) or the registration is in flight. */
+  readonly enabling: boolean;
+  /** Obtain a token (this MAY prompt) and register it with `device_id` and
+   * `permission`. A repeat refreshes the same row; a call while an `enable`
+   * or a `disable` is running is ignored. No-op without `getToken`. */
   enable(): void;
   /** Unregister THIS device — by row id when the list gave one, else by the
    * token this session minted. Never a silent no-op: when neither is
-   * available the state is `"unknown"` and a skin must not offer the action. */
+   * available the state is `"unknown"` and a skin must not offer the action.
+   * Ignored while an `enable` or a `disable` is running. */
   disable(): void;
   /** Unregister any listed device by the id the list handed out. */
   remove(deviceId: number): void;
@@ -121,8 +138,10 @@ export interface DeviceRegistrationBag {
   /** Clear the mutations' and the block's state. */
   reset(): void;
 
-  // ── low-level seam (unchanged) ────────────────────────────────────────────
-  /** Register (or re-bind) a push token for the current user. */
+  // ── low-level seam ────────────────────────────────────────────────────────
+  /** Register (or re-bind) a bare push token for the current user, without
+   * `device_id` or `permission`; prefer {@link enable}. A token already being
+   * registered is not sent twice. */
   register(token: string, platform: Platform): void;
   /** Unregister a push token by value. */
   unregister(token: string): void;
@@ -136,7 +155,7 @@ export interface DeviceRegistrationBag {
   readonly isError: boolean;
 }
 
-export interface DeviceRegistrationProps {
+export interface UseDeviceRegistrationOptions extends UsePushPermissionOptions {
   /**
    * Obtain a push token for this device — VAPID/APNs/FCM wiring is a host
    * concern, not a headless module's. MAY prompt: it is called only from
@@ -167,53 +186,60 @@ export interface DeviceRegistrationProps {
    * re-registers the token, so nothing is recorded.
    */
   accountKey?: string | null;
-  /** The permission now. Default `Notification.permission`; `denied` puts
-   * the bag in the `denied` state on mount, before anyone presses anything. */
-  permission?: () => PushPermission;
-  /** Set `false` where the host knows push cannot work (no service worker, an
-   * embedded webview) — the bag then reports `"unsupported"` and the skin says
-   * so instead of offering a control that cannot succeed. */
+  /**
+   * `false` where push cannot work (an embedded webview): the state is
+   * `unsupported`. `true` skips the browser check. The hook checks by default
+   * on `platform: "web"`; `<DeviceRegistration>` defaults to `true`.
+   */
   supported?: boolean;
+}
+
+export interface DeviceRegistrationProps extends UseDeviceRegistrationOptions {
   children: (bag: DeviceRegistrationBag) => ReactNode;
 }
 
-/** `DOMException: NotAllowedError` is what a refused permission prompt throws
- * in every browser that implements the Push API; `@stapel/pwa`'s
- * `pushFlowError` throws the same names for its flow's endings
- * (`PushNeedsInstallError` on iOS Safari in a tab, `AbortError` when the
- * person closed our rationale — not a refusal, so no sentence at all).
- * Anything else is a token we could not obtain for some other reason, and it
- * gets its own sentence. */
-function classifyTokenFailure(thrown: unknown): PushBlockedReason | null {
-  const name =
-    typeof thrown === "object" && thrown !== null && "name" in thrown
-      ? (thrown as { name?: unknown }).name
-      : undefined;
-  if (name === "NotAllowedError") return "denied";
-  if (name === "PushNeedsInstallError") return "needs_install";
-  if (name === "NotSupportedError") return "unsupported";
-  if (name === "AbortError") return null;
-  return "token_unavailable";
+/** Why the switch cannot be operated. `unknown` is a gate too: a control that
+ * answers and sends no request must not be offered. */
+function gateFor(state: PushState, error: unknown): ActionAvailability {
+  switch (state) {
+    case "unsupported":
+      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushUnsupportedHint);
+    case "denied":
+      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushDeniedHint);
+    case "needs_install":
+      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushNeedsInstallHint);
+    case "unknown":
+      return actionBlocked(NOTIFICATIONS_I18N_KEYS.pushUnknownHint);
+    case "failed":
+      return actionBlockedByFailure(error);
+    default:
+      return actionAvailable();
+  }
 }
 
 /**
- * Headless push-token registration. Hands a {@link DeviceRegistrationBag} to
- * `children`; bring your own switch. Zero visual opinion (frontend-standard
- * §2).
+ * Push on this device: the switch's state, turning it on and off, and the
+ * account's devices. Renders nothing and never prompts on mount.
  *
  * ```tsx
- * <DeviceRegistration getToken={mintToken} currentToken={readSubscription}>
- *   {({ state, enable, disable, busy }) => ( ... )}
- * </DeviceRegistration>
+ * const push = useDeviceRegistration({ getToken: mintToken, currentToken: readSubscription });
+ * <button disabled={!push.gate.available} onClick={push.state === "on" ? push.disable : push.enable} />
  * ```
  */
-export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
-  const { getToken, currentToken, supported = true, appVersion } = props;
-  const platform = props.platform ?? "web";
+export function useDeviceRegistration(
+  options: UseDeviceRegistrationOptions = {}
+): DeviceRegistrationBag {
+  const { getToken, currentToken, appVersion, accountKey } = options;
+  const platform = options.platform ?? "web";
+  const supported = options.supported ?? (platform === "web" ? undefined : true);
+  const permission = usePushPermission({
+    ...options,
+    ...(supported !== undefined ? { supported } : {}),
+  });
   const [storedDeviceId, setStoredDeviceId] = useState<string | undefined>(undefined);
-  const deviceId = props.deviceId ?? storedDeviceId;
+  const deviceId = options.deviceId ?? storedDeviceId;
   useEffect(() => {
-    if (props.deviceId !== undefined) return undefined;
+    if (options.deviceId !== undefined) return undefined;
     let live = true;
     void pushInstallationId().then((id) => {
       if (live) setStoredDeviceId(id);
@@ -221,8 +247,7 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
     return () => {
       live = false;
     };
-  }, [props.deviceId]);
-  const readPermission = props.permission ?? browserNotificationPermission;
+  }, [options.deviceId]);
 
   const devicesQuery = useDevices();
   const registerMutation = useRegisterDevice();
@@ -234,11 +259,25 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
   // have not been told"; that is the `unknown` arm, not `off`.
   const [token, setToken] = useState<string | undefined>(undefined);
   const [fingerprint, setFingerprint] = useState<string | undefined>(undefined);
-  const initialBlock = (): PushBlockedReason | null => {
-    if (!supported || !canFingerprint()) return "unsupported";
-    return readPermission() === "denied" ? "denied" : null;
-  };
-  const [blocked, setBlocked] = useState<PushBlockedReason | null>(initialBlock);
+  // What an attempt answered; the standing reasons are derived below, so a
+  // permission changed in the browser's settings shows without a reload.
+  const [failure, setFailure] = useState<PushBlockedReason | null>(null);
+  const blocked: PushBlockedReason | null = !canFingerprint()
+    ? "unsupported"
+    : (failure ??
+      (permission.status === "unsupported" ||
+      permission.status === "denied" ||
+      permission.status === "needs_install"
+        ? permission.status
+        : null));
+  const lastStatus = useRef(permission.status);
+  useEffect(() => {
+    // The refusal was lifted in the browser's settings.
+    if (lastStatus.current === "denied" && permission.status !== "denied") {
+      setFailure((held) => (held === "denied" ? null : held));
+    }
+    lastStatus.current = permission.status;
+  }, [permission.status]);
 
   // `currentToken` is usually an inline arrow, so it is read through a ref:
   // depending on its identity would re-run the read on every render of the
@@ -260,7 +299,7 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
       },
       (thrown: unknown) => {
         if (!live) return;
-        setBlocked(classifyTokenFailure(thrown));
+        setFailure(classifyPushFailure(thrown));
       }
     );
     return () => {
@@ -279,7 +318,7 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
         if (live) setFingerprint(hex);
       },
       () => {
-        if (live) setBlocked("unsupported");
+        if (live) setFailure("unsupported");
       }
     );
     return () => {
@@ -299,44 +338,64 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
           ? (rows.find((row) => row.token_fingerprint === fingerprint) ?? null)
           : null));
 
+  const { mutateAsync: registerAsync } = registerMutation;
+  const { refresh: refreshPermission } = permission;
+  const registering = useRef(new Set<string>());
+  const running = useRef<"enable" | "disable" | null>(null);
+  const [enabling, setEnabling] = useState(false);
   const enable = useCallback((): void => {
-    if (getToken === undefined) return;
-    setBlocked(null);
-    getToken().then(
-      (fresh) => {
+    if (getToken === undefined || running.current !== null) return;
+    running.current = "enable";
+    setEnabling(true);
+    setFailure(null);
+    void (async () => {
+      try {
+        let fresh: string;
+        try {
+          fresh = await getToken();
+        } catch (thrown) {
+          setFailure(classifyPushFailure(thrown));
+          return;
+        } finally {
+          refreshPermission();
+        }
         setToken(fresh);
         // No optimistic flip. The switch's position comes from the devices
         // read, which this mutation invalidates on success — so a registration
         // that FAILS leaves the switch where it was instead of showing ON with
         // an error underneath it.
-        const account = props.accountKey ?? deviceReportAccount();
+        const account = accountKey ?? deviceReportAccount();
         if (account !== null) void setPushOptedOut(false, account);
+        // Never without an id: a row registered without one is a second device
+        // to the next report.
+        const installation = deviceId ?? (await pushInstallationId());
         const zone = browserTimezone();
         const locale = browserLocale();
-        registerMutation.mutate({
+        await registerAsync({
           token: fresh,
           platform,
           state: {
-            ...(deviceId !== undefined ? { device_id: deviceId } : {}),
+            device_id: installation,
             permission: "granted",
             ...(zone !== undefined ? { timezone: zone } : {}),
             ...(locale !== undefined ? { locale } : {}),
             ...(appVersion !== undefined ? { app_version: appVersion.slice(0, 64) } : {}),
           },
         });
-      },
-      (thrown: unknown) => {
-        setBlocked(classifyTokenFailure(thrown));
+      } catch {
+        // The failure is `error`.
+      } finally {
+        running.current = null;
+        setEnabling(false);
       }
-    );
-  }, [getToken, platform, registerMutation, deviceId, appVersion, props.accountKey]);
+    })();
+  }, [getToken, platform, registerAsync, refreshPermission, deviceId, appVersion, accountKey]);
 
   // A press while the opt-out is being written (before the mutation is
   // pending, so before `busy`) is not a second removal.
-  const disabling = useRef(false);
   const disable = useCallback((): void => {
-    if (disabling.current) return;
-    setBlocked(null);
+    if (running.current !== null) return;
+    setFailure(null);
     const removal =
       thisDevice !== null
         ? () => removeMutation.mutateAsync(thisDevice.id)
@@ -348,7 +407,7 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
       // `unknown` and a skin gates the control with that reason — the one
       // thing it must never do is what the old skin did: flip the UI off,
       // send nothing, and let the server keep delivering.
-      setBlocked("token_unavailable");
+      setFailure("token_unavailable");
       return;
     }
     // The browser keeps its subscription (another account here may use it);
@@ -357,8 +416,8 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
     // is let land first, so no report can re-register the row between the
     // server's removal and the opt-out; a failed removal restores it (the
     // row is still there, and the report keeps it truthful).
-    const account = props.accountKey ?? deviceReportAccount();
-    disabling.current = true;
+    const account = accountKey ?? deviceReportAccount();
+    running.current = "disable";
     void (async () => {
       const before = account !== null && (await pushOptedOut(account));
       if (account !== null) {
@@ -370,10 +429,10 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
       } catch {
         if (account !== null && !before) await setPushOptedOut(false, account);
       } finally {
-        disabling.current = false;
+        running.current = null;
       }
     })();
-  }, [thisDevice, token, removeMutation, unregisterMutation, props.accountKey]);
+  }, [thisDevice, token, removeMutation, unregisterMutation, accountKey]);
 
   const remove = useCallback(
     (deviceId: number): void => {
@@ -405,11 +464,14 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
     return "unknown";
   })();
 
-  return props.children({
+  return {
     state,
+    gate: gateFor(state, devices.status === "failed" ? devices.error : undefined),
+    permission,
     devices,
     thisDevice,
     busy,
+    enabling,
     enable,
     disable,
     remove,
@@ -426,10 +488,17 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
       registerMutation.reset();
       unregisterMutation.reset();
       removeMutation.reset();
-      setBlocked(initialBlock());
+      setFailure(null);
+      refreshPermission();
     },
     register: (value, devicePlatform) => {
-      registerMutation.mutate({ token: value, platform: devicePlatform });
+      if (registering.current.has(value)) return;
+      registering.current.add(value);
+      registerAsync({ token: value, platform: devicePlatform })
+        .catch(() => undefined) // The failure is `error`.
+        .finally(() => {
+          registering.current.delete(value);
+        });
     },
     unregister: (value) => {
       unregisterMutation.mutate(value);
@@ -441,5 +510,18 @@ export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
       registerMutation.isError ||
       unregisterMutation.isError ||
       removeMutation.isError,
-  });
+  };
+}
+
+/**
+ * {@link useDeviceRegistration} as a render prop.
+ *
+ * ```tsx
+ * <DeviceRegistration getToken={mintToken} currentToken={readSubscription}>
+ *   {({ state, enable, disable, busy }) => ( ... )}
+ * </DeviceRegistration>
+ * ```
+ */
+export function DeviceRegistration(props: DeviceRegistrationProps): ReactNode {
+  return props.children(useDeviceRegistration({ ...props, supported: props.supported ?? true }));
 }

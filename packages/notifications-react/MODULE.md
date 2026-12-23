@@ -281,6 +281,27 @@ and tells the flow's endings apart by error name
 `AbortError` → nothing to say, `NotSupportedError` → unsupported) — the
 names `@stapel/pwa`'s `getPushToken` throws.
 
+## Push without a skin
+
+`<DeviceRegistration>` is the render prop over `useDeviceRegistration`, and
+`<QuietHoursPane>` draws `useQuietHours`; the antd panes hold no push logic of
+their own.
+
+- **Permission** (`usePushPermission`, also `bag.permission`): read from the
+  browser, never on a prompt; re-read when the page becomes visible, on the
+  Permissions API's `change` and after every ask, so a refusal lifted in the
+  browser's settings shows without a reload. `request()` prompts only while
+  the status is `prompt`; concurrent calls share one prompt.
+- **Support**: the hooks check for the Notification API, a service worker and
+  the Push API on `platform: "web"`. `<DeviceRegistration>` (and so the antd
+  panes) defaults to `supported: true` and learns it from `getToken`'s
+  `NotSupportedError`.
+- **One request at a time**: `enable` and `disable` are ignored while either
+  runs. `enable` always sends `device_id`, so a repeat refreshes the same row.
+- **Not wrapped**: `quiet_hours_modes` (the per-type choice) has no hook of
+  its own; read and write it with `useNotificationPreferences` /
+  `useUpdateNotificationPreferences`.
+
 ## Preferences UI (`/default`)
 
 - `<CategorySwitches channel="push">` — one switch per category that uses the

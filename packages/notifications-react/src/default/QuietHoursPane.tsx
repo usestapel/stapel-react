@@ -12,14 +12,9 @@
  * recently seen device reported, so the window moves with the phone. "Keep
  * <zone>" pins the zone this browser is in; "Follow this device" unpins it.
  *
- * Reads and writes go through the headless hooks
- * (`useNotificationPreferences`, `useUpdateNotificationPreferences`); the
- * draft is local until Save, and the PATCH answer replaces the cache, so what
- * the pane shows after a save is the server's word, not the draft's. A
- * refetch (another tab saved) reseeds an untouched draft; an edited one is
- * kept, and Save then writes what the person sees.
+ * The draft, its rules and the save are the headless `useQuietHours`; this
+ * file only draws them.
  */
-import { useState } from "react";
 import type { ReactElement } from "react";
 import { Button, Flex, Input, Switch, Typography } from "antd";
 import {
@@ -29,12 +24,11 @@ import {
   SkinTheme,
 } from "@stapel/tokens-antd/skin";
 import type { SkinSurface } from "@stapel/tokens-antd/skin";
-import { actionAvailable, actionBlocked, loadStateFromQuery, useT } from "@stapel/core";
+import { useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens";
 import type { QuietHours } from "../api/types.js";
-import { useNotificationPreferences, useUpdateNotificationPreferences } from "../model/inbox.js";
-import { browserTimezone } from "../model/deviceReport.js";
-import { crossesMidnight, quietHoursPatch, quietHoursValid, sameQuietHours } from "../model/quietHours.js";
+import { useQuietHours } from "../headless/useQuietHours.js";
+import type { QuietHoursBag } from "../headless/useQuietHours.js";
 import { NOTIFICATIONS_I18N_KEYS } from "../i18n/keys.js";
 
 export interface QuietHoursPaneProps {
@@ -47,34 +41,13 @@ export interface QuietHoursPaneProps {
 }
 
 function QuietHoursForm(props: {
-  saved: QuietHours;
-  deviceTimezone: string | undefined;
+  bag: QuietHoursBag;
+  window: QuietHours;
   heading: boolean;
 }): ReactElement {
   const t = useT();
-  const update = useUpdateNotificationPreferences();
-  const [draft, setDraft] = useState<QuietHours>(props.saved);
-  const [seed, setSeed] = useState<QuietHours>(props.saved);
-  const [savedOnce, setSavedOnce] = useState(false);
-  if (!sameQuietHours(seed, props.saved)) {
-    setSeed(props.saved);
-    if (sameQuietHours(draft, seed)) setDraft(props.saved);
-  }
-  const valid = quietHoursValid(draft);
-  const changed = !sameQuietHours(draft, props.saved);
-  const zone = draft.timezone ?? null;
-  const shownZone = zone ?? props.deviceTimezone;
-
-  const edit = (next: Partial<QuietHours>): void => {
-    setSavedOnce(false);
-    setDraft((current) => ({ ...current, ...next }));
-  };
-
-  const gate = !valid
-    ? actionBlocked(NOTIFICATIONS_I18N_KEYS.quietInvalid)
-    : !changed
-      ? actionBlocked(NOTIFICATIONS_I18N_KEYS.quietUnchanged)
-      : actionAvailable();
+  const { bag, window } = props;
+  const zone = window.timezone ?? null;
 
   return (
     <Flex vertical gap={spacing[3]}>
@@ -88,10 +61,10 @@ function QuietHoursForm(props: {
       )}
       <Flex align="center" gap={spacing[3]}>
         <Switch
-          checked={draft.enabled}
+          checked={window.enabled}
           aria-label={t(NOTIFICATIONS_I18N_KEYS.quietToggleLabel)}
           onChange={(enabled) => {
-            edit({ enabled });
+            bag.edit({ enabled });
           }}
           data-testid="quiet-switch"
           data-analytics="none"
@@ -104,10 +77,10 @@ function QuietHoursForm(props: {
           <Typography.Text type="secondary">{t(NOTIFICATIONS_I18N_KEYS.quietStart)}</Typography.Text>
           <Input
             type="time"
-            value={draft.start}
-            disabled={!draft.enabled}
+            value={window.start}
+            disabled={!window.enabled}
             onChange={(event) => {
-              edit({ start: event.target.value });
+              bag.edit({ start: event.target.value });
             }}
             data-testid="quiet-start"
           />
@@ -116,40 +89,40 @@ function QuietHoursForm(props: {
           <Typography.Text type="secondary">{t(NOTIFICATIONS_I18N_KEYS.quietEnd)}</Typography.Text>
           <Input
             type="time"
-            value={draft.end}
-            disabled={!draft.enabled}
+            value={window.end}
+            disabled={!window.enabled}
             onChange={(event) => {
-              edit({ end: event.target.value });
+              bag.edit({ end: event.target.value });
             }}
             data-testid="quiet-end"
           />
         </label>
       </Flex>
-      {crossesMidnight(draft) && (
+      {bag.overnight && (
         <Typography.Text type="secondary" data-testid="quiet-overnight">
-          {t(NOTIFICATIONS_I18N_KEYS.quietOvernight, { end: draft.end })}
+          {t(NOTIFICATIONS_I18N_KEYS.quietOvernight, { end: window.end })}
         </Typography.Text>
       )}
       <Flex vertical gap={spacing[1]} data-testid="quiet-zone" data-zone={zone ?? ""}>
-        {shownZone !== undefined && (
-          <Typography.Text>{t(NOTIFICATIONS_I18N_KEYS.quietZone, { zone: shownZone })}</Typography.Text>
+        {bag.timezone !== undefined && (
+          <Typography.Text>{t(NOTIFICATIONS_I18N_KEYS.quietZone, { zone: bag.timezone })}</Typography.Text>
         )}
         {zone === null && (
           <Typography.Text type="secondary">{t(NOTIFICATIONS_I18N_KEYS.quietZoneFollows)}</Typography.Text>
         )}
         <Flex>
-          {zone === null && props.deviceTimezone !== undefined && (
+          {zone === null && bag.deviceTimezone !== undefined && (
             <Button
               type="link"
               style={{ paddingInline: 0 }}
               onClick={() => {
-                edit({ timezone: props.deviceTimezone ?? null });
+                bag.pinTimezone();
               }}
               data-testid="quiet-zone-pin"
               data-analytics="none"
               data-analytics-reason="edits a local draft; Save is the action"
             >
-              {t(NOTIFICATIONS_I18N_KEYS.quietZonePin, { zone: props.deviceTimezone })}
+              {t(NOTIFICATIONS_I18N_KEYS.quietZonePin, { zone: bag.deviceTimezone })}
             </Button>
           )}
           {zone !== null && (
@@ -157,7 +130,7 @@ function QuietHoursForm(props: {
               type="link"
               style={{ paddingInline: 0 }}
               onClick={() => {
-                edit({ timezone: null });
+                bag.followTimezone();
               }}
               data-testid="quiet-zone-follow"
               data-analytics="none"
@@ -170,16 +143,11 @@ function QuietHoursForm(props: {
       </Flex>
       <Flex align="center" gap={spacing[3]}>
         <GatedButton
-          gate={gate}
+          gate={bag.saveGate}
           type="primary"
-          loading={update.isPending}
+          loading={bag.saving}
           onClick={() => {
-            update.mutate(quietHoursPatch(draft), {
-              onSuccess: (next) => {
-                setDraft(next.quiet_hours);
-                setSavedOnce(true);
-              },
-            });
+            bag.save();
           }}
           testId="quiet-save"
           data-analytics="none"
@@ -187,21 +155,21 @@ function QuietHoursForm(props: {
         >
           {t(NOTIFICATIONS_I18N_KEYS.quietSave)}
         </GatedButton>
-        {savedOnce && !changed && (
+        {bag.saved && (
           <Typography.Text type="secondary" data-testid="quiet-saved">
             {t(NOTIFICATIONS_I18N_KEYS.quietSaved)}
           </Typography.Text>
         )}
       </Flex>
-      <ErrorAlert thrown={update.error} testId="quiet-error" />
+      <ErrorAlert thrown={bag.error} testId="quiet-error" />
     </Flex>
   );
 }
 
 export function QuietHoursPane(props: QuietHoursPaneProps = {}): ReactElement {
-  const query = useNotificationPreferences();
-  const state = loadStateFromQuery(query);
-  const deviceTimezone = props.deviceTimezone ?? browserTimezone();
+  const bag = useQuietHours(
+    props.deviceTimezone !== undefined ? { deviceTimezone: props.deviceTimezone } : {}
+  );
   return (
     <SkinTheme
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
@@ -210,18 +178,10 @@ export function QuietHoursPane(props: QuietHoursPaneProps = {}): ReactElement {
       style={{ width: "100%", padding: spacing[4] }}
     >
       <LoadBoundary
-        state={state}
-        onRetry={() => {
-          void query.refetch();
-        }}
+        state={bag.window}
+        onRetry={bag.refetch}
       >
-        {(preferences) => (
-          <QuietHoursForm
-            saved={preferences.quiet_hours}
-            deviceTimezone={deviceTimezone}
-            heading={props.heading ?? true}
-          />
-        )}
+        {(window) => <QuietHoursForm bag={bag} window={window} heading={props.heading ?? true} />}
       </LoadBoundary>
     </SkinTheme>
   );

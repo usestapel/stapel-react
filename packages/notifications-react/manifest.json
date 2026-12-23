@@ -870,6 +870,7 @@
       "tokenFingerprint",
       "unreadCountOf",
       "usableTimezone",
+      "useDeviceRegistration",
       "useDeviceReport",
       "useDevices",
       "useFeedDelivery",
@@ -885,6 +886,8 @@
       "useNotificationsApi",
       "useNotificationsRuntime",
       "usePageVisible",
+      "usePushPermission",
+      "useQuietHours",
       "useRegisterDevice",
       "useUnreadCount",
       "useUnregisterDevice",
@@ -951,13 +954,19 @@
       "PushBlockedReason",
       "PushData",
       "PushPermission",
+      "PushPermissionBag",
+      "PushPermissionStatus",
       "PushState",
       "QuietHours",
+      "QuietHoursBag",
       "RegisterDeviceVariables",
       "Remediation",
       "ReportStorage",
       "Schemas",
-      "UseDeviceReportOptions"
+      "UseDeviceRegistrationOptions",
+      "UseDeviceReportOptions",
+      "UsePushPermissionOptions",
+      "UseQuietHoursOptions"
     ]
   }
 }

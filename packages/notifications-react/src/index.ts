@@ -196,13 +196,22 @@ export { formatFeedTime, formatDateTime } from "./model/format.js";
 export { NotificationsProvider } from "./headless/NotificationsProvider.js";
 export { NotificationFeed } from "./headless/NotificationFeed.js";
 export type { NotificationFeedBag } from "./headless/NotificationFeed.js";
-export { DeviceRegistration } from "./headless/DeviceRegistration.js";
+export { DeviceRegistration, useDeviceRegistration } from "./headless/DeviceRegistration.js";
 export type {
+  UseDeviceRegistrationOptions,
   DeviceRegistrationBag,
   DeviceRegistrationProps,
   PushState,
   PushBlockedReason,
 } from "./headless/DeviceRegistration.js";
+export { usePushPermission } from "./headless/usePushPermission.js";
+export type {
+  PushPermissionBag,
+  PushPermissionStatus,
+  UsePushPermissionOptions,
+} from "./headless/usePushPermission.js";
+export { useQuietHours } from "./headless/useQuietHours.js";
+export type { QuietHoursBag, UseQuietHoursOptions } from "./headless/useQuietHours.js";
 
 // ── i18n ─────────────────────────────────────────────────────────────────────
 export {
