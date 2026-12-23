@@ -326,6 +326,44 @@ module.exports = { theme: { extend: { colors: stapelColors } } };
 - **Tailwind arbitrary values with interpolation** (`` `bg-[${x}]` ``) — the JIT
   cannot see them ("works in dev, breaks in prod"). Use a token utility.
 
+## Curated palettes (`palettes.standard.json`)
+
+`@stapel/tokens/palettes.standard.json` is the set of ready brand palettes:
+
+```json
+{ "palettes": [{ "name": "ocean", "random": true, "ramps": { "brand": { "100": "#e6f2fb", "…": "…" } } }] }
+```
+
+To use one, copy its `ramps` into your `stapel.theme.json` and run
+`stapel-tokens`. Roles do not change: `ramps.brand` carries exactly the steps
+of the default theme's ramp (100, 300, 400, 500, 700, 900), and `default`
+equals that ramp.
+
+- **Names are append-only.** A published name is never renamed or removed, and
+  new entries go to the end of the list.
+- **The file is vendored byte-for-byte** by generators: two-space JSON, fixed
+  key order, trailing newline, no reference to any other file.
+- **`random: true`** marks the pool a generator may pick from. Palettes that
+  collide with the error or warning colour (`crimson`, `amber`) stay available
+  by name only. `success` and `info` are not checked: `forest` is close to
+  `success` and `ocean` to `info` (ΔE OK under 0.03), and both are in the pool.
+
+Every palette is gated in light and dark (`src/gen/palettes.mjs`,
+`test/palettes.test.ts`): the full theme contract, plus text on `brand` /
+`brand-hover` / `brand-active` and `brand` / `brand-hover` text on
+`brand-subtle` at 4.5:1, and `focus-ring` on every surface and on
+`brand-subtle` at 3:1. These extra pairs apply to this set only, never to a
+host's own theme. The random pool also holds:
+
+- accents at least 25° of OKLCH hue away from `error` and `warning` (an accent
+  with chroma under 0.05 is a grey and is exempt);
+- accents at least ΔE OK 0.05 apart in each mode, from each other and from
+  `error` and `warning`: 2.5 times the just-noticeable difference.
+
+These role-level distances are checked in this package. antd dims the accent in
+dark, so the same distances as painted, and what antd derives from a palette,
+are checked in `@stapel/tokens-antd`: after a ramp edit run both suites.
+
 ## Package surface
 
 - `@stapel/tokens` — `cssVar`, `colors`, the scales (`spacing`/`radii`/
@@ -338,6 +376,7 @@ module.exports = { theme: { extend: { colors: stapelColors } } };
   the legacy Tailwind v3 adapter (RGB triplets + JS config).
 - `@stapel/tokens/raw` — L1 ramps (theme-config / showcase only).
 - `@stapel/tokens/theme.default.json` — the source, for hosts to copy + edit.
+- `@stapel/tokens/palettes.standard.json` — the curated brand palettes.
 - `bin/stapel-tokens.mjs` (`stapel-tokens` on PATH once installed) — the generator.
 - `manifest.json` / `llms.txt` — machine- and LLM-readable self-description.
 

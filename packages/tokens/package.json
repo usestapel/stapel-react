@@ -30,6 +30,7 @@
     "./tailwind-v3.css": "./src/generated/tailwind-v3.css",
     "./tailwind-v3.config.cjs": "./src/generated/tailwind-v3.config.cjs",
     "./theme.default.json": "./theme.default.json",
+    "./palettes.standard.json": "./palettes.standard.json",
     "./manifest.json": "./manifest.json",
     "./llms.txt": "./llms.txt",
     "./package.json": "./package.json"
@@ -40,6 +41,7 @@
     "bin",
     "theme.default.json",
     "ramps.standard.json",
+    "palettes.standard.json",
     "manifest.json",
     "llms.txt",
     "tsconfig.json",
