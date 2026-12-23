@@ -124,6 +124,59 @@ describe("PublicShell below a SiteProvider", () => {
     expect(screen.getByTestId("public-shell-brand").textContent).toContain("Northgate");
   });
 
+  const withLegal = (legal: Record<string, string>): Site => ({
+    ...NORTHGATE,
+    brand: { ...NORTHGATE_BRAND, legal },
+  });
+
+  it("shows a legal label as text when its address has another scheme", async () => {
+    render(
+      shell({}, withLegal({ privacy_url: "data:text/html,x", terms_url: "data:text/html,x" }))
+    );
+
+    await screen.findByTestId("site-legal-footer");
+    for (const [testId, label] of [
+      ["site-legal-privacy", "Privacy"],
+      ["site-legal-terms", "Terms"],
+    ] as const) {
+      const item = screen.getByTestId(testId);
+      expect(item.textContent).toBe(label);
+      expect(item.tagName).toBe("SPAN");
+      expect(item.closest("a")).toBeNull();
+    }
+  });
+
+  it("links a web address and a root path in their normalised form", async () => {
+    render(
+      shell(
+        {},
+        withLegal({ privacy_url: "HTTPS://Shop.Example/terms", terms_url: " /terms" })
+      )
+    );
+
+    await screen.findByTestId("site-legal-footer");
+    expect(screen.getByTestId("site-legal-privacy").getAttribute("href")).toBe(
+      "https://shop.example/terms"
+    );
+    expect(screen.getByTestId("site-legal-terms").getAttribute("href")).toBe("/terms");
+  });
+
+  it("encodes the support address inside the mailto link", async () => {
+    render(shell({}, withLegal({ support_email: "help desk?x=1&y@shop.example" })));
+
+    const link = await screen.findByTestId("site-legal-support");
+    expect(link.getAttribute("href")).toBe("mailto:help%20desk%3Fx%3D1%26y@shop.example");
+    expect(link.textContent).toBe("help desk?x=1&y@shop.example");
+  });
+
+  it("shows a support address that cannot be encoded as text", async () => {
+    render(shell({}, withLegal({ support_email: "help\uD800@shop.example" })));
+
+    const item = await screen.findByTestId("site-legal-support");
+    expect(item.tagName).toBe("SPAN");
+    expect(item.textContent).toBe("help\uD800@shop.example");
+  });
+
   it("the host's own brand and footer still win over the resolved site", async () => {
     render(
       shell(

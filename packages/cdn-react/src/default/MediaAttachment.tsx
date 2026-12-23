@@ -56,6 +56,7 @@ import { Button, Flex, Tag, Typography } from "antd";
 import { Image } from "@stapel/image";
 import type { StapelImage } from "@stapel/image";
 import { useI18n, useT } from "@stapel/core";
+import { safeHref } from "@stapel/core/url";
 import type { ThemeMode } from "@stapel/tokens-antd";
 import { EmptyState, LoadBoundary, SkinTheme } from "@stapel/tokens-antd/skin";
 import { cssVar, radii, spacing } from "@stapel/tokens";
@@ -207,10 +208,13 @@ function OpenControl(props: {
   );
 }
 
-/** The URL a snapshot can honestly offer, or the host's. */
+/**
+ * The host's URL as it is, or the stored one when `safeHref` accepts it: the
+ * first is the application's own value, the second came as data.
+ */
 function hrefOf(image: StapelImage, host: string | undefined): string | undefined {
   if (host !== undefined && host !== "") return host;
-  return image.url === "" ? undefined : image.url;
+  return safeHref(image.url) ?? undefined;
 }
 
 /** The pixels arm: image, gif, video poster, audio waveform — all `<Image>`. */
