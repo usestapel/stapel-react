@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-demos.mjs — do not edit; drift-gated (pnpm gen:demos:check)",
   "package": "@stapel/auth-react",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "demos": [
     {
       "id": "auth.account-menu-skin",
@@ -237,6 +237,12 @@
           "step": "register"
         },
         {
+          "id": "phone",
+          "description": "Signing in by phone: the project's country supplies the + and the dial code, and any common way of writing the number is accepted.",
+          "viewport": "phone",
+          "step": "phone"
+        },
+        {
           "id": "session-revoked",
           "description": "Phone width, arrived at from a session that ended: the reason is stated above the form instead of leaving a person to wonder why they are here.",
           "viewport": "phone",
@@ -245,7 +251,7 @@
       ],
       "source": {
         "file": "demo/AuthPanelSkin.demo.tsx",
-        "line": 116
+        "line": 135
       }
     },
     {

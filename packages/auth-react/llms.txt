@@ -1,4 +1,4 @@
-# @stapel/auth-react 0.33.0
+# @stapel/auth-react 0.34.0
 
 Headless React flow pair for stapel-auth (contract >=0.57 <0.58) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
@@ -281,7 +281,7 @@ const ix = useInteraction();
 - auth.admin-staff-roles-skin → <StaffRolesPanel> [default|empty|forbidden]  demo/AdminStaffRolesSkin.demo.tsx
 - auth.admin-users-skin → <AdminUsersPanel> [default]  demo/AdminUsersSkin.demo.tsx
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx
-- auth.auth-panel-skin → <AuthPanel> [default|register|session-revoked]  demo/AuthPanelSkin.demo.tsx
+- auth.auth-panel-skin → <AuthPanel> [default|register|phone|session-revoked]  demo/AuthPanelSkin.demo.tsx
 - auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
 - auth.email-change-skin → <EmailChangePanel> [default|scheduled]  demo/EmailChangePanelSkin.demo.tsx
 - auth.forced-password-change-skin → <ForcedPasswordChangeCard> [default]  demo/ForcedPasswordChangeSkin.demo.tsx

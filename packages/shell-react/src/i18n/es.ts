@@ -16,6 +16,7 @@ export const shellI18nBundleEs: I18nDictionary = {
   "shell.nav.admin_staff_only": "Para el personal que opera este producto",
   "shell.dock.label": "Secciones principales",
   "shell.dock.unread": "sin leer: {count}",
+  "shell.section.overview": "Vista general",
   "shell.public.sign_in": "Iniciar sesión",
   "shell.public.home": "Inicio",
   "shell.legal.privacy": "Privacidad",

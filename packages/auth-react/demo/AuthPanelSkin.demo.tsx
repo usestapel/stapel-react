@@ -103,6 +103,25 @@ function AuthPanelRevokedDemo(): ReactElement {
   );
 }
 
+const phoneFirst: DemoHandlers = {
+  ...handlers,
+  "/capabilities/": {
+    ...CAPABILITIES,
+    methods: [method("phone", "main", 0), method("email", "main", 1)],
+  },
+  "/phone/request/": { target: "+49 ••• ••67 89", resend_cooldown_seconds: 30 },
+};
+
+function AuthPanelPhoneDemo(): ReactElement {
+  return (
+    <AuthDemoHarness handlers={phoneFirst} phoneCountry="DE">
+      <div style={{ maxWidth: 420, margin: "0 auto" }}>
+        <AuthPanel />
+      </div>
+    </AuthDemoHarness>
+  );
+}
+
 function AuthPanelRegisterDemo(): ReactElement {
   return (
     <AuthDemoHarness handlers={handlers}>
@@ -131,6 +150,13 @@ export default defineDemo({
       description: "The registration surface: only the channels that deanonymize.",
       step: "register",
       render: () => <AuthPanelRegisterDemo />,
+    },
+    phone: {
+      description:
+        "Signing in by phone: the project's country supplies the + and the dial code, and any common way of writing the number is accepted.",
+      step: "phone",
+      viewport: "phone",
+      render: () => <AuthPanelPhoneDemo />,
     },
     "session-revoked": {
       description:

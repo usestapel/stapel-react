@@ -38,13 +38,17 @@ export type {
   ResolveNavOptions,
 } from "./resolveNav.js";
 export {
+  activeSection,
   buildNavModel,
   dockEntries,
   dockRenders,
   findActive,
   flatten,
+  holdsActive,
+  landingEntry,
   matchesLocation,
   openNavGate,
+  sectionPages,
   staffNavGate,
   DOCK_MAX_DESTINATIONS,
   DOCK_MIN_DESTINATIONS,

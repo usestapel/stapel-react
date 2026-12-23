@@ -18,7 +18,7 @@ pnpm add @stapel/auth-react @stapel/core @tanstack/react-query react
 
 The headless surface above (flows, `AuthProvider`, `createAuthRuntime`, the
 render-prop components) has **zero UI dependency** — it works under any
-renderer (MUI, Chakra, plain HTML/CSS) on React `>=19`. `antd` and
+renderer (MUI, Chakra, plain HTML/CSS) on React `>=19`. `antd` (6), `@stapel/tokens` and
 `@stapel/tokens-antd` are declared as **optional** peer dependencies
 (`peerDependenciesMeta`); npm/pnpm/yarn won't require or warn about them
 unless you actually import the default skin below.
@@ -26,7 +26,7 @@ unless you actually import the default skin below.
 ### Optional: the default AntD skin
 
 ```
-pnpm add antd @stapel/tokens-antd
+pnpm add antd @stapel/tokens @stapel/tokens-antd
 ```
 
 ```tsx
@@ -365,6 +365,57 @@ for a backend that sends none) and hands back a gate whose reason is
 `auth.ui.resend_in` — keep the control's label stable and state the wait.
 `useOtpCodeEntry` submits once when every cell is filled and re-arms on a fresh
 error, which also clears the field (`onCleared` to refocus).
+
+A host that passes `onAuthenticated` and returns people to where they came from
+puts the value of the address through `safeNextPath` and goes to its result:
+
+```tsx
+import { safeNextPath } from "@stapel/auth-react";
+
+const next = new URLSearchParams(window.location.search).get("next");
+<AuthPanel onAuthenticated={() => navigate(safeNextPath(next) ?? "/app")} />;
+```
+
+## Phone numbers
+
+Every phone field of the default skin takes a number in any common format and
+sends E.164; the `+` and the dial code are supplied. Name the country national
+numbers belong to:
+
+```tsx
+const runtime = createAuthRuntime({
+  baseUrl: "/auth/api",
+  phone: { defaultCountry: "DE" },
+});
+```
+
+Without `defaultCountry` the field asks `phone.lookup` (the options of
+`usePhoneCountryDefault`, off unless `enabled`), then falls back to the browser
+locale's region, then to a bare `+`.
+
+With your own markup, take the same logic from the opt-in subpath. It carries
+phone-number metadata (`libphonenumber-js`, about 35 KB brotli); the root entry
+does not.
+
+```tsx
+import { usePhoneCountry, usePhoneEntry } from "@stapel/auth-react/phone";
+
+const phone = usePhoneEntry({ country: usePhoneCountry(), value, onChange });
+<input {...phone.input} />; // onChange receives E.164, "" while empty
+```
+
+`phoneProblem(e164)` answers `null`, `"incomplete"`, `"too_long"` or
+`"invalid"`, by length only. `isKnownPhone(e164)` is `false` for a possible
+number the bundled metadata does not know: warn, but let it be sent. Digits
+without a `+` are read in the default country first, then as an international
+number; another country's code is accepted pasted or autofilled, not typed.
+For digits that would be a number abroad, `phone.suggestion` holds
+`{ e164, formatted, accept }`: ask, and call `accept` only when told to.
+`onChange` gets a note second, `{ mayLackPlus, suggested }`; `mayLackPlus` is
+`true` where a refusal is better worded "start with +" than "too many digits".
+`phone.switched` changes when an edit changes the dial code: announce it. Undo
+does nothing in the field. The full behaviour is specified in MODULE.md, "Phone
+and one-time-code entry".
 
 ## Where a sign-up came from
 

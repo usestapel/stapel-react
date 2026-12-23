@@ -1,5 +1,27 @@
 # @stapel/auth-react
 
+## 0.34.0
+
+### Minor Changes
+
+- 71989be: The code step no longer depends on the inside of antd's `Input.OTP`: the cells are a row of the skin's own antd inputs, with the same size, look and entry rules on every antd 6. They are named by this package in en/ru/es ("Digit 2 of 6", new copy key `auth.otp.cell`) instead of antd's "OTP Input 2", which antd 6.7 renamed; a test that finds a cell by that label has to change.
+
+  What a person can notice against the old field: the cells are one stop for Tab; after a paste or an autofill the focus follows the last digit filled, so a whole code leaves it on the last cell; typing over a digit in the middle keeps the digits after it; Delete clears a digit on the first press; a click on the form label focuses the first cell.
+
+  **antd 5 is no longer supported.** The peer range is `>=6.0.0 <7`. This corrects the declaration: alerts of this skin already showed no text on antd 5.20.0, the old floor.
+
+  `@tanstack/react-query` is now `^5.52.1`, the first version that can be installed with React 19, and `@stapel/tokens` `>=0.8.0`, which the default skin always imported, is declared as an optional peer.
+
+- 1ae2908: Phone fields take a number in any common format and send E.164, and the code field works with SMS autofill. **What changed visually:** the phone field opens with the `+` and the dial code of the default country and groups the digits as they are typed; code cells are a fixed 44×48 with a 22px digit at every width (they used to stretch and shrink with the container) and break into two equal rows where one does not fit; on a phone the sign-in page keeps the fleet's 4px gutter and the card a 12px inset, so six cells fit a 320px screen.
+
+  The country comes from the new `createAuthRuntime({ phone: { defaultCountry, lookup } })`, else the opted-in `usePhoneCountryDefault` lookup, else the browser locale's region, else a bare `+`. An international prefix (`+` or the country's own access code), pasted or typed, switches it; digits without one are read in the default country first, then as an international number, where another country's code is accepted only pasted or autofilled: typed, the field says to start with `+` and asks "Is this +380 67 123 4567?", a question to press; edits in the middle keep the caret on its digit; an over-long number is kept and refused with a reason, an unfinished one is refused on submit instead of being sent, and a possible number the bundled metadata does not know gets a warning and can be sent. Text composed by an input method is taken once, when the composition ends, in the phone field and in the code cells, which never submit before that. Undo and redo do nothing in the phone field. The same field serves sign-in, phone change and the operator's create-user form. The whole code pasted or autofilled into any cell fills all of them, digits of any script are accepted, and the group's accessible name says which code is asked for; authenticator codes get the numeric keyboard and `one-time-code`. New opt-in subpath `@stapel/auth-react/phone` (`usePhoneEntry`, `usePhoneCountry`, `phoneProblem`, `isKnownPhone`) for a host with its own markup. A change of dial code is said under the field and to a screen reader. New dependency `libphonenumber-js` (`min` metadata), bundled only by `/phone` and `/default`; the root entry does not import it. New copy keys `auth.phone.incomplete`, `auth.phone.too_long`, `auth.phone.invalid`, `auth.phone.unknown`, `auth.phone.country_changed`, `auth.phone.start_with_plus` and `auth.phone.suggestion` in en/ru/es.
+
+  **What it costs:** a host that renders `AuthPanel` goes from about 25.1 to about 62 KB brotli, even with email-only sign-in, because the phone library ships with the default skin. A headless host pays about 0.2 KB. Loading the phone field lazily is the planned next change.
+
+### Patch Changes
+
+- f337202: The return path is resolved before it is checked; values that do not resolve to a same-origin path fall back to the default target.
+
 ## 0.33.0
 
 ### Minor Changes
@@ -1123,7 +1145,7 @@
 ### Patch Changes
 
 - c20f56f: Bumps the `stapel-auth` contract pin (`contract-pins.json`) from v0.6.0 to v0.7.5 and regenerates `api/generated/schema.ts`, `i18n/generated/errors.*`, `manifest.json`, and `llms.txt` against it. This removes the orphaned `totp_step_up` operation/types/error (`TOTPStepUp`, `TOTPStepUpResponse`, `error.403.step_up_required`) that had drifted into the generated output from a locally-ahead checkout — the backend's v0.7.0 release scrubbed the legacy `X-Step-Up-Token` surface entirely (superseded by the unified `/verification/` step-up flow), and this regen catches auth-react's generated contract up to that removal. Also picks up v0.7.1-0.7.5's additive changes: QR `generate` now echoes back the accepted `redirect_url`/`allow_unauthenticated_scanner`, and capabilities/login-config gain `mock`/`email_mock`/`phone_mock` flags for mocked OTP delivery.
-- c20f56f: Fixes a live-incident race (owner-diagnosed finisher, миттудей): `AuthSession.logout()` used to await the server-side revoke call BEFORE any local teardown. In the window between the server honoring that revoke and this session getting back around to tearing itself down, a parallel authenticated request (e.g. a Navbar still holding a stale `useWorkspaces` query) would 401, retry its own refresh against the now-revoked token, fail, and race a `sessionLost('expired'/'revoked')` teardown in ahead of the explicit logout — rendering a "session expired" banner on a logout the user asked for themselves.
+- c20f56f: Fixes a live-incident race (owner-diagnosed finisher, a host project): `AuthSession.logout()` used to await the server-side revoke call BEFORE any local teardown. In the window between the server honoring that revoke and this session getting back around to tearing itself down, a parallel authenticated request (e.g. a Navbar still holding a stale `useWorkspaces` query) would 401, retry its own refresh against the now-revoked token, fail, and race a `sessionLost('expired'/'revoked')` teardown in ahead of the explicit logout — rendering a "session expired" banner on a logout the user asked for themselves.
 
   Two changes, combined:
 

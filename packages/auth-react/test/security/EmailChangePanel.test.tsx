@@ -20,6 +20,7 @@ import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { EmailChangePanel } from "../../src/default/security/EmailChangePanel.js";
 import { BASE, authResponse, testUser } from "../helpers.js";
+import { cellNow } from "../codeCells.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -44,7 +45,7 @@ function wrap(runtime: AuthRuntime, children: ReactNode): ReactElement {
 
 function enterOtp(code: string): void {
   for (let i = 0; i < code.length; i++) {
-    fireEvent.input(screen.getByLabelText(`OTP Input ${i + 1}`), { target: { value: code[i] } });
+    fireEvent.input(cellNow(i), { target: { value: code[i] } });
   }
 }
 
@@ -98,7 +99,7 @@ describe("<EmailChangePanel/>", () => {
     await screen.findByRole("button", { name: "Send code" });
     screen.getByRole("button", { name: "Send code" }).click();
 
-    await screen.findByLabelText("OTP Input 1");
+    await waitFor(() => cellNow(0));
     enterOtp("123456");
     screen.getByRole("button", { name: "Confirm" }).click();
 
@@ -106,7 +107,7 @@ describe("<EmailChangePanel/>", () => {
     fireEvent.change(screen.getByLabelText("New email"), { target: { value: "new@example.com" } });
     screen.getByRole("button", { name: "Send code to new email" }).click();
 
-    await screen.findByLabelText("OTP Input 1");
+    await waitFor(() => cellNow(0));
     enterOtp("654321");
     screen.getByRole("button", { name: "Confirm" }).click();
 

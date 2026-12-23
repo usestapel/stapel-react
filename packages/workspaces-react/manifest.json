@@ -1,10 +1,10 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/workspaces-react",
-  "version": "0.25.0",
+  "version": "0.25.1",
   "backend": {
     "module": "stapel-workspaces",
-    "contract": ">=0.42 <0.43"
+    "contract": ">=0.44 <0.45"
   },
   "layers": [
     "api",
@@ -24,6 +24,13 @@
       "tag": "Members",
       "request": null,
       "response": "PaginatedAuditEventResponseList"
+    },
+    "workspaces_api_v1_capabilities_retrieve": {
+      "method": "GET",
+      "path": "/workspaces/api/v1/capabilities",
+      "tag": "Workspaces",
+      "request": null,
+      "response": "WorkspacesCapabilitiesResponse"
     },
     "workspaces_api_v1_create": {
       "method": "POST",
@@ -934,6 +941,11 @@
       ],
       "remediation": "fix_input"
     },
+    "error.400.phone_invitations_disabled": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.too_many_ids": {
       "status": 400,
       "params": [
@@ -1373,6 +1385,7 @@
     "error.400.invitation_expired",
     "error.400.invitation_revoked",
     "error.400.payload_too_large",
+    "error.400.phone_invitations_disabled",
     "error.400.too_many_ids",
     "error.400.validation_error",
     "error.400.verification_failed",

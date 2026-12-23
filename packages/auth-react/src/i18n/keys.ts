@@ -12,6 +12,7 @@ import { authErrorBundleEn } from "./generated/errors.gen.js";
  */
 export const AUTH_I18N_KEYS = {
   // Flow UI keys (auth-react-owned)
+  otpCell: "auth.otp.cell",
   otpEnterCode: "auth.otp.enter_code",
   /**
    * Shown on the code step when `capabilities.login.{email,phone}_mock` says
@@ -66,6 +67,13 @@ export const AUTH_I18N_KEYS = {
   uiEmailPlaceholder: "auth.ui.email_placeholder",
   uiPhoneLabel: "auth.ui.phone_label",
   uiPhonePlaceholder: "auth.ui.phone_placeholder",
+  phoneIncomplete: "auth.phone.incomplete",
+  phoneTooLong: "auth.phone.too_long",
+  phoneInvalid: "auth.phone.invalid",
+  phoneUnknown: "auth.phone.unknown",
+  phoneCountryChanged: "auth.phone.country_changed",
+  phoneStartWithPlus: "auth.phone.start_with_plus",
+  phoneSuggestion: "auth.phone.suggestion",
   uiSendCode: "auth.ui.send_code",
   uiContinue: "auth.ui.continue",
   uiSubmit: "auth.ui.submit",
@@ -531,6 +539,7 @@ export const authI18nBundleEn: I18nDictionary = {
   ...authErrorBundleEn,
 
   // auth-react UI
+  "auth.otp.cell": "Digit {index} of {total}",
   "auth.otp.enter_code": "Enter the code we sent you",
   "auth.otp.mock_delivery":
     "Test mode: no code was actually sent. Use the code this environment is configured with.",
@@ -571,6 +580,13 @@ export const authI18nBundleEn: I18nDictionary = {
   "auth.ui.email_placeholder": "you@example.com",
   "auth.ui.phone_label": "Phone",
   "auth.ui.phone_placeholder": "+1 555 000 0000",
+  "auth.phone.incomplete": "Enter the full phone number.",
+  "auth.phone.too_long": "This phone number has too many digits.",
+  "auth.phone.invalid": "This is not a phone number.",
+  "auth.phone.unknown": "Unusual number. Please check it.",
+  "auth.phone.country_changed": "Country changed to {country}.",
+  "auth.phone.start_with_plus": "Number of another country? Start with\u00a0+",
+  "auth.phone.suggestion": "Is this {number}?",
   "auth.ui.send_code": "Send code",
   "auth.ui.continue": "Continue",
   "auth.ui.submit": "Sign in",

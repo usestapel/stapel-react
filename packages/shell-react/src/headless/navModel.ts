@@ -77,6 +77,49 @@ export function findActive(
 }
 
 /**
+ * Every page of a section, in the order a chrome lists them: the section's
+ * own page first, then its children. The own page is left out when the
+ * section has none (`ownPage: false`) and when a child is mounted at the same
+ * address (an `route.index` child IS that page).
+ */
+export function sectionPages(entry: ResolvedNavEntry): readonly ResolvedNavEntry[] {
+  const children = entry.children ?? [];
+  const own =
+    entry.ownPage !== false && !children.some((child) => child.linkPath === entry.linkPath);
+  return own ? [entry, ...children] : children;
+}
+
+/**
+ * Where a link to a top-level entry has to point: the entry itself, or the
+ * first child of a section with no page of its own.
+ */
+export function landingEntry(entry: ResolvedNavEntry): ResolvedNavEntry {
+  return entry.ownPage === false ? (entry.children?.[0] ?? entry) : entry;
+}
+
+/** Is the location inside this top-level entry: on it, or on a child of it? */
+export function holdsActive(
+  entry: ResolvedNavEntry,
+  active: ResolvedNavEntry | undefined
+): boolean {
+  return (
+    active !== undefined &&
+    (entry.id === active.id ||
+      (entry.children?.some((child) => child.id === active.id) ?? false))
+  );
+}
+
+/** The top-level section holding the current location, own page included;
+ * `undefined` on an entry with no children. */
+export function activeSection(
+  nav: readonly ResolvedNavEntry[],
+  pathname: string
+): ResolvedNavEntry | undefined {
+  const active = findActive(nav, pathname);
+  return nav.find((top) => (top.children?.length ?? 0) > 0 && holdsActive(top, active));
+}
+
+/**
  * The staff gate over the admin section: every entry under the synthesised
  * admin root is LISTED and switched off, with a stated reason, for a person
  * who is not staff; everything else is open. Listed rather than hidden, so a
@@ -127,6 +170,9 @@ export interface NavModelItem {
   readonly id: string;
   /** Where the item links to (`ResolvedNavEntry.linkPath`). */
   readonly path: string;
+  /** Where a DOCK tab for the item links to: `path`, or the first child's for
+   * a section with no page of its own (`landingEntry`). */
+  readonly landingPath: string;
   readonly labelKey: string;
   /** The compact label a dock prefers; `labelKey` when the manifest has none. */
   readonly shortLabelKey: string;
@@ -134,7 +180,8 @@ export interface NavModelItem {
   readonly icon: string;
   /** The location is on this item. */
   readonly active: boolean;
-  /** A section whose child is active — the one a menu opens by default. */
+  /** A section holding the location, on its own page or a child's — the one a
+   * menu opens by default. */
   readonly open: boolean;
   /** Offered, or switched off with a reason (`block.code` is an i18n key). */
   readonly availability: ActionAvailability;
@@ -152,7 +199,7 @@ export interface NavModel {
   readonly items: readonly NavModelItem[];
   /** Id of the entry the location is on, if any. */
   readonly activeId: string | undefined;
-  /** Ids of the sections holding the active entry. */
+  /** Ids of the sections holding the active entry, own page included. */
   readonly openIds: readonly string[];
   /** The top-level items a phone dock holds (empty when it would not render). */
   readonly dock: readonly NavModelItem[];
@@ -180,9 +227,8 @@ export function buildNavModel(
   const gate = options.gate ?? staffNavGate(nav, options.staff ?? false);
   const active = findActive(nav, pathname);
   const activeId = active?.id;
-  const openIds = nav
-    .filter((entry) => entry.children?.some((child) => child.id === activeId))
-    .map((entry) => entry.id);
+  const section = activeSection(nav, pathname);
+  const openIds = section === undefined ? [] : [section.id];
   const item = (entry: ResolvedNavEntry, parentBlocked: boolean): NavModelItem => {
     const availability = gate(entry);
     const children = (entry.children ?? []).map((child) =>
@@ -191,6 +237,7 @@ export function buildNavModel(
     return {
       id: entry.id,
       path: entry.linkPath,
+      landingPath: landingEntry(entry).linkPath,
       labelKey: entry.labelKey,
       shortLabelKey: entry.shortLabelKey ?? entry.labelKey,
       icon: entry.icon,

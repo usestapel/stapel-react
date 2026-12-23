@@ -23,6 +23,7 @@ export const authI18nBundleRu: I18nDictionary = {
   ...authErrorBundleRu,
 
   // auth-react UI (hand-written ru mirror of the en copy in keys.ts)
+  "auth.otp.cell": "Цифра {index} из {total}",
   "auth.otp.enter_code": "Введите код из сообщения",
   "auth.otp.mock_delivery":
     "Тестовый режим: код не отправлялся. Используйте код, заданный в настройках стенда.",
@@ -63,6 +64,13 @@ export const authI18nBundleRu: I18nDictionary = {
   "auth.ui.email_placeholder": "you@example.com",
   "auth.ui.phone_label": "Телефон",
   "auth.ui.phone_placeholder": "+7 900 000 0000",
+  "auth.phone.incomplete": "Введите номер телефона полностью.",
+  "auth.phone.too_long": "В номере телефона лишние цифры.",
+  "auth.phone.invalid": "Это не номер телефона.",
+  "auth.phone.unknown": "Необычный номер. Проверьте его.",
+  "auth.phone.country_changed": "Страна изменена: {country}.",
+  "auth.phone.start_with_plus": "Номер другой страны? Начните с\u00a0+",
+  "auth.phone.suggestion": "Это {number}?",
   "auth.ui.send_code": "Отправить код",
   "auth.ui.continue": "Продолжить",
   "auth.ui.submit": "Войти",

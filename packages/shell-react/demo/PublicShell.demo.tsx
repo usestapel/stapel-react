@@ -2,19 +2,27 @@
 import type { ReactElement } from "react";
 import { defineDemo } from "@stapel/showcase";
 import { PublicShell } from "../src/default/index.js";
+import type { ResolvedNavEntry } from "../src/index.js";
 import {
   AccountControl,
   Brand,
   CategoryStrip,
   DOCK_NAV,
+  GUEST_NAV,
   PUBLIC_NAV,
   ResultsScreen,
+  SECTION_NAV,
   SearchField,
+  SettingsScreen,
   ShellFrame,
   StorefrontFooter,
 } from "./_harness.js";
 
-const ROUTES = [{ path: "s", element: <ResultsScreen /> }] as const;
+const ROUTES = [
+  { path: "s", element: <ResultsScreen /> },
+  { path: "settings", element: <SettingsScreen /> },
+  { path: "settings/*", element: <SettingsScreen /> },
+] as const;
 
 /** What a marketplace actually has waiting: messages, and a moderated ad. */
 const BADGES: Readonly<Record<string, number>> = {
@@ -35,15 +43,19 @@ function Storefront(props: {
   scrollFlag?: boolean;
   /** The strip that appears under the header once the page has moved. */
   chipRow?: boolean;
+  /** A tree of its own, and where to open it. */
+  nav?: readonly ResolvedNavEntry[];
+  at?: string;
 }): ReactElement {
   return (
     <ShellFrame
-      initialPath="/s"
+      initialPath={props.at ?? "/s"}
       routes={ROUTES}
       shell={
         <PublicShell
           nav={
-            props.withBrowse === false ? [] : props.docked === true ? DOCK_NAV : PUBLIC_NAV
+            props.nav ??
+            (props.withBrowse === false ? [] : props.docked === true ? DOCK_NAV : PUBLIC_NAV)
           }
           brand={<Brand />}
           searchSlot={<SearchField />}
@@ -103,6 +115,22 @@ export default defineDemo({
       viewport: "phone",
       step: "dock",
       render: () => <Storefront docked phoneChrome="dock" />,
+    },
+    "phone-dock-guest": {
+      description:
+        "phoneChrome=\"dock\" with one destination: a dock draws nothing for fewer than two, so the burger and the brand take over.",
+      viewport: "phone",
+      step: "dock-fallback",
+      render: () => <Storefront nav={GUEST_NAV} phoneChrome="dock" />,
+    },
+    "phone-dock-section": {
+      description:
+        "A page under Settings in the dock chrome: the section's pages in one row above the content, its own page first. The dock holds top-level destinations only.",
+      viewport: "phone",
+      step: "section-nav",
+      render: () => (
+        <Storefront nav={SECTION_NAV} at="/settings/security" phoneChrome="dock" withAccount />
+      ),
     },
     "phone-dock-badges": {
       description:

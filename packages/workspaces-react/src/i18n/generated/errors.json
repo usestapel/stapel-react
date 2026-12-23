@@ -231,6 +231,13 @@
     "en": "The attached data is too large (limit {limit} bytes)"
   },
   {
+    "code": "error.400.phone_invitations_disabled",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Invitations by phone number are not available here"
+  },
+  {
     "code": "error.400.too_many_ids",
     "status": 400,
     "params": [

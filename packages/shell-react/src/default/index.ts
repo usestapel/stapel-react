@@ -21,6 +21,7 @@ export { AppShell } from "./AppShell.js";
 export type { AppShellProps } from "./AppShell.js";
 export { PublicShell } from "./PublicShell.js";
 export type { PublicShellProps } from "./PublicShell.js";
+export type { SubmenuTrigger } from "./navMenu.js";
 // The public chrome's own GEOMETRY, so a host that pins anything under the
 // header states the offset once and reads it from the component that owns it.
 // `HEADER_HEIGHT_VAR` is the same two numbers as a custom property on the

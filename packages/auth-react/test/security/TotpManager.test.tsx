@@ -23,6 +23,7 @@ import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { TotpManager } from "../../src/default/security/TotpManager.js";
 import { BASE, capabilitiesDoc } from "../helpers.js";
+import { cellNow } from "../codeCells.js";
 
 // The panel only mounts where the server offers TOTP (model/doors.ts).
 const server = setupServer(
@@ -72,7 +73,7 @@ function noPendingDelayed() {
 
 function fillOtp(code: string): void {
   for (let i = 0; i < code.length; i++) {
-    const cell = screen.getByLabelText(`OTP Input ${i + 1}`);
+    const cell = cellNow(i);
     fireEvent.input(cell, { target: { value: code[i] } });
   }
 }

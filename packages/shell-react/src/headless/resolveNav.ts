@@ -106,7 +106,7 @@ export const ADMIN_ROOT_ENTRY: NavEntry = {
 /**
  * One entry's override in a project's nav-override file.
  *
- * Four fields, and they are the four a CONTAINER legitimately re-decides. A
+ * Five fields, and they are the five a CONTAINER legitimately re-decides. A
  * module declares what its screen needs in the abstract; the container knows
  * what it actually mounted around that screen, and those two answers are not
  * always the same product.
@@ -146,6 +146,9 @@ export interface NavOverrideEntry {
    * container opening a destination to an anonymous visitor states both.
    */
   readonly requiresAuth?: boolean;
+  /** Does the project mount a screen at this SECTION's own address? See
+   * {@link ResolvedNavEntry.ownPage}. */
+  readonly ownPage?: boolean;
 }
 
 /**
@@ -250,6 +253,15 @@ export interface ResolvedNavEntry {
    * otherwise — so `"children" in entry` doubles as "this can host a
    * SubMenu" for a renderer. */
   readonly children?: readonly ResolvedNavEntry[];
+  /**
+   * `false` for a section that only groups its children: nothing is mounted
+   * at its own address, so no chrome links there. Absent means it has a page,
+   * which is what a manifest entry declares by naming a component.
+   *
+   * Set on the {@link ADMIN_ROOT_ENTRY} this package synthesises (no package
+   * declared a screen for it) and by the project's own override.
+   */
+  readonly ownPage?: boolean;
 }
 
 function resolveOne(
@@ -257,7 +269,9 @@ function resolveOne(
   overrides: Record<string, NavOverrideEntry>,
   /** The section this entry sits in, when it sits in one — an index entry
    * takes its address from it (see {@link ResolvedNavEntry.linkPath}). */
-  section?: NavEntry
+  section?: NavEntry,
+  /** The entry is this package's own placeholder root. */
+  synthesised = false
 ): ResolvedNavEntry {
   const o = overrides[entry.id];
   const index = entry.route.index === true;
@@ -266,6 +280,7 @@ function resolveOne(
   // manifest's answer while the project has overridden that answer would make
   // one override contradict the other inside one entry.
   const requiresAuth = o?.requiresAuth ?? entry.requiresAuth;
+  const ownPage = o?.ownPage ?? (synthesised ? false : undefined);
   return {
     id: entry.id,
     labelKey: entry.labelKey,
@@ -281,6 +296,7 @@ function resolveOne(
     surface: o?.surface ?? entry.surface ?? navEntrySurface({ requiresAuth }),
     order: o?.order ?? entry.order,
     menuVisible: o?.menuVisible ?? entry.menuVisibleDefault,
+    ...(ownPage === undefined ? {} : { ownPage }),
   };
 }
 
@@ -326,14 +342,17 @@ export function resolveNav(
     if (audience !== undefined && !navSurfaceVisibleTo(e.surface, audience)) return false;
     return !(authenticated === false && e.requiresAuth);
   };
-  const all = withAdminRoot(installed.flatMap((m) => m.entries));
+  const declared = installed.flatMap((m) => m.entries);
+  const all = withAdminRoot(declared);
+  const rootSynthesised = all !== declared;
 
   const topSources = new Map<string, NavEntry>();
   const tops = new Map<string, ResolvedNavEntry>();
   for (const entry of all) {
     if (entry.placement.level === "top") {
       topSources.set(entry.id, entry);
-      tops.set(entry.id, resolveOne(entry, overrides));
+      const synthesised = rootSynthesised && entry.id === ADMIN_ROOT_ID;
+      tops.set(entry.id, resolveOne(entry, overrides, undefined, synthesised));
     }
   }
 

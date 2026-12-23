@@ -114,7 +114,9 @@ describe("<AppShell/> — desktop: Sider + Menu", () => {
 
     await waitFor(() => expect(screen.getByTestId("app-shell-sider")).toBeDefined());
     expect(screen.queryByTestId("app-shell-drawer")).toBeNull();
+    // The section, and its own page as the first row inside it.
     expect(screen.getByText("Settings")).toBeDefined();
+    expect(screen.getByText("Overview")).toBeDefined();
     expect(screen.getByText("Notifications")).toBeDefined();
     // Outlet content for the matched /settings route.
     expect(screen.getByText("Settings Page")).toBeDefined();

@@ -21,6 +21,7 @@ import { AuthProvider } from "../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../src/i18n/keys.js";
 import { AuthPanel } from "../src/default/index.js";
 import { BASE } from "./helpers.js";
+import { cellNow, cellsNow, codeCells } from "./codeCells.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -260,7 +261,7 @@ describe("<AuthPanel/> — OTP auto-submit (owner directive point 3)", () => {
 
   function fillOtp(code: string): void {
     for (let i = 0; i < code.length; i++) {
-      const cell = screen.getByLabelText(`OTP Input ${i + 1}`) as HTMLInputElement;
+      const cell = cellNow(i);
       fireEvent.input(cell, { target: { value: code[i] } });
     }
   }
@@ -295,8 +296,7 @@ describe("<AuthPanel/> — OTP auto-submit (owner directive point 3)", () => {
     fireEvent.change(emailInput, { target: { value: "a@b.com" } });
     screen.getByRole("button", { name: "Send code" }).click();
 
-    await screen.findByLabelText("OTP Input 1");
-    expect(screen.queryByLabelText("OTP Input 5")).toBeNull(); // exactly 4 cells
+    await codeCells(4);
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull(); // no confirm button anywhere
 
     fillOtp("1234");
@@ -318,8 +318,7 @@ describe("<AuthPanel/> — OTP auto-submit (owner directive point 3)", () => {
     const emailInput = await screen.findByPlaceholderText("you@example.com");
     fireEvent.change(emailInput, { target: { value: "a@b.com" } });
     screen.getByRole("button", { name: "Send code" }).click();
-    await screen.findByLabelText("OTP Input 6");
-    expect(screen.queryByLabelText("OTP Input 7")).toBeNull();
+    await codeCells(6);
   });
 
   /**
@@ -345,7 +344,7 @@ describe("<AuthPanel/> — OTP auto-submit (owner directive point 3)", () => {
     fireEvent.change(emailInput, { target: { value: "a@b.com" } });
     screen.getByRole("button", { name: "Send code" }).click();
 
-    await screen.findByLabelText("OTP Input 1");
+    await waitFor(() => cellNow(0));
     await screen.findByText(/Test mode: no code was actually sent/);
     // The mock code itself is never rendered — the hint explains, it does not leak.
     expect(screen.queryByText(/0000/)).toBeNull();
@@ -364,7 +363,7 @@ describe("<AuthPanel/> — OTP auto-submit (owner directive point 3)", () => {
     fireEvent.change(emailInput, { target: { value: "a@b.com" } });
     screen.getByRole("button", { name: "Send code" }).click();
 
-    await screen.findByLabelText("OTP Input 1");
+    await waitFor(() => cellNow(0));
     expect(screen.queryByText(/Test mode/)).toBeNull();
   });
 
@@ -386,14 +385,14 @@ describe("<AuthPanel/> — OTP auto-submit (owner directive point 3)", () => {
     const emailInput = await screen.findByPlaceholderText("you@example.com");
     fireEvent.change(emailInput, { target: { value: "a@b.com" } });
     screen.getByRole("button", { name: "Send code" }).click();
-    await screen.findByLabelText("OTP Input 1");
+    await waitFor(() => cellNow(0));
 
     fillOtp("1234");
     await screen.findByText("That code is incorrect.");
 
     // Cells cleared and refocused — ready for a fresh attempt, not stuck on
     // 4 stale wrong digits.
-    const first = screen.getByLabelText("OTP Input 1") as HTMLInputElement;
+    const first = cellNow(0);
     await waitFor(() => expect(first.value).toBe(""));
     expect(document.activeElement).toBe(first);
   });
@@ -443,9 +442,9 @@ describe("<AuthPanel/> — OTP login with TOTP step-up", () => {
     const emailInput = await screen.findByPlaceholderText("you@example.com");
     fireEvent.change(emailInput, { target: { value: "a@b.com" } });
     screen.getByRole("button", { name: "Send code" }).click();
-    await screen.findByLabelText("OTP Input 1");
+    await waitFor(() => cellNow(0));
     for (let i = 0; i < 4; i++) {
-      fireEvent.input(screen.getByLabelText(`OTP Input ${i + 1}`), {
+      fireEvent.input(cellNow(i), {
         target: { value: String(i + 1) },
       });
     }
@@ -1095,17 +1094,15 @@ describe("<AuthPanel attribution> reaches the verify call", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
     await waitFor(() =>
-      expect(document.querySelectorAll(".ant-otp input").length).toBe(6)
+      expect(cellsNow().length).toBe(6)
     );
     // The code field submits itself on its last character — the panel has no
     // verify button, so this is how a person actually finishes the flow.
-    const boxes = [
-      ...document.querySelectorAll<HTMLInputElement>(".ant-otp input"),
-    ];
+    const boxes = cellsNow();
     "123456".split("").forEach((digit, index) => {
       const box = boxes[index];
       if (box === undefined) throw new Error("missing code box");
-      // `input`, not `change`: antd's OTP boxes listen for the real typing
+      // `input`, not `change`: the code cells take the real typing
       // event, and a `change` on them is a gesture no browser sends.
       box.focus();
       fireEvent.input(box, { target: { value: digit } });

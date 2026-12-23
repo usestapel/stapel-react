@@ -99,6 +99,21 @@ jobs:
       - name: Install
         run: corepack pnpm install --frozen-lockfile
 
+      - name: Locate Chrome (test:browser needs one)
+        # `pnpm run release` below runs `pnpm run ci`, which includes test:browser.
+        # Named here rather than assumed: a runner image without Chrome must
+        # stop the job with a reason, not surface later as a failed launch.
+        run: |
+          set -eu
+          chrome="$(command -v google-chrome-stable || command -v google-chrome || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::no Chrome on this runner; pnpm run test:browser cannot run"
+            exit 1
+          fi
+          echo "$chrome"
+          "$chrome" --version
+          echo "STAPEL_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+
       - name: Peer floors cover imported symbols
         # A published floor is never exercised in here: every package builds
         # against the workspace core, never against its own floor. Only a

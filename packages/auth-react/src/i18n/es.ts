@@ -23,6 +23,7 @@ export const authI18nBundleEs: I18nDictionary = {
   ...authErrorBundleEs,
 
   // auth-react UI (hand-written es mirror of the en copy in keys.ts)
+  "auth.otp.cell": "Dígito {index} de {total}",
   "auth.otp.enter_code": "Introduce el código que te enviamos",
   "auth.otp.mock_delivery":
     "Modo de prueba: no se envió ningún código. Usa el código con el que está configurado este entorno.",
@@ -64,6 +65,13 @@ export const authI18nBundleEs: I18nDictionary = {
   "auth.ui.email_placeholder": "tu@ejemplo.com",
   "auth.ui.phone_label": "Teléfono",
   "auth.ui.phone_placeholder": "+34 600 000 000",
+  "auth.phone.incomplete": "Introduce el número completo.",
+  "auth.phone.too_long": "Sobran dígitos en este número.",
+  "auth.phone.invalid": "Esto no es un número de teléfono.",
+  "auth.phone.unknown": "Número poco habitual. Compruébalo.",
+  "auth.phone.country_changed": "País cambiado a {country}.",
+  "auth.phone.start_with_plus": "¿De otro país? Empieza con\u00a0+",
+  "auth.phone.suggestion": "¿Es {number}?",
   "auth.ui.send_code": "Enviar código",
   "auth.ui.continue": "Continuar",
   "auth.ui.submit": "Iniciar sesión",

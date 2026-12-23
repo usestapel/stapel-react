@@ -49,7 +49,7 @@
  * is a configuration error `computeZones` throws on loudly, rather than a
  * signal to silently reproduce a fixed placement table.
  */
-import { spacing, fontSize, radii } from "@stapel/tokens";
+import { spacing, fontSize, radii, responsive } from "@stapel/tokens";
 import { useEffect, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import {
@@ -64,7 +64,7 @@ import {
 } from "antd";
 import type { TabsProps } from "antd";
 import type { ThemeMode } from "@stapel/tokens-antd";
-import { SkinDialog, SkinTheme } from "@stapel/tokens-antd/skin";
+import { SkinDialog, SkinTheme, useDialogSurface } from "@stapel/tokens-antd/skin";
 import { SlotPlaceholder, useFormatFlowError, useT } from "@stapel/core";
 import { usePasskeyLogin } from "../headless/Passkey.js";
 import { passkeyFailureOf } from "../flows/errors.js";
@@ -197,7 +197,8 @@ export interface AuthPanelProps {
   /**
    * Called once when a sign-in on this panel lands (the session turns
    * `authenticated` with a non-guest user while the panel is mounted). Hand
-   * it the router: `onAuthenticated={() => navigate(next ?? "/app")}`.
+   * it the router: `onAuthenticated={() => navigate(safeNextPath(next) ?? "/app")}`.
+   * A return path from the address always goes through `safeNextPath`.
    *
    * Absent, the panel leaves the sign-in page itself: to a safe `?next=`
    * path when the URL carries one, else to {@link afterSignInHref}. A panel
@@ -292,6 +293,16 @@ const CARD_STYLE: CSSProperties = {
   boxSizing: "border-box",
 };
 
+/**
+ * On a phone the page keeps only the fleet's gutter and the card a small
+ * inset, so six 44px code cells fit in one row on a 320px screen.
+ */
+const PHONE_PAGE_STYLE: CSSProperties = {
+  ...PAGE_STYLE,
+  padding: responsive["page-gutter"].phone,
+};
+const PHONE_CARD_STYLE: CSSProperties = { ...CARD_STYLE, padding: spacing[3] };
+
 const CHANNEL_LABEL: Record<ChannelId, AuthI18nKey> = {
   email: AUTH_I18N_KEYS.uiChannelEmail,
   phone: AUTH_I18N_KEYS.uiChannelPhone,
@@ -313,6 +324,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   const t = useT();
   const formatError = useFormatFlowError();
   const caps = useCapabilities();
+  const onPhone = useDialogSurface() === "sheet";
   const [openChannel, setOpenChannel] = useState<ChannelId | null>(null);
   const [active, setActive] = useState<ChannelId | null>(null);
   // The surface the person is on RIGHT NOW. `props.variant` seeds it (a host
@@ -726,7 +738,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
     <SkinTheme
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
       surface="base"
-      style={PAGE_STYLE}
+      style={onPhone ? PHONE_PAGE_STYLE : PAGE_STYLE}
       data-testid="auth-panel-page"
     >
       {/* The CARD. Before this, the panel painted no surface of its own: the
@@ -737,7 +749,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
           and legal slots somewhere to live, and makes "the form's width" a
           real measurement every control inside can inherit. A host that
           already HAS a card of its own opts out with `chrome="bare"` above. */}
-      <SkinTheme surface="raised" style={CARD_STYLE}>
+      <SkinTheme surface="raised" style={onPhone ? PHONE_CARD_STYLE : CARD_STYLE}>
         {zoneContent}
       </SkinTheme>
       {dialogs}

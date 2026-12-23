@@ -16,6 +16,11 @@ decisions of its own, so it and `@stapel/tokens-mui` cannot drift.
 
 ## Usage
 
+The plain config with a curated palette leaves a pressed button as antd makes
+it: the label of a pressed filled primary button is as low as 1.68:1 (`teal`,
+light). **The recommended path is `SkinTheme`, or `toAntdThemeWithButtonFocus()`
+with its CSS rule ([below](#visible-keyboard-focus-on-buttons-opt-in)).**
+
 ```tsx
 import { toAntdTheme } from "@stapel/tokens-antd";
 import { ConfigProvider } from "antd";
@@ -31,11 +36,18 @@ not only the seed tokens — spread the full config instead:
 
 ```tsx
 import { toAntdThemeConfig } from "@stapel/tokens-antd";
+import { useMemo } from "react";
 
-<ConfigProvider theme={toAntdThemeConfig(mode)}>
+const theme = useMemo(() => toAntdThemeConfig(mode), [mode]);
+
+<ConfigProvider theme={theme}>
   <App />
 </ConfigProvider>;
 ```
+
+`toAntdThemeConfig()` resolves antd's design token on every call (about 0.24 ms
+in light, 0.60 ms in dark), so memoise it when you call it in render.
+`toAntdThemeWithButtonFocus()` does the same work; `SkinTheme` caches it.
 
 ## The mapping (§68; frontend-guidelines §2.4)
 
@@ -51,7 +63,12 @@ import { toAntdThemeConfig } from "@stapel/tokens-antd";
 | `surface-overlay` | `colorBgElevated` |
 | `border` | `colorBorder` |
 | `border-subtle` | `colorBorderSecondary` |
-| `link` / `link-hover` | `colorLink` / `colorLinkHover` |
+| `link` / `link-hover` | `colorLink` / `colorLinkHover`, `colorLinkActive` |
+| `brand-subtle` | `colorPrimaryBg` |
+| `surface-sunken` | `colorPrimaryBgHover` (a selected item, hovered or active) |
+| `focus-ring` | `colorPrimaryBorder` (`toAntdThemeConfig` only) |
+| `brand-hover` / `brand-active` | `colorPrimaryHover` / `colorPrimaryActive` |
+| `brand` / `brand-hover` / `brand-active` | `colorPrimaryText` / `colorPrimaryTextHover` / `colorPrimaryTextActive` |
 | radius `md` | `borderRadius` |
 | font-size `md` | `fontSize` |
 
@@ -62,6 +79,123 @@ so a host's customized brand colour flows through even to antd's seed-token
 colour derivation (hover/active shades), not just its own light/dark mode.
 
 `antd` is a peer dependency — the consuming app brings its own copy.
+
+### Known exception: `colorPrimaryBgHover` darkens in dark
+
+Every other hover fill of an item lightens in dark. This one goes from `brand-subtle` down
+to `surface-sunken` (`#232b4d` → `#151a23`, default theme). It is the fill of a
+hovered filled primary Button, a hovered selected Table row and a hovered filled
+Steps icon. Do not "fix" it to a lighter step: the accent antd paints there
+(`#848fd8`) does not stay readable on one.
+
+| Fill under the accent | Contrast |
+| --- | --- |
+| antd's own, `#4f557c` | 2.36:1 |
+| `brand-subtle` + 8 % white, `#353c5b` | 3.54:1 |
+| `brand-subtle` + 4 % white, `#2c3354` | 4.04:1 |
+| `brand-subtle`, the fill at rest | 4.53:1 |
+| `surface-sunken` | 5.73:1 |
+
+A lighter accent is not available for the Button and for links in a Table row:
+the label of a filled Button and the fill of a solid one are the same token
+(`colorPrimary`), and a plain link in a row uses the global link colour.
+
+### Visible keyboard focus on buttons (opt-in)
+
+`toAntdThemeConfig()` colours the focus outline of every component but Button
+with `focus-ring`. antd reads one token for a button's outline and for its
+pressed fill, so a config alone cannot give both the right colour, and the
+default config leaves Button as antd derives it (outline 1.43:1 in light and
+1.57:1 in dark on a card, default theme). To fix it, take the config and its
+stylesheet rule together:
+
+```tsx
+import { toAntdThemeWithButtonFocus } from "@stapel/tokens-antd";
+
+const { config, css } = toAntdThemeWithButtonFocus();
+
+<ConfigProvider theme={config}>
+  <style href="button-focus" precedence="default">{css}</style>
+  <App />
+</ConfigProvider>;
+```
+
+The outline becomes 5.79:1 / 6.89:1, and the label of a pressed filled primary
+button 5.11:1 / 4.53:1 instead of 4.06:1 / 3.33:1. **Never use `config` without
+`css`**: the outline then drops to 1.13:1 / 1.15:1. Under a nonce-only
+`style-src` give the `<style>` your nonce.
+
+- `SkinTheme` applies the pair by itself, with the `csp` nonce of the enclosing
+  `ConfigProvider`.
+- The rule reads a variable that this config and `toAntdThemeConfig()` set, each
+  for its own mode. So with the rule on the page, buttons under the plain config
+  get the right outline too, also nested in this one; their pressed fill stays
+  as antd makes it.
+- Buttons under stock antd or `toAntdTheme()` alone keep antd's outline, unless
+  that provider is nested in one of these configs: antd merges `components` into
+  those of the enclosing provider, so they inherit its outline colour, which can
+  be the wrong one for their mode. Use a full config there.
+- Pass your antd class prefix if you set one, and the variable prefix if
+  `theme.cssVar.prefix` differs from it:
+  `toAntdThemeWithButtonFocus(mode, "host", "vars")`. `SkinTheme` reads both.
+
+Light and dark nest in each other, for the plain config and for this one: both
+modes set the same component tokens, so nothing of the outer mode is left.
+
+### The antd contrast gate
+
+antd derives link and primary shades by its own algorithm, so
+`test/paletteContrast.test.ts` resolves the design token for every palette of
+`@stapel/tokens/palettes.standard.json`, light and dark. It covers exactly
+this:
+
+- link and primary-coloured text (rest, hover, active) at 4.5:1 on the three
+  surfaces, on selected fills, on the status tints and on `colorFillAlter`
+  (hovered row, table header, card tab);
+- neutral text on selected fills, and the label on a filled primary button, at
+  4.5:1;
+- a component's own accent over its own hover fill at 4.5:1: Menu (also a
+  nested submenu), Dropdown, Tree, TreeSelect, Calendar, checkable Tag, Table
+  header; icons over such a fill at 3:1;
+- that a hover fill lightens in dark, and equals antd's own in both modes
+  except for a dark Menu, which takes one step less;
+- that a config nested in the one of the other mode paints what it paints
+  alone, also the plain config in the focus pair, and that the component accents
+  in light are the values antd derives;
+- that Button and Slider keep antd's own values outside the focus pair;
+- the focus outline at 3:1 on the three surfaces; for Button, and for the label
+  of a pressed filled or text primary button at 4.5:1, with the focus pair;
+- that a selected item still changes when it is hovered or keyboard-active;
+- the painted accents of the random pool at the set's minimum distance from
+  each other and from error and warning (antd re-derives the dark primary, so
+  the role alone does not show it).
+
+Not covered: a host on `toAntdTheme()` alone (antd then derives the rest with
+its light algorithm), the "next" button of a primary Tour at rest (accent on a
+fixed white, 3.0:1 in dark), disabled states, status-coloured text, images and gradients, and
+links a host puts inside an option, a menu item or another hovered item.
+
+`vitest run` runs the gate twice and prints both versions: on the antd this
+package resolves, and on `antd-scaffold`, an exact alias of the version the
+project scaffolder pins. **When the scaffolder bumps antd, bump this alias in
+the same train**: `antd-scaffold` in `package.json` and `antd` in
+`contrast-gate.json`. That file ships in the package
+(`@stapel/tokens-antd/contrast-gate.json`), so the scaffolder can assert its
+own pin against it:
+
+```json
+{ "antd": "6.6.2", "measuredMinors": ["6.0", "…", "6.7"] }
+```
+
+The gate fails on an antd minor that is not in `measuredMinors`. Before adding
+one, redo the sweep of antd's style sources for accent text over a fill
+(`COMPONENT_PAIRS` in `test/antdContrast.ts`).
+
+To measure a version before adopting it:
+
+```sh
+STAPEL_ANTD_DIR=/path/to/node_modules/antd pnpm exec vitest run test/paletteContrast.test.ts
+```
 
 ## `/skin` — the shared skin substrate
 

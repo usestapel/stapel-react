@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/auth-react",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "backend": {
     "module": "stapel-auth",
     "contract": ">=0.57 <0.58"
@@ -2480,6 +2480,7 @@
       "variants": [
         "default",
         "register",
+        "phone",
         "session-revoked"
       ],
       "source": "demo/AuthPanelSkin.demo.tsx"
@@ -2844,6 +2845,7 @@
     "auth.nav.login",
     "auth.nav.qr_confirm",
     "auth.nav.security",
+    "auth.otp.cell",
     "auth.otp.enter_code",
     "auth.otp.mock_delivery",
     "auth.otp.resend",
@@ -2856,6 +2858,13 @@
     "auth.passkey.timeout",
     "auth.passkey.unsupported",
     "auth.password.label",
+    "auth.phone.country_changed",
+    "auth.phone.incomplete",
+    "auth.phone.invalid",
+    "auth.phone.start_with_plus",
+    "auth.phone.suggestion",
+    "auth.phone.too_long",
+    "auth.phone.unknown",
     "auth.qr.confirm.approve",
     "auth.qr.confirm.approved",
     "auth.qr.confirm.decline",
@@ -3379,6 +3388,7 @@
       "AuthErrorSpec",
       "AuthI18nKey",
       "AuthMethodInfo",
+      "AuthPhoneOptions",
       "AuthResponse",
       "AuthRuntime",
       "AuthSession",

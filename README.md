@@ -120,7 +120,7 @@ shipping `src/` in the tarball (frontend-standard §7).
 
 ```sh
 corepack pnpm install
-corepack pnpm run ci   # gen drift gates + lint + test + build + size + pack tests
+corepack pnpm run ci   # gen drift gates + lint + test + build + size + browser (needs Chrome) + pack tests
 ```
 
 ## Contract codegen (per-module, drift-gated)

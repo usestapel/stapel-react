@@ -1,0 +1,173 @@
+{
+  "_comment": "Curated brand palettes. Each entry replaces the theme's private `ramps` of the same name; roles do not change. `random: true` marks the pool a generator may pick from. Names are append-only: never rename or remove one. Vendored copies are byte-for-byte.",
+  "palettes": [
+    {
+      "name": "default",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#eef0fd",
+          "300": "#98a5fa",
+          "400": "#7c8cf8",
+          "500": "#4657d9",
+          "700": "#3948b8",
+          "900": "#232b4d"
+        }
+      }
+    },
+    {
+      "name": "ocean",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#e6f2fb",
+          "300": "#7cc0ef",
+          "400": "#4fa6e3",
+          "500": "#0f63a3",
+          "700": "#0b4c7e",
+          "900": "#0f2a40"
+        }
+      }
+    },
+    {
+      "name": "forest",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#e7f5ec",
+          "300": "#79cf9a",
+          "400": "#4fb877",
+          "500": "#1b7a43",
+          "700": "#145e33",
+          "900": "#12301f"
+        }
+      }
+    },
+    {
+      "name": "crimson",
+      "random": false,
+      "ramps": {
+        "brand": {
+          "100": "#fdecee",
+          "300": "#f59aa6",
+          "400": "#ef7385",
+          "500": "#b4233c",
+          "700": "#8d1a2e",
+          "900": "#3f1219"
+        }
+      }
+    },
+    {
+      "name": "graphite",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#eef0f3",
+          "300": "#a9b2c0",
+          "400": "#8d97a8",
+          "500": "#3f4a5c",
+          "700": "#2e3746",
+          "900": "#1b2029"
+        }
+      }
+    },
+    {
+      "name": "amber",
+      "random": false,
+      "ramps": {
+        "brand": {
+          "100": "#fdf3e1",
+          "300": "#f5c46b",
+          "400": "#eeac3a",
+          "500": "#8f5600",
+          "700": "#6e4200",
+          "900": "#3a2405"
+        }
+      }
+    },
+    {
+      "name": "olive",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#eef3e2",
+          "300": "#aec26f",
+          "400": "#94ab39",
+          "500": "#5e6f03",
+          "700": "#475401",
+          "900": "#252d05"
+        }
+      }
+    },
+    {
+      "name": "teal",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#e0f5f3",
+          "300": "#51cec7",
+          "400": "#08b6af",
+          "500": "#007671",
+          "700": "#055956",
+          "900": "#00302e"
+        }
+      }
+    },
+    {
+      "name": "violet",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#f1eefe",
+          "300": "#b8b0f4",
+          "400": "#a58bec",
+          "500": "#704abb",
+          "700": "#553692",
+          "900": "#2b2243"
+        }
+      }
+    },
+    {
+      "name": "purple",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#f6ecfb",
+          "300": "#dba3f3",
+          "400": "#bf82da",
+          "500": "#893fa7",
+          "700": "#6a2d82",
+          "900": "#341f3d"
+        }
+      }
+    },
+    {
+      "name": "magenta",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#fbebf5",
+          "300": "#d797cc",
+          "400": "#d57abc",
+          "500": "#9f3487",
+          "700": "#7b2368",
+          "900": "#3b1c33"
+        }
+      }
+    },
+    {
+      "name": "rose",
+      "random": true,
+      "ramps": {
+        "brand": {
+          "100": "#feeaf0",
+          "300": "#f69cbf",
+          "400": "#e2769e",
+          "500": "#ac2d66",
+          "700": "#861d4d",
+          "900": "#401b29"
+        }
+      }
+    }
+  ]
+}

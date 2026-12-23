@@ -34,7 +34,6 @@ import {
   Button,
   Flex,
   Form,
-  Input,
   QRCode,
   Result,
   Spin,
@@ -59,6 +58,8 @@ import {
 } from "../../model/queries.js";
 import { authQueryKeys } from "../../model/queryKeys.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
+import { OtpField } from "../OtpField.js";
+import { TotpCodeInput } from "../TotpCodeInput.js";
 import { SecurityCard } from "./SecurityListRow.js";
 
 const LOW_BACKUP_THRESHOLD = 3;
@@ -233,7 +234,7 @@ function ProofForm(props: {
         )}
         style={{ marginTop: spacing[3] }}
       >
-        <Input autoFocus />
+        <TotpCodeInput autoFocus backup={useBackup} />
       </Form.Item>
       <Button
         type="primary"
@@ -362,7 +363,7 @@ function SetupJourney(props: {
           label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)}
           {...(err ? { validateStatus: "error" as const, help: formatError(err) } : {})}
         >
-          <Input.OTP length={totpLength} autoFocus onChange={setCode} />
+          <OtpField aria-label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)} length={totpLength} autoFocus onChange={setCode} />
         </Form.Item>
         <Button
           type="primary"
@@ -423,7 +424,7 @@ function DisableDialogBody(props: { onDisabled: () => void }): ReactElement {
           useBackup ? AUTH_I18N_KEYS.secTotpDisableBackupLabel : AUTH_I18N_KEYS.secTotpDisableCodeLabel
         )}
       >
-        <Input autoFocus />
+        <TotpCodeInput autoFocus backup={useBackup} />
       </Form.Item>
       {disable.isError && (
         <Alert

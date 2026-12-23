@@ -34,6 +34,7 @@ import { useCapabilities, useDelayedChangeStatus, useMe } from "../../model/quer
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import type { AuthI18nKey } from "../../i18n/keys.js";
 import { OtpField } from "../OtpField.js";
+import { PhoneField, usePhoneItem } from "../PhoneField.js";
 import { SecurityCard } from "./SecurityListRow.js";
 
 const CHANNEL_LABEL: Record<OtpChannel, AuthI18nKey> = {
@@ -83,6 +84,7 @@ function DelayedRequestForm(props: { channel: OtpChannel; onStarted: () => void 
   const t = useT();
   const formatError = useFormatFlowError();
   const initiate = useInitiateDelayedChange(props.channel);
+  const phoneItem = usePhoneItem({ required: true });
   const channelLabel = t(CHANNEL_INLINE_LABEL[props.channel]);
 
   return (
@@ -113,8 +115,9 @@ function DelayedRequestForm(props: { channel: OtpChannel; onStarted: () => void 
         name="value"
         label={t(AUTH_I18N_KEYS.secChangeNewValueLabel, { channel: channelLabel })}
         style={{ marginTop: spacing[3] }}
+        {...(props.channel === "phone" ? { rules: phoneItem.rules } : {})}
       >
-        <Input autoFocus type={props.channel === "email" ? "email" : "tel"} />
+        {props.channel === "email" ? <Input autoFocus type="email" /> : <PhoneField autoFocus note={phoneItem.note} />}
       </Form.Item>
       <Button type="primary" htmlType="submit" block loading={initiate.isPending} data-analytics="flow">
         {t(AUTH_I18N_KEYS.secChangeDelayedSubmitCta)}
@@ -209,6 +212,7 @@ function ChangeJourney(props: {
   const formatError = useFormatFlowError();
   const caps = useCapabilities();
   const [showDelayed, setShowDelayed] = useState(false);
+  const phoneItem = usePhoneItem({ required: true });
   const { bag, channel } = props;
   const s = bag.state;
   const channelLabel = t(CHANNEL_INLINE_LABEL[channel]);
@@ -278,7 +282,7 @@ function ChangeJourney(props: {
           })}
         </Typography.Text>
         <Form.Item name="code" label={t(AUTH_I18N_KEYS.otpEnterCode)} style={{ marginTop: spacing[3] }}>
-          <OtpField length={otpLength} autoFocus />
+          <OtpField aria-label={t(AUTH_I18N_KEYS.otpEnterCode)} length={otpLength} autoFocus />
         </Form.Item>
         <Button
           type="primary"
@@ -296,8 +300,12 @@ function ChangeJourney(props: {
   if (s.step === "oldVerified" || s.step === "requestingNew") {
     return (
       <Form layout="vertical" onFinish={(v: { value?: string }) => bag.requestNew(v.value ?? "")}>
-        <Form.Item name="value" label={t(AUTH_I18N_KEYS.secChangeNewValueLabel, { channel: channelLabel })}>
-          <Input autoFocus type={channel === "email" ? "email" : "tel"} />
+        <Form.Item
+          name="value"
+          label={t(AUTH_I18N_KEYS.secChangeNewValueLabel, { channel: channelLabel })}
+          {...(channel === "phone" ? { rules: phoneItem.rules } : {})}
+        >
+          {channel === "email" ? <Input autoFocus type="email" /> : <PhoneField autoFocus note={phoneItem.note} />}
         </Form.Item>
         <Button
           type="primary"
@@ -321,7 +329,7 @@ function ChangeJourney(props: {
         })}
       </Typography.Text>
       <Form.Item name="code" label={t(AUTH_I18N_KEYS.otpEnterCode)} style={{ marginTop: spacing[3] }}>
-        <OtpField length={otpLength} autoFocus />
+        <OtpField aria-label={t(AUTH_I18N_KEYS.otpEnterCode)} length={otpLength} autoFocus />
       </Form.Item>
       <Button
         type="primary"

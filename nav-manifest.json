@@ -49,7 +49,7 @@
     },
     {
       "package": "@stapel/auth-react",
-      "version": "0.33.0",
+      "version": "0.34.0",
       "entries": [
         {
           "id": "auth.login",
@@ -1294,7 +1294,7 @@
     },
     {
       "package": "@stapel/workspaces-react",
-      "version": "0.25.0",
+      "version": "0.25.1",
       "entries": [
         {
           "id": "workspaces.list",
