@@ -1,5 +1,12 @@
 # @stapel/eslint-plugin
 
+## 0.22.1
+
+### Patch Changes
+
+- Updated dependencies [5858300]
+  - @stapel/tokens@0.10.0
+
 ## 0.22.0
 
 ### Minor Changes

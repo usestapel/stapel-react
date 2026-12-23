@@ -1,5 +1,12 @@
 # @stapel/core
 
+## 0.38.1
+
+### Patch Changes
+
+- Updated dependencies [5858300]
+  - @stapel/tokens@0.10.0
+
 ## 0.38.0
 
 ### Minor Changes
