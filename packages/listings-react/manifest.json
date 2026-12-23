@@ -284,7 +284,14 @@
     },
     "useSaveDraft": {
       "kind": "mutation",
-      "operation": "saveDraft"
+      "operation": "saveDraft",
+      "invalidates": [
+        [
+          "listings",
+          "draft",
+          "{id}"
+        ]
+      ]
     },
     "useTransitionListing": {
       "kind": "mutation",
