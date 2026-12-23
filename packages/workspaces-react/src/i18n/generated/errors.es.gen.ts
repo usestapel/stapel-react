@@ -41,6 +41,7 @@ export const workspacesErrorBundleEs: Record<WorkspacesErrorCode, string> = {
   "error.400.invitation_expired": "La invitación ha caducado",
   "error.400.invitation_revoked": "La invitación ha sido revocada",
   "error.400.payload_too_large": "Los datos adjuntos son demasiado grandes (límite {limit} bytes)",
+  "error.400.phone_invitations_disabled": "Las invitaciones por número de teléfono no están disponibles aquí",
   "error.400.too_many_ids": "Demasiados identificadores: {requested} solicitados, como máximo {limit} por solicitud por lotes",
   "error.400.validation_error": "Error de validación",
   "error.400.verification_failed": "La verificación ha fallado",

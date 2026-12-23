@@ -709,6 +709,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/api/v1/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Which surfaces this deployment serves (invitations, join codes, access state, provisioning, internal API) and who may create a workspace. Public, unauthenticated; every key always present.
+         *
+         *     **Permissions:** `AllowAny`
+         */
+        get: operations["workspaces_api_v1_capabilities_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/api/v1/instance": {
         parameters: {
             query?: never;
@@ -1286,6 +1307,13 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * @description * `closed` - closed
+         *     * `instance_owner` - instance_owner
+         *     * `open` - open
+         * @enum {string}
+         */
+        CreatePolicyEnum: "closed" | "instance_owner" | "open";
         /** @description What the name is after the write — the stored value, not the request. */
         DisplayNameResponse: {
             /**
@@ -1574,6 +1602,24 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
+        };
+        /** @description Which invitation surfaces this deployment serves. */
+        InvitationSurfaceCapabilities: {
+            /**
+             * @description Invite, the admin invitation list and the token-addressed accept / preview / decline / claim are mounted (WORKSPACES_INVITATIONS)
+             * @example true
+             */
+            email: boolean;
+            /**
+             * @description POST {workspace_id}/members/invite takes phones (WORKSPACES_PHONE_INVITATIONS, with invitations on)
+             * @example false
+             */
+            phone: boolean;
+            /**
+             * @description GET me/invitations and POST me/invitations/{id}/accept are mounted (WORKSPACES_MY_INVITATIONS)
+             * @example false
+             */
+            mine: boolean;
         };
         /** @description What a join code reveals before a request is filed — deliberately little. */
         JoinCodeLookupResponse: {
@@ -2329,6 +2375,52 @@ export interface components {
              */
             connectors_allowed?: boolean;
         };
+        /**
+         * @description Which workspace surfaces this deployment serves — read before rendering any of them.
+         *
+         *     Every key is present whatever the configuration; a false key means the
+         *     routes behind it are not mounted (404).
+         */
+        WorkspacesCapabilitiesResponse: {
+            /**
+             * @description The invitation surfaces
+             * @example {
+             *       "email": true,
+             *       "phone": false,
+             *       "mine": false
+             *     }
+             */
+            invitations: components["schemas"]["InvitationSurfaceCapabilities"];
+            /**
+             * @description Who may create a workspace here: open / instance_owner / closed (the effective WORKSPACE_CREATE_POLICY)
+             *
+             *     * `closed` - closed
+             *     * `instance_owner` - instance_owner
+             *     * `open` - open
+             * @example open
+             */
+            create_policy: components["schemas"]["CreatePolicyEnum"];
+            /**
+             * @description Join codes and join requests are mounted (WORKSPACES_JOIN_CODES)
+             * @example false
+             */
+            join_codes: boolean;
+            /**
+             * @description GET me/access is mounted (any of phone invitations, my invitations, join codes)
+             * @example false
+             */
+            access_state: boolean;
+            /**
+             * @description POST {workspace_id}/members/provision and the administrative password reset are mounted (WORKSPACES_PROVISIONING)
+             * @example true
+             */
+            provisioning: boolean;
+            /**
+             * @description The internal/ service-to-service routes are mounted (WORKSPACES_INTERNAL_API)
+             * @example true
+             */
+            internal_api: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -2919,6 +3011,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProvisionMemberResponse"];
+                };
+            };
+        };
+    };
+    workspaces_api_v1_capabilities_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacesCapabilitiesResponse"];
                 };
             };
         };

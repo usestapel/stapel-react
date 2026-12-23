@@ -41,6 +41,7 @@ export const workspacesErrorBundleRu: Record<WorkspacesErrorCode, string> = {
   "error.400.invitation_expired": "Срок действия приглашения истёк",
   "error.400.invitation_revoked": "Приглашение было отозвано",
   "error.400.payload_too_large": "Прикреплённые данные слишком велики (лимит {limit} байт)",
+  "error.400.phone_invitations_disabled": "Приглашения по номеру телефона здесь недоступны",
   "error.400.too_many_ids": "Слишком много идентификаторов: запрошено {requested}, максимум {limit} за один запрос",
   "error.400.validation_error": "Ошибка валидации",
   "error.400.verification_failed": "Проверка не пройдена",
