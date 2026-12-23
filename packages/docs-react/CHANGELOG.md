@@ -1,5 +1,11 @@
 # @stapel/docs-react
 
+## 0.9.4
+
+### Patch Changes
+
+- 96d770c: A download opens only a web address. The revisions dialog shows a failed download. Requires `@stapel/core` 0.39.0 or newer.
+
 ## 0.9.3
 
 ### Patch Changes

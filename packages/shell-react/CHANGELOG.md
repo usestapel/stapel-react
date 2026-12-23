@@ -1,5 +1,11 @@
 # @stapel/shell-react
 
+## 0.22.1
+
+### Patch Changes
+
+- 8f5a478: The return path uses the shared check; legal links with other schemes are shown as text. Requires `@stapel/core` 0.39.0 or newer.
+
 ## 0.22.0
 
 ### Minor Changes

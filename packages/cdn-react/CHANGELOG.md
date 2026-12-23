@@ -1,5 +1,11 @@
 # @stapel/cdn-react
 
+## 0.11.1
+
+### Patch Changes
+
+- 8f5a478: Links with other schemes are shown as text. Requires `@stapel/core` 0.39.0 or newer.
+
 ## 0.11.0
 
 ### Minor Changes

@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-manifest.mjs — do not edit; drift-gated (pnpm gen:manifest:check)",
   "package": "@stapel/drive-react",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "backend": {
     "module": "stapel-docs",
     "contract": ">=0.10 <0.11"

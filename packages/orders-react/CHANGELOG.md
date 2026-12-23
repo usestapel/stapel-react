@@ -1,5 +1,11 @@
 # @stapel/orders-react
 
+## 0.3.3
+
+### Patch Changes
+
+- cf5279b: Links with other schemes are shown as text. Requires `@stapel/core` 0.39.0 or newer.
+
 ## 0.3.2
 
 ### Patch Changes

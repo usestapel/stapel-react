@@ -1,5 +1,11 @@
 # @stapel/search-react
 
+## 0.52.4
+
+### Patch Changes
+
+- df25d4b: Links with other schemes are shown as text. Requires `@stapel/core` 0.39.0 or newer.
+
 ## 0.52.3
 
 ### Patch Changes

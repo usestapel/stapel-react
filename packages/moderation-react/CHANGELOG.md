@@ -1,5 +1,11 @@
 # @stapel/moderation-react
 
+## 0.5.2
+
+### Patch Changes
+
+- 6fd4d47: Links with other schemes are shown as text. Requires `@stapel/core` 0.39.0 or newer.
+
 ## 0.5.1
 
 ### Patch Changes
