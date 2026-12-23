@@ -41,7 +41,9 @@ export interface HandlerResult {
   readonly body?: unknown;
 }
 
-export type Handler = (call: RecordedCall) => HandlerResult;
+export type Handler = (
+  call: RecordedCall
+) => HandlerResult | Promise<HandlerResult>;
 
 export interface MockServer {
   readonly fetch: typeof globalThis.fetch;
@@ -83,7 +85,7 @@ export function mockServer(
       const needle = hasMethod ? rest.join(" ") : pattern;
       if (hasMethod && maybeMethod !== method) continue;
       if (!url.includes(needle)) continue;
-      const result = typeof route === "function" ? route(call) : route;
+      const result = await (typeof route === "function" ? route(call) : route);
       const status = result.status ?? 200;
       return new Response(JSON.stringify(result.body ?? {}), {
         status,

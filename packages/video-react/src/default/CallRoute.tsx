@@ -116,6 +116,7 @@ interface LatchedSession {
   readonly id: string;
   readonly token: string;
   readonly url: string;
+  readonly resumed: boolean;
   readonly call: CallResponse;
   readonly peerId: string | undefined;
 }
@@ -174,7 +175,14 @@ export function CallRoute(props: CallRouteProps): ReactElement | null {
         current.url === grant.url &&
         current.peerId === peerId
           ? current
-          : { id, token: grant.token, url: grant.url, call: live, peerId }
+          : {
+              id,
+              token: grant.token,
+              url: grant.url,
+              resumed: grant.resumed === true,
+              call: live,
+              peerId,
+            }
       );
       return;
     }
@@ -225,9 +233,12 @@ export function CallRoute(props: CallRouteProps): ReactElement | null {
             {...(props.mode !== undefined ? { mode: props.mode } : {})}
             {...(cameras !== undefined ? { cameras } : {})}
             {...(connection !== undefined ? { connection } : {})}
-            {...(props.autoPublish !== undefined
-              ? { autoPublish: props.autoPublish }
-              : {})}
+            // A rejoin had no gesture, so it publishes nothing.
+            {...(session.resumed
+              ? { autoPublish: false }
+              : props.autoPublish !== undefined
+                ? { autoPublish: props.autoPublish }
+                : {})}
             onHangup={() => void calls.hangup()}
             // A refusal is already on `calls.error`.
             onReconnect={() => void calls.remint().catch(() => undefined)}

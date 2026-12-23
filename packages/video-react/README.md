@@ -19,6 +19,7 @@ See `MODULE.md` for the layer map, extension seams, and persist policy.
 | `stapel-core` **on the backend** | **>= 0.44.2** | the WebSocket **cookie** branch in `stapel_core.django.jwt.channels` and its origin gate |
 | `@stapel/realtime` | >= 0.1.0 (optional peer) | the lobby socket; without it the lobby still works and says it is not live |
 | `livekit-client` | >= 2 (optional peer) | the media session only; its absence is a designed screen |
+| `stapel-video`, for 1:1 calls | **0.16.0** | it refuses a token to any session but the one holding the call, and deletes the media room when a call ends |
 
 **The core floor is the one that bites.** `stapel-video` mounts its lobby socket
 under `JWTAuthMiddlewareStack` and floors `stapel-core>=0.35.0`, so a deployment
@@ -108,16 +109,27 @@ Realtime frames are best-effort, so the end of a call does not depend on one:
   call and resolves with `undefined`.
 
 `<CallsProvider>` takes a live call back up after a page reload, and after a
-`video_call_busy` refusal, when the runtime has a `clientSessionId` that is
-unique to the tab and survives its reload. It asks `POST /calls/{id}/token` with
-that id and joins only if the server grants it. **This needs a backend that
-refuses a token to any other session of the same person (the stapel-video
-release after 0.15.0). Against an older one, set `rejoinOnMount={false}`**:
-it grants the token, and a second tab would join the call.
+`video_call_busy` refusal, when the runtime has a `clientSessionId`. It asks
+`POST /calls/{id}/token` with that id and joins only if the server grants it.
+It is on by default (`rejoinOnMount`) and **needs stapel-video >= 0.16.0**: an
+earlier backend gives a second tab its own token for a call in progress.
+
+- **The backend needs a reconnect grace.** With `CALL_RECONNECT_GRACE_SECONDS`
+  at its default 0 an answered call ends the moment the page unloads, so there
+  is nothing to return to. The backend recommends 20 for mobile clients.
+- **The id must be unique to a tab.** A duplicated tab copies
+  `sessionStorage`, and with it the same session id: the second connection
+  evicts the first.
+- **A rejoin enters with microphone and camera off**, whatever `autoPublish`
+  says (`grant.resumed`); the person turns them on.
+- **Sound may need a tap.** `<CallPanel>` shows one when the browser blocks
+  playback; a host drawing its own reads `useAudioPlayback(room)`.
+- A hang-up request lost while the page unloads leaves the call on, and the
+  reloaded tab rejoins it.
 
 `useCalls().heldElsewhere` is true when the live call belongs to another device
-or tab: its `call.accepted` frame named another session (stapel-video 0.15.0),
-or the server refused this one a token. The pair draws nothing for it.
+or tab: its `call.accepted` frame named another session, or a token request
+answered `video_call_other_session`. The pair draws nothing for it.
 
 ## Install
 

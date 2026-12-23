@@ -46,6 +46,7 @@ Paths are relative to `/video/api/v1/`.
 - useScopeUsage (query) → scopeUsage : ScopeUsageBag
 
 ## Other hooks (call shape; a REQUIRED option missing is a type error)
+- useAudioPlayback(room: AudioPlaybackRoom | null | undefined) → AudioPlayback
 - useCalls() → CallsApi
 - useIncomingCall() → { readonly call: CallResponse | undefined; readonly peerId:…
 

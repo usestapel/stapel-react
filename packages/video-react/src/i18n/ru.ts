@@ -198,6 +198,7 @@ export const videoI18nBundleRu: I18nDictionary = {
   "video.call.reconnecting": "Восстанавливаем связь…",
   "video.call.connection_lost": "Связь прервалась",
   "video.call.reconnect": "Переподключиться",
+  "video.call.enable_audio": "Нажмите, чтобы включить звук",
   "video.call.media_session_artist": "Звонок",
 
   "video.call.mic_blocked":

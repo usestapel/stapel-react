@@ -223,6 +223,17 @@ export function isCallStateConflict(error: unknown): boolean {
   return codeOf(error) === "error.409.video_call_state";
 }
 
+/** The call is live, and another device or tab of this person holds it. */
+export function isCallHeldElsewhere(error: unknown): boolean {
+  return codeOf(error) === "error.409.video_call_other_session";
+}
+
+/** The person's place in the room changed while the join was being made; the
+ * same request is worth sending once more. */
+export function isJoinInterrupted(error: unknown): boolean {
+  return codeOf(error) === "error.409.video_join_interrupted";
+}
+
 /** The two of you are not both in that conversation. In this product that is
  * a wiring answer, not a user one: the button should not have been offered. */
 export function isCallNotAllowed(error: unknown): boolean {

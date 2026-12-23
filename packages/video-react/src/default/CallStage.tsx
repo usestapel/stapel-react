@@ -190,6 +190,8 @@ export function CallStage(props: CallStageProps): ReactElement {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let deleted = false;
+    let connected = false;
+    const unsubscribe: (() => void)[] = [];
     setError(undefined);
     setState("loading");
 
@@ -227,12 +229,17 @@ export function CallStage(props: CallStageProps): ReactElement {
           return;
         }
         const reason = loaded?.DisconnectReason?.ROOM_DELETED ?? ROOM_DELETED_REASON;
-        next.on?.(ROOM_DISCONNECTED_EVENT, (why) => {
+        const onDisconnected = (why: unknown): void => {
           if (cancelled || why !== reason) return;
           deleted = true;
           if (timer !== undefined) clearTimeout(timer);
-          onRoomDeletedRef.current?.();
-        });
+          if (onRoomDeletedRef.current !== undefined) onRoomDeletedRef.current();
+          // With nobody to close the screen, a dial that was still under way
+          // ends on the failed arm.
+          else if (!connected) setState("failed");
+        };
+        next.on?.(ROOM_DISCONNECTED_EVENT, onDisconnected);
+        unsubscribe.push(() => next.off?.(ROOM_DISCONNECTED_EVENT, onDisconnected));
         roomRef.current = next;
         setRoom(next);
         setState("connecting");
@@ -241,6 +248,7 @@ export function CallStage(props: CallStageProps): ReactElement {
           next.disconnect();
           return;
         }
+        connected = true;
         setState("connected");
       } catch (thrown) {
         if (cancelled || deleted) return;
@@ -272,6 +280,7 @@ export function CallStage(props: CallStageProps): ReactElement {
     return () => {
       cancelled = true;
       if (timer !== undefined) clearTimeout(timer);
+      for (const off of unsubscribe) off();
       const held = roomRef.current;
       roomRef.current = null;
       if (held !== null) held.disconnect();

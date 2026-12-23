@@ -55,7 +55,7 @@ import {
   useState,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { isStapelApiError, useT } from "@stapel/core";
+import { useT } from "@stapel/core";
 import type { CallResponse, CallTokenResponse } from "../api/types.js";
 import { VIDEO_I18N_KEYS } from "../i18n/keys.js";
 import { useVideoApi, useVideoRuntime } from "../model/context.js";
@@ -73,7 +73,9 @@ import type { CallFrameLike, CallInboxEvent } from "../model/callInbox.js";
 import {
   callRole,
   isCallBusy,
+  isCallHeldElsewhere,
   isCallStateConflict,
+  isJoinInterrupted,
   isRinging,
   otherPartyId,
 } from "../model/calls.js";
@@ -86,6 +88,9 @@ import type { CallTabBus } from "../model/callTabs.js";
 export interface CallGrant {
   readonly token: string;
   readonly url: string;
+  /** Taken up without a gesture on this page (a rejoin): enter with the
+   * microphone and camera off. */
+  readonly resumed?: boolean;
 }
 
 /**
@@ -291,7 +296,14 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
     setHeld(next);
   }, []);
   const grant = useMemo<CallGrant | undefined>(
-    () => (held === undefined ? undefined : { token: held.token, url: held.url }),
+    () =>
+      held === undefined
+        ? undefined
+        : {
+            token: held.token,
+            url: held.url,
+            ...(held.resumed === true ? { resumed: true } : {}),
+          },
     [held]
   );
   const [ringOwner, setRingOwner] = useState<string | undefined>(undefined);
@@ -418,6 +430,8 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
   // ── the way back into a call ────────────────────────────────────────────
   const joining = useRef(new Set<string>());
   const accepting = useRef<string | undefined>(undefined);
+  // Calls this browser is hanging up or declining right now.
+  const leaving = useRef(new Set<string>());
   // The next read answered after this stamp is looked at for a call to take
   // up: the mount's own read at first, the re-read after a busy refusal later.
   const [mountedAt] = useState(() => Date.now() - 1);
@@ -438,13 +452,21 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
         .callToken(id, { client_session_id: session })
         .then(
           (next) => {
-            if (endedRef.current.has(id) || heldRef.current?.callId === id) return;
+            if (
+              endedRef.current.has(id) ||
+              leaving.current.has(id) ||
+              heldRef.current?.callId === id
+            ) {
+              return;
+            }
             setElsewhereId(undefined);
-            hold({ callId: id, token: next.token, url: next.url });
+            hold({ callId: id, token: next.token, url: next.url, resumed: true });
           },
           (error: unknown) => {
-            if (isCallStateConflict(error)) markEnded(id);
-            else if (isStapelApiError(error) && error.status === 409) {
+            // A second interrupted answer means the place in the call is gone.
+            if (isCallStateConflict(error) || isJoinInterrupted(error)) {
+              markEnded(id);
+            } else if (isCallHeldElsewhere(error)) {
               setElsewhereId(id);
             } else {
               // Not a verdict about the call: ask again on the next read.
@@ -469,6 +491,29 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       rejoin(String(call.id));
     }
   }, [active.loading, active.updatedAt, call, ringing, role, rejoin]);
+
+  // Decline and hang-up: a token answered while the write is on its way is not
+  // taken, and afterwards the call is over here.
+  const leave = useCallback(
+    async (
+      id: string,
+      write: (callId: string) => Promise<unknown>
+    ): Promise<void> => {
+      leaving.current.add(id);
+      try {
+        await write(id);
+        markEnded(id);
+        announceResolved(id);
+      } catch (error) {
+        // Still on: let the next read take it up again.
+        rejoinAfter.current = activeRef.current.updatedAt;
+        throw error;
+      } finally {
+        leaving.current.delete(id);
+      }
+    },
+    [markEnded, announceResolved]
+  );
 
   // A busy refusal means there is a call this browser may not know about.
   const recoverFromBusy = useCallback(
@@ -700,15 +745,11 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
       },
       decline: async () => {
         if (callId === undefined) return;
-        await actions.decline(callId);
-        hold(undefined);
-        announceResolved(callId);
+        await leave(callId, actions.decline);
       },
       hangup: async () => {
         if (callId === undefined) return;
-        await actions.hangup(callId);
-        hold(undefined);
-        announceResolved(callId);
+        await leave(callId, actions.hangup);
       },
       remint: async () => {
         if (callId === undefined) return undefined;
@@ -716,11 +757,24 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
         try {
           next = await actions.remint(callId);
         } catch (error) {
-          if (!isCallStateConflict(error)) throw error;
-          markEnded(callId);
+          if (isCallStateConflict(error) || isJoinInterrupted(error)) {
+            markEnded(callId);
+          } else if (isCallHeldElsewhere(error)) {
+            setElsewhereId(callId);
+            hold(undefined);
+          } else {
+            throw error;
+          }
           return undefined;
         }
-        hold({ callId, token: next.token, url: next.url });
+        // A new credential for the same session: whether it was resumed stays.
+        const resumed = heldRef.current?.resumed === true;
+        hold({
+          callId,
+          token: next.token,
+          url: next.url,
+          ...(resumed ? { resumed } : {}),
+        });
         return next;
       },
       markEnded,
@@ -747,6 +801,7 @@ export function CallsProvider(props: CallsProviderProps): ReactElement {
     hold,
     markEnded,
     recoverFromBusy,
+    leave,
   ]);
 
   return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;

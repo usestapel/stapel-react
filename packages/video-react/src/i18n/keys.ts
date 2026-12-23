@@ -178,6 +178,7 @@ export const VIDEO_I18N_KEYS = {
   callReconnecting: "video.call.reconnecting",
   callConnectionLost: "video.call.connection_lost",
   callReconnect: "video.call.reconnect",
+  callEnableAudio: "video.call.enable_audio",
   /** What the phone's media-session tile says under the name. */
   callMediaSessionArtist: "video.call.media_session_artist",
 
@@ -412,6 +413,7 @@ export const videoI18nBundleEn: I18nDictionary = {
   "video.call.reconnecting": "Reconnecting…",
   "video.call.connection_lost": "The connection dropped",
   "video.call.reconnect": "Reconnect",
+  "video.call.enable_audio": "Tap to turn sound on",
   "video.call.media_session_artist": "Call",
 
   "video.call.mic_blocked":

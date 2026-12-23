@@ -1,3 +1,4 @@
+import { isJoinInterrupted } from "../model/calls.js";
 import type { StapelClient } from "@stapel/core";
 import type {
   ActiveCallResponse,
@@ -252,6 +253,17 @@ export interface VideoApi {
   ): Promise<MediaTokenResponse>;
 }
 
+/** A join or a token request answered `video_join_interrupted` is sent once
+ * more; a second refusal is the caller's to read. */
+async function retriedOnce<T>(send: () => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (error) {
+    if (!isJoinInterrupted(error)) throw error;
+    return send();
+  }
+}
+
 const signalOf = (options?: {
   readonly signal?: AbortSignal;
 }): { signal?: AbortSignal } =>
@@ -309,7 +321,9 @@ export function createVideoApi(client: StapelClient): VideoApi {
       client.get(roomPath(joinCode), signalOf(options)),
 
     joinRoom: (joinCode, request, options) =>
-      client.post(roomPath(joinCode, "/join"), request ?? {}, signalOf(options)),
+      retriedOnce(() =>
+        client.post(roomPath(joinCode, "/join"), request ?? {}, signalOf(options))
+      ),
 
     participants: (joinCode, request, options) =>
       client.get(roomPath(joinCode, "/participants"), {
@@ -343,6 +357,8 @@ export function createVideoApi(client: StapelClient): VideoApi {
       client.post(callPath(callId, "/hangup"), {}, signalOf(options)),
 
     callToken: (callId, request, options) =>
-      client.post(callPath(callId, "/token"), request ?? {}, signalOf(options)),
+      retriedOnce(() =>
+        client.post(callPath(callId, "/token"), request ?? {}, signalOf(options))
+      ),
   };
 }

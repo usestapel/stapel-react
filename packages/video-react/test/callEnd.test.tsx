@@ -9,6 +9,8 @@ import type { ReactElement } from "react";
 import { CallsProvider, useCalls } from "../src/index.js";
 import type { CallFrameLike, CallsApi } from "../src/index.js";
 import { CallRoute } from "../src/default/CallRoute.js";
+import { CallStage } from "../src/default/CallStage.js";
+import { createVideoRuntime } from "../src/index.js";
 import { IncomingCallOverlay } from "../src/default/IncomingCallOverlay.js";
 import { TestProviders, mockServer } from "./harness.js";
 import type { Handler, HandlerResult, MockServer } from "./harness.js";
@@ -59,8 +61,16 @@ class FakeRoom {
     setMicrophoneEnabled: vi.fn().mockResolvedValue(undefined),
     setCameraEnabled: vi.fn().mockResolvedValue(undefined),
   };
+  canPlaybackAudio = true;
+  startAudio = vi.fn(async (): Promise<void> => {
+    this.canPlaybackAudio = true;
+    this.emit("audioPlaybackChanged", true);
+  });
   constructor() {
     FakeRoom.rooms.push(this);
+  }
+  listeners(event: string): number {
+    return this.handlers.get(event)?.length ?? 0;
   }
   on(event: string, handler: (...a: unknown[]) => void): void {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
@@ -81,6 +91,9 @@ interface Mounted {
   readonly api: () => CallsApi;
   readonly frame: (f: CallFrameLike) => void;
   readonly count: (needle: string) => number;
+  /** Every grant token the app was ever shown. */
+  readonly held: Set<string>;
+  readonly unmount: () => void;
 }
 
 function mount(
@@ -96,10 +109,12 @@ function mount(
   FakeRoom.rooms = [];
   const server = mockServer(routes);
   let api: CallsApi | undefined;
+  const held = new Set<string>();
   let deliver: ((f: CallFrameLike) => void) | undefined;
   function Probe(): ReactElement {
     const calls = useCalls();
     api = calls;
+    if (calls.grant !== undefined) held.add(calls.grant.token);
     return (
       <div>
         <span data-testid="state">{calls.call?.state ?? "none"}</span>
@@ -136,8 +151,12 @@ function mount(
       </CallsProvider>
     </TestProviders>
   );
-  render(options.strict === true ? <StrictMode>{tree}</StrictMode> : tree);
+  const view = render(
+    options.strict === true ? <StrictMode>{tree}</StrictMode> : tree
+  );
   return {
+    held,
+    unmount: view.unmount,
     server,
     api: () => api as CallsApi,
     frame: (f) => deliver?.(f),
@@ -399,5 +418,190 @@ describe("`answered_by_session`", () => {
     await settle();
     expect(m.count("/token")).toBe(0);
     expect(screen.getByTestId("elsewhere").textContent).toBe("false");
+  });
+});
+
+/** The panel's two device calls, per dialled room. */
+const published = (): number =>
+  FakeRoom.rooms.reduce(
+    (n, r) =>
+      n +
+      r.localParticipant.setMicrophoneEnabled.mock.calls.length +
+      r.localParticipant.setCameraEnabled.mock.calls.length,
+    0
+  );
+
+describe("devices after a join", () => {
+  it("publishes nothing on a rejoin, and the toggles read off", async () => {
+    mount({
+      "GET /calls/active": { body: { call: accepted() } },
+      "POST /token": GRANT,
+    });
+    await inCall();
+    await settle();
+    expect(published()).toBe(0);
+    for (const id of ["video-call-mic", "video-call-camera"]) {
+      expect(screen.getByTestId(id).getAttribute("aria-pressed")).toBe("true");
+    }
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("video-call-mic"));
+    });
+    expect(
+      FakeRoom.rooms[0]?.localParticipant.setMicrophoneEnabled
+    ).toHaveBeenCalledWith(true);
+  });
+
+  it("publishes on a join the person asked for", async () => {
+    let answered = false;
+    mount({
+      "GET /calls/active": () => ({
+        body: { call: answered ? accepted() : call() },
+      }),
+      "POST /accept": () => {
+        answered = true;
+        return {
+          body: { call: accepted(), token: "tok", url: "wss://sfu.test" },
+        };
+      },
+    });
+    await waitFor(() => expect(screen.getByTestId("video-ring-accept")).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("video-ring-accept"));
+    });
+    await inCall();
+    await waitFor(() => expect(published()).toBe(2));
+  });
+});
+
+describe("blocked audio playback", () => {
+  it("offers a tap that turns the sound on", async () => {
+    mount({
+      "GET /calls/active": { body: { call: accepted() } },
+      "POST /token": GRANT,
+    });
+    await inCall();
+    expect(screen.queryByTestId("video-call-enable-audio")).toBeNull();
+    const room = FakeRoom.rooms[0] as FakeRoom;
+    await act(async () => {
+      room.canPlaybackAudio = false;
+      room.emit("audioPlaybackChanged", false);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("video-call-enable-audio"));
+    });
+    expect(room.startAudio).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("video-call-enable-audio")).toBeNull();
+  });
+});
+
+describe("a token refused for another session", () => {
+  it("lets go of the call on Reconnect and reports it held elsewhere", async () => {
+    let moved = false;
+    mount(
+      {
+        "GET /calls/active": { body: { call: accepted() } },
+        "POST /token": () =>
+          moved ? refusal("error.409.video_call_other_session") : GRANT,
+      },
+      { connection: "lost" }
+    );
+    await inCall();
+    moved = true;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("video-call-reconnect"));
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("elsewhere").textContent).toBe("true")
+    );
+    expect(screen.queryByTestId("video-call-route")).toBeNull();
+  });
+});
+
+describe("hanging up while a rejoin is in flight", () => {
+  it.each(["hangup", "decline"] as const)("never holds the token (%s)", async (verb) => {
+    let release: ((r: HandlerResult) => void) | undefined;
+    const m = mount({
+      "GET /calls/active": { body: { call: accepted() } },
+      "POST /token": () =>
+        new Promise<HandlerResult>((resolve) => {
+          release = resolve;
+        }),
+      "POST /hangup": { body: call({ state: "ended" }) },
+      "POST /decline": { body: call({ state: "declined" }) },
+    });
+    await waitFor(() => expect(release).toBeDefined());
+    await act(async () => {
+      await m.api()[verb]();
+    });
+    await act(async () => {
+      release?.(GRANT);
+    });
+    await settle();
+    expect([...m.held]).toEqual([]);
+    expect(FakeRoom.rooms).toHaveLength(0);
+  });
+});
+
+describe("error.409.video_join_interrupted", () => {
+  const interrupted = refusal("error.409.video_join_interrupted");
+
+  it("asks a call token once more", async () => {
+    let asked = 0;
+    const m = mount({
+      "GET /calls/active": { body: { call: accepted() } },
+      "POST /token": () => (++asked === 1 ? interrupted : GRANT),
+    });
+    await inCall();
+    expect(m.count("/token")).toBe(2);
+  });
+
+  it("ends the call when the second answer is the same", async () => {
+    const m = mount({
+      "GET /calls/active": { body: { call: accepted() } },
+      "POST /token": interrupted,
+    });
+    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("none"));
+    await settle();
+    expect(m.count("/token")).toBe(2);
+  });
+
+  it("repeats a room join once, then reports the refusal", async () => {
+    const server = mockServer({ "POST /join": interrupted });
+    const runtime = createVideoRuntime({
+      baseUrl: "https://video.test/video/api/v1",
+      fetch: server.fetch,
+    });
+    await expect(runtime.api.joinRoom("abc-defg-hij")).rejects.toMatchObject({
+      code: "error.409.video_join_interrupted",
+    });
+    expect(server.calls).toHaveLength(2);
+  });
+});
+
+describe("<CallStage> and a room deleted while dialling", () => {
+  it("leaves the connecting screen with no `onRoomDeleted`, and unsubscribes", async () => {
+    FakeRoom.rooms = [];
+    class Deleted extends FakeRoom {
+      constructor() {
+        super();
+        this.connect = vi.fn(async () => {
+          this.emit("disconnected", ROOM_DELETED);
+          throw new Error("room deleted");
+        });
+      }
+    }
+    const view = render(
+      <TestProviders server={mockServer({})}>
+        <CallStage
+          token="tok"
+          serverUrl="wss://sfu.test"
+          loadPeer={async () => ({ Room: Deleted })}
+        />
+      </TestProviders>
+    );
+    await waitFor(() => expect(screen.getByTestId("video-stage-failed")).toBeTruthy());
+    expect(FakeRoom.rooms).toHaveLength(1);
+    view.unmount();
+    expect(FakeRoom.rooms[0]?.listeners("disconnected")).toBe(0);
   });
 });

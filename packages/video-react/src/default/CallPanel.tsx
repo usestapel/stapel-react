@@ -35,6 +35,7 @@ import type { CSSProperties, ReactElement } from "react";
 import { Button, Flex, Typography, theme } from "antd";
 import { useT } from "@stapel/core";
 import { SkinTheme } from "@stapel/tokens-antd/skin";
+import { useAudioPlayback } from "../headless/useAudioPlayback.js";
 import { VIDEO_I18N_KEYS } from "../i18n/keys.js";
 import { connectedSeconds, formatCallClock, isAudioOnly } from "../model/calls.js";
 import type { CallResponse } from "../api/types.js";
@@ -53,6 +54,8 @@ export interface CallMediaRoom {
     setCameraEnabled?: (enabled: boolean) => Promise<unknown>;
   };
   switchActiveDevice?: (kind: string, deviceId: string) => Promise<unknown>;
+  readonly canPlaybackAudio?: boolean;
+  startAudio?: () => Promise<unknown>;
   on?: (event: string, handler: (...args: unknown[]) => void) => unknown;
   off?: (event: string, handler: (...args: unknown[]) => void) => unknown;
   disconnect?: () => unknown;
@@ -198,6 +201,7 @@ function CallPanelBody(props: CallPanelProps): ReactElement {
   } = props;
 
   const audioOnly = isAudioOnly(call);
+  const sound = useAudioPlayback(room);
   // The toggles OPEN as "nothing is published", because nothing is — see
   // `autoPublish`, which publishes and then sets these to what the browser
   // actually granted. A control that draws "on" over a track that does not
@@ -377,6 +381,18 @@ function CallPanelBody(props: CallPanelProps): ReactElement {
             </Button>
           )}
         </Flex>
+      )}
+
+      {sound.blocked && (
+        <Button
+          type="primary"
+          onClick={() => void sound.start()}
+          data-testid="video-call-enable-audio"
+          data-analytics="none"
+          data-analytics-reason="unlocking audio playback is a client-side media action"
+        >
+          {t(VIDEO_I18N_KEYS.callEnableAudio)}
+        </Button>
       )}
 
       <div
