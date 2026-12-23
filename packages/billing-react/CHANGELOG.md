@@ -1,5 +1,11 @@
 # @stapel/billing-react
 
+## 0.15.1
+
+### Patch Changes
+
+- 8860038: Regenerated from stapel-billing 0.29.2: new error code `error.409.plan_not_purchasable`, a `409` response on the checkout operation and its description (no existing type changed).
+
 ## 0.15.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @stapel/auth-react
 
+## 0.34.1
+
+### Patch Changes
+
+- 8860038: Regenerated from stapel-auth 0.57.2: schema description of the report `outcome` field (no type change).
+
 ## 0.34.0
 
 ### Minor Changes

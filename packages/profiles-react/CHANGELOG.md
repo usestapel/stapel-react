@@ -1,5 +1,11 @@
 # @stapel/profiles-react
 
+## 0.27.3
+
+### Patch Changes
+
+- 8860038: Regenerated from stapel-profiles 0.24.0: new error code `error.403.delegation_scope`; the published backend contract range is now `>=0.24 <0.25`.
+
 ## 0.27.2
 
 ### Patch Changes

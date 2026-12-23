@@ -1,5 +1,11 @@
 # @stapel/orders-react
 
+## 0.3.2
+
+### Patch Changes
+
+- 8860038: Regenerated from stapel-orders 0.3.0: new error code `error.403.delegation_scope`; the published backend contract range is now `>=0.3 <0.4`.
+
 ## 0.3.1
 
 ### Patch Changes
