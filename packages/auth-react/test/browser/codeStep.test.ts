@@ -59,8 +59,8 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
   afterAll(() => server.close());
   afterEach(() => page.context().close());
 
-  /** Go to the code step; every code is refused, so the step stays. */
-  async function open(): Promise<void> {
+  /** Open the page and find the cells. */
+  async function visit(search: string, before: () => Promise<void>): Promise<void> {
     const context = await browser.newContext(devices["Pixel 7"]);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     page = await context.newPage();
@@ -74,15 +74,30 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
       sent.push((route.request().postDataJSON() as { code: string }).code);
       return answer(route, 400, { status: 400, error: "error.400.invalid_code", localizable_error: "Wrong.", params: {} });
     });
-    await page.goto(server.resolvedUrls?.local[0] ?? "");
+    await page.goto(`${server.resolvedUrls?.local[0] ?? ""}${search}`);
     expect(await page.locator("html").getAttribute("data-antd")).toBe(pkg.devDependencies[antd].slice("npm:antd@".length));
     keyboard = await context.newCDPSession(page);
-    const phone = page.getByRole("textbox").first();
-    await phone.fill("9161234567");
-    await phone.press("Enter");
+    await before();
     cells = page.getByRole("group").getByRole("textbox");
     await expect.poll(() => cells.count(), { timeout: 20_000 }).toBe(6);
     await expect.poll(focused).toBe(0);
+  }
+  /** Go to the code step; every code is refused, so the step stays. */
+  const open = (): Promise<void> =>
+    visit("", async () => {
+      const phone = page.getByRole("textbox").first();
+      await phone.fill("9161234567");
+      await phone.press("Enter");
+    });
+  /** The field in a form, `typed` into it and the first cell focused again. */
+  async function openForm(typed: string): Promise<void> {
+    await visit("?form", async () => undefined);
+    await page.keyboard.type(typed);
+    await cells.first().focus();
+  }
+  async function submits(code: string): Promise<void> {
+    await page.getByRole("button").click();
+    await expect.poll(() => page.locator("output").textContent()).toBe(code);
   }
   const values = (): Promise<string[]> =>
     cells.evaluateAll((all) => all.map((cell) => (cell as HTMLInputElement).value));
@@ -201,5 +216,46 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await compose("2");
     await compose("");
     expect(await values()).toEqual(["1", "", "", "", "", ""]);
+  });
+
+  it("a code typed over a full row, some digits the same", async () => {
+    await openForm("123456");
+    await page.keyboard.type("193456");
+    expect(await values()).toEqual([..."193456"]);
+    await submits("193456");
+  });
+
+  it("a code typed over part of one, some digits the same", async () => {
+    await openForm("1234");
+    await page.keyboard.type("129876");
+    expect(await values()).toEqual([..."129876"]);
+    await submits("129876");
+  });
+
+  it("a code composed over a full row, some digits the same", async () => {
+    await openForm("123456");
+    for (const digit of "193456") {
+      await compose(digit);
+      await commit(digit);
+    }
+    expect(await values()).toEqual([..."193456"]);
+    await submits("193456");
+  });
+
+  it("Backspace clears a filled cell with the caret before its digit", async () => {
+    await openForm("123");
+    await cells.nth(1).focus();
+    await cells.nth(1).evaluate((cell) => (cell as HTMLInputElement).setSelectionRange(0, 0));
+    await page.keyboard.press("Backspace");
+    expect(await values()).toEqual(["1", "", "3", "", "", ""]);
+    expect(await focused()).toBe(1);
+  });
+
+  it("Tab leaves the cells from any of them", async () => {
+    await openForm("123");
+    await page.keyboard.press("Tab");
+    expect(await page.getByRole("button").evaluate((button) => button === document.activeElement)).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    expect(await focused()).toBe(0);
   });
 });

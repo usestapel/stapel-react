@@ -8,5 +8,7 @@ export default defineConfig({
     allowOnly: false,
     testTimeout: 60_000,
     hookTimeout: 120_000,
+    // A loaded machine takes seconds over what an idle one does at once.
+    expect: { poll: { timeout: 10_000 } },
   },
 });

@@ -457,9 +457,10 @@ handful of countries.
    any script; they are turned into ASCII. The group is named after the code it
    asks for: one that was sent, or one from an authenticator.
 3. The whole code, pasted or autofilled into any cell, fills every cell. Typing
-   moves on; Backspace on an empty cell moves back and clears that one. The cells
-   are one stop for Tab, arrows move between them, and each says its place
-   ("Digit 2 of 6").
+   moves on and replaces the digit there, the same one included. Backspace clears
+   the cell wherever its caret is; on an empty one it moves back and clears that
+   one. The cells are one stop for Tab, which leaves them from any cell, arrows
+   move between them, and each says its place ("Digit 2 of 6").
 4. On the sign-in screen the last digit submits, once. A wrong code is stated,
    the cells clear and stay editable, focus returns to the first one.
 5. A cell is at least 44 wide and 48 high with a digit of at least 20, the same

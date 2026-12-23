@@ -2,12 +2,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Form } from "antd";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { OtpField } from "../src/default/OtpField.js";
 import { TotpManager } from "../src/default/security/TotpManager.js";
 import { codeCells, openPhone, serve, submit, wrap } from "./entryHarness.js";
 import type { Wire } from "./entryHarness.js";
 import { BASE, capabilitiesDoc, testUser } from "./helpers.js";
-import { backspace, paste, typeText } from "./typing.js";
+import { backspace, composeEach, paste, typeText } from "./typing.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -85,6 +87,46 @@ describe("8. entering the code", () => {
     typeText(cell(cells, 0), "12");
     backspace(cell(cells, 2));
     expect(shown(cells)).toBe("1");
+  });
+
+  /** In a form a full row stays. */
+  async function inForm(typed: string): Promise<HTMLInputElement[]> {
+    render(
+      wrap(
+        <Form>
+          <Form.Item name="code">
+            <OtpField aria-label="Code" />
+          </Form.Item>
+        </Form>
+      )
+    );
+    const cells = await codeCells(6);
+    typeText(cell(cells, 0), typed);
+    return cells;
+  }
+
+  it.each([
+    ["typed", typeText],
+    ["composed", composeEach],
+  ])("a code %s over another, some digits the same", async (_name, enter) => {
+    const cells = await inForm("123456");
+    act(() => cell(cells, 0).focus());
+    enter(cell(cells, 0), "193456");
+    expect(shown(cells)).toBe("193456");
+    act(() => cell(cells, 0).focus());
+    enter(cell(cells, 0), "12");
+    expect(shown(cells)).toBe("123456");
+    expect(document.activeElement).toBe(cell(cells, 2));
+  });
+
+  it("Backspace clears a filled cell with the caret before its digit; Tab stops at the focused cell", async () => {
+    const cells = await inForm("123");
+    act(() => cell(cells, 1).focus());
+    expect(cells.map((box) => box.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+    cell(cells, 1).setSelectionRange(0, 0);
+    backspace(cell(cells, 1));
+    expect(cells.map((box) => box.value)).toEqual(["1", "", "3", "", "", ""]);
+    expect(document.activeElement).toBe(cell(cells, 1));
   });
 
   it("SMS autofill into a later cell fills every cell", async () => {
