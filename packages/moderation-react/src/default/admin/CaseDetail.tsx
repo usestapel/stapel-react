@@ -71,6 +71,7 @@ import {
   useI18n,
   useT,
 } from "@stapel/core";
+import { safeHref } from "@stapel/core/url";
 import {
   CONTENT_UNAVAILABLE_REASONS,
   DECISIONS,
@@ -194,6 +195,7 @@ export function CaseDetail(props: CaseDetailProps): ReactElement {
         </Flex>
       );
     }
+    const href = safeHref(content.url);
     return (
       <Flex vertical gap={spacing["2"]} data-testid={`${testId}-content`}>
         {/* The title is the DIALOG's heading — see `caseHeading` — so printing
@@ -216,10 +218,15 @@ export function CaseDetail(props: CaseDetailProps): ReactElement {
               })}
             </Typography.Text>
           ) : null}
-          {content.url !== undefined && content.url !== "" ? (
-            <Typography.Link href={content.url} target="_blank" rel="noreferrer">
+          {href !== null ? (
+            <Typography.Link href={href} target="_blank" rel="noreferrer">
               {t(MODERATION_I18N_KEYS.caseContentUrl)}
             </Typography.Link>
+          ) : content.url !== undefined && content.url !== "" ? (
+            // The moderator judges the address too, so it is printed as it came.
+            <Typography.Text style={{ overflowWrap: "anywhere" }}>
+              {content.url}
+            </Typography.Text>
           ) : null}
         </Flex>
       </Flex>
