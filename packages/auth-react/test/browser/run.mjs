@@ -35,7 +35,7 @@ function locate() {
 
 const executablePath = locate();
 const version = await chromium
-  .launch({ executablePath })
+  .launch({ executablePath, args: ["--no-proxy-server"] })
   .then(async (browser) => {
     const found = browser.version();
     await browser.close();

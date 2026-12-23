@@ -20,7 +20,9 @@ let browser: Browser;
 beforeAll(async () => {
   const executablePath = process.env["STAPEL_CHROMIUM"];
   if (!executablePath) throw new Error("no browser named: start this with `pnpm test:browser`");
-  browser = await chromium.launch({ executablePath });
+  // The page is on 127.0.0.1. A system proxy setting would still be resolved
+  // before each new context's first request, which can take many seconds.
+  browser = await chromium.launch({ executablePath, args: ["--no-proxy-server"] });
 });
 afterAll(() => browser.close());
 
