@@ -91,7 +91,10 @@ export function useActiveCall(options?: UseActiveCallOptions): ActiveCallBag {
 
   const query = useQuery({
     queryKey: callQueryKeys.active,
-    queryFn: ({ signal }) => api.activeCall({ signal }),
+    // The abort signal is left unread on purpose: an unread signal lets a
+    // remount (StrictMode's included) join the read already in flight instead
+    // of aborting it and sending a second one.
+    queryFn: () => api.activeCall(),
     enabled,
     refetchInterval: IDLE_REFETCH_MS,
     // A ring is worth a round trip on every remount: the alternative is an

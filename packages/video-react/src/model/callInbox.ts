@@ -86,6 +86,9 @@ export interface CallAcceptedEvent {
   readonly kind: "accepted";
   readonly callId: string;
   readonly answeredAt: string | undefined;
+  /** The `client_session_id` that answered, on the callee's own inbox: `null`
+   * when the answering client sent none, absent on the caller's frame. */
+  readonly answeredBySession?: string | null;
 }
 
 /** They refused. */
@@ -157,7 +160,14 @@ export function decodeCallEvent(frame: CallFrameLike): CallInboxEvent | undefine
       };
     }
     case CALL_FRAME_ACCEPTED:
-      return { kind: "accepted", callId, answeredAt: str(payload["answered_at"]) };
+      return {
+        kind: "accepted",
+        callId,
+        answeredAt: str(payload["answered_at"]),
+        ...("answered_by_session" in payload
+          ? { answeredBySession: str(payload["answered_by_session"]) ?? null }
+          : {}),
+      };
     case CALL_FRAME_DECLINED:
       return { kind: "declined", callId };
     case CALL_FRAME_ENDED:

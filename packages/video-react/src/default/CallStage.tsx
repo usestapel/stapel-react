@@ -51,11 +51,19 @@ export const LIVEKIT_PEER = "livekit-client";
 export interface CallRoomLike {
   connect(serverUrl: string, token: string): Promise<unknown>;
   disconnect(): unknown;
+  on?(event: string, handler: (...args: unknown[]) => void): unknown;
+  off?(event: string, handler: (...args: unknown[]) => void): unknown;
 }
 
 interface CallModuleLike {
   readonly Room?: new () => CallRoomLike;
+  readonly DisconnectReason?: { readonly ROOM_DELETED?: unknown };
 }
+
+/** `RoomEvent.Disconnected` and `DisconnectReason.ROOM_DELETED` of the SDK,
+ * for a loader that hands over a `Room` alone. */
+const ROOM_DISCONNECTED_EVENT = "disconnected";
+const ROOM_DELETED_REASON = 5;
 
 /** Load the optional peer. Injectable so a test drives every arm — including
  * the one where the package is not there — without installing it. */
@@ -88,6 +96,9 @@ export interface CallStageProps extends ThemeModeProp {
   readonly renderMedia?: (room: CallRoomLike) => ReactNode;
   /** Called when the person leaves the call from here. */
   readonly onLeave?: () => void;
+  /** The media server deleted the room: whatever the room was for is over. No
+   * further dial is made. */
+  readonly onRoomDeleted?: () => void;
   /**
    * Replaces the built-in `import("livekit-client")`.
    *
@@ -160,6 +171,8 @@ export function CallStage(props: CallStageProps): ReactElement {
    */
   const loadPeerRef = useRef<CallPeerLoader>(props.loadPeer ?? defaultLoader);
   loadPeerRef.current = props.loadPeer ?? defaultLoader;
+  const onRoomDeletedRef = useRef(props.onRoomDeleted);
+  onRoomDeletedRef.current = props.onRoomDeleted;
 
   const [state, setState] = useState<CallStageState>("idle");
   const [error, setError] = useState<unknown>(undefined);
@@ -176,6 +189,7 @@ export function CallStage(props: CallStageProps): ReactElement {
     }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let deleted = false;
     setError(undefined);
     setState("loading");
 
@@ -212,6 +226,13 @@ export function CallStage(props: CallStageProps): ReactElement {
           next.disconnect();
           return;
         }
+        const reason = loaded?.DisconnectReason?.ROOM_DELETED ?? ROOM_DELETED_REASON;
+        next.on?.(ROOM_DISCONNECTED_EVENT, (why) => {
+          if (cancelled || why !== reason) return;
+          deleted = true;
+          if (timer !== undefined) clearTimeout(timer);
+          onRoomDeletedRef.current?.();
+        });
         roomRef.current = next;
         setRoom(next);
         setState("connecting");
@@ -222,7 +243,7 @@ export function CallStage(props: CallStageProps): ReactElement {
         }
         setState("connected");
       } catch (thrown) {
-        if (cancelled) return;
+        if (cancelled || deleted) return;
         if (isPeerMissing(thrown)) {
           setState("missing");
           return;

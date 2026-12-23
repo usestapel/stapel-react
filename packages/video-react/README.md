@@ -97,6 +97,28 @@ The other seven paths in stapel-video's contract (rooms, the lobby verdicts,
 the join grant, the participant list, the provider webhook) are a media-server
 client's, not a data pair's. `manifest.json` still lists the whole contract.
 
+## How a 1:1 call ends, and how a tab gets back into one
+
+Realtime frames are best-effort, so the end of a call does not depend on one:
+
+- **The media room is deleted** (`ROOM_DELETED`): `<CallRoute>` closes the call.
+  A host that mounts `<CallStage>` itself passes `onRoomDeleted` and calls
+  `useCalls().markEnded(callId)`.
+- **A token request answers `error.409.video_call_state`**: `remint()` closes the
+  call and resolves with `undefined`.
+
+`<CallsProvider>` takes a live call back up after a page reload, and after a
+`video_call_busy` refusal, when the runtime has a `clientSessionId` that is
+unique to the tab and survives its reload. It asks `POST /calls/{id}/token` with
+that id and joins only if the server grants it. **This needs a backend that
+refuses a token to any other session of the same person (the stapel-video
+release after 0.15.0). Against an older one, set `rejoinOnMount={false}`**:
+it grants the token, and a second tab would join the call.
+
+`useCalls().heldElsewhere` is true when the live call belongs to another device
+or tab: its `call.accepted` frame named another session (stapel-video 0.15.0),
+or the server refused this one a token. The pair draws nothing for it.
+
 ## Install
 
 ```
