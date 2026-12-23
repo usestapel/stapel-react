@@ -128,7 +128,7 @@ function OtpTab(props: { bag: PasswordChangeBag; channel: OtpChannel; target: st
           {t(AUTH_I18N_KEYS.secPasswordViaOtpHint, { target: s.target })}
         </Typography.Text>
         <Form.Item name="code" label={t(AUTH_I18N_KEYS.otpEnterCode)}>
-          <OtpField length={otpLength} autoFocus />
+          <OtpField aria-label={t(AUTH_I18N_KEYS.otpEnterCode)} length={otpLength} autoFocus />
         </Form.Item>
         <Form.Item name="newPassword" label={t(AUTH_I18N_KEYS.secPasswordNewLabel)}>
           <Input.Password autoComplete="new-password" />

@@ -27,6 +27,7 @@ import { ErrorAlert } from "@stapel/tokens-antd/skin";
 import type { AdminUserCreateResponse } from "../../api/types.js";
 import { useCreateAdminUser } from "../../model/mutations.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
+import { PhoneField, usePhoneItem } from "../PhoneField.js";
 import { AdminDoor, AdminScreen } from "./AdminScreen.js";
 
 interface UserFormValues {
@@ -95,6 +96,7 @@ export function AdminUsersPanel(): ReactElement {
 function AdminUsersBody(): ReactElement {
   const t = useT();
   const create = useCreateAdminUser();
+  const phoneItem = usePhoneItem({ required: false });
   const [created, setCreated] = useState<AdminUserCreateResponse | null>(null);
   // A local rule, not a server one: the contract accepts a body with neither
   // contact, and the account it creates has no way to be signed into. Said
@@ -148,8 +150,12 @@ function AdminUsersBody(): ReactElement {
             <Form.Item name="email" label={t(AUTH_I18N_KEYS.adminUsersEmailLabel)}>
               <Input autoFocus type="email" />
             </Form.Item>
-            <Form.Item name="phone" label={t(AUTH_I18N_KEYS.adminUsersPhoneLabel)}>
-              <Input type="tel" />
+            <Form.Item
+              name="phone"
+              label={t(AUTH_I18N_KEYS.adminUsersPhoneLabel)}
+              rules={phoneItem.rules}
+            >
+              <PhoneField note={phoneItem.note} />
             </Form.Item>
             {needsContact && (
               <ErrorAlert

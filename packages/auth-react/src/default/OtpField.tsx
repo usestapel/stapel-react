@@ -1,33 +1,23 @@
 /**
- * `Input.OTP` whose boxes stay square on a narrow screen.
+ * antd's `Input.OTP` as this skin's code field.
  *
- * First diagnosis (0.11.0) was wrong and the fix with it: I assumed the
- * row was STRETCHING and constrained its width. `.ant-otp` is
- * `inline-flex` with no width of its own, so it never stretched — the
- * boxes were being SQUEEZED. Each inner input is a normal antd Input at
- * `width: 100%` with the default `flex-shrink: 1`, so when the row has
- * less inline space than the boxes need, flexbox takes the difference out
- * of their width while their height stays put. Square becomes rectangle
- * (reported on a client host, twice).
+ * Size: a cell is a fixed 44x48 (the phone control height by a step taller) at
+ * every width, so it is a touch target on a phone and does not stretch on a
+ * desktop. What gives in a narrow container is the gap, then the row: the cells
+ * break into two equal rows. The switch reads the field's own width, not the
+ * viewport's.
  *
- * So the fix belongs on the boxes, not on the row. antd v6 exposes the
- * `input` slot, and each box gets:
+ * Entry, on top of what antd does (advance, Backspace to the previous cell):
+ * a paste or an SMS autofill holding the whole code fills every cell whichever
+ * cell it lands in, and only digits, of any script, are accepted. Both are handed to antd as
+ * input into one of its cells, so its own state stays the only one.
  *
- *   aspect-ratio: 1  — width and height shrink together, so a box that
- *                      has to get smaller stays a square while doing it
- *   height: auto     — otherwise antd's fixed height fights aspect-ratio
- *                      and the ratio silently loses
- *   min-width: 0     — a flex item will not shrink past its content
- *                      width without this, which is the whole problem
- *   flex: 1 1 0      — all boxes shrink at the same rate, so the group
- *                      stays even instead of one box collapsing first
- *
- * The row is capped at the container width and centred as a BLOCK.
- * Deliberately not centred by padding the container until it looks right:
- * centring by squeezing is a coincidence that breaks at the next
- * breakpoint.
+ * A composition stays in the cell it began in, unseen by antd, and is handed
+ * over once, when it ends: antd would move the focus at its first character,
+ * which ends it early and makes the keyboard send its text again.
  */
 import { Input } from "antd";
+import { controls, fontSize, spacing } from "@stapel/tokens";
 import type {
   ComponentProps,
   CSSProperties,
@@ -35,48 +25,174 @@ import type {
   ForwardRefExoticComponent,
   RefAttributes,
 } from "react";
-import { forwardRef } from "react";
+import { forwardRef, useEffect, useRef } from "react";
+import { asciiDigits } from "../model/asciiDigits.js";
+import { enterText, putValue } from "./enterText.js";
 
-type OtpProps = ComponentProps<typeof Input.OTP>;
+type OtpProps = ComponentProps<typeof Input.OTP> & {
+  /** Names the group: which code is asked for depends on the screen. */
+  readonly "aria-label": string;
+};
 type OtpRef = ElementRef<typeof Input.OTP>;
 
-const BOX: CSSProperties = {
-  // Taller than wide, not a true square: a code box reads as a slot for one
-  // character, and at 1:1 it looks like a button. 3:4 is the shape every
-  // familiar OTP field uses, and it still shrinks proportionally.
-  aspectRatio: "3 / 4",
-  height: "auto",
-  minWidth: 0,
-  flex: "1 1 0",
+const CELL_WIDTH = controls["height-phone"];
+
+const CELL: CSSProperties = {
+  width: CELL_WIDTH,
+  height: spacing[7],
+  fontSize: fontSize.xl.fontSize,
   paddingInline: 0,
   textAlign: "center",
 };
 
-/** Six boxes plus gaps still look like a code, not a banner. */
-const ROW: CSSProperties = {
-  maxWidth: "min(100%, 20rem)",
-  width: "100%",
-};
+const FRAME: CSSProperties = { containerType: "inline-size", width: "100%" };
+
+const FIELD = "stapel-auth-otp";
+
+const rowWidth = (cells: number, gap: number): number => cells * CELL_WIDTH + (cells - 1) * gap;
+
+function fieldCss(length: number): string {
+  const field = `.${FIELD} .${FIELD}-${String(length)}`;
+  const roomy = spacing[2];
+  const tight = spacing[1];
+  return `
+.${FIELD} { display: flex; justify-content: center; }
+${field} { flex-wrap: wrap; justify-content: center; gap: ${String(roomy)}px; }
+@container (max-width: ${String(rowWidth(length, roomy) - 0.02)}px) {
+  ${field} { gap: ${String(tight)}px; }
+}
+@container (max-width: ${String(rowWidth(length, tight) - 0.02)}px) {
+  ${field} { max-width: ${String(rowWidth(Math.ceil(length / 2), tight))}px; }
+}
+`;
+}
+
+const digitsOnly = (text: string): string => asciiDigits(text).replace(/\D/g, "");
+
+/** How the text of a composition reaches the field, and never any other text. */
+const COMPOSED: ReadonlySet<string> = new Set(["insertCompositionText", "insertFromComposition"]);
+
+function takeOverEntry(frame: HTMLElement, length: number): () => void {
+  let entering = false;
+  let composing: { readonly cell: HTMLInputElement; readonly before: string } | null = null;
+  const spread = (target: HTMLInputElement, digits: string): void => {
+    const first = frame.querySelector("input");
+    const whole = digits.length >= length && first !== null;
+    entering = true;
+    try {
+      // antd spreads several digits from the cell they are entered into.
+      enterText(whole ? first : target, whole ? digits.slice(0, length) : digits);
+    } finally {
+      entering = false;
+    }
+    if (whole || digits.length < 2) return;
+    // antd moves on before the cells are redrawn, and stops at one still empty.
+    const cells = [...frame.querySelectorAll("input")];
+    cells[Math.min(cells.indexOf(target) + digits.length, length - 1)]?.focus();
+  };
+  const onBeforeInput = (event: InputEvent): void => {
+    if (composing !== null) return;
+    const text = event.data ?? event.dataTransfer?.getData("text/plain") ?? null;
+    if (text === null || !event.cancelable || !(event.target instanceof HTMLInputElement)) return;
+    const digits = digitsOnly(text);
+    if (text.length === 1 && digits === text) return;
+    event.preventDefault();
+    if (digits !== "") spread(event.target, digits);
+  };
+  // Autofill announces nothing beforehand: caught by its result.
+  const onInput = (event: Event): void => {
+    if (entering || !(event.target instanceof HTMLInputElement)) return;
+    // Firefox repeats the composed text once more after the composition.
+    if (composing !== null || COMPOSED.has((event as Partial<InputEvent>).inputType ?? "")) {
+      event.stopPropagation();
+      return;
+    }
+    const { value } = event.target;
+    const digits = digitsOnly(value);
+    const foreign = asciiDigits(value) !== value;
+    if (!foreign && (digits.length < length || length === 1)) return;
+    event.stopPropagation();
+    spread(event.target, digits);
+  };
+  const onCompositionStart = ({ target }: Event): void => {
+    if (!(target instanceof HTMLInputElement)) return;
+    composing = { cell: target, before: target.value };
+    // antd selects the cell a frame after focus or a key, which would end it.
+    target.select = () => undefined;
+  };
+  const release = (): typeof composing => {
+    const ended = composing;
+    composing = null;
+    if (ended !== null) Reflect.deleteProperty(ended.cell, "select");
+    return ended;
+  };
+  const onCompositionEnd = (): void => {
+    const ended = release();
+    if (ended === null || ended.cell.value === ended.before) return;
+    const { cell, before } = ended;
+    const digits = digitsOnly(cell.value);
+    const emptied = cell.value === "";
+    putValue(cell, before);
+    if (digits !== "" || emptied) spread(cell, digits);
+    // As antd does after a key, so that the next digit replaces this one.
+    requestAnimationFrame(() => {
+      if (composing === null && cell.ownerDocument.activeElement === cell) cell.select();
+    });
+  };
+  // Arrows and Backspace belong to the composition too.
+  const onKeyDown = (event: Event): void => {
+    if (composing !== null) event.stopPropagation();
+  };
+  frame.addEventListener("compositionstart", onCompositionStart);
+  frame.addEventListener("compositionend", onCompositionEnd);
+  frame.addEventListener("keydown", onKeyDown);
+  frame.addEventListener("beforeinput", onBeforeInput);
+  frame.addEventListener("input", onInput);
+  return () => {
+    release();
+    frame.removeEventListener("compositionstart", onCompositionStart);
+    frame.removeEventListener("compositionend", onCompositionEnd);
+    frame.removeEventListener("keydown", onKeyDown);
+    frame.removeEventListener("beforeinput", onBeforeInput);
+    frame.removeEventListener("input", onInput);
+  };
+}
 
 export const OtpField: ForwardRefExoticComponent<
   OtpProps & RefAttributes<OtpRef>
-> = forwardRef<OtpRef, OtpProps>(function OtpField({ styles, ...rest }, ref) {
+> = forwardRef<OtpRef, OtpProps>(function OtpField(
+  { styles, className, length = 6, ...rest },
+  ref
+) {
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => (frame.current === null ? undefined : takeOverEntry(frame.current, length)),
+    [length]
+  );
   // antd v6 accepts either an object of slot styles or a function of the
   // props. A caller that passed the function form has taken full control
   // of the slots, so we hand it through untouched rather than pretending
   // to merge into something we cannot read.
   const merged =
-    typeof styles === "function"
-      ? styles
-      : {
-          ...styles,
-          root: { ...ROW, ...styles?.root },
-          input: { ...BOX, ...styles?.input },
-        };
+    typeof styles === "function" ? styles : { ...styles, input: { ...CELL, ...styles?.input } };
+  const sized = `${FIELD}-${String(length)}`;
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", width: "100%" }}>
-      <Input.OTP ref={ref} styles={merged} {...rest} />
+    <div ref={frame} style={FRAME}>
+      <style href={sized} precedence="default">
+        {fieldCss(length)}
+      </style>
+      <div className={FIELD}>
+        <Input.OTP
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          {...rest}
+          ref={ref}
+          length={length}
+          className={className === undefined ? sized : `${sized} ${className}`}
+          styles={merged}
+        />
+      </div>
     </div>
   );
 });

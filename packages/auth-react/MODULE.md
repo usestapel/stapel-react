@@ -334,6 +334,152 @@ auto-submit, the reference responsive alt-method sheet):
   `topbar.end`, member, order 90, opens `account.root`), so a scaffolded shell
   places it from the manifest. Renders nothing signed out.
 
+## Phone and one-time-code entry — the platform-neutral rule
+
+What a phone field and a code field do in every skin of this pair, on every
+platform. It names behaviour, not components, so a client with another UI
+toolkit and another phone library reproduces it as is.
+
+**Phone**
+
+1. **Nothing entered silently becomes a different valid number**, at any
+   keystroke. The value is the number entered, or one that is unfinished,
+   warned about or refused.
+2. The `+` is supplied by the field. It shows `+` and the dial code of the
+   default country; a person types digits only. A field with nothing after the
+   dial code is empty. Spaces, brackets, dashes and digits of any script are
+   accepted; a recognised extension in a pasted number is dropped. The value is
+   E.164; a prefill in another form is handed back as E.164 once, and is read
+   again if the default country arrives later.
+3. Input with a `+` is international, with no other reading. The access code
+   dialled abroad from the default country (`00`, `0011`, `010`, `011`…) means
+   the same as `+`; `00` also works where the country's own code is another one,
+   when what follows is a valid number.
+4. Input without a `+` is read as a national number of the default country
+   first, with or without the trunk prefix, and as an international number
+   second. If only one reading is valid, it is taken, but **typed digits never
+   take another country's dial code**: that needs a paste, an autofill, or a
+   typed `+` (or access code). Countries that share the default country's code
+   (US/CA, RU/KZ and the like) are not foreign here. If both readings are valid,
+   the default country wins, with one exception: digits that open with
+   its own dial code are the international number when the country writes that
+   national number with a trunk prefix and the entry has none. (Myanmar is
+   pinned to the national reading.) Digits valid both ways never move to another
+   country by themselves; where the default country takes many foreign numbers
+   for its own (AT, BR, CN, DE, ID, IN, LU, PK, RS), the field asks about digits
+   that do not open like a mobile of that country, see rule 11. The field shows the result with its dial code before it is sent.
+5. While digits are typed the whole entry is read again at each one, never the
+   previous result. A reading may take a prefix off; it never adds a digit
+   nobody typed (an area code completing a local number). Digits that may still
+   grow into a national number stay national; past the national length, digits
+   opening with the country's own code are an unfinished international number.
+6. Extra digits are never cut off. They are kept and refused at once, but only
+   when neither reading is valid: a national number that has become the
+   country's code and a number, or a trunk prefix and a number, is that number. A typed
+   digit too many never makes it a number of another dial code.
+7. Only an impossible length is an error: too long at once, unfinished on
+   submit. A number of a possible length that the bundled numbering data does
+   not know gets a warning as it is typed and can be sent; the server decides,
+   and its refusal is said at the field, which keeps the number.
+8. The default country comes from the project's setting, else from the backend's
+   country lookup when the project turned it on, else from the device locale's
+   region, else there is none and the field shows a bare `+`. The locale is a
+   hint: under it any number can still be entered, nationally or with a `+`.
+9. Formatting never moves the caret off its digit: insert, Backspace, Delete, a
+   replaced selection and autofill all leave it after the digit just edited.
+   Backspace over a separator deletes the digit before it. Clearing the whole
+   field returns to the default dial code; deleting the dial code digit by digit
+   leaves a bare `+` for another one. Undo and redo do nothing in the field: the
+   platform would restore text the field never saw.
+10. When an edit changes the dial code, the field says so once, in view and to a
+    screen reader ("Country changed to United States (+1)"), and again when it
+    changes back. Nothing is said while the dial code stays.
+11. Digits without a `+` that are refused but are, or are becoming, another
+    country's number are not just "too many": the message is "Number of another
+    country? Start with +". After a whole national number, or with an extension
+    typed after it, they are "too many". When the digits would be a valid number
+    after a `+`, the field also asks, in a secondary style, "Is this
+    +380 67 123 4567?"; it asks too about a number it does not know, or took for
+    a national one under rule 4. Pressing the question takes the number and says
+    the change as in rule 10; nothing takes it by itself. Its line is always
+    reserved, so the submit button never moves. The question is a button outside
+    the live region, which speaks its text. A `+` typed in front of refused
+    digits does the same, with a trunk prefix that was taken off put back.
+12. **Typing and insertion are told apart by the edit event, not by timing.**
+    One character in one event is typing. Several characters in one event are an
+    insertion and follow the paste rules. On the web:
+
+    | Event | Read as |
+    |---|---|
+    | `insertText`, one character | typing |
+    | `insertText`, several characters (suggestion bar, contact, dictation) | insertion |
+    | a composition (`compositionstart` to `compositionend`) | one edit, made when it ends: typing if it grew a character at a time, insertion if any step added several |
+    | `insertFromPaste`, `insertFromDrop`, `insertReplacementText` | insertion, of any length |
+    | `input` with no or an empty `inputType` (browser or password-manager autofill, a script) | insertion replacing the whole value |
+
+    **While a composition is on, the field leaves the text and the caret to the
+    keyboard**: no formatting, no reading, no change of value. Touching either
+    makes the browser drop the composition and the keyboard send its text again,
+    which doubles the digits. When it ends the text counts once, wherever the
+    caret says it went; typed text is read digit by digit, so it gives what the
+    same keys give without a composition. Cancelled, it changes nothing; ended by
+    leaving the field, it is kept.
+
+    An insertion whose `beforeinput` carries no text is read from its result.
+    Digits inserted into the middle of an entry only complete it, and count as
+    typed unless they are a whole number themselves.
+13. The field is a telephone field to the platform: telephone keyboard,
+    telephone autofill, left-to-right in every locale.
+
+**Known limits.** The bundled metadata has no number types and, for some
+countries, accepts almost any digits of a possible length. So, without a `+`:
+
+- a foreign number that a default country takes for its own is read nationally.
+  Under AT and DE that is every one, under BR, CN, ID, LU, PK and RS about half,
+  under IN a fifth; the field asks about most of them. Elsewhere it is up to a
+  tenth in the countries measured, and the field does not ask;
+- bare landlines of those nine countries, written without their trunk prefix,
+  are sometimes asked about. Mobiles are not;
+- under ID the access code `001` is not told from a national number;
+- some short numbers, mostly landlines, typed after the country's own code (PH,
+  IT, rarely ZA) are read nationally and sent, usually with a warning;
+- a 7-digit Gabonese number of the old plan, written after 0, is a current one;
+- under KZ a stray digit can make a mobile another Kazakh number, because
+  `7 771…` is accepted without a `+`; in Myanmar a longer number is accepted.
+
+Scenario tests for number entry run over the library's full country table, not a
+handful of countries.
+
+**One-time code**
+
+1. One logical input drawn as cells, as many as the server says the code has.
+2. Numeric keyboard and the platform's one-time-code autofill. Digits only, of
+   any script; they are turned into ASCII. The group is named after the code it
+   asks for: one that was sent, or one from an authenticator.
+3. The whole code, pasted or autofilled into any cell, fills every cell. Typing
+   moves on; Backspace on an empty cell moves back.
+4. On the sign-in screen the last digit submits, once. A wrong code is stated,
+   the cells clear and stay editable, focus returns to the first one.
+5. A cell is at least 44 wide and 48 high with a digit of at least 20, the same
+   fixed size on a wide screen. In a narrow container the gap shrinks, then the
+   cells break into two equal rows; they never shrink or overflow.
+6. **While a composition is on, no cell takes its text, the focus stays and
+   nothing is submitted.** The text goes into the cells once, when the
+   composition ends, as if it had been typed or pasted there.
+7. An authenticator code gets the same keyboard and autofill; a backup code gets
+   neither.
+
+**Here**: `model/phoneNumber.ts` is the only module that imports the phone
+library (`libphonenumber-js`, `min` metadata). That build accepts any code
+under +7, so the module keeps a small table of the codes in use, held to the
+full metadata by `test/plusSevenCodes.test.ts`, and another of how mobiles open
+in the nine countries of rule 4 (`test/phoneSwallowed.test.ts`); `model/maskedEdit.ts` is the
+caret model; `usePhoneEntry` joins them for any skin and `default/PhoneField.tsx`
+is the antd face of it. `default/OtpField.tsx` is antd's `Input.OTP` with the
+entry rules added. The root entry never reaches the phone library
+(`test/phoneLibraryBoundary.test.ts`); it is opt-in through
+`@stapel/auth-react/phone` or the default skin.
+
 ## Follow-up
 
 - **Generated `.feature` E2E** awaits `arch-flow-gherkin` (step-implementation

@@ -55,6 +55,8 @@ import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { isWebauthnSupported } from "../webauthn.js";
 import { ForcedPasswordChangeCard, MfaEnrollPanel } from "./FirstLoginPanels.js";
 import { OtpField } from "./OtpField.js";
+import { PhoneField, usePhoneItem } from "./PhoneField.js";
+import { TotpCodeInput } from "./TotpCodeInput.js";
 import { QrCanvas } from "./security/QrCanvas.js";
 
 /**
@@ -165,6 +167,7 @@ function OtpCodeStep(props: {
       <Flex vertical gap="small">
         <Typography.Text>{t(AUTH_I18N_KEYS.otpEnterCode)}</Typography.Text>
         <OtpField
+          aria-label={t(AUTH_I18N_KEYS.otpEnterCode)}
           ref={otpRef}
           length={props.length}
           value={code}
@@ -216,7 +219,7 @@ function TotpStepForm(props: {
         )}
         {...fieldError(props.error)}
       >
-        <Input autoFocus />
+        <TotpCodeInput autoFocus backup={useBackup} />
       </Form.Item>
       <Button type="primary" htmlType="submit" block loading={props.submitting}>
         {t(AUTH_I18N_KEYS.uiSubmit)}
@@ -265,6 +268,10 @@ export function OtpPanel(props: {
   const mockDelivery = info.mockDelivery;
   const labelKey = info.labelKey;
   const placeholderKey = info.placeholderKey;
+  const phoneItem = usePhoneItem({ required: true });
+  // The number on screen is refused locally: that reason replaces the server's
+  // about the number submitted before it.
+  const [refused, setRefused] = useState(false);
 
   return (
     <PasswordlessLogin
@@ -315,17 +322,30 @@ export function OtpPanel(props: {
             onFinish={(v: { value?: string }) =>
               bag.requestCode(channel, v.value ?? "")
             }
+            onFieldsChange={(_changed, all) =>
+              setRefused(all.some((field) => (field.errors?.length ?? 0) > 0))
+            }
           >
             <Form.Item
               name="value"
               {...(props.hideChannelLabel ? {} : { label: t(labelKey) })}
-              {...fieldError(stage.error)}
+              {...(channel === "phone" ? { rules: phoneItem.rules } : {})}
+              {...(refused ? {} : fieldError(stage.error))}
             >
-              <Input
-                autoFocus
-                inputMode={info.inputMode}
-                placeholder={t(placeholderKey)}
-              />
+              {channel === "phone" ? (
+                <PhoneField
+                  note={phoneItem.note}
+                  autoFocus
+                  placeholder={t(placeholderKey)}
+                  {...(props.hideChannelLabel ? { "aria-label": t(labelKey) } : {})}
+                />
+              ) : (
+                <Input
+                  autoFocus
+                  inputMode={info.inputMode}
+                  placeholder={t(placeholderKey)}
+                />
+              )}
             </Form.Item>
             <Button
               type="primary"

@@ -99,12 +99,11 @@ function defaultParse(body: unknown): string | null {
 /**
  * Resolve a visitor's likely phone-input country from an IP→country lookup,
  * for pre-filling the phone channel's dial-code prefix. **Off by default** —
- * see `enabled` above. Not wired into `<AuthPanel/>`'s phone panel
- * automatically for the same reason; a host composes it in:
+ * see `enabled` above. The phone fields of the default skin read it once the
+ * host turns it on:
  *
  * ```tsx
- * const { dialCode } = usePhoneCountryDefault({ enabled: true, endpoint: "/geo/country" });
- * <Input addonBefore={dialCode ?? "+1"} … />
+ * createAuthRuntime({ baseUrl, phone: { lookup: { enabled: true, endpoint: "/geo/country" } } });
  * ```
  */
 export function usePhoneCountryDefault(

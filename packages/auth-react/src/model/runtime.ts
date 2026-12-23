@@ -16,6 +16,7 @@ import {
 import type { VerificationController } from "../flows/verificationFlow.js";
 import { createAuthSession } from "./session.js";
 import type { AuthSession, TeardownReason } from "./session.js";
+import type { AuthPhoneOptions } from "./usePhoneCountry.js";
 
 /**
  * The wired auth runtime — the one place the flagship seams are connected
@@ -41,6 +42,8 @@ export interface AuthRuntime {
    * exactly as before. See {@link CreateAuthRuntimeOptions.autoAnonymous}.
    */
   readonly elevation: ElevationSource | null;
+  /** Phone settings, read by every phone field. See {@link CreateAuthRuntimeOptions.phone}. */
+  readonly phone?: AuthPhoneOptions | undefined;
 }
 
 export interface CreateAuthRuntimeOptions {
@@ -134,6 +137,12 @@ export interface CreateAuthRuntimeOptions {
   readonly autoAnonymous?: {
     readonly actions: readonly string[];
   };
+  /**
+   * Where phone fields start: `{ defaultCountry: "DE" }` shows that country's
+   * dial code and reads national numbers in it. Without it the opted-in
+   * `lookup` decides, then the browser locale's region, then a bare `+`.
+   */
+  readonly phone?: AuthPhoneOptions;
 }
 
 export function createAuthRuntime(
@@ -263,5 +272,5 @@ export function createAuthRuntime(
           storage: options.storage ?? defaultPersistStorage(),
         });
 
-  return { client, api, session, verification, analytics, elevation };
+  return { client, api, session, verification, analytics, elevation, phone: options.phone };
 }

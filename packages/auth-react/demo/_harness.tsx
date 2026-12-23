@@ -101,13 +101,16 @@ export function AuthDemoHarness(props: {
   handlers?: DemoHandlers;
   /** Start signed in as this user (a demo of member chrome). */
   signedInAs?: StapelUser;
+  /** The country phone fields read national numbers in. */
+  phoneCountry?: string;
   children: ReactNode;
 }): ReactElement {
-  const { handlers, signedInAs } = props;
+  const { handlers, signedInAs, phoneCountry } = props;
   const { runtime, queryClient, i18n } = useMemo(() => {
     const rt = createAuthRuntime({
       baseUrl: DEMO_BASE,
       fetch: mockFetch(handlers ?? {}),
+      ...(phoneCountry !== undefined ? { phone: { defaultCountry: phoneCountry } } : {}),
     });
     if (signedInAs !== undefined) {
       rt.session.adopt({
@@ -126,7 +129,7 @@ export function AuthDemoHarness(props: {
       }),
       i18n: engine,
     };
-  }, [handlers, signedInAs]);
+  }, [handlers, signedInAs, phoneCountry]);
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>

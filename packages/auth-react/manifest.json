@@ -2480,6 +2480,7 @@
       "variants": [
         "default",
         "register",
+        "phone",
         "session-revoked"
       ],
       "source": "demo/AuthPanelSkin.demo.tsx"
@@ -2856,6 +2857,13 @@
     "auth.passkey.timeout",
     "auth.passkey.unsupported",
     "auth.password.label",
+    "auth.phone.country_changed",
+    "auth.phone.incomplete",
+    "auth.phone.invalid",
+    "auth.phone.start_with_plus",
+    "auth.phone.suggestion",
+    "auth.phone.too_long",
+    "auth.phone.unknown",
     "auth.qr.confirm.approve",
     "auth.qr.confirm.approved",
     "auth.qr.confirm.decline",
@@ -3379,6 +3387,7 @@
       "AuthErrorSpec",
       "AuthI18nKey",
       "AuthMethodInfo",
+      "AuthPhoneOptions",
       "AuthResponse",
       "AuthRuntime",
       "AuthSession",

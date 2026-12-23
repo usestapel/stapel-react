@@ -287,6 +287,7 @@ export type {
   UsePhoneCountryDefaultOptions,
   PhoneCountryDefault,
 } from "./model/usePhoneCountryDefault.js";
+export type { AuthPhoneOptions } from "./model/usePhoneCountry.js";
 
 // ── headless (renderless components) ─────────────────────────────────────────
 export { AuthProvider } from "./headless/AuthProvider.js";
