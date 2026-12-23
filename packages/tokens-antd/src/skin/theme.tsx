@@ -40,9 +40,9 @@ import {
   hostBrandScope,
   livePhoneControlHeight,
   resolveThemeMode,
-  toAntdThemeConfig,
+  toAntdThemeWithButtonFocus,
 } from "../index.js";
-import type { ThemeMode } from "../index.js";
+import type { AntdThemeWithButtonFocus, ThemeMode } from "../index.js";
 import { useDialogSurface, useHostBrand, useThemeMode } from "@stapel/core/dom";
 
 /**
@@ -161,6 +161,9 @@ export function phoneTouchFloorCss(
 /** The `href` the hoisted phone stylesheet is deduplicated by. */
 export const PHONE_TOUCH_FLOOR_STYLE_HREF: string = "stapel-skin-phone-touch-floor";
 
+/** The `href` (plus antd's class prefix) the hoisted button focus rule is deduplicated by. */
+export const BUTTON_FOCUS_STYLE_HREF: string = "stapel-skin-button-focus";
+
 /**
  * What the wrapper paints under its children.
  *
@@ -206,7 +209,7 @@ export interface SkinThemeProps {
  * exact theme it is about to apply is already applied and render no provider
  * at all.
  */
-const themeConfigCache = new Map<string, ThemeConfig>();
+const themeConfigCache = new Map<string, AntdThemeWithButtonFocus>();
 
 /**
  * The config `SkinTheme` applies, built at most once per distinct answer.
@@ -216,7 +219,7 @@ const themeConfigCache = new Map<string, ThemeConfig>();
  *
  *  - the requested `mode` and whether this is a phone (the 44px control
  *    height is part of the token);
- *  - the DOCUMENT's mode, because `toAntdThemeConfig` reads the host's live
+ *  - the DOCUMENT's mode, because the bridge reads the host's live
  *    custom properties only when the two agree (see `readLiveCssVar`) — a
  *    `data-theme` flip changes the key and the next build re-reads;
  *  - {@link hostBrandScope} — the document's `data-brand`, the OTHER
@@ -240,12 +243,19 @@ const themeConfigCache = new Map<string, ThemeConfig>();
  * Only the OUTERMOST `SkinTheme` of a tree reaches this function at all —
  * see {@link AppliedThemeContext}.
  */
-function skinThemeConfig(mode: ThemeMode, phone: boolean): ThemeConfig {
+function skinThemeConfig(
+  mode: ThemeMode,
+  phone: boolean,
+  prefix: string,
+  cssVarPrefix: string
+): AntdThemeWithButtonFocus {
   // The phone floor's height is a LIVE read (`--stapel-control-height-phone`,
   // default 44) — part of the key, so two answers cannot share an entry.
   const phoneHeight = phone ? livePhoneControlHeight(mode) : 0;
   const key = [
     mode,
+    prefix,
+    cssVarPrefix,
     phone ? `phone@${String(phoneHeight)}` : "wide",
     resolveThemeMode(),
     hostBrandScope(),
@@ -253,7 +263,7 @@ function skinThemeConfig(mode: ThemeMode, phone: boolean): ThemeConfig {
   ].join("|");
   const hit = themeConfigCache.get(key);
   if (hit !== undefined) return hit;
-  const base = toAntdThemeConfig(mode);
+  const { config: base, css } = toAntdThemeWithButtonFocus(mode, prefix, cssVarPrefix);
   const floor = phone ? phoneTouchFloorFor(phoneHeight) : null;
   const config: ThemeConfig =
     floor !== null
@@ -263,8 +273,9 @@ function skinThemeConfig(mode: ThemeMode, phone: boolean): ThemeConfig {
           components: { ...base.components, ...floor.components },
         }
       : base;
-  themeConfigCache.set(key, config);
-  return config;
+  const entry = { config, css };
+  themeConfigCache.set(key, entry);
+  return entry;
 }
 
 /** What the nearest enclosing `SkinTheme` handed antd, and what it built it
@@ -274,6 +285,7 @@ interface AppliedTheme {
   readonly mode: ThemeMode;
   readonly phone: boolean;
   readonly config: ThemeConfig;
+  readonly css: string;
 }
 
 /**
@@ -327,15 +339,19 @@ export function SkinTheme(props: SkinThemeProps): ReactElement {
   const surface = props.surface ?? "raised";
   const dialogSurface = useDialogSurface();
   const phone = dialogSurface === "sheet";
-  const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
+  const { getPrefixCls, csp, theme: enclosing } = useContext(ConfigProvider.ConfigContext);
+  const prefix = getPrefixCls();
+  // antd hands the enclosing provider's variable prefix down with its theme.
+  const cssVarPrefix = enclosing?.cssVar?.prefix ?? prefix;
+  const focusStyleId = cssVarPrefix === prefix ? prefix : `${prefix}-${cssVarPrefix}`;
   const inherited =
     applied !== null && applied.mode === mode && applied.phone === phone
       ? applied
       : null;
-  const theme = inherited?.config ?? skinThemeConfig(mode, phone);
+  const { config: theme, css } = inherited ?? skinThemeConfig(mode, phone, prefix, cssVarPrefix);
   const publish = useMemo<AppliedTheme>(
-    () => ({ mode, phone, config: theme }),
-    [mode, phone, theme]
+    () => ({ mode, phone, config: theme, css }),
+    [mode, phone, theme, css]
   );
   const token = theme.token ?? {};
 
@@ -364,11 +380,17 @@ export function SkinTheme(props: SkinThemeProps): ReactElement {
 
   if (inherited !== null) return root;
 
+  // A nonce-only `style-src` drops a sheet without one.
+  const nonce = csp?.nonce !== undefined ? { nonce: csp.nonce } : {};
+
   return (
     <AppliedThemeContext.Provider value={publish}>
+      <style href={`${BUTTON_FOCUS_STYLE_HREF}-${focusStyleId}`} precedence="default" {...nonce}>
+        {css}
+      </style>
       {phone && (
-        <style href={PHONE_TOUCH_FLOOR_STYLE_HREF} precedence="default">
-          {phoneTouchFloorCss(getPrefixCls(), livePhoneControlHeight(mode))}
+        <style href={PHONE_TOUCH_FLOOR_STYLE_HREF} precedence="default" {...nonce}>
+          {phoneTouchFloorCss(prefix, livePhoneControlHeight(mode))}
         </style>
       )}
       <ConfigProvider theme={theme}>{root}</ConfigProvider>

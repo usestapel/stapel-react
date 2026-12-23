@@ -134,6 +134,7 @@ export {
 export type { DialogSurface, ElementWidthOptions, ElementWidthReading } from "@stapel/core/dom";
 export {
   SkinTheme,
+  BUTTON_FOCUS_STYLE_HREF,
   PHONE_CONTROL_HEIGHT,
   PHONE_TOUCH_FLOOR,
   PHONE_TOUCH_FLOOR_STYLE_HREF,

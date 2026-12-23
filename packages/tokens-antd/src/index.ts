@@ -172,6 +172,9 @@ export function toAntdTheme(mode: ThemeMode = resolveThemeMode()): AntdThemeToke
     colorPrimary: role(live, "brand", mode),
     colorLink: role(live, "link", mode),
     colorLinkHover: role(live, "link-hover", mode),
+    // Derived, the dark pressed link is a darker shade: 3.5:1 on a card.
+    // `link-hover` is the pressed role the contrast gate covers on every fill.
+    colorLinkActive: role(live, "link-hover", mode),
     colorSuccess: role(live, "success", mode),
     colorWarning: role(live, "warning", mode),
     colorError: role(live, "error", mode),
@@ -207,10 +210,17 @@ export function toAntdTheme(mode: ThemeMode = resolveThemeMode()): AntdThemeToke
     colorInfoBorder: role(live, "info-border", mode),
     colorInfoBorderHover: role(live, "info-border", mode),
     colorPrimaryBg: role(live, "brand-subtle", mode),
+    // A selected row under the pointer or the keyboard cursor. Derived, the
+    // dark one puts primary text at 2.4:1; `brand-subtle` would hide the state.
+    colorPrimaryBgHover: role(live, "surface-sunken", mode),
     // Hover/active from the brand ramp's own roles: antd's derived light
     // hover (`#6e80e6`) put a white label at 3.6:1 mid-press.
     colorPrimaryHover: role(live, "brand-hover", mode),
     colorPrimaryActive: role(live, "brand-active", mode),
+    // Primary-coloured text: the derived shades fall to 3.5:1 on a surface.
+    colorPrimaryText: role(live, "brand", mode),
+    colorPrimaryTextHover: role(live, "brand-hover", mode),
+    colorPrimaryTextActive: role(live, "brand-active", mode),
     // The label ON a brand/status fill. antd's default is white in both
     // modes; the dark brand fill is a light lavender, and white on it is
     // ~2.6:1 (visual pass VC-B2, every dark primary in the fleet). The
@@ -260,7 +270,8 @@ export function toAntdTheme(mode: ThemeMode = resolveThemeMode()): AntdThemeToke
 /**
  * The full antd `ThemeConfig`: {@link toAntdTheme}'s token plus the algorithm
  * that recomputes antd's derived neutrals for the mode (so dark is actually
- * dark, not just dark seeds over a light surface). Pass straight to
+ * dark, not just dark seeds over a light surface), the focus outline colour
+ * and the component tokens that keep accent text readable. Pass straight to
  * `<ConfigProvider theme={toAntdThemeConfig(mode)}>`.
  *
  * `mode` defaults to {@link resolveThemeMode}, so `toAntdThemeConfig()` with
@@ -269,17 +280,137 @@ export function toAntdTheme(mode: ThemeMode = resolveThemeMode()): AntdThemeToke
  * for what happens when they don't).
  */
 export function toAntdThemeConfig(mode: ThemeMode = resolveThemeMode()): ThemeConfig {
+  const live = liveTokenScope(mode);
+  const algorithm = mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm;
+  const token = toAntdTheme(mode);
+  const derived = antdTheme.getDesignToken({ algorithm, token });
+  // A selected item under the pointer or the keyboard cursor: antd's own hover
+  // step over the selected fill. Only where the text on it is not the accent,
+  // which the global `controlItemBgActiveHover` has to carry.
+  const step = composite(derived.controlItemBgHover, role(live, "brand-subtle", mode));
+  const selectedHover = { controlItemBgActiveHover: step ?? derived.controlItemBgActiveHover };
   return {
-    algorithm:
-      mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-    token: toAntdTheme(mode),
+    algorithm,
+    // antd paints every `:focus-visible` outline with `colorPrimaryBorder`;
+    // derived, it is 1.4:1 on a light card. Here and not in `toAntdTheme`: the
+    // components below read it for other things and keep the derived value.
+    token: { ...token, colorPrimaryBorder: role(live, "focus-ring", mode) },
     components: {
       // A tooltip's fill is antd's dark spotlight in BOTH modes, so its label
       // must stay light even where `colorTextLightSolid` became near-black
       // for the lavender dark brand fill. Skins ship no tooltips (house
       // rule); this keeps antd's own (a table sorter, a slider) legible.
       Tooltip: { colorTextLightSolid: colors.text.dark },
+      // The fill of a pressed button, under a label of the same accent. Its
+      // focus outline needs a rule: `toAntdThemeWithButtonFocus`.
+      Button: { colorPrimaryBorder: derived.colorPrimaryBorder },
+      Slider: {
+        trackBg: derived.colorPrimaryBorder,
+        handleColor: derived.colorPrimaryBorder,
+        dotActiveBorderColor: derived.colorPrimaryBorder,
+      },
+      Select: selectedHover,
+      Transfer: selectedHover,
+      Splitter: selectedHover,
+      ...accentComponents(mode, derived),
     },
+  };
+}
+
+/**
+ * Components that draw accent text over a hover fill. antd's dark algorithm
+ * dims the accent (`#98a5fa` is painted `#848fd8`), too dark for text there,
+ * so in dark they take the undimmed `brand` role. In light every value is the
+ * one antd derives: antd merges `components` into those of an enclosing
+ * provider, and a light theme inside a dark one has to put them back.
+ */
+function accentComponents(
+  mode: ThemeMode,
+  derived: ReturnType<typeof antdTheme.getDesignToken>
+): NonNullable<ThemeConfig["components"]> {
+  const live = liveTokenScope(mode);
+  const dark = mode === "dark";
+  const brandSubtle = role(live, "brand-subtle", mode);
+  const accent = { colorPrimary: role(live, "brand", mode) };
+  return {
+    Menu: {
+      // In dark one step under antd's own hover fill: a nested submenu stacks
+      // it on another translucent fill.
+      itemHoverBg: dark ? derived.colorFillTertiary : derived.colorBgTextHover,
+      itemSelectedColor: accent.colorPrimary,
+      subMenuItemSelectedColor: accent.colorPrimary,
+    },
+    Dropdown: {
+      ...accent,
+      controlItemBgActiveHover:
+        (dark ? composite(derived.controlItemBgHover, brandSubtle) : null) ?? derived.controlItemBgActiveHover,
+    },
+    Tree: accent,
+    TreeSelect: accent,
+    Calendar: accent,
+    Tag: accent,
+    Table: accent,
+    // The primary tour's "next" button is white in both modes; hovered in
+    // dark its label is near-white too.
+    Tour: {
+      primaryNextBtnHoverBg:
+        (dark ? null : composite(derived.colorBgTextHover, derived.colorWhite)) ?? brandSubtle,
+    },
+  };
+}
+
+/** `rgba(r,g,b,a)` over `#rgb` / `#rrggbb` as a hex; null for any other notation. */
+function composite(top: string, under: string): string | null {
+  const [r, g, b, a] = /^rgba\(([^)]+)\)$/.exec(top)?.[1]?.split(",").map(Number) ?? [];
+  const base = /^#([0-9a-f]{1,2})([0-9a-f]{1,2})([0-9a-f]{1,2})$/i
+    .exec(under)
+    ?.slice(1)
+    .map((c) => Number.parseInt(c.padEnd(2, c), 16));
+  if (r === undefined || g === undefined || b === undefined || a === undefined || base === undefined) return null;
+  return `#${[r, g, b]
+    .map((c, i) => Math.round(c * a + (base[i] ?? 0) * (1 - a)).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/** {@link toAntdThemeWithButtonFocus}'s answer: use both halves or neither. */
+export interface AntdThemeWithButtonFocus {
+  /** For `<ConfigProvider theme>`. */
+  readonly config: ThemeConfig;
+  /** One stylesheet rule, to render once per page. */
+  readonly css: string;
+}
+
+/**
+ * {@link toAntdThemeConfig} plus a visible keyboard focus on Buttons. antd
+ * reads one token for a button's outline and its pressed fill, so a config
+ * alone cannot colour both: this one gives the fill `brand-subtle`, and `css`
+ * paints the outline with `focus-ring`. The config WITHOUT the css is worse
+ * than the default one (outline 1.1:1), so the two come from one call.
+ * `SkinTheme` uses this by itself.
+ *
+ * The rule reads a variable only this config sets: under any other
+ * `ConfigProvider` on the page a button keeps antd's own outline.
+ *
+ * `prefix` is antd's class prefix (`ConfigProvider prefixCls`); `cssVarPrefix`
+ * its variable prefix (`theme.cssVar.prefix`), the same unless you set it.
+ */
+export function toAntdThemeWithButtonFocus(
+  mode: ThemeMode = resolveThemeMode(),
+  prefix = "ant",
+  cssVarPrefix: string = prefix
+): AntdThemeWithButtonFocus {
+  const live = liveTokenScope(mode);
+  const base = toAntdThemeConfig(mode);
+  // antd emits a component token it does not know as `--ant-<name>` on `.ant-btn`.
+  const button: Record<string, string> = {
+    colorPrimaryBorder: role(live, "brand-subtle", mode),
+    stapelFocusRing: role(live, "focus-ring", mode),
+  };
+  return {
+    config: { ...base, components: { ...base.components, Button: button } },
+    css:
+      `.${prefix}-btn.${prefix}-btn:not(:disabled):focus-visible{outline-color:` +
+      `var(--${cssVarPrefix}-stapel-focus-ring,var(--${cssVarPrefix}-color-primary-border))}`,
   };
 }
 

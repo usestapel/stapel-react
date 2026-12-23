@@ -43,7 +43,10 @@ describe("toAntdThemeConfig — full ThemeConfig with the mode algorithm", () =>
   it("carries the token plus a light/dark algorithm", () => {
     const light = toAntdThemeConfig("light");
     const dark = toAntdThemeConfig("dark");
-    expect(light.token).toEqual(toAntdTheme("light"));
+    expect(light.token).toEqual({
+      ...toAntdTheme("light"),
+      colorPrimaryBorder: colors["focus-ring"].light,
+    });
     expect(typeof light.algorithm).toBe("function");
     expect(typeof dark.algorithm).toBe("function");
     // The two modes carry different algorithms (default vs dark).

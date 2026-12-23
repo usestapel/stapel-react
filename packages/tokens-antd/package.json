@@ -21,11 +21,13 @@
       "types": "./dist/skin.d.ts",
       "default": "./dist/skin.js"
     },
+    "./contrast-gate.json": "./contrast-gate.json",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src",
+    "contrast-gate.json",
     "tsconfig.json",
     "README.md"
   ],
@@ -63,6 +65,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "antd": "^6.5.0",
+    "antd-scaffold": "npm:antd@6.6.2",
     "jsdom": "^26.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
