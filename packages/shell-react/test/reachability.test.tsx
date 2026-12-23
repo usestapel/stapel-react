@@ -6,7 +6,9 @@
  *  2. a section's own page is a row of its submenu, opened by click and by
  *     keyboard;
  *  3. in dock chrome the active section lists its pages above the content;
- *  4. the default sign-in door carries the way back.
+ *  4. the default sign-in door carries the way back;
+ *  5. and, over every shape of nav, a walk along the chrome's own links ends
+ *     up on every page.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -99,6 +101,81 @@ function showPublic(
 }
 
 const where = (): string | null => screen.getByTestId("where").textContent;
+
+describe("every page of a nav is reachable on a phone, whatever the nav's shape", () => {
+  const PAGELESS = resolveNav(
+    [{ package: "p", version: "1.0.0", entries: [SETTINGS, SECURITY, CONTACTS] }],
+    { overrides: { Settings: { ownPage: false } } }
+  );
+  const shapes: readonly (readonly [string, readonly ResolvedNavEntry[]])[] = [
+    ["no entries", []],
+    ["one page", GUEST_NAV],
+    ["one section", tree([SETTINGS, SECURITY, CONTACTS])],
+    ["one section with no page of its own", PAGELESS],
+    ["two pages", FLAT_NAV],
+    ["a page and a section", SECTION_NAV],
+  ];
+  const shells: readonly (readonly [string, (nav: readonly ResolvedNavEntry[]) => ReactElement])[] = [
+    ["PublicShell, dock", (nav) => <PublicShell nav={nav} phoneChrome="dock" />],
+    ["PublicShell, drawer", (nav) => <PublicShell nav={nav} />],
+    ["AppShell", (nav) => <AppShell nav={nav} />],
+  ];
+  const gestures: readonly (readonly [string, (el: HTMLElement) => void])[] = [
+    ["tap", (el) => fireEvent.click(el)],
+    [
+      "keyboard",
+      (el) => {
+        act(() => el.focus());
+        expect(document.activeElement).toBe(el);
+        fireEvent.keyDown(el, { key: "Enter", keyCode: 13, which: 13 });
+        // jsdom does not turn Enter on a native button into its click.
+        if (el instanceof HTMLButtonElement) fireEvent.click(el);
+      },
+    ],
+  ];
+
+  /** The nav's own addresses the chrome links to at `at`, its sheet opened. */
+  async function links(
+    shell: ReactElement,
+    at: string,
+    press: (el: HTMLElement) => void
+  ): Promise<readonly string[]> {
+    show(shell, at);
+    const trigger = screen.queryByTestId(/-shell-menu-trigger$/);
+    if (trigger !== null) {
+      press(trigger);
+      const menu = await screen.findByTestId(/-shell-menu$/);
+      for (const title of menu.querySelectorAll<HTMLElement>('[aria-expanded="false"]')) {
+        press(title);
+        await waitFor(() => expect(title.getAttribute("aria-expanded")).toBe("true"));
+      }
+    }
+    const found = [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href") ?? "");
+    cleanup();
+    return found;
+  }
+
+  describe.each(shells)("%s", (_shell, shell) => {
+    describe.each(shapes)("%s", (_shape, nav) => {
+      it.each(gestures)("by %s, from any page", async (_gesture, press) => {
+        setViewportWidth(PHONE);
+        const pages = nav.flatMap((top) => sectionPages(top).map((page) => page.linkPath));
+        for (const start of ["/elsewhere", ...pages]) {
+          const reached = new Set<string>();
+          const queue = [start];
+          for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
+            for (const href of await links(shell(nav), at, press)) {
+              if (!pages.includes(href) || reached.has(href)) continue;
+              reached.add(href);
+              queue.push(href);
+            }
+          }
+          expect([...reached].sort(), `from ${start}`).toEqual([...pages].sort());
+        }
+      });
+    });
+  });
+});
 
 describe("dock chrome with no island to draw", () => {
   const dock = { phoneChrome: "dock", brand: <span>Acme</span> } as const;
