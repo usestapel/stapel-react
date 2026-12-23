@@ -14,7 +14,7 @@
  *  4. `useSite()` outside a provider says so — the alternative, a silent
  *     placeholder brand, is the failure that ships.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import { createStapelClient } from "../src/client.js";
@@ -87,6 +87,13 @@ function wrapperFor(client: ReturnType<typeof createStapelClient>) {
     );
   };
 }
+
+// An answer is remembered per origin and `<html>` keeps its brand; each test
+// is a first visit.
+afterEach(() => {
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-brand");
+});
 
 function BrandName(): ReactElement {
   const site = useSite();

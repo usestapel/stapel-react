@@ -60,9 +60,10 @@ export const THEME_ATTRIBUTE = "data-theme";
  * host flips, and a peer of the first: one picks the side, the other picks
  * the ramp, and both change the same live `--stapel-<role>` values.
  *
- * A multibrand host writes it at runtime once it knows which site it is
- * serving (`SiteProvider`), which is AFTER first paint — so anything that
- * caches a built theme has to treat it as live, not as a boot-time constant.
+ * A multibrand host writes it before first paint from what it already knows
+ * (`brandBootstrapScript`, `SiteProvider`'s first render) and again when
+ * `site/` answers — so anything that caches a built theme has to treat it as
+ * live, not as a boot-time constant.
  */
 export const BRAND_ATTRIBUTE = "data-brand";
 

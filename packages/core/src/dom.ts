@@ -38,6 +38,9 @@ export {
 export type { ThemeMode } from "./dom/themeMode.js";
 export { THEME_PREFERENCE_STORAGE_KEY, themeBootstrapScript } from "./dom/themeBootstrap.js";
 export type { ThemeBootstrapOptions, ThemeBootstrapPreference } from "./dom/themeBootstrap.js";
+export { brandBootstrapScript } from "./dom/brandBootstrap.js";
+export type { BrandBootstrapOptions } from "./dom/brandBootstrap.js";
+export { BRAND_META_NAME, SITE_MEMORY_STORAGE_KEY } from "./dom/brandStamp.js";
 export { MODAL_MEDIA_QUERY, useDialogSurface } from "./dom/dialogSurface.js";
 export type { DialogSurface } from "./dom/dialogSurface.js";
 export { lockPageScroll, pageScrollLockCount } from "./dom/pageScroll.js";

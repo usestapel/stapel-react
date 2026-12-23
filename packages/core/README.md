@@ -238,6 +238,7 @@ import {
 | `useElementWidth(ref, { thresholds })` | the one element-width measurement (`undefined` until measured, zero ignored) |
 | `visuallyHidden` | off screen, still in the accessibility tree |
 | `themeBootstrapScript(options)`, `THEME_PREFERENCE_STORAGE_KEY` | the pre-paint inline `<head>` script: stamps `data-theme`, dark classes and `color-scheme` from the stored preference before the first frame |
+| `brandBootstrapScript({ fallback, sites? }?)`, `BRAND_META_NAME`, `SITE_MEMORY_STORAGE_KEY` | the same for `data-brand`, for a build that serves several brands ([below](#several-brands-one-build)) |
 | `handleComposerKeyDown(event, { onSend, onChange, maxLength?, view? })`, `composerKeyAction(event, enterSends)`, `enterSends(view?)`, `breakLine(value, start, end, maxLength?)`, `isImeKey(event)`, `SOFT_KEYBOARD_THRESHOLD_PX` | the chat composer keymap (below) |
 
 None of it knows about a component library, and none of it except the
@@ -245,6 +246,52 @@ bootstrap (which resolves a stored `system` once) reads
 `prefers-color-scheme` — the attribute is the only signal that cannot disagree
 with the stylesheet. `@stapel/tokens-antd` re-exports these exact functions, so
 an antd skin and a hand-written chrome flip on the same notification.
+
+### Several brands, one build
+
+`GET site/` says which brand a host wears, and it answers after the first
+frame. Until then the brand comes from what the browser already holds, in this
+order:
+
+1. the server's stamp in the HTML;
+2. the remembered answer (`SiteProvider` keeps it per origin in
+   `localStorage`, only for a brand in `sites` that is not `fallback`'s; any
+   other answer drops it);
+3. the hostname, looked up in `sites`;
+4. `fallback`.
+
+**The stamp** is `<meta name="stapel-brand" content="<theme>">`, where
+`<theme>` is the token-set key `data-brand` takes. Ship it empty (empty means
+"not stamped") and let the server that knows the host fill it in, e.g. nginx:
+
+```nginx
+sub_filter '<meta name="stapel-brand" content="">'
+           '<meta name="stapel-brand" content="$brand_theme">';
+```
+
+A server that writes `<html data-brand="<theme>">` itself is read too, and so
+is an icon link it rewrites per host, when the `href` equals the `brand.logo`
+of an entry in `sites` other than the fallback's brand.
+
+Two readers apply that order. `<SiteProvider client fallback sites>` does it
+during its first render, so a host needs nothing else for its components to be
+built in the right colours. `brandBootstrapScript()` does it in `<head>`,
+before the bundle loads:
+
+```tsx
+import { brandBootstrapScript, themeBootstrapScript } from "@stapel/core/dom";
+
+const head = themeBootstrapScript() + brandBootstrapScript({ fallback, sites });
+```
+
+Put the script after the stamp and the icon link; it sees only the markup
+above it. It is deterministic for given options, so under a
+Content-Security-Policy hash it or pass a nonce to the script element, as for
+the theme script. Give both readers the same `fallback` and `sites`. `sites`
+is optional: without it a stamped host has the right colours on the first
+frame and `fallback`'s name and logo until `site/` answers, and nothing is
+remembered. A single-brand
+host needs neither the script nor the stamp.
 
 ### The composer keymap
 

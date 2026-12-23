@@ -3,6 +3,7 @@
  * The pre-paint bootstrap is a string run before any module. Run it the way
  * a browser would (indirect eval) and read what it stamped.
  */
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { THEME_PREFERENCE_STORAGE_KEY, themeBootstrapScript } from "../src/dom.js";
 
@@ -72,5 +73,10 @@ describe("themeBootstrapScript", () => {
 
   it("is deterministic, so a CSP hash holds", () => {
     expect(themeBootstrapScript({ brand: "a" })).toBe(themeBootstrapScript({ brand: "a" }));
+  });
+
+  it("keeps the output hosts have CSP-hashed", () => {
+    const hash = createHash("sha256").update(themeBootstrapScript()).digest("base64");
+    expect(hash).toBe("E51ZWujM67uf8k8+TBB9lrMMSD/cNXsLyU4V0BclSUg=");
   });
 });
