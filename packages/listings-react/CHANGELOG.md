@@ -1,5 +1,11 @@
 # @stapel/listings-react
 
+## 0.43.2
+
+### Patch Changes
+
+- Editing a published listing no longer opens blank: each empty draft-twin field shows its published value, unless the composer recorded in `draft_meta.composer_cleared_fields` that it was cleared. Save and publish are blocked until the listing has reached the form, and stay blocked if it could not be read (only a 404 on `/draft/` falls back to the published half). An upload queue that never held a photo no longer deletes the listing's photos — start it with them (README, "Editing a listing"). `useSaveDraft` writes its response into the draft read's cache, so a reopen in the same session sees the last save. The listing gallery draws the chosen photo, and the lightbox answers its keys as soon as it opens.
+
 ## 0.43.1
 
 ### Patch Changes
