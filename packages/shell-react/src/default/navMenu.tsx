@@ -14,7 +14,7 @@
  * (`../headless/navModel.js`). This module is a renderer.
  */
 import { useMemo } from "react";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { Badge, ConfigProvider, Menu, Typography, theme } from "antd";
 import type { MenuProps } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -22,7 +22,7 @@ import { useT } from "@stapel/core";
 import type { TranslateFn } from "@stapel/core";
 import { radii, spacing } from "@stapel/tokens-antd";
 import { LockGlyph, resolveNavIcon } from "../headless/icons.js";
-import { findActive, flatten, openNavGate } from "../headless/navModel.js";
+import { activeSection, findActive, flatten, openNavGate, sectionPages } from "../headless/navModel.js";
 import type { NavBadges, NavGate } from "../headless/navModel.js";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
@@ -139,6 +139,15 @@ function badgedLabel(text: string, count: number, t: TranslateFn): ReactNode {
   );
 }
 
+/** Marks the row for a section's own page. A submenu's title only opens the
+ * submenu, so the page needs a row — and a key — of its own. */
+const OWN_PAGE_SUFFIX = "::own-page";
+
+/** The nav entry id behind a menu key. */
+function entryIdOf(key: string): string {
+  return key.endsWith(OWN_PAGE_SUFFIX) ? key.slice(0, -OWN_PAGE_SUFFIX.length) : key;
+}
+
 export function toMenuItems(
   nav: readonly ResolvedNavEntry[],
   t: TranslateFn,
@@ -151,10 +160,10 @@ export function toMenuItems(
     /** `false` for a child of an already-blocked section: the reason is
      * stated once, on the section it belongs to. Repeating it on every screen
      * inside turns one sentence into a wall. */
-    statesReason = true
+    statesReason = true,
+    text = t(entry.labelKey)
   ): NonNullable<MenuProps["items"]>[number] => {
     const availability = gate(entry);
-    const text = t(entry.labelKey);
     if (!availability.available) {
       const reason = t(availability.block.code, availability.block.params);
       return statesReason
@@ -193,7 +202,14 @@ export function toMenuItems(
           // is precisely when a mark on the section is the only thing that
           // says to open it.
           label: badgedLabel(text, countOf(entry), t),
-          children: entry.children.map((child) => one(child)),
+          children: sectionPages(entry).map((page) =>
+            page === entry
+              ? {
+                  ...one(page, true, t(SHELL_I18N_KEYS.sectionOverview)),
+                  key: entry.id + OWN_PAGE_SUFFIX,
+                }
+              : one(page)
+          ),
         };
       }
       // A closed section is a GROUP, not a collapsed submenu: there is nothing
@@ -212,12 +228,20 @@ export function toMenuItems(
   });
 }
 
+/** What opens a section drawn as a popup — antd's `triggerSubMenuAction`. */
+export type SubmenuTrigger = "hover" | "click";
+
 export interface NavMenuProps {
   readonly nav: readonly ResolvedNavEntry[];
   readonly onNavigate?: () => void;
   /** antd layout mode. `"inline"` (the default) is the vertical Sider/Drawer
    * menu; `"horizontal"` is the public shell's top bar. */
   readonly mode?: "inline" | "horizontal";
+  /** The menu sits in a collapsed `Sider`: its sections are popups. */
+  readonly collapsed?: boolean;
+  /** Default `"hover"`, antd's own: touch and the keyboard open a section
+   * either way. */
+  readonly submenuTrigger?: SubmenuTrigger;
   /**
    * Per-entry availability. Default: everything is open.
    *
@@ -289,13 +313,18 @@ export function NavMenu(props: NavMenuProps): ReactElement {
   );
 
   const active = findActive(nav, location.pathname);
-  const selectedKeys = active ? [active.id] : [];
-  const openKeys = nav
-    .filter((entry) => entry.children?.some((c) => c.id === active?.id))
-    .map((e) => e.id);
+  const section = activeSection(nav, location.pathname);
+  const onOwnPage =
+    section !== undefined && section === active && sectionPages(section)[0] === active;
+  const selectedKeys =
+    active === undefined ? [] : [onOwnPage ? active.id + OWN_PAGE_SUFFIX : active.id];
+  // Inline only: anywhere else an "open" section is a popup over the page the
+  // person has just landed on.
+  const popups = props.mode === "horizontal" || props.collapsed === true;
+  const openKeys = section === undefined || popups ? [] : [section.id];
 
   const handleClick: MenuProps["onClick"] = ({ key }) => {
-    const entry = flat.find((e) => e.id === key);
+    const entry = flat.find((e) => e.id === entryIdOf(key));
     // A blocked entry is `disabled` in the item list, so antd never routes a
     // click here — the guard is belt-and-braces for a host that builds its
     // own items from `toMenuItems`.
@@ -304,14 +333,38 @@ export function NavMenu(props: NavMenuProps): ReactElement {
     onNavigate?.();
   };
 
+  // antd opens a section on Enter and the arrows but not on Space, which a
+  // menu button owes the keyboard too. Handing it over as Enter keeps one
+  // path for opening AND for moving focus into the section.
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== " " || !(event.target instanceof HTMLElement)) return;
+    if (event.target.getAttribute("aria-haspopup") !== "true") return;
+    event.preventDefault();
+    event.target.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "Enter",
+        keyCode: 13,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  };
+
   return (
     <ConfigProvider theme={menuTheme}>
       <Menu
+        // `defaultOpenKeys` is read once, so a rail that gains its labels
+        // starts over with the current section unfolded.
+        key={popups ? "popups" : "inline"}
         mode={props.mode ?? "inline"}
         items={items}
         selectedKeys={selectedKeys}
         defaultOpenKeys={openKeys}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        {...(props.submenuTrigger === undefined
+          ? {}
+          : { triggerSubMenuAction: props.submenuTrigger })}
         {...(props.style === undefined ? {} : { style: props.style })}
         data-testid={props.testId ?? "app-shell-menu"}
         data-analytics="none"

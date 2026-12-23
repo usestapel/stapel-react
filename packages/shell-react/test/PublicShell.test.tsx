@@ -192,7 +192,7 @@ describe("<PublicShell/> — the sign-in CTA is never absent", () => {
 
     await waitFor(() => expect(screen.getByTestId("public-shell-sign-in")).toBeDefined());
     const cta = screen.getByTestId("public-shell-sign-in");
-    expect(cta.getAttribute("href")).toBe("/login");
+    expect(cta.getAttribute("href")).toBe("/login?next=%2Fs");
     expect(screen.getByText("Sign in")).toBeDefined();
   });
 

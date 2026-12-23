@@ -32,8 +32,8 @@ project's live override file) — see the module doc in
 }
 ```
 
-Four fields, and they are the four a **container** legitimately re-decides:
-`menuVisible`, `order`, and — since 0.11 — `surface` and `requiresAuth`. A
+Five fields, and they are the five a **container** legitimately re-decides:
+`menuVisible`, `order`, `surface`, `requiresAuth` and `ownPage` (below). A
 module declares who its screen is for in the abstract; the container knows
 what it actually mounted around that screen. A classified storefront puts
 Favourites and Messages in its phone dock for an anonymous visitor because it
@@ -47,6 +47,16 @@ overriding one alone is, for that case, a setting that does nothing: a
 session gate. An override cannot exempt an entry from the gates; it can only
 restate what the entry **is**, and the restatement travels to the resolved
 entry, so the menu row and the route a host mounts from the same tree agree.
+
+`ownPage` is about a **section** (a top-level entry with submenu children).
+`false` says nothing is mounted at the section's own address: menus add no row
+for it, and its dock tab opens the first child. The
+`admin.root` section `resolveNav` adds when no package declares one is marked
+`false` already; a project that mounts a page at `/admin` says so:
+
+```jsonc
+{ "overrides": { "admin.root": { "ownPage": true } } }
+```
 
 ### `resolvePublicNav` / `resolveMemberNav` — the audience in the name
 
@@ -83,10 +93,12 @@ const model = useShellNav(nav, { staff, badges }); // the router's location
 const chrome = useShellChrome();                   // wide arm + phone sheet
 useRouteScrollReset(true);
 
-model.items;    // [{ id, path, labelKey, shortLabelKey, icon, active, open,
+model.items;    // [{ id, path, landingPath, labelKey, shortLabelKey, icon, active, open,
                 //    availability, badge, inheritsBlock, children, entry }]
 model.activeId; // the entry the location is on (children win over a parent)
-model.dock;     // the first ≤5 top-level items, [] when a dock would not render
+model.openIds;  // the section the location is in, on its own page or a child's
+model.dock;     // the first ≤5 top-level items, [] when a dock would not render;
+                // link a tab to `landingPath`: a section may have no page of its own
 ```
 
 | Export | What |
@@ -94,6 +106,7 @@ model.dock;     // the first ≤5 top-level items, [] when a dock would not rend
 | `buildNavModel(nav, pathname, { staff, gate, badges, dockMax })` | the pure model (no router) |
 | `useShellNav(nav, options)` | the model for react-router's location |
 | `findActive`, `matchesLocation`, `flatten` | selection rules `/default` uses |
+| `activeSection(nav, pathname)`, `sectionPages(entry)`, `landingEntry(entry)`, `holdsActive(entry, active)` | the section the location is in; its pages, own page first; where a dock tab points; is a tab lit |
 | `staffNavGate(nav, staff)`, `openNavGate`, `NavGate`, `NavBadges` | the admin section listed and switched off, with its reason, for non-staff |
 | `dockEntries`, `dockRenders`, `DOCK_MAX_DESTINATIONS`, `DOCK_MIN_DESTINATIONS` | the phone dock's cut |
 | `useShellChrome(chromeFrom?)` | `{ wide, sheetOpen, openSheet, closeSheet, toggleSheet }`; the sheet closes on navigation and when the chrome widens |
@@ -160,7 +173,7 @@ the nav `Menu`, `toAntdThemeConfig`, `useBreakpoint`) and no geometry:
 |---|---|---|
 | Nav chrome | `Layout.Sider`, labelled (≥1200) or a glyph rail (≥`chromeFrom`) / `Drawer` (below it) | top bar + browse bar (≥`chromeFrom`) / `Drawer` or dock (below it — `phoneChrome`) |
 | Where the arm changes | `chromeFrom` — default `breakpoints.tablet` (**768**), a width a host can name | same |
-| Slots | `logo`, `headerExtra` | `brand`, `searchSlot`, `categorySlot`, `accountSlot`, `footer` |
+| Slots | `logo`, `headerExtra` | `brand`, `searchSlot`, `categorySlot`, `accountSlot`, `sectionNav`, `footer` |
 | Sign-in | host's business | **default CTA when `accountSlot` is omitted** |
 | Content width | full width of the content column | `contentMaxWidth` (default **1280**, centred; `false` = edge to edge) |
 
@@ -170,13 +183,43 @@ Three properties it is tested against rather than trusted on:
    collapses into a `Drawer` — or, with `phoneChrome="dock"`, into the bottom
    dock; the header's search box stays either way.
 2. **`accountSlot` is a CTA, never emptiness.** Omit it and a sign-in link to
-   `auth.login`'s own route (`/login`) renders anyway. A hidden control
+   `auth.login`'s own route (`/login`, see `signIn`) renders anyway. A hidden control
    teaches nothing: the missing sign-in button on a public storefront is not
    "clean", it is a dead end for the one person the page exists to convert.
 3. **It reads no session.** The mandate belongs to the container
    (`@stapel/core`'s `MandateProvider` + `matchMandate`), which is also what
    picks `resolvePublicNav` vs `resolveMemberNav`. A shell that read it too
    would be a second home for the access rule.
+
+### `signIn` — where the default sign-in button leads
+
+The default is `/login?next=<current path, query and hash>`, with the router's
+basename, so a visitor who signs in returns to the page they left
+(`@stapel/auth-react`'s panel follows a same-origin `next`). On `/login` and the
+pages under it nothing is added; a `next` already in the address is kept if it
+resolves to a path of this origin. `next` includes the router's basename, because
+it is meant for a full-page navigation; a host that feeds it to `navigate()` must
+strip the basename first.
+
+```tsx
+// `href` is used as written; `onSignIn` is for a host that opens a modal.
+const byAddress = <PublicShell nav={nav} signIn={{ href: "/enter" }} />;
+const byModal = <PublicShell nav={nav} signIn={{ onSignIn: openSignInModal }} />;
+```
+
+The shape is `@stapel/core`'s `SignInCta`, as in every pair with a sign-in door.
+`accountSlot` replaces the whole control, and `signIn` is then ignored.
+
+### Sections — a top-level entry with children
+
+A section of the top menu, or of `<AppShell/>`'s glyph rail, opens on hover,
+touch, Enter, Space and the arrow keys. `submenuTrigger="click"` on either chrome
+turns hover off. It never opens by itself on load.
+
+In every menu of both chromes the first row inside a section is the section's own
+page, labelled `shell.section.overview` ("Overview"), because the section's title
+only opens the section. There is no such row when a child is mounted at the same
+address, or when the section has no page (`ownPage: false`, above).
 
 ### `contentMaxWidth`
 
@@ -206,13 +249,31 @@ Below the desktop breakpoint only; desktop is untouched either way.
 |---|---|---|
 | Header | two lines — hamburger + brand + account, then search | **one sticky row** — search stretched, account at its end |
 | Brand | drawn | not drawn (identity lives in the dock) |
-| Nav | hamburger → `Drawer` (menu + categories) + dock | **dock only** |
+| Nav | hamburger → `Drawer` (menu + categories) + dock | **dock** (the first five top-level entries), plus the active section's pages above the content |
 | Footer | drawn | drawn |
 
-`"drawer"` is byte-identical to every release before the prop existed. `"dock"`
-is the reference phone chrome for a classified storefront: the search field is
+`"dock"` is the reference phone chrome for a classified storefront: the search field is
 what a phone header is for, and the destinations a hamburger hid are already
 under the thumb.
+
+**Known limit: five tabs.** The dock holds five destinations and this chrome has
+no other menu, so a sixth top-level entry has no link on a phone. Order the nav so
+that the first five are the ones that matter, or use `"drawer"`.
+
+**One entry, no dock.** `<NavDock/>` draws nothing for a single top-level entry,
+and then `"dock"` falls back to the `"drawer"` column: the burger and the brand
+are the navigation. An empty nav keeps the dock column, so a host that passes `[]`
+while its session loads does not change the header's shape. `dock={false}` keeps it
+too: a host that switched the island off owns that edge.
+
+**`sectionNav`.** The dock holds top-level destinations and there is no sheet, so
+on a section (`Settings` with `Security` and `Contacts` under it) the shell draws
+one row of links above the page: "Overview" for the section's own page, then its
+children, `aria-current="page"` on the current one. The row never wraps; it scrolls
+inside itself and fades at an edge with more behind it. It is 48px high with a 12px
+gap below, and pushes the page down by that much. If the section's own page already
+lists its sub-pages, turn the row off with `sectionNav={false}`;
+`sectionNav={<MyTabs />}` is drawn in its place, on the same pages.
 
 One thing `"dock"` gives up, stated rather than discovered: the phone theme
 switch lives in the foot of the nav sheet, so removing the sheet removes it.

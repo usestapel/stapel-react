@@ -98,6 +98,7 @@ const demoBundleEn: Record<string, string> = {
   "demo.tag.new": "New",
   "profiles.nav.settings": "Settings",
   "auth.nav.security": "Security",
+  "profiles.nav.contacts": "Contacts",
   "notifications.nav.feed": "Notifications",
   "search.nav.results": "Search",
   "listings.nav.compose": "Post an ad",
@@ -259,6 +260,49 @@ export const DOCK_NAV: readonly ResolvedNavEntry[] = resolveNav([
       route: { path: "/settings" },
       requiresAuth: false,
       order: 50,
+    }),
+  ]),
+]);
+
+/** The dock's tree when a guest has one public screen: too few for a dock. */
+export const GUEST_NAV: readonly ResolvedNavEntry[] = DOCK_NAV.slice(0, 1);
+
+/** The docked tree with pages under Settings, which the dock cannot hold. */
+export const SECTION_NAV: readonly ResolvedNavEntry[] = resolveNav([
+  manifest("@stapel/search", [
+    entry({
+      id: "search.results",
+      labelKey: "search.nav.results",
+      icon: "SearchOutlined",
+      route: { path: "/s" },
+      order: 10,
+    }),
+  ]),
+  manifest("@stapel/profiles", [
+    entry({
+      id: "profiles.settings",
+      labelKey: "profiles.nav.settings",
+      icon: "SettingOutlined",
+      route: { path: "/settings" },
+      order: 20,
+    }),
+    entry({
+      id: "profiles.contacts",
+      labelKey: "profiles.nav.contacts",
+      icon: "UserOutlined",
+      route: { path: "/settings/contacts" },
+      placement: { level: "submenu", parentId: "profiles.settings" },
+      order: 20,
+    }),
+  ]),
+  manifest("@stapel/auth", [
+    entry({
+      id: "auth.security",
+      labelKey: "auth.nav.security",
+      icon: "SafetyCertificateOutlined",
+      route: { path: "/settings/security" },
+      placement: { level: "submenu", parentId: "profiles.settings" },
+      order: 10,
     }),
   ]),
 ]);

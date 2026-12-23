@@ -20,6 +20,7 @@ export const shellI18nBundleRu: I18nDictionary = {
   "shell.nav.admin_staff_only": "Для сотрудников, которые управляют продуктом",
   "shell.dock.label": "Основные разделы",
   "shell.dock.unread": "непрочитано: {count}",
+  "shell.section.overview": "Обзор",
   "shell.public.sign_in": "Войти",
   "shell.public.home": "На главную",
   "shell.legal.privacy": "Конфиденциальность",

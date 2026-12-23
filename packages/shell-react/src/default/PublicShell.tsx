@@ -54,18 +54,21 @@
  * }>…public routes…</Route>
  * ```
  */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Button, Drawer, Flex, Layout, theme } from "antd";
-import { Link, Outlet } from "react-router";
+import { Link, Outlet, useHref, useLocation } from "react-router";
 import { SkinTheme } from "@stapel/tokens-antd/skin";
 import type { ThemeMode } from "@stapel/tokens-antd";
 import { useOptionalSite, useT } from "@stapel/core";
-import type { ShellSlotId } from "@stapel/core";
+import type { ShellSlotId, SignInCta as SignInDoor, SignInCtaProp } from "@stapel/core";
 import { cssVar, spacing } from "@stapel/tokens-antd";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { NavMenu } from "./navMenu.js";
+import type { SubmenuTrigger } from "./navMenu.js";
 import { NavDock, DOCK_CLEARANCE, dockRenders } from "./NavDock.js";
+import { SectionNav } from "./SectionNav.js";
+import { activeSection, findActive, sectionPages } from "../headless/navModel.js";
 import { useRouteScrollReset } from "../headless/routeScroll.js";
 import { DEFAULT_CHROME_FROM, useWiderThan } from "../headless/chromeWidth.js";
 
@@ -83,7 +86,7 @@ import { SHELL_I18N_KEYS } from "../i18n/keys.js";
  * route (`@stapel/auth-react`'s nav manifest: `{ id: "auth.login",
  * route: { path: "/login" }, requiresAuth: false }`) — the fleet's one
  * sign-in address, not a guess. A host that mounts sign-in elsewhere passes
- * `accountSlot` and this constant never runs.
+ * `signIn` (the door) or `accountSlot` (the whole control).
  */
 const SIGN_IN_PATH = "/login";
 
@@ -472,7 +475,10 @@ function offRootMargin(on: number, off: number): string {
 
 const DRAWER_WIDTH = "min(20rem, 86vw)";
 
-export interface PublicShellProps {
+/** Is the row of a section's pages drawn when a host says nothing? */
+const SECTION_NAV_DEFAULT: boolean = true;
+
+export interface PublicShellProps extends SignInCtaProp {
   /** Already-resolved nav — the output of `resolvePublicNav` /
    * `resolveMemberNav` (or `resolveNav` with an explicit `audience`).
    * `PublicShell` renders it as-is; it never resolves nav itself, and it
@@ -505,6 +511,14 @@ export interface PublicShellProps {
   /** The sign-in CTA, or a signed-in person's account menu. Omitted, a
    * sign-in link renders anyway — see rule 2 in this module's header. */
   readonly accountSlot?: ReactNode;
+  /**
+   * The door behind the DEFAULT sign-in control: an `href`, used exactly as
+   * written, or an `onSignIn` for a host that opens a modal. Omitted, it is
+   * `/login?next=<the current address>`, so signing in returns a visitor to
+   * the page they left; on the sign-in pages themselves no `next` is added.
+   * Ignored when `accountSlot` fills the control.
+   */
+  readonly signIn?: SignInDoor;
   /** The footer's content. Omitted below a `<SiteProvider>` whose brand
    * carries `legal`, `<SiteLegalFooter/>` states the operating company, the
    * support mailbox and the privacy/terms links of THIS host. */
@@ -574,9 +588,8 @@ export interface PublicShellProps {
    * {@link PublicShellProps.chromeFrom}. The wide shell is untouched either
    * way — this prop has no effect there at all.
    *
-   *  - `"drawer"` (default, and byte-identical to every release before this
-   *    prop existed): a hamburger opens the nav sheet, and the header takes a
-   *    second line for the search field.
+   *  - `"drawer"` (default): a hamburger opens the nav sheet, and the header
+   *    takes a second line for the search field.
    *  - `"dock"`: no hamburger, no sheet, no second header line. The header is
    *    ONE sticky row — the search field, stretched, and the account control
    *    at its end — and the `<NavDock/>` under the thumb is the whole
@@ -594,6 +607,12 @@ export interface PublicShellProps {
    * statement: a host that switched the island off has said its own chrome
    * owns the bottom edge, and it owns what is in it.
    *
+   * A nav with exactly one top-level entry (a guest with one public screen)
+   * draws no dock and gets the `"drawer"` chrome instead: with no island, the
+   * burger and the brand are the navigation. An EMPTY nav keeps the dock
+   * chrome — it has no destination to lose, and it is what a host passes
+   * while the session loads.
+   *
    * ── What `"dock"` gives up, stated rather than discovered ─────────────────
    *
    * The phone's theme switch lives in the foot of the nav sheet, so removing
@@ -606,6 +625,24 @@ export interface PublicShellProps {
    * control on the one row a storefront's search field lives on.
    */
   readonly phoneChrome?: "drawer" | "dock";
+  /**
+   * The active section's pages above the content, in `phoneChrome="dock"` on
+   * a phone — the only place that chrome can offer a submenu entry, since the
+   * dock holds top-level destinations and there is no sheet.
+   *
+   * Default ({@link SECTION_NAV_DEFAULT}): one row of links, the section's
+   * own page first. `false` for a host whose own page already lists its
+   * sub-pages; a node is drawn in
+   * its place (`activeSection` and `sectionPages` from `/headless` say what
+   * to put in it). Never drawn for an entry with no children, nor with
+   * `dock={false}`.
+   */
+  readonly sectionNav?: ReactNode;
+  /**
+   * What opens a section of the wide chrome's top menu: `"hover"` (default)
+   * or `"click"` only. Touch and the keyboard open one either way.
+   */
+  readonly submenuTrigger?: SubmenuTrigger;
   /**
    * Does the header STAY at the top of the window while the page scrolls?
    *
@@ -867,12 +904,64 @@ function withSlots(props: PublicShellProps): PublicShellProps {
   };
 }
 
+/**
+ * A return path of this origin, or `null`.
+ *
+ * The path is resolved before it is checked, and what was checked is what is
+ * returned: a browser drops tabs and newlines from an address and reads a
+ * backslash as a slash, so the raw text and the address it opens can differ.
+ */
+function returnPath(raw: string | null): string | null {
+  if (raw === null) return null;
+  // Off the browser any origin will do: a relative path resolves the same.
+  const origin = typeof window === "undefined" ? "http://localhost" : window.location.origin;
+  try {
+    const url = new URL(raw, origin);
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    return url.origin === origin && !path.startsWith("//") ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `/login` with the way back in `next`.
+ *
+ * `useHref` rather than the bare location: `next` is followed as a document
+ * address, so it has to carry the router's basename. On the sign-in pages a
+ * `next` already in the address is kept and none is made up.
+ */
+function useSignInHref(): string {
+  const location = useLocation();
+  const here = useHref(location);
+  const signingIn = `${location.pathname}/`.startsWith(`${SIGN_IN_PATH}/`);
+  const next = returnPath(
+    signingIn ? new URLSearchParams(location.search).get("next") : here
+  );
+  return next === null ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`;
+}
+
 /** The default `accountSlot`: the entry point that must never be absent. */
-function SignInCta(): ReactElement {
+function SignInCta(props: SignInCtaProp): ReactElement {
   const t = useT();
+  const fallback = useSignInHref();
+  const label = t(SHELL_I18N_KEYS.publicSignIn);
+  if (props.signIn?.onSignIn !== undefined) {
+    return (
+      <Button
+        type="primary"
+        onClick={props.signIn.onSignIn}
+        data-testid="public-shell-sign-in"
+        data-analytics="none"
+        data-analytics-reason="the host's own sign-in door — it tracks what it opens"
+      >
+        {label}
+      </Button>
+    );
+  }
   return (
-    <Link to={SIGN_IN_PATH} data-testid="public-shell-sign-in">
-      <Button type="primary">{t(SHELL_I18N_KEYS.publicSignIn)}</Button>
+    <Link to={props.signIn?.href ?? fallback} data-testid="public-shell-sign-in">
+      <Button type="primary">{label}</Button>
     </Link>
   );
 }
@@ -912,7 +1001,16 @@ function PublicChrome(props: PublicShellProps): ReactElement {
   // The decluttered phone chrome, and ONLY below the desktop breakpoint: the
   // prop describes a phone, and a desktop that changed shape because of it
   // would be this component quietly growing a second layout axis.
-  const dockChrome = !wide && props.phoneChrome === "dock";
+  //
+  // And not when there are destinations and no island to hold them: the dock
+  // chrome would then have no navigation in it at all. An empty nav is not
+  // that case (a host passes one while its session loads, and the header must
+  // not change shape under a reader for it), nor is `dock={false}`, the host
+  // saying it owns the bottom edge.
+  const stranded =
+    props.dock !== false && props.nav.length > 0 && !dockRenders(props.nav);
+  const phoneChrome = props.phoneChrome === "dock" && !stranded ? "dock" : "drawer";
+  const dockChrome = !wide && phoneChrome === "dock";
 
   /*
    * ── Is the header pinned? ─────────────────────────────────────────────────
@@ -1057,6 +1155,9 @@ function PublicChrome(props: PublicShellProps): ReactElement {
         mode={wide ? "horizontal" : "inline"}
         testId="public-shell-menu"
         {...(props.navBadges !== undefined ? { badges: props.navBadges } : {})}
+        {...(props.submenuTrigger !== undefined
+          ? { submenuTrigger: props.submenuTrigger }
+          : {})}
         style={{ borderInlineEnd: "none", background: "transparent" }}
         {...(wide ? {} : { onNavigate: () => setDrawerOpen(false) })}
       />
@@ -1105,7 +1206,11 @@ function PublicChrome(props: PublicShellProps): ReactElement {
    */
   const brandLogo = site?.brand?.logo;
   const homeNode =
-    dockChrome && props.home !== false ? (
+    !wide &&
+    props.phoneChrome === "dock" &&
+    // The dock chrome, or its fallback with no wordmark to lead home.
+    (dockChrome || brandContent === undefined) &&
+    props.home !== false ? (
       <Link
         to="/"
         aria-label={t(SHELL_I18N_KEYS.publicHome)}
@@ -1171,7 +1276,9 @@ function PublicChrome(props: PublicShellProps): ReactElement {
       }}
       data-testid="public-shell-account"
     >
-      {props.accountSlot ?? <SignInCta />}
+      {props.accountSlot ?? (
+        <SignInCta {...(props.signIn !== undefined ? { signIn: props.signIn } : {})} />
+      )}
       {wide && themeControl && (
         <div data-testid="public-shell-theme">
           <ShellThemeControl />
@@ -1179,6 +1286,23 @@ function PublicChrome(props: PublicShellProps): ReactElement {
       )}
     </div>
   );
+
+  const { pathname } = useLocation();
+  const section = dockChrome && showDock ? activeSection(props.nav, pathname) : undefined;
+  const sectionSlot = props.sectionNav === undefined ? SECTION_NAV_DEFAULT : props.sectionNav;
+  let sectionNav: ReactNode = null;
+  if (section !== undefined && sectionPages(section).length > 1) {
+    sectionNav =
+      sectionSlot === true ? (
+        <SectionNav
+          section={section}
+          activeId={findActive(props.nav, pathname)?.id}
+          {...(props.navBadges !== undefined ? { badges: props.navBadges } : {})}
+        />
+      ) : (
+        sectionSlot
+      );
+  }
 
   const menuTrigger =
     !wide && !dockChrome && hasBrowse ? (
@@ -1213,11 +1337,11 @@ function PublicChrome(props: PublicShellProps): ReactElement {
        * not scroll.
        */
       className={PUBLIC_SHELL_CLASS}
-      /* The chrome as DECLARED, so the sheet's media query can decide where it
-         applies. (The header below carries the same attribute resolved for the
-         width actually being drawn — the two answers agree wherever both are
-         defined.) */
-      data-phone-chrome={props.phoneChrome ?? "drawer"}
+      /* The phone chrome whatever the width, so the sheet's media query can
+         decide where it applies. (The header below carries the same attribute
+         resolved for the width actually being drawn — the two answers agree
+         wherever both are defined.) */
+      data-phone-chrome={phoneChrome}
       style={{
         minHeight: "100vh",
         boxSizing: "border-box",
@@ -1299,26 +1423,28 @@ function PublicChrome(props: PublicShellProps): ReactElement {
           borderBottom: `1px solid ${token.colorSplit}`,
         }}
       >
-        {wide || dockChrome ? (
-          <>
-            {brandNode}
-            {homeNode}
-            {searchNode}
-            {/* Pushed to the trailing edge whether or not a search slot
-                claimed the middle — the CTA's position must not depend on
-                which other slots the host happened to fill. */}
-            {accountNode}
-          </>
-        ) : (
-          <>
-            <Flex align="center" gap={spacing[3]}>
-              {menuTrigger}
-              {brandNode}
-              {accountNode}
-            </Flex>
-            {searchNode}
-          </>
-        )}
+        {/* KEYED, and one list per arm: the search field keeps its place among
+            the header's children when the arm changes, so a nav that resolves
+            or a rotated phone does not remount it under a person typing. */}
+        {wide || dockChrome
+          ? [
+              <Fragment key="brand">{brandNode}</Fragment>,
+              <Fragment key="home">{homeNode}</Fragment>,
+              <Fragment key="search">{searchNode}</Fragment>,
+              // Pushed to the trailing edge whether or not a search slot
+              // claimed the middle — the CTA's position must not depend on
+              // which other slots the host happened to fill.
+              <Fragment key="account">{accountNode}</Fragment>,
+            ]
+          : [
+              <Flex key="row" align="center" gap={spacing[3]}>
+                {menuTrigger}
+                {brandNode}
+                {homeNode}
+                {accountNode}
+              </Flex>,
+              <Fragment key="search">{searchNode}</Fragment>,
+            ]}
       </Layout.Header>
 
       {/* THE SCROLLED CHIP ROW — below the header and never inside it, so the
@@ -1475,6 +1601,7 @@ function PublicChrome(props: PublicShellProps): ReactElement {
           }}
           data-testid="public-shell-content"
         >
+          {sectionNav}
           <Outlet />
         </div>
       </Layout.Content>

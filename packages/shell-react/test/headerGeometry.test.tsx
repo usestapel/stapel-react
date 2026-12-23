@@ -53,6 +53,21 @@ function setViewportWidth(width: number): void {
   window.dispatchEvent(new Event("resize"));
 }
 
+/** Two destinations: the fewest a dock draws, and the dock chrome needs one. */
+const DOCK_NAV: PublicShellProps["nav"] = ["/s", "/chat"].map((path, order) => ({
+  id: path,
+  labelKey: path,
+  icon: "SearchOutlined",
+  route: { path },
+  linkPath: path,
+  index: false,
+  component: { export: "Screen", subpath: "default" },
+  requiresAuth: false,
+  surface: "public",
+  order,
+  menuVisible: true,
+}));
+
 const PHONE = 390;
 const DESKTOP = 1440;
 
@@ -88,7 +103,7 @@ describe("the header height is the shell's to publish", () => {
     );
     cleanup();
     setViewportWidth(PHONE);
-    render(wrap({ phoneChrome: "dock" }));
+    render(wrap({ nav: DOCK_NAV, phoneChrome: "dock" }));
     expect(screen.getByTestId("public-shell-header").style.height).toBe(
       `${String(HEADER_HEIGHT_PHONE)}px`
     );
@@ -139,7 +154,7 @@ describe("the header height is the shell's to publish", () => {
       `.${PUBLIC_SHELL_CLASS}:where([data-phone-chrome="dock"])`
     );
     setViewportWidth(PHONE);
-    render(wrap({ phoneChrome: "dock" }));
+    render(wrap({ nav: DOCK_NAV, phoneChrome: "dock" }));
     expect(screen.getByTestId("public-shell").dataset["phoneChrome"]).toBe("dock");
     cleanup();
     render(wrap());
@@ -240,7 +255,7 @@ describe("D449 — which rung wins is decided by order, not by an attribute", ()
       [DESKTOP, "drawer"],
     ] as const) {
       setViewportWidth(width);
-      render(wrap({ phoneChrome: chrome }));
+      render(wrap({ nav: DOCK_NAV, phoneChrome: chrome }));
       const root = screen.getByTestId("public-shell");
       expect(root.classList.contains(PUBLIC_SHELL_CLASS)).toBe(true);
       expect(root.dataset["phoneChrome"]).toBe(chrome);
@@ -272,7 +287,7 @@ describe("headerSticky", () => {
     expect(screen.getByTestId("public-shell-header").style.top).toBe("0px");
     cleanup();
     setViewportWidth(PHONE);
-    render(wrap({ phoneChrome: "dock" }));
+    render(wrap({ nav: DOCK_NAV, phoneChrome: "dock" }));
     expect(headerPosition()).toBe("sticky");
     cleanup();
     render(wrap());

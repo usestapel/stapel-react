@@ -37,6 +37,7 @@ import type { ShellSlotId } from "@stapel/core";
 import { breakpoints, spacing } from "@stapel/tokens-antd";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { NavMenu } from "./navMenu.js";
+import type { SubmenuTrigger } from "./navMenu.js";
 import { CloseGlyph, MenuGlyph } from "../headless/icons.js";
 import { useRouteScrollReset } from "../headless/routeScroll.js";
 import { DEFAULT_CHROME_FROM, useWiderThan } from "../headless/chromeWidth.js";
@@ -150,6 +151,12 @@ export interface AppShellProps {
    * cannot say names it once, here.
    */
   readonly chromeFrom?: number;
+  /**
+   * What opens a section of the glyph rail, where sections are popups:
+   * `"hover"` (default) or `"click"` only. Touch and the keyboard open one
+   * either way, and a labelled rail or the sheet always unfolds on a click.
+   */
+  readonly submenuTrigger?: SubmenuTrigger;
   /**
    * The theme switch (`<ShellThemeControl/>`), ON by default — at the foot of
    * the `Sider` on a desktop, at the foot of the nav sheet on a phone. Since
@@ -319,8 +326,8 @@ function AppChrome(props: AppShellProps): ReactElement {
             theme={mode}
             /* THE TABLET ARM. `collapsed` is antd's own icon rail, and antd's
                `Menu` reads the collapse out of `Layout.Sider`'s context, so
-               `NavMenu` needs to know nothing about the width it is drawn at
-               — which is the point: one nav renderer, three geometries. */
+               one nav renderer draws three geometries; `NavMenu` is told only
+               so that it does not open a popup on load. */
             collapsed={!labels}
             collapsedWidth={RAIL_COLLAPSED_WIDTH}
             data-rail={labels ? "labels" : "glyphs"}
@@ -344,6 +351,10 @@ function AppChrome(props: AppShellProps): ReactElement {
               <NavMenu
                 nav={props.nav}
                 gate={gate}
+                collapsed={!labels}
+                {...(props.submenuTrigger !== undefined
+                  ? { submenuTrigger: props.submenuTrigger }
+                  : {})}
                 {...(props.navBadges !== undefined ? { badges: props.navBadges } : {})}
                 style={{ borderInlineEnd: "none", paddingBlockStart: spacing[2] }}
               />

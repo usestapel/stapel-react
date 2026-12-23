@@ -68,6 +68,8 @@ import {
   dockEntries,
   dockRenders,
   findActive,
+  holdsActive,
+  landingEntry,
 } from "../headless/navModel.js";
 
 // The dock's cut is the headless nav model's; re-exported under the names
@@ -163,7 +165,7 @@ export function NavDock(props: NavDockProps): ReactElement | null {
   const entries = dockEntries(props.nav, props.max ?? DOCK_MAX_DESTINATIONS);
   const active = findActive(entries, location.pathname);
 
-  if (entries.length < DOCK_MIN_DESTINATIONS) return null;
+  if (!dockRenders(props.nav, props.max)) return null;
 
   const island: CSSProperties = {
     position: "fixed",
@@ -202,7 +204,8 @@ export function NavDock(props: NavDockProps): ReactElement | null {
           <DockLink
             key={entry.id}
             entry={entry}
-            current={active?.id === entry.id}
+            current={holdsActive(entry, active)}
+            here={active?.linkPath === landingEntry(entry).linkPath}
             count={props.badges?.[entry.id] ?? 0}
           />
         ))}
@@ -214,12 +217,15 @@ export function NavDock(props: NavDockProps): ReactElement | null {
 /** One destination: glyph, badge, label — and the whole cell is the target. */
 function DockLink(props: {
   readonly entry: ResolvedNavEntry;
+  /** The location is in this destination, its section's pages included. */
   readonly current: boolean;
+  /** The location is the very page the tab links to. */
+  readonly here: boolean;
   readonly count: number;
 }): ReactElement {
   const t = useT();
   const { token } = theme.useToken();
-  const { entry, current, count } = props;
+  const { entry, current, here, count } = props;
   /*
    * The COMPACT label when the pair declared one.
    *
@@ -241,8 +247,10 @@ function DockLink(props: {
 
   return (
     <Link
-      to={entry.linkPath}
-      aria-current={current ? "page" : undefined}
+      to={landingEntry(entry).linkPath}
+      // `page` is a claim about the link's own target; on another page of the
+      // section the tab is current without being it.
+      aria-current={current ? (here ? "page" : "true") : undefined}
       aria-label={
         count > 0
           ? `${label}, ${t(SHELL_I18N_KEYS.dockUnread, { count })}`

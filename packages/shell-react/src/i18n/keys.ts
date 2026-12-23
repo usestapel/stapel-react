@@ -43,6 +43,9 @@ export const SHELL_I18N_KEYS = {
    * sheet, the storefront's top-bar menu). One count, one sentence — a second
    * key per surface would be four translations of one fact. */
   dockUnread: "shell.dock.unread",
+  /** A section's own page, listed among the section's pages. Beside the
+   * section's title its own name would say the same word twice. */
+  sectionOverview: "shell.section.overview",
   /** `<PublicShell/>`'s default `accountSlot`. The public chrome renders a
    * sign-in CTA when the host supplies no account slot at all, so this key is
    * reachable on any storefront — a hidden entry point teaches nothing
@@ -90,6 +93,7 @@ export const shellI18nBundleEn: I18nDictionary = {
   "shell.nav.admin_staff_only": "For the people who operate this product",
   "shell.dock.label": "Main sections",
   "shell.dock.unread": "{count} unread",
+  "shell.section.overview": "Overview",
   "shell.public.sign_in": "Sign in",
   "shell.public.home": "Home",
   "shell.legal.privacy": "Privacy",

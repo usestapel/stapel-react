@@ -128,6 +128,18 @@
           "step": "dock"
         },
         {
+          "id": "phone-dock-guest",
+          "description": "phoneChrome=\"dock\" with one destination: a dock draws nothing for fewer than two, so the burger and the brand take over.",
+          "viewport": "phone",
+          "step": "dock-fallback"
+        },
+        {
+          "id": "phone-dock-section",
+          "description": "A page under Settings in the dock chrome: the section's pages in one row above the content, its own page first. The dock holds top-level destinations only.",
+          "viewport": "phone",
+          "step": "section-nav"
+        },
+        {
           "id": "phone-dock-badges",
           "description": "The same decluttered frame with counts on it: three unread messages and one ad awaiting moderation, addressed by nav entry id. The number is on the badge for the eye and inside the destination's accessible name for a screen reader.",
           "viewport": "phone",
@@ -160,7 +172,7 @@
       ],
       "source": {
         "file": "demo/PublicShell.demo.tsx",
-        "line": 68
+        "line": 80
       }
     },
     {
