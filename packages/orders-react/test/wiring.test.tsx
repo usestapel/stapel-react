@@ -276,3 +276,30 @@ describe("the orders.add_to_cart page embed", () => {
     });
   });
 });
+
+describe("CartPage: the address of a line title", () => {
+  const first = DEMO_CART.lines[0] as (typeof DEMO_CART.lines)[number];
+
+  async function lineWith(url: string): Promise<HTMLElement> {
+    mount(<CartPage />, { "GET cart/": { ...DEMO_CART, lines: [{ ...first, url }] } });
+    return screen.findByTestId(ORDERS_TESTIDS.cartLine);
+  }
+
+  it("another scheme: the title is text and nothing in the line has an href", async () => {
+    const line = await lineWith("data:text/html,x");
+    expect(line.querySelector("[href]")).toBeNull();
+    expect(line.textContent).toContain(first.title);
+  });
+
+  it.each([
+    ["HTTPS://Shop.Example/l/5", "https://shop.example/l/5"],
+    ["https://shop.example/l/5", "https://shop.example/l/5"],
+    ["/l/5", "/l/5"],
+    [" /l/5", "/l/5"],
+  ])("%j is a link to %j", async (url, href) => {
+    const line = await lineWith(url);
+    const link = line.querySelector("a");
+    expect(link?.getAttribute("href")).toBe(href);
+    expect(link?.textContent).toBe(first.title);
+  });
+});
