@@ -405,22 +405,22 @@ describe("authApi — OAuth account links (§0.5.9's /oauth/links/ trio)", () =>
   });
 });
 
-describe("open-redirect defence (auth-sa.md §19.2)", () => {
+describe("return-path validation (auth-sa.md §19.2)", () => {
   it("validRedirectUrl accepts single-slash relative paths only", () => {
     expect(validRedirectUrl("/app")).toBe("/app");
-    expect(validRedirectUrl("//evil.com")).toBeNull();
-    expect(validRedirectUrl("https://evil.com")).toBeNull();
+    expect(validRedirectUrl("//other.example")).toBeNull();
+    expect(validRedirectUrl("https://other.example")).toBeNull();
   });
 
   it("safeNextPath reduces same-origin, rejects cross-origin", () => {
-    const origin = "https://app.example.com";
+    const origin = "https://app.example";
     expect(safeNextPath("/meetings/1", origin)).toBe("/meetings/1");
-    expect(safeNextPath("https://app.example.com/x?y=1", origin)).toBe("/x?y=1");
-    expect(safeNextPath("https://evil.com/x", origin)).toBeNull();
-    expect(safeNextPath("//evil.com", origin)).toBeNull();
+    expect(safeNextPath("https://app.example/x?y=1", origin)).toBe("/x?y=1");
+    expect(safeNextPath("https://other.example/x", origin)).toBeNull();
+    expect(safeNextPath("//other.example", origin)).toBeNull();
   });
 
-  const OWN = "https://app.example.com";
+  const OWN = "https://app.example";
   /** What a page reads from `?next=`. */
   const decoded = (value: string): string =>
     new URLSearchParams(`next=${value}`).get("next") ?? "";
@@ -453,9 +453,19 @@ describe("open-redirect defence (auth-sa.md §19.2)", () => {
     "JaVaScRiPt:alert(1)",
     "//user@other.example",
     "https://user@other.example",
-    "https://app.example.com:8443/x",
-    "http://app.example.com/x",
-    "//app.example.com:8443/x",
+    "https://app.example:8443/x",
+    "http://app.example/x",
+    "//app.example:8443/x",
+    "blob:https://app.example/1-2",
+    "/%2e%2e//other.example",
+    "/.//x",
+    "/x/..//x",
+    `${OWN}//x`,
+    "//origin.invalid/x",
+    "//ORIGIN.invalid",
+    "/\\origin.invalid/x",
+    "/\t/origin.invalid/x",
+    "/\r\n\\origin.invalid/x",
   ];
   /** Every control character, and the space. */
   const BLANKS: readonly string[] = Array.from({ length: 0x21 }, (_, code) =>
@@ -467,6 +477,8 @@ describe("open-redirect defence (auth-sa.md §19.2)", () => {
     ["/@name", "/@name"],
     ["/login?next=//other.example", "/login?next=//other.example"],
     [decoded("/%252F%252Fother.example"), "/%2F%2Fother.example"],
+    ["/a b", "/a%20b"],
+    ["/é", "/%C3%A9"],
   ];
 
   it.each(REFUSED)("%j is refused once resolved", (raw) => {
@@ -506,7 +518,7 @@ describe("open-redirect defence (auth-sa.md §19.2)", () => {
     expect(safeNextPath(`${OWN}/x?y=1#z`, OWN)).toBe("/x?y=1#z");
     expect(safeNextPath(OWN, OWN)).toBe("/");
     expect(safeNextPath(`${OWN}:443/x`, OWN)).toBe("/x");
-    expect(safeNextPath("HTTPS://APP.example.com/x", OWN)).toBe("/x");
+    expect(safeNextPath("HTTPS://APP.example/x", OWN)).toBe("/x");
     expect(validRedirectUrl(`${OWN}/x?y=1#z`)).toBeNull();
   });
 
@@ -523,11 +535,11 @@ describe("open-redirect defence (auth-sa.md §19.2)", () => {
   });
 
   it("safeScanRedirect only accepts same-origin /auth/api/v1/qr/ paths", () => {
-    const origin = "https://app.example.com";
+    const origin = "https://app.example";
     expect(
-      safeScanRedirect("https://app.example.com/auth/api/v1/qr/k/scan/", origin)
-    ).toBe("https://app.example.com/auth/api/v1/qr/k/scan/");
-    expect(safeScanRedirect("https://app.example.com/other", origin)).toBeNull();
-    expect(safeScanRedirect("https://evil.com/auth/api/v1/qr/k/", origin)).toBeNull();
+      safeScanRedirect("https://app.example/auth/api/v1/qr/k/scan/", origin)
+    ).toBe("https://app.example/auth/api/v1/qr/k/scan/");
+    expect(safeScanRedirect("https://app.example/other", origin)).toBeNull();
+    expect(safeScanRedirect("https://other.example/auth/api/v1/qr/k/", origin)).toBeNull();
   });
 });

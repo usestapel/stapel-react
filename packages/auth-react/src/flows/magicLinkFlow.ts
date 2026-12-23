@@ -42,13 +42,14 @@ export function createMagicLinkFlow(deps: MagicLinkFlowDeps): MagicLinkFlow {
   });
 
   async function request(email: string, redirectUrl?: string): Promise<void> {
-    if (redirectUrl !== undefined && validRedirectUrl(redirectUrl) === null) {
+    const target = redirectUrl === undefined ? undefined : validRedirectUrl(redirectUrl);
+    if (target === null) {
       machine.to({ step: "invalidRedirect", email });
       return;
     }
     await machine.run(
       { step: "requesting", email },
-      () => deps.api.magicRequest(email, redirectUrl),
+      () => deps.api.magicRequest(email, target),
       {
         resolve: (): MagicLinkState => ({ step: "sent", email }),
         reject: (error): MagicLinkState => ({

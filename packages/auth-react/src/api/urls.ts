@@ -3,7 +3,7 @@
  * §15/§18). These must never be called with `fetch` — they are full-page
  * navigations. Callers do `window.location.assign(authUrls(...).xyz)`.
  *
- * Plus the two open-redirect defence helpers of auth-sa.md §19.2. Every new
+ * Plus the two return-path validation helpers of auth-sa.md §19.2. Every new
  * `?somewhere=` parameter that ends up in `location.href`/`navigate()` must
  * pass through one of these rather than trust raw input.
  */
@@ -149,30 +149,35 @@ export function authUrls(baseUrl: string): AuthUrls {
 
 /**
  * The path a browser goes to for `raw` on a page of `origin`, or `null` when
- * that is not a page of this origin. Resolved first, then checked: the text
- * alone does not say where it leads.
+ * that is not a page of this origin. The value is resolved before it is checked.
  */
 function ownPath(raw: string, origin: string): string | null {
   if (raw.length === 0) return null;
   try {
     const url = new URL(raw, origin);
     const path = `${url.pathname}${url.search}${url.hash}`;
-    return url.origin === origin && path.startsWith("/") && !path.startsWith("//") ? path : null;
+    return url.origin === origin && /^\/(?!\/)/.test(path) ? path : null;
   } catch {
     return null;
   }
 }
 
-/** Stands in for the origin where only a relative path is accepted. */
+function pageOrigin(): string | undefined {
+  return typeof window !== "undefined" ? window.location.origin : undefined;
+}
+
+/** A single leading slash, as a URL parser reads it: it drops tabs and newlines. */
+const RELATIVE_PATH = /^\/[\t\n\r]*(?![/\\\t\n\r])/;
+/** Any will do: a relative path does not name one. */
 const ANY_ORIGIN = "https://origin.invalid";
 
 /**
  * `redirect_url` for magic-link / QR generation must be a **relative** path
- * starting with a single `/` (auth-sa.md §8/§15 — open-redirect defence).
+ * starting with a single `/` (auth-sa.md §8/§15 — return-path validation).
  * Returns the resolved path to send, else `null`.
  */
 export function validRedirectUrl(raw: string): string | null {
-  return raw.startsWith("/") ? ownPath(raw, ANY_ORIGIN) : null;
+  return RELATIVE_PATH.test(raw) ? ownPath(raw, ANY_ORIGIN) : null;
 }
 
 /**
@@ -186,9 +191,7 @@ export function safeNextPath(
   raw: string | null | undefined,
   origin?: string
 ): string | null {
-  const selfOrigin =
-    origin ??
-    (typeof window !== "undefined" ? window.location.origin : undefined);
+  const selfOrigin = origin ?? pageOrigin();
   return raw == null || selfOrigin === undefined ? null : ownPath(raw, selfOrigin);
 }
 
@@ -202,9 +205,7 @@ export function safeScanRedirect(
   origin?: string
 ): string | null {
   if (raw == null || raw.length === 0) return null;
-  const selfOrigin =
-    origin ??
-    (typeof window !== "undefined" ? window.location.origin : undefined);
+  const selfOrigin = origin ?? pageOrigin();
   if (selfOrigin === undefined) return null;
   try {
     const url = new URL(raw, selfOrigin);
