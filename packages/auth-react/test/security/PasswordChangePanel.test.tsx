@@ -17,6 +17,7 @@ import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { PasswordChangePanel } from "../../src/default/security/PasswordChangePanel.js";
 import { BASE, testUser } from "../helpers.js";
+import { cellNow } from "../codeCells.js";
 
 // The panel only mounts where the server offers password management
 // (model/doors.ts); a document without `password.*` leaves it open.
@@ -123,7 +124,7 @@ describe("<PasswordChangePanel/>", () => {
       expect(screen.getAllByText("We'll send a code to a***@b.com").length).toBeGreaterThan(0)
     );
     for (let i = 0; i < 6; i++) {
-      fireEvent.input(screen.getByLabelText(`OTP Input ${i + 1}`), { target: { value: "123456"[i] } });
+      fireEvent.input(cellNow(i), { target: { value: "123456"[i] } });
     }
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "new2" } });
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "new2" } });

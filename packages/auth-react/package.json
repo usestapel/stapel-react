@@ -79,24 +79,28 @@
       "limit": "16.5 KB"
     },
     {
-      "name": "phone subpath (opt-in: the phone field's logic with libphonenumber-js min metadata). The metadata is nearly all of it; about 1.5% to spare. Measured 35.60 KB.",
+      "name": "phone subpath (opt-in: the phone field's logic with libphonenumber-js min metadata). The metadata is nearly all of it. Measured 36.01 KB.",
       "path": "dist/phone.js",
       "limit": "36.2 KB"
     },
     {
-      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. About 1.5% to spare. Measured 72.54 KB.",
+      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Measured 73.45 KB.",
       "path": "dist/default/index.js",
       "limit": "73.5 KB"
     }
   ],
   "peerDependencies": {
     "@stapel/core": ">=0.34.0 <1.0.0",
+    "@stapel/tokens": ">=0.8.0",
     "@stapel/tokens-antd": ">=0.7.0",
-    "@tanstack/react-query": "^5.0.0",
-    "antd": ">=5.20.0 <7",
+    "@tanstack/react-query": "^5.52.1",
+    "antd": ">=6.0.0 <7",
     "react": ">=19"
   },
   "peerDependenciesMeta": {
+    "@stapel/tokens": {
+      "optional": true
+    },
     "@stapel/tokens-antd": {
       "optional": true
     },
@@ -121,15 +125,19 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "antd": "^6.5.0",
+    "antd-floor": "npm:antd@6.0.0",
+    "antd-latest": "npm:antd@6.7.4",
     "jsdom": "^26.1.0",
     "jsqr": "^1.4.0",
     "msw": "^2.10.2",
+    "playwright-core": "^1.66.1",
     "pngjs": "^7.0.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "size-limit": "^11.2.0",
     "typescript": "^5.8.3",
+    "vite": "^6.0.0",
     "vitest": "^3.2.4"
   },
   "engines": {

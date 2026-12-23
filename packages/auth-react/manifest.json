@@ -2845,6 +2845,7 @@
     "auth.nav.login",
     "auth.nav.qr_confirm",
     "auth.nav.security",
+    "auth.otp.cell",
     "auth.otp.enter_code",
     "auth.otp.mock_delivery",
     "auth.otp.resend",

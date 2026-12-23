@@ -2,7 +2,7 @@
  * Zone-B channel panels for the default auth skin (domain-guidelines-auth).
  * Each panel is the pair's existing headless component (state + flow) dressed
  * in Ant Design per the guideline rules: one primary button (RULE 5),
- * inline errors at the source (RULE 8), OTP via `Input.OTP` (RULE 9),
+ * inline errors at the source (RULE 8), OTP via `OtpField` (RULE 9),
  * inline TOTP step-up (RULE 10), QR as an inline panel — never a modal
  * (RULE 6). No colour/px literals: theming comes entirely from the
  * `ConfigProvider` fed by `toAntdThemeConfig` (RULE 12).
@@ -139,7 +139,7 @@ function OtpCodeStep(props: {
    */
   mockDelivery?: boolean;
   /** Purely a static marker for `stapel/clickable-needs-event` — the actual
-   * submit happens inside, on `Input.OTP`'s auto-fill (a flow action; the
+   * submit happens inside, on the last digit of `OtpField` (a flow action; the
    * machine auto-emits `flow.<id>.<step>`), not on a DOM click/submit here. */
   "data-analytics"?: "flow";
 }): ReactElement {

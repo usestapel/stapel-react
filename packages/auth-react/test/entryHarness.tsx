@@ -99,10 +99,4 @@ export function submit(): void {
   fireEvent.click(screen.getByRole("button", { name: "Send code" }));
 }
 
-export async function codeCells(length: number): Promise<HTMLInputElement[]> {
-  return waitFor(() => {
-    const cells = [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="OTP Input"]')];
-    if (cells.length !== length) throw new Error(`have ${String(cells.length)} cells`);
-    return cells;
-  });
-}
+export { codeCells } from "./codeCells.js";

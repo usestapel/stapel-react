@@ -3,11 +3,10 @@
  * code. Only the first is digits and a one-time code to the browser; its digits
  * may come in any script, and are rewritten only once a composition has ended.
  */
-import type { ReactElement } from "react";
+import type { ChangeEvent, ReactElement } from "react";
 import { Input } from "antd";
 import type { InputProps } from "antd";
 import { asciiDigits } from "../model/asciiDigits.js";
-import { enterText } from "./enterText.js";
 
 export function TotpCodeInput({ backup, onChange, onCompositionEnd, ...rest }: InputProps & { readonly backup: boolean }): ReactElement {
   return (
@@ -26,7 +25,10 @@ export function TotpCodeInput({ backup, onChange, onCompositionEnd, ...rest }: I
         onCompositionEnd?.(event);
         const { currentTarget: input } = event;
         const ascii = backup ? input.value : asciiDigits(input.value);
-        if (ascii !== input.value) enterText(input, ascii);
+        if (ascii === input.value) return;
+        input.value = ascii;
+        // The last `input` event came before the rewrite.
+        onChange?.(event as unknown as ChangeEvent<HTMLInputElement>);
       }}
     />
   );

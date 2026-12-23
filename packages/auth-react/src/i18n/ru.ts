@@ -23,6 +23,7 @@ export const authI18nBundleRu: I18nDictionary = {
   ...authErrorBundleRu,
 
   // auth-react UI (hand-written ru mirror of the en copy in keys.ts)
+  "auth.otp.cell": "Цифра {index} из {total}",
   "auth.otp.enter_code": "Введите код из сообщения",
   "auth.otp.mock_delivery":
     "Тестовый режим: код не отправлялся. Используйте код, заданный в настройках стенда.",

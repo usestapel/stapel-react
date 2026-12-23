@@ -1,0 +1,204 @@
+/**
+ * The code step in a real Chrome, on both ends of the declared antd range.
+ * jsdom has no input method, clipboard or caret of its own, and those are what
+ * antd's own code field came to handle differently within antd 6.
+ *
+ * Needs an installed Chrome; `STAPEL_CHROMIUM` names another Chromium binary.
+ */
+import { fileURLToPath } from "node:url";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { chromium, devices } from "playwright-core";
+import type { Browser, CDPSession, Locator, Page, Route } from "playwright-core";
+import { createServer } from "vite";
+import type { ViteDevServer } from "vite";
+import pkg from "../../package.json";
+
+const PAGE = fileURLToPath(new URL("./page", import.meta.url));
+const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
+
+let browser: Browser;
+beforeAll(async () => {
+  const executablePath = process.env["STAPEL_CHROMIUM"];
+  browser = await chromium.launch(executablePath === undefined ? { channel: "chrome" } : { executablePath });
+});
+afterAll(() => browser.close());
+
+function capabilities(): object {
+  const axes = { phone: true, email: false, password: false, oauth: [], sso: false };
+  const phone = { id: "phone", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "" };
+  return {
+    registration: { ...axes, anonymous: false },
+    login: { ...axes, qr: false, passkey: false, magic_link: false },
+    mfa: { totp: false, passkey: false },
+    otp: { email_code_length: 6, phone_code_length: 6, totp_code_length: 6, resend_cooldown_seconds: 30 },
+    methods: [{ ...phone, can_login: true, can_register: true }],
+  };
+}
+
+describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, %s", (antd) => {
+  let server: ViteDevServer;
+  let page: Page;
+  let keyboard: CDPSession;
+  let cells: Locator;
+  let sent: string[];
+
+  beforeAll(async () => {
+    server = await createServer({
+      configFile: false,
+      root: PAGE,
+      mode: "development",
+      logLevel: "error",
+      cacheDir: `${PACKAGE}node_modules/.vite-${antd}`,
+      server: { host: "127.0.0.1", fs: { strict: false }, hmr: false, watch: null },
+      esbuild: { jsx: "automatic" },
+      resolve: { alias: [{ find: /^antd$/, replacement: `${PACKAGE}node_modules/${antd}/es/index.js` }], dedupe: ["react", "react-dom"] },
+    });
+    await server.listen(0);
+  }, 120_000);
+  afterAll(() => server.close());
+  afterEach(() => page.context().close());
+
+  /** Go to the code step; every code is refused, so the step stays. */
+  async function open(): Promise<void> {
+    const context = await browser.newContext(devices["Pixel 7"]);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    page = await context.newPage();
+    sent = [];
+    const answer = (route: Route, status: number, json: object): Promise<void> => route.fulfill({ status, json });
+    await page.route("**/auth/api/**", (route) => {
+      const url = route.request().url();
+      if (url.includes("/capabilities/")) return answer(route, 200, capabilities());
+      if (url.includes("/request/")) return answer(route, 200, { target: "•••", resend_cooldown_seconds: 30 });
+      if (!url.includes("/verify/")) return answer(route, 401, { status: 401, error: "error.401", params: {} });
+      sent.push((route.request().postDataJSON() as { code: string }).code);
+      return answer(route, 400, { status: 400, error: "error.400.invalid_code", localizable_error: "Wrong.", params: {} });
+    });
+    await page.goto(server.resolvedUrls?.local[0] ?? "");
+    expect(await page.locator("html").getAttribute("data-antd")).toBe(pkg.devDependencies[antd].slice("npm:antd@".length));
+    keyboard = await context.newCDPSession(page);
+    const phone = page.getByRole("textbox").first();
+    await phone.fill("9161234567");
+    await phone.press("Enter");
+    cells = page.getByRole("group").getByRole("textbox");
+    await expect.poll(() => cells.count(), { timeout: 20_000 }).toBe(6);
+    await expect.poll(focused).toBe(0);
+  }
+  const values = (): Promise<string[]> =>
+    cells.evaluateAll((all) => all.map((cell) => (cell as HTMLInputElement).value));
+  const focused = (): Promise<number> =>
+    cells.evaluateAll((all) => all.indexOf(document.activeElement as HTMLElement));
+  /** The code went out once, and no second one follows. */
+  async function sentOnce(code: string): Promise<void> {
+    await expect.poll(() => sent.length).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    expect(sent).toEqual([code]);
+  }
+  /** An input method shows `text` as what it is composing. */
+  const compose = (text: string): Promise<unknown> =>
+    keyboard.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  const commit = (text: string): Promise<unknown> => keyboard.send("Input.insertText", { text });
+  async function pasteText(text: string): Promise<void> {
+    await page.evaluate((copied) => navigator.clipboard.writeText(copied), text);
+    await page.keyboard.press("ControlOrMeta+V");
+  }
+
+  it("cells are 44x48, numeric and one-time-code", async () => {
+    await open();
+    const seen = await cells.evaluateAll((all) =>
+      all.map((cell) => {
+        const { width, height } = cell.getBoundingClientRect();
+        return [width, height, cell.getAttribute("inputmode"), cell.getAttribute("autocomplete")].join(" ");
+      })
+    );
+    expect(new Set(seen)).toEqual(new Set(["44 48 numeric one-time-code"]));
+  });
+
+  it("typed: letters are ignored, the last digit sends once, a refusal clears and refocuses", async () => {
+    await open();
+    await page.keyboard.type("1a2b3456");
+    await sentOnce("123456");
+    expect(await values()).toEqual(["", "", "", "", "", ""]);
+    expect(await focused()).toBe(0);
+  });
+
+  it("Backspace takes digits back across the cells", async () => {
+    await open();
+    await page.keyboard.type("1234");
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("Backspace");
+    expect(await values()).toEqual(["1", "", "", "", "", ""]);
+    expect(await focused()).toBe(1);
+    await page.keyboard.type("56789");
+    await sentOnce("156789");
+  });
+
+  it("six digits pasted, into the first cell or a later one, are sent once", async () => {
+    await open();
+    await pasteText("123 456");
+    await sentOnce("123456");
+    sent.length = 0;
+    await page.keyboard.type("98");
+    await pasteText("654321");
+    await sentOnce("654321");
+  });
+
+  it("part of a code pasted leaves the focus after it", async () => {
+    await open();
+    await pasteText("123");
+    await expect.poll(values).toEqual(["1", "2", "3", "", "", ""]);
+    expect(await focused()).toBe(3);
+  });
+
+  it.each([
+    ["set by the browser", "event"],
+    ["put in by the keyboard", "insertText"],
+  ])("SMS one-time-code autofill, %s, is sent once", async (_name, how) => {
+    await open();
+    if (how === "insertText") await commit("123456");
+    else {
+      await cells.first().evaluate((cell) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(cell, "123456");
+        cell.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await sentOnce("123456");
+  });
+
+  it("composed digit by digit", async () => {
+    await open();
+    for (const digit of "123456") {
+      await compose(digit);
+      await commit(digit);
+    }
+    await sentOnce("123456");
+  });
+
+  it("composed as one growing text: nothing is sent before it ends", async () => {
+    await open();
+    for (let end = 1; end <= 6; end += 1) await compose("123456".slice(0, end));
+    await page.waitForTimeout(300);
+    expect(sent).toEqual([]);
+    expect(await focused()).toBe(0);
+    await commit("123456");
+    await sentOnce("123456");
+  });
+
+  it("composed in two parts, the first left by a blur", async () => {
+    await open();
+    await compose("1");
+    await compose("12");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect.poll(values).toEqual(["1", "2", "", "", "", ""]);
+    await cells.nth(2).focus();
+    for (const text of ["3", "34", "345", "3456"]) await compose(text);
+    await commit("3456");
+    await sentOnce("123456");
+  });
+
+  it("a cancelled composition leaves the cells as they were", async () => {
+    await open();
+    await page.keyboard.type("1");
+    await compose("2");
+    await compose("");
+    expect(await values()).toEqual(["1", "", "", "", "", ""]);
+  });
+});

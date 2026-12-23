@@ -23,6 +23,7 @@ export const authI18nBundleEs: I18nDictionary = {
   ...authErrorBundleEs,
 
   // auth-react UI (hand-written es mirror of the en copy in keys.ts)
+  "auth.otp.cell": "Dígito {index} de {total}",
   "auth.otp.enter_code": "Introduce el código que te enviamos",
   "auth.otp.mock_delivery":
     "Modo de prueba: no se envió ningún código. Usa el código con el que está configurado este entorno.",

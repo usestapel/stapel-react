@@ -457,7 +457,9 @@ handful of countries.
    any script; they are turned into ASCII. The group is named after the code it
    asks for: one that was sent, or one from an authenticator.
 3. The whole code, pasted or autofilled into any cell, fills every cell. Typing
-   moves on; Backspace on an empty cell moves back.
+   moves on; Backspace on an empty cell moves back and clears that one. The cells
+   are one stop for Tab, arrows move between them, and each says its place
+   ("Digit 2 of 6").
 4. On the sign-in screen the last digit submits, once. A wrong code is stated,
    the cells clear and stay editable, focus returns to the first one.
 5. A cell is at least 44 wide and 48 high with a digit of at least 20, the same
@@ -475,10 +477,18 @@ under +7, so the module keeps a small table of the codes in use, held to the
 full metadata by `test/plusSevenCodes.test.ts`, and another of how mobiles open
 in the nine countries of rule 4 (`test/phoneSwallowed.test.ts`); `model/maskedEdit.ts` is the
 caret model; `usePhoneEntry` joins them for any skin and `default/PhoneField.tsx`
-is the antd face of it. `default/OtpField.tsx` is antd's `Input.OTP` with the
-entry rules added. The root entry never reaches the phone library
+is the antd face of it. `default/OtpField.tsx` is a row of
+antd `Input`s of its own, not `Input.OTP`, whose cells change name, focus and
+composition handling between antd minors; it uses no antd internals. The root entry never reaches the phone library
 (`test/phoneLibraryBoundary.test.ts`); it is opt-in through
 `@stapel/auth-react/phone` or the default skin.
+
+**antd range**: `>=6.0.0 <7`. The screens with these fields are tested on every
+run on both ends, `antd-floor` (6.0.0) and `antd-latest` (6.7.4), beside the
+repository's own antd (`vitest.config.ts`): in jsdom, and the code step also in
+Chrome with real pastes and input-method compositions (`test/browser`, needs an
+installed Chrome). The same entry was measured once on 6.5.0 and 6.6.2. Bump
+`antd-latest` when a new antd 6 minor is out.
 
 ## Follow-up
 

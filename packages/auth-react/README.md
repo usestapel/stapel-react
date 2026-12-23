@@ -18,7 +18,7 @@ pnpm add @stapel/auth-react @stapel/core @tanstack/react-query react
 
 The headless surface above (flows, `AuthProvider`, `createAuthRuntime`, the
 render-prop components) has **zero UI dependency** — it works under any
-renderer (MUI, Chakra, plain HTML/CSS) on React `>=19`. `antd` and
+renderer (MUI, Chakra, plain HTML/CSS) on React `>=19`. `antd` (6), `@stapel/tokens` and
 `@stapel/tokens-antd` are declared as **optional** peer dependencies
 (`peerDependenciesMeta`); npm/pnpm/yarn won't require or warn about them
 unless you actually import the default skin below.
@@ -26,7 +26,7 @@ unless you actually import the default skin below.
 ### Optional: the default AntD skin
 
 ```
-pnpm add antd @stapel/tokens-antd
+pnpm add antd @stapel/tokens @stapel/tokens-antd
 ```
 
 ```tsx

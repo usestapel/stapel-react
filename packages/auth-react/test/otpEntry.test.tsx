@@ -69,6 +69,24 @@ describe("8. entering the code", () => {
     expect(document.activeElement).toBe(cell(cells, 3));
   });
 
+  it("the cells are one stop for Tab, say their place, and arrows move between them", async () => {
+    const { cells } = await atCode(6);
+    typeText(cell(cells, 0), "12");
+    expect(cells.map((box) => box.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1]);
+    expect(cells.map((box) => box.getAttribute("aria-label"))).toContain("Digit 3 of 6");
+    fireEvent.keyDown(cell(cells, 2), { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(cell(cells, 1));
+    typeText(cell(cells, 1), "9");
+    expect(shown(cells)).toBe("19");
+  });
+
+  it("Backspace on an empty cell clears the one before it", async () => {
+    const { cells } = await atCode(6);
+    typeText(cell(cells, 0), "12");
+    backspace(cell(cells, 2));
+    expect(shown(cells)).toBe("1");
+  });
+
   it("SMS autofill into a later cell fills every cell", async () => {
     const { cells, wire } = await atCode(6);
     fireEvent.input(cell(cells, 3), { target: { value: "123456" } });

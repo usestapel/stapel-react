@@ -9,6 +9,7 @@ import { openPhone, serve, submit, wrap } from "./entryHarness.js";
 import type { RuntimeExtras } from "./entryHarness.js";
 import { BASE, capabilitiesDoc, testUser } from "./helpers.js";
 import { backspace, caretAfterDigit, del, digitsBeforeCaret, paste, selectAll, typeText } from "./typing.js";
+import { cellNow } from "./codeCells.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -232,7 +233,7 @@ describe("5. every phone input of the skin is the same field", () => {
     render(wrap(<PhoneChangePanel />, country("RU")));
     fireEvent.click(await screen.findByRole("button", { name: "Change phone" }));
     fireEvent.click(await screen.findByRole("button", { name: "Send code" }));
-    const cell = await screen.findByLabelText<HTMLInputElement>("OTP Input 1");
+    const cell = await waitFor(() => cellNow(0));
     fireEvent.input(cell, { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     const field = await screen.findByLabelText<HTMLInputElement>("New phone");

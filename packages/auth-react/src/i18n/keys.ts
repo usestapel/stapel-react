@@ -12,6 +12,7 @@ import { authErrorBundleEn } from "./generated/errors.gen.js";
  */
 export const AUTH_I18N_KEYS = {
   // Flow UI keys (auth-react-owned)
+  otpCell: "auth.otp.cell",
   otpEnterCode: "auth.otp.enter_code",
   /**
    * Shown on the code step when `capabilities.login.{email,phone}_mock` says
@@ -538,6 +539,7 @@ export const authI18nBundleEn: I18nDictionary = {
   ...authErrorBundleEn,
 
   // auth-react UI
+  "auth.otp.cell": "Digit {index} of {total}",
   "auth.otp.enter_code": "Enter the code we sent you",
   "auth.otp.mock_delivery":
     "Test mode: no code was actually sent. Use the code this environment is configured with.",
