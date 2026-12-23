@@ -18,6 +18,12 @@ type Field = "priority" | "due_at";
 /** The fields written to the cache before the server answers. */
 export type OptimisticPatch = Partial<Pick<Task, Field>>;
 
+/** A card as one workspace caches it. */
+export interface CardRef {
+  readonly taskId: string;
+  readonly scopeKey: string | null;
+}
+
 export interface CardWrite {
   readonly patch: OptimisticPatch;
 }
@@ -30,15 +36,23 @@ interface Ledger {
 
 const ledgers = new WeakMap<QueryClient, Map<string, Ledger>>();
 
-function ledgerOf(client: QueryClient, taskId: string): Ledger {
+function ledgerKey(card: CardRef): string {
+  return JSON.stringify([card.scopeKey, card.taskId]);
+}
+
+function cardKey(card: CardRef): readonly unknown[] {
+  return tasksQueryKeys.task(card.taskId, card.scopeKey);
+}
+
+function ledgerOf(client: QueryClient, card: CardRef): Ledger {
   const cards = ledgers.get(client) ?? new Map<string, Ledger>();
   ledgers.set(client, cards);
-  const ledger = cards.get(taskId) ?? {
+  const ledger = cards.get(ledgerKey(card)) ?? {
     tail: Promise.resolve(),
     pending: [],
     confirmed: {},
   };
-  cards.set(taskId, ledger);
+  cards.set(ledgerKey(card), ledger);
   return ledger;
 }
 
@@ -49,12 +63,12 @@ function overlay(writes: readonly CardWrite[]): OptimisticPatch {
 /** Registers a write and puts its optimistic fields into the card cache. */
 export async function beginCardWrite(
   client: QueryClient,
-  taskId: string,
+  card: CardRef,
   patch: OptimisticPatch
 ): Promise<CardWrite> {
-  const key = tasksQueryKeys.task(taskId);
+  const key = cardKey(card);
   await client.cancelQueries({ queryKey: key, exact: true });
-  const ledger = ledgerOf(client, taskId);
+  const ledger = ledgerOf(client, card);
   const write: CardWrite = { patch };
   const row = client.getQueryData<Task>(key);
   if (row !== undefined) {
@@ -71,10 +85,10 @@ export async function beginCardWrite(
 /** Sends after every earlier write of this card has been answered. */
 export function sendCardWrite<T>(
   client: QueryClient,
-  taskId: string,
+  card: CardRef,
   request: () => Promise<T>
 ): Promise<T> {
-  const ledger = ledgerOf(client, taskId);
+  const ledger = ledgerOf(client, card);
   const sent = ledger.tail.then(request);
   ledger.tail = sent.catch(() => undefined);
   return sent;
@@ -88,13 +102,13 @@ function drop(ledger: Ledger, write: CardWrite | undefined): void {
 /** The server's row, with the writes still in flight laid back over it. */
 export async function acceptCardWrite(
   client: QueryClient,
-  taskId: string,
+  card: CardRef,
   write: CardWrite | undefined,
   row: Task
 ): Promise<void> {
-  const key = tasksQueryKeys.task(taskId);
+  const key = cardKey(card);
   await client.cancelQueries({ queryKey: key, exact: true });
-  const ledger = ledgerOf(client, taskId);
+  const ledger = ledgerOf(client, card);
   drop(ledger, write);
   ledger.confirmed = {
     priority: row.priority ?? null,
@@ -106,14 +120,14 @@ export async function acceptCardWrite(
 /** Rolls back only the fields that still hold what this write put there. */
 export function refuseCardWrite(
   client: QueryClient,
-  taskId: string,
+  card: CardRef,
   write: CardWrite | undefined
 ): void {
-  const ledger = ledgerOf(client, taskId);
+  const ledger = ledgerOf(client, card);
   drop(ledger, write);
   if (write === undefined) return;
   const standing = { ...ledger.confirmed, ...overlay(ledger.pending) };
-  client.setQueryData<Task>(tasksQueryKeys.task(taskId), (row) => {
+  client.setQueryData<Task>(cardKey(card), (row) => {
     if (row === undefined) return row;
     const back = Object.fromEntries(
       Object.entries(write.patch)
@@ -128,8 +142,8 @@ export function refuseCardWrite(
 
 /** Forgets the card once nothing is in flight; says whether it is idle, which
  * is when the server can be asked what the card really holds. */
-export function settleCardWrite(client: QueryClient, taskId: string): boolean {
-  if (ledgerOf(client, taskId).pending.length > 0) return false;
-  ledgers.get(client)?.delete(taskId);
+export function settleCardWrite(client: QueryClient, card: CardRef): boolean {
+  if (ledgerOf(client, card).pending.length > 0) return false;
+  ledgers.get(client)?.delete(ledgerKey(card));
   return true;
 }

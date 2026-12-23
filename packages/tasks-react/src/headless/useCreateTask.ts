@@ -18,6 +18,7 @@ import type { Task } from "../api/types.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
 import { useTasksAnalytics } from "../model/context.js";
 import { useCreateTaskMutation } from "../model/queries.js";
+import { useWrite } from "../model/write.js";
 
 export interface CreateTaskBag {
   readonly title: string;
@@ -38,7 +39,8 @@ export function useCreateTask(
   const [title, setTitle] = useState("");
   const [column, setColumn] = useState<string | undefined>(initialColumn);
   const analytics = useTasksAnalytics();
-  const mutation = useCreateTaskMutation(boardId ?? "");
+  const mutation = useCreateTaskMutation();
+  const write = useWrite();
 
   const submit = firstBlock(
     boardId === undefined || boardId === ""
@@ -58,14 +60,19 @@ export function useCreateTask(
 
   const run = useCallback(async (): Promise<Task | null> => {
     if (!submit.available) return null;
-    const created = await mutation.mutateAsync({
-      title: title.trim(),
-      ...(column !== undefined ? { column } : {}),
-    });
+    const created = await mutation.mutateAsync(
+      write({
+        boardId: boardId ?? "",
+        body: {
+          title: title.trim(),
+          ...(column !== undefined ? { column } : {}),
+        },
+      })
+    );
     analytics?.track(TASKS_EVENTS.taskCreated);
     setTitle("");
     return created;
-  }, [analytics, column, mutation, submit.available, title]);
+  }, [analytics, boardId, column, mutation, submit.available, title, write]);
 
   return {
     title,

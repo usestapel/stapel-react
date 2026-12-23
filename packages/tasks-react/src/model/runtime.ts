@@ -48,6 +48,9 @@ export interface UserPickerSeam {
   }): ReactNode;
 }
 
+/** The header stapel-workspaces reads the active workspace from. */
+const DEFAULT_SCOPE_HEADER = "X-Workspace-Id";
+
 export interface CreateTasksRuntimeOptions extends CreateModuleRuntimeOptions {
   /** Resolve an opaque user id to something a person recognises. Unset: the
    * skin renders the id's first segment (`model/format.ts`). */
@@ -60,6 +63,19 @@ export interface CreateTasksRuntimeOptions extends CreateModuleRuntimeOptions {
   /** How long one attempt of a card save or assignment may take before it
    * counts as refused. Default {@link DEFAULT_WRITE_TIMEOUT_MS}. */
   readonly writeTimeoutMs?: number;
+  /**
+   * The workspace this runtime acts in, for a host with several. Part of every
+   * query key but the vocabulary's, and sent as `scopeHeader`. Build one
+   * runtime per workspace. Only `undefined` means no scope: a blank or
+   * non-printable-ASCII string throws, so render the pane once the id is known.
+   */
+  readonly scopeKey?: string;
+  /** The request header that carries `scopeKey`. Default `X-Workspace-Id`.
+   * `null`: cache partition only, no header. Not an HTTP token: throws. */
+  readonly scopeHeader?: string | null;
+  /** `false` hides Create board, Archive board and Manage columns, for a
+   * person without the backend's admin permission. Default `true`. */
+  readonly canManageBoards?: boolean;
 }
 
 export const DEFAULT_WRITE_TIMEOUT_MS = 30_000;
@@ -76,13 +92,64 @@ export interface TasksRuntime extends ModuleRuntime<TasksApi> {
   readonly userPicker: UserPickerSeam | null;
   readonly priorityScale: readonly PriorityStep[];
   readonly writeTimeoutMs: number;
+  readonly scopeKey: string | null;
+  readonly canManageBoards: boolean;
+}
+
+function checkedScopeKey(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (
+    typeof value !== "string" ||
+    value.trim() === "" ||
+    !/^[\x20-\x7e]+$/.test(value)
+  ) {
+    throw new Error(
+      `createTasksRuntime: scopeKey must be undefined or a non-blank printable ASCII string, got ${JSON.stringify(value)}`
+    );
+  }
+  return value;
+}
+
+function checkedScopeHeader(value: unknown): string | null {
+  if (value === undefined) return DEFAULT_SCOPE_HEADER;
+  if (value === null) return null;
+  if (typeof value !== "string" || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(value)) {
+    throw new Error(
+      `createTasksRuntime: scopeHeader must be an HTTP header name or null, got ${JSON.stringify(value)}`
+    );
+  }
+  return value;
+}
+
+/** The host's headers with the scope replacing any spelling of its header. */
+function withScopeHeader(
+  headers: Record<string, string> | undefined,
+  name: string,
+  value: string
+): Record<string, string> {
+  const lower = name.toLowerCase();
+  const others = Object.entries(headers ?? {}).filter(
+    ([key]) => key.toLowerCase() !== lower
+  );
+  return { ...Object.fromEntries(others), [name]: value };
 }
 
 export function createTasksRuntime(
   options: CreateTasksRuntimeOptions
 ): TasksRuntime {
+  const scopeKey = checkedScopeKey(options.scopeKey);
+  const scopeHeader = checkedScopeHeader(options.scopeHeader);
   const base = createModuleRuntime(createTasksApi, {
     ...options,
+    ...(scopeKey !== null && scopeHeader !== null
+      ? {
+          defaultHeaders: withScopeHeader(
+            options.defaultHeaders,
+            scopeHeader,
+            scopeKey
+          ),
+        }
+      : {}),
     fetch: withAttemptDeadlines(
       options.fetch ?? globalThis.fetch.bind(globalThis)
     ),
@@ -93,5 +160,7 @@ export function createTasksRuntime(
     userPicker: options.userPicker ?? null,
     priorityScale: options.priorityScale ?? DEFAULT_PRIORITY_SCALE,
     writeTimeoutMs: options.writeTimeoutMs ?? DEFAULT_WRITE_TIMEOUT_MS,
+    scopeKey,
+    canManageBoards: options.canManageBoards ?? true,
   };
 }

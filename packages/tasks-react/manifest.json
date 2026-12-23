@@ -366,12 +366,14 @@
         [
           "tasks",
           "checklist",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ],
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -386,7 +388,8 @@
         [
           "tasks",
           "comments",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -401,7 +404,8 @@
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -412,7 +416,8 @@
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -423,6 +428,7 @@
         "tasks",
         "cards",
         "{boardId}",
+        "{…}",
         "{…}"
       ]
     },
@@ -432,7 +438,8 @@
       "queryKey": [
         "tasks",
         "board",
-        "{boardId}"
+        "{boardId}",
+        "{…}"
       ]
     },
     "useBoardsQuery": {
@@ -440,7 +447,8 @@
       "operation": "boards",
       "queryKey": [
         "tasks",
-        "boards"
+        "boards",
+        "{…}"
       ]
     },
     "useChecklistQuery": {
@@ -449,7 +457,8 @@
       "queryKey": [
         "tasks",
         "checklist",
-        "{taskId}"
+        "{taskId}",
+        "{…}"
       ]
     },
     "useCommentsQuery": {
@@ -458,7 +467,8 @@
       "queryKey": [
         "tasks",
         "comments",
-        "{taskId}"
+        "{taskId}",
+        "{…}"
       ]
     },
     "useCreateBoard": {
@@ -484,12 +494,14 @@
         [
           "tasks",
           "checklist",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ],
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },
@@ -499,7 +511,8 @@
       "queryKey": [
         "tasks",
         "task",
-        "{taskId}"
+        "{taskId}",
+        "{…}"
       ]
     },
     "useUpdateBoard": {
@@ -513,7 +526,8 @@
         [
           "tasks",
           "task",
-          "{taskId}"
+          "{taskId}",
+          "{…}"
         ]
       ]
     },

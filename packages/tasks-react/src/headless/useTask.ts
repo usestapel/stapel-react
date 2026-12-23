@@ -17,7 +17,7 @@
  * control in the sheet is disabled WITH the same sentence beside it rather
  * than nine controls each greying out for reasons of their own.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import {
   actionAvailable,
   actionBlocked,
@@ -34,7 +34,9 @@ import type {
   TaskUpdateBody,
 } from "../api/types.js";
 import { TASKS_I18N_KEYS } from "../i18n/keys.js";
-import { useTasksAnalytics } from "../model/context.js";
+import { useTasksAnalytics, useTasksRuntime } from "../model/context.js";
+import { HoldThreadsContext } from "../model/holdThreads.js";
+import { useWrite } from "../model/write.js";
 import {
   useAddChecklistItem,
   useAddComment,
@@ -154,11 +156,16 @@ export function useTask(taskId: string | undefined): TaskBag {
     readonly { readonly card: string; readonly field: TaskFieldName }[]
   >([]);
   const analytics = useTasksAnalytics();
-  const { refused, attempt } = useRefusals(id);
+  const runtime = useTasksRuntime();
+  const write = useWrite();
+  // This card in this workspace: what refusals and saves are filed under.
+  const card = JSON.stringify([runtime.scopeKey, id]);
+  const { refused, attempt } = useRefusals(card);
+  const hold = useContext(HoldThreadsContext);
 
   const taskQuery = useTaskQuery(taskId);
-  const commentsQuery = useCommentsQuery(taskId);
-  const checklistQuery = useChecklistQuery(taskId);
+  const commentsQuery = useCommentsQuery(hold ? undefined : taskId);
+  const checklistQuery = useChecklistQuery(hold ? undefined : taskId);
   const boardId = taskQuery.data?.board_id;
 
   const updateMutation = useUpdateTask();
@@ -181,7 +188,7 @@ export function useTask(taskId: string | undefined): TaskBag {
       fields: readonly TaskFieldName[],
       run: () => Promise<void>
     ): Promise<void> => {
-      const mine = fields.map((field) => ({ card: id, field }));
+      const mine = fields.map((field) => ({ card, field }));
       setSaving((now) => [...now, ...mine]);
       try {
         await run();
@@ -189,7 +196,7 @@ export function useTask(taskId: string | undefined): TaskBag {
         setSaving((now) => now.filter((entry) => !mine.includes(entry)));
       }
     },
-    [id]
+    [card]
   );
 
   const update = useCallback(
@@ -197,66 +204,67 @@ export function useTask(taskId: string | undefined): TaskBag {
       const fields = Object.keys(body) as EditableField[];
       await tracked(fields, () =>
         attempt(fields, () =>
-          updateMutation.mutateAsync({ taskId: id, boardId, body })
+          updateMutation.mutateAsync(write({ taskId: id, boardId, body }))
         )
       );
     },
-    [attempt, boardId, id, tracked, updateMutation]
+    [attempt, boardId, id, tracked, updateMutation, write]
   );
 
   const archive = useCallback(
     (): Promise<void> =>
       attempt(["archive"], () =>
-        archiveMutation.mutateAsync({ taskId: id, boardId })
+        archiveMutation.mutateAsync(write({ taskId: id, boardId }))
       ),
-    [archiveMutation, attempt, boardId, id]
+    [archiveMutation, attempt, boardId, id, write]
   );
 
   const assign = useCallback(
     async (ids: readonly string[]): Promise<void> => {
       await tracked(["assignee_ids"], () =>
         attempt(["assignee_ids"], () =>
-          assignMutation.mutateAsync({ taskId: id, boardId, ids })
+          assignMutation.mutateAsync(write({ taskId: id, boardId, ids }))
         )
       );
       analytics?.track(TASKS_EVENTS.taskAssigned, { count: ids.length });
     },
-    [analytics, assignMutation, attempt, boardId, id, tracked]
+    [analytics, assignMutation, attempt, boardId, id, tracked, write]
   );
 
   const addComment = useCallback(
     async (body: string): Promise<void> => {
       await attempt(["comment"], () =>
-        commentMutation.mutateAsync({ taskId: id, body })
+        commentMutation.mutateAsync(write({ taskId: id, body }))
       );
       analytics?.track(TASKS_EVENTS.commentAdded);
     },
-    [analytics, attempt, commentMutation, id]
+    [analytics, attempt, commentMutation, id, write]
   );
 
   const addItem = useCallback(
     (text: string): Promise<void> =>
       attempt(["step"], () =>
-        addItemMutation.mutateAsync({ taskId: id, text })
+        addItemMutation.mutateAsync(write({ taskId: id, text }))
       ),
-    [addItemMutation, attempt, id]
+    [addItemMutation, attempt, id, write]
   );
 
   const setItemState = useCallback(
     async (itemId: string, state: ChecklistState): Promise<void> => {
       await attempt([`step:${itemId}`], () =>
-        itemStateMutation.mutateAsync({ taskId: id, itemId, state })
+        itemStateMutation.mutateAsync(write({ taskId: id, itemId, state }))
       );
       analytics?.track(TASKS_EVENTS.checklistStateChanged, { state });
     },
-    [analytics, attempt, id, itemStateMutation]
+    [analytics, attempt, id, itemStateMutation, write]
   );
 
   const refetch = useCallback(() => {
     void taskQuery.refetch();
+    if (hold) return;
     void commentsQuery.refetch();
     void checklistQuery.refetch();
-  }, [checklistQuery, commentsQuery, taskQuery]);
+  }, [checklistQuery, commentsQuery, hold, taskQuery]);
 
   const fieldErrors = Object.fromEntries(
     Object.entries(refused).filter(
@@ -267,7 +275,7 @@ export function useTask(taskId: string | undefined): TaskBag {
   ) as TaskFieldErrors;
 
   const savingFields = saving
-    .filter((entry) => entry.card === id)
+    .filter((entry) => entry.card === card)
     .map((entry) => entry.field);
 
   return {

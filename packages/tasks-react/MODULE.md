@@ -67,6 +67,23 @@ drives the whole table with and without React.
 | `renderFeatures` (TaskSheet) | `@stapel/attributes-react` editors | a named `SlotPlaceholder`, only when the board HAS `feature_defs` |
 | `onOpenBoard` (BoardsPane) | the container's router | the Open control states that navigation is not wired |
 
+Runtime options that are facts about the person rather than seams:
+`canManageBoards` (default `true`; `false` hides Create board, Archive and
+Manage columns in the skin), `scopeKey` (the workspace) and `scopeHeader` (the
+header that carries it, default `X-Workspace-Id`; `null` sends none). A
+non-null scope is the last element of every query key but `presets`, so
+`tasksQueryKeys.task(id)` is still the prefix that invalidates every
+workspace's copy. A UUID board id is lower-cased at the read key. A card or
+filters chosen on screen are dropped when the scope changes.
+
+Every mutation is sent by the runtime it was made under, however late: queued
+behind another write of the card, or paused offline while the host switches
+workspace. Its variables are plain data, so core can persist a paused one; one
+restored after a reload has no function to run and is not sent. Card-write
+queues are per workspace. Core persists the whole `QueryClient`, so clear it
+(`purgePersistedCache`) on a user switch if another user's pending writes must
+not be carried into the next record.
+
 ## Card writes
 
 `PATCH tasks/{id}` and `assign` of one card go out one at a time, in the order

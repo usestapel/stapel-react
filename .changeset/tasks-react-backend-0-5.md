@@ -12,6 +12,13 @@ Changes a host can see:
 - **Drafts and Escape.** The due date is saved on blur or Enter, not while it is typed, and a half-typed date does not clear it. A date still unsaved when the sheet closes (Escape included) is saved. Title and description drafts are saved on blur only, so Escape while typing in them discards the draft. Comment and checklist drafts no longer carry over to another card.
 - **Priority.** The select has a "No priority" option, so it can be cleared from the keyboard; the empty select now reads "No priority" instead of "None". Both the priority and the due date have a named, translated clear control.
 
+New, all optional:
+
+- `createTasksRuntime({ canManageBoards: false })` hides Create board, Archive board and Manage columns. Default `true`.
+- `createTasksRuntime({ scopeKey, scopeHeader })` sends `scopeKey` as `X-Workspace-Id` (read by stapel-workspaces; `scopeHeader` renames it, `null` sends nothing) on every request and appends it to every query key but the vocabulary's. Only `undefined` means no scope; a blank or non-printable string throws. Without it, keys and requests are unchanged.
+- A write is sent with the client it was made under, even if it waits offline while the workspace changes. Mutation variables stay plain data, so paused writes can be persisted.
+- `<KanbanBoard openTaskId onOpenTaskChange>` controls which card is open. A card that is not on the board, is missing or may not be read is closed and reported as `null`.
+
 Also:
 
 - `priority` and `due_at` are written to the card cache before the server answers. An explicit `null` clears them (stapel-tasks 0.4 ignored it). A refused write rolls back only what it put there, to the last value the server confirmed. A write in flight stays with its own card when the sheet closes or shows another one.
