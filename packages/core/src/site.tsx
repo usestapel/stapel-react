@@ -4,9 +4,7 @@
  * One build, one backend, N hosts (southgate/northgate multibrand spec §0). A fleet
  * that serves two brands from one image cannot bake the brand in at build
  * time — `index.html`'s `<title>`, the wordmark, the legal footer and the
- * token set would all be the FIRST brand's, on both domains. Nor can nginx
- * inject it: a per-host header would be a fleet fork of the one thing that
- * must stay identical across deployments (the container).
+ * token set would all be the FIRST brand's, on both domains.
  *
  * So the brand is RESOLVED AT RUNTIME, from the backend that already knows
  * every host it answers for: `GET <baseUrl>/site/` (public, cacheable,
@@ -26,8 +24,20 @@
  *
  * ── The fallback is the FIRST FRAME, not an error state ────────────────────
  *
- * {@link SiteProvider} renders `fallback` immediately and replaces it when
- * the fetch resolves. A storefront therefore paints its own brand's name and
+ * {@link SiteProvider} renders immediately, in the brand the browser already
+ * knows, and replaces it when the fetch resolves. `data-brand` is on `<html>`
+ * before the first child renders, so no colour transition starts from another
+ * brand. The sources, in order (`siteColdStart.ts`):
+ *
+ *   1. the remembered answer — kept only where it differs from `fallback`;
+ *   2. the server's stamp — `<meta name="stapel-brand" content="<theme>">`,
+ *      else `<html data-brand>`, else an icon link rewritten to the logo of
+ *      another brand in `sites`;
+ *   3. the hostname, looked up in `sites`;
+ *   4. `fallback`.
+ *
+ * `brandBootstrapScript` (`@stapel/core/dom`) applies the same order before
+ * the bundle loads. A storefront therefore paints its own brand's name and
  * logo on the very first frame — no empty header, no flash of a generic
  * shell — and a person on the primary host never sees anything change. A
  * failure (offline, 502, a fleet whose backend predates `site/`) KEEPS the
@@ -52,9 +62,12 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { StapelClient } from "./client.js";
+import { BRAND_ATTRIBUTE } from "./dom/themeMode.js";
+import { coldStart, rememberSite, themeOf } from "./siteColdStart.js";
 
 /** The visual + legal identity of one host. */
 export interface SiteBrand {
@@ -191,16 +204,27 @@ export async function fetchSite(client: StapelClient): Promise<Site> {
 
 const SiteContext = createContext<Site | null>(null);
 
+const NO_SITES: readonly Site[] = [];
+const neverChanges = (): (() => void) => () => undefined;
+
 export interface SiteProviderProps {
   /** The client whose `baseUrl` carries `site/` (the auth API base). */
   readonly client: StapelClient;
   /**
-   * The site rendered on the first frame and kept if the fetch fails — the
-   * container's own brand default, never an empty shell. This is a REQUIRED
+   * The site rendered on the first frame, and kept if the fetch fails, when
+   * nothing the browser holds names another — the container's own brand
+   * default, never an empty shell. This is a REQUIRED
    * prop: "what do we show before the answer arrives" has no library answer,
    * and a `null` default would put an unbranded frame on every cold load.
    */
   readonly fallback: Site;
+  /**
+   * The sites this build carries, for a build that serves several: what a
+   * server stamp or the hostname is looked up in before `site/` answers, so
+   * the first frame has the right name and logo and not only the right
+   * colours. A first-frame guess, never a second registry: the answer wins.
+   */
+  readonly sites?: readonly Site[];
   readonly children: ReactNode;
 }
 
@@ -212,8 +236,25 @@ export interface SiteProviderProps {
  * max-age=300` at the edge anyway.
  */
 export function SiteProvider(props: SiteProviderProps): ReactElement {
-  const { client, fallback } = props;
-  const [site, setSite] = useState<Site>(fallback);
+  const { client, fallback, sites = NO_SITES } = props;
+  // Stamped during the first render, not in an effect: children build their
+  // themes from the live tokens while rendering. Idempotent, so a repeated or
+  // discarded render is harmless.
+  const [cold] = useState(() => {
+    const start = coldStart(fallback, sites, parseSite);
+    if (typeof document !== "undefined" && start.theme !== "") {
+      const root = document.documentElement;
+      if (root.getAttribute(BRAND_ATTRIBUTE) !== start.theme) {
+        root.setAttribute(BRAND_ATTRIBUTE, start.theme);
+      }
+    }
+    return { ...start, fallback };
+  });
+  // Hydration must repeat the server's markup, which knew only `fallback`;
+  // React re-renders with the client value before the browser paints.
+  const hydrated = useSyncExternalStore(neverChanges, () => true, () => false);
+  const [answer, setAnswer] = useState<Site | null>(null);
+  const site = answer ?? (hydrated ? cold.site : cold.fallback);
   //: One console line per provider, not one per render: a fleet whose
   //: `site/` is down would otherwise fill the console with the same
   //: sentence and bury whatever else the page reported.
@@ -223,7 +264,9 @@ export function SiteProvider(props: SiteProviderProps): ReactElement {
     let live = true;
     void fetchSite(client)
       .then((resolved) => {
-        if (live) setSite(resolved);
+        if (!live) return;
+        rememberSite(resolved, cold.fallback);
+        setAnswer(resolved);
       })
       .catch((error: unknown) => {
         if (!live || warned.current) return;
@@ -236,21 +279,21 @@ export function SiteProvider(props: SiteProviderProps): ReactElement {
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, cold]);
 
   useEffect(() => {
     // SSR / non-DOM renderers: nothing to reflect onto, and reading
     // `document` would throw before the page ever reached a browser.
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    const theme = site.brand?.theme;
-    if (theme !== undefined && theme !== "") {
+    const theme = answer === null ? cold.theme : themeOf(answer);
+    if (theme !== "") {
       root.dataset.brand = theme;
     } else {
       delete root.dataset.brand;
     }
     if (site.locale !== "") root.lang = site.locale;
-  }, [site]);
+  }, [answer, cold, site]);
 
   return createElement(SiteContext.Provider, { value: site }, props.children);
 }

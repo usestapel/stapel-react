@@ -25,6 +25,7 @@
  * returned string (it is deterministic for given options) or pass a nonce
  * to the script element.
  */
+import { literal } from "./literal.js";
 
 /** Where `applyThemePreference` persists the choice: core's repository key
  * scheme `stapel:repo:<namespace>:<key>` for namespace `theme`, key
@@ -55,15 +56,6 @@ const BODY =
   'var h=document.documentElement;h.setAttribute("data-theme",m);' +
   'for(var i=0;i<c.length;i++){if(m==="dark")h.classList.add(c[i]);else h.classList.remove(c[i])}' +
   'h.style.colorScheme=m;if(b)h.setAttribute("data-brand",b)}catch(e){}}';
-
-/** A JSON literal that is also safe inside an HTML `<script>` element. */
-function literal(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, "\\u003c")
-    .replace(/>/g, "\\u003e")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
 
 /**
  * The inline script's source (without the `<script>` tags). Deterministic
