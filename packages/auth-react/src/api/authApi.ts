@@ -56,6 +56,7 @@ import type {
   VerificationPreferenceRow,
   VerificationPreferences,
 } from "./types.js";
+import { segment } from "./urls.js";
 
 /**
  * CSRF rule for cookie-authenticated browser clients (auth-sa.md §"CSRF"):
@@ -442,7 +443,7 @@ export function createAuthApi(client: StapelClient): AuthApi {
           mutating()
         )
         .then((r) => r.links),
-    oauthUnlink: (provider) => client.delete(`/oauth/links/${provider}/`, mutating()),
+    oauthUnlink: (provider) => client.delete(`/oauth/links/${segment(provider)}/`, mutating()),
 
     totpChallengeVerify: (challengeToken, proof) =>
       client.post(
@@ -472,18 +473,18 @@ export function createAuthApi(client: StapelClient): AuthApi {
       ),
 
     verificationGet: (challengeId) =>
-      client.get(`/verification/${challengeId}/`),
+      client.get(`/verification/${segment(challengeId)}/`),
     verificationInitiate: (challengeId, factor) =>
-      client.post(`/verification/${challengeId}/initiate/`, { factor }, mutating()),
+      client.post(`/verification/${segment(challengeId)}/initiate/`, { factor }, mutating()),
     verificationComplete: (challengeId, body) =>
-      client.post(`/verification/${challengeId}/complete/`, body, mutating()),
+      client.post(`/verification/${segment(challengeId)}/complete/`, body, mutating()),
 
     securityStatus: () => client.get("/security/status/"),
 
     sessions: () => client.get("/sessions/"),
     confirmSession: (id) =>
-      client.post(`/sessions/${id}/confirm/`, undefined, mutating()),
-    revokeSession: (id) => client.delete(`/sessions/${id}/`, mutating()),
+      client.post(`/sessions/${segment(id)}/confirm/`, undefined, mutating()),
+    revokeSession: (id) => client.delete(`/sessions/${segment(id)}/`, mutating()),
     revokeOtherSessions: () => client.delete("/sessions/", mutating()),
 
     tokenRefresh: (refresh) =>
@@ -503,9 +504,9 @@ export function createAuthApi(client: StapelClient): AuthApi {
             },
         mutating()
       ),
-    qrStatus: (key) => client.get(`/qr/${key}/status/`),
-    qrConfirm: (key) => client.post(`/qr/${key}/confirm/`, undefined, mutating()),
-    qrReject: (key) => client.post(`/qr/${key}/reject/`, undefined, mutating()),
+    qrStatus: (key) => client.get(`/qr/${segment(key)}/status/`),
+    qrConfirm: (key) => client.post(`/qr/${segment(key)}/confirm/`, undefined, mutating()),
+    qrReject: (key) => client.post(`/qr/${segment(key)}/reject/`, undefined, mutating()),
 
     magicRequest: (email, redirectUrl) =>
       client.post(
@@ -540,9 +541,9 @@ export function createAuthApi(client: StapelClient): AuthApi {
         { session_key: sessionKey, credential },
         mutating()
       ),
-    passkeyRemove: (id) => client.delete(`/passkey/${id}/`, mutating()),
+    passkeyRemove: (id) => client.delete(`/passkey/${segment(id)}/`, mutating()),
     passkeyRename: (id, deviceName) =>
-      client.patch(`/passkey/${id}/`, { device_name: deviceName }, mutating()),
+      client.patch(`/passkey/${segment(id)}/`, { device_name: deviceName }, mutating()),
 
     changeInstantRequestOld: (channel) =>
       client.post(`/${channel}/change/instant/request-old/`, undefined, mutating()),
@@ -587,26 +588,26 @@ export function createAuthApi(client: StapelClient): AuthApi {
       client.put("/verification/preferences/", { scope, enabled }, mutating()),
 
     ssoOrgs: () => client.get("/sso/orgs/"),
-    ssoOrg: (slug) => client.get(`/sso/orgs/${encodeURIComponent(slug)}/`),
+    ssoOrg: (slug) => client.get(`/sso/orgs/${segment(slug)}/`),
     createSsoOrg: (body) => client.post("/sso/orgs/", body, mutating()),
     updateSsoOrg: (slug, body) =>
-      client.patch(`/sso/orgs/${encodeURIComponent(slug)}/`, body, mutating()),
+      client.patch(`/sso/orgs/${segment(slug)}/`, body, mutating()),
     deleteSsoOrg: (slug) =>
-      client.delete(`/sso/orgs/${encodeURIComponent(slug)}/`, mutating()),
+      client.delete(`/sso/orgs/${segment(slug)}/`, mutating()),
     putSsoOrgConfig: (slug, body) =>
-      client.put(`/sso/orgs/${encodeURIComponent(slug)}/config/`, body, mutating()),
+      client.put(`/sso/orgs/${segment(slug)}/config/`, body, mutating()),
     patchSsoOrgConfig: (slug, body) =>
-      client.patch(`/sso/orgs/${encodeURIComponent(slug)}/config/`, body, mutating()),
+      client.patch(`/sso/orgs/${segment(slug)}/config/`, body, mutating()),
 
     // No trailing slash: the router registers `/service-keys` exactly.
     serviceKeys: () => client.get("/service-keys"),
-    serviceKey: (id) => client.get(`/service-keys/${id}`),
+    serviceKey: (id) => client.get(`/service-keys/${segment(id)}`),
     createServiceKey: (body) => client.post("/service-keys", body, mutating()),
     replaceServiceKey: (id, body) =>
-      client.put(`/service-keys/${id}`, body, mutating()),
+      client.put(`/service-keys/${segment(id)}`, body, mutating()),
     updateServiceKey: (id, body) =>
-      client.patch(`/service-keys/${id}`, body, mutating()),
-    deleteServiceKey: (id) => client.delete(`/service-keys/${id}`, mutating()),
+      client.patch(`/service-keys/${segment(id)}`, body, mutating()),
+    deleteServiceKey: (id) => client.delete(`/service-keys/${segment(id)}`, mutating()),
 
     staffRoles: (userId) =>
       client.get("/staff-roles/", {
@@ -614,7 +615,7 @@ export function createAuthApi(client: StapelClient): AuthApi {
       }),
     assignStaffRole: (body) => client.post("/staff-roles/", body, mutating()),
     removeStaffRole: (assignmentId) =>
-      client.delete(`/staff-roles/${encodeURIComponent(assignmentId)}/`, mutating()),
+      client.delete(`/staff-roles/${segment(assignmentId)}/`, mutating()),
 
     createAdminUser: (body) => client.post("/admin-users/", body, mutating()),
 

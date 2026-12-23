@@ -8,10 +8,20 @@
  * pass through one of these rather than trust raw input.
  */
 
+import { pageOrigin, relativeReturnPath, safeReturnPath } from "@stapel/core/url";
 import type { SignupAttribution } from "./types.js";
 
 function trimBase(baseUrl: string): string {
   return baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
+}
+
+/**
+ * One segment of an address, whatever the value contains. A dot-only value is
+ * encoded twice: a URL parser reads `%2E` as a dot, so once would still move
+ * the address up.
+ */
+export function segment(value: string | number): string {
+  return encodeURIComponent(value).replace(/^\.\.?$/, (dots) => dots.replace(/\./g, "%252E"));
 }
 
 /**
@@ -139,37 +149,13 @@ export function authUrls(baseUrl: string): AuthUrls {
       }
       // `URLSearchParams` writes a space as `+`; the door is read by a server
       // that parses a query string, where `+` IS a space, so the two agree.
-      return `${base}/oauth/${provider}/authorize/?${query.toString()}`;
+      return `${base}/oauth/${segment(provider)}/authorize/?${query.toString()}`;
     },
-    ssoLogin: (orgSlug) => `${base}/sso/${orgSlug}/login/`,
-    qrScan: (key) => `${base}/qr/${key}/scan/`,
-    ssoSamlMetadata: (orgSlug) => `${base}/sso/${orgSlug}/saml/metadata/`,
+    ssoLogin: (orgSlug) => `${base}/sso/${segment(orgSlug)}/login/`,
+    qrScan: (key) => `${base}/qr/${segment(key)}/scan/`,
+    ssoSamlMetadata: (orgSlug) => `${base}/sso/${segment(orgSlug)}/saml/metadata/`,
   };
 }
-
-/**
- * The path a browser goes to for `raw` on a page of `origin`, or `null` when
- * that is not a page of this origin. The value is resolved before it is checked.
- */
-function ownPath(raw: string, origin: string): string | null {
-  if (raw.length === 0) return null;
-  try {
-    const url = new URL(raw, origin);
-    const path = `${url.pathname}${url.search}${url.hash}`;
-    return url.origin === origin && /^\/(?!\/)/.test(path) ? path : null;
-  } catch {
-    return null;
-  }
-}
-
-function pageOrigin(): string | undefined {
-  return typeof window !== "undefined" ? window.location.origin : undefined;
-}
-
-/** A single leading slash, as a URL parser reads it: it drops tabs and newlines. */
-const RELATIVE_PATH = /^\/[\t\n\r]*(?![/\\\t\n\r])/;
-/** Any will do: a relative path does not name one. */
-const ANY_ORIGIN = "https://origin.invalid";
 
 /**
  * `redirect_url` for magic-link / QR generation must be a **relative** path
@@ -177,7 +163,7 @@ const ANY_ORIGIN = "https://origin.invalid";
  * Returns the resolved path to send, else `null`.
  */
 export function validRedirectUrl(raw: string): string | null {
-  return RELATIVE_PATH.test(raw) ? ownPath(raw, ANY_ORIGIN) : null;
+  return relativeReturnPath(raw);
 }
 
 /**
@@ -191,8 +177,7 @@ export function safeNextPath(
   raw: string | null | undefined,
   origin?: string
 ): string | null {
-  const selfOrigin = origin ?? pageOrigin();
-  return raw == null || selfOrigin === undefined ? null : ownPath(raw, selfOrigin);
+  return safeReturnPath(raw, origin ?? pageOrigin());
 }
 
 /**
