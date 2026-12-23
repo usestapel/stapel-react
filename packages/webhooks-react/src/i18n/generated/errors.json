@@ -215,6 +215,15 @@
     "en": "No installed module emits the event {event_type}"
   },
   {
+    "code": "error.400.webhooks_workspace_required",
+    "status": 400,
+    "params": [
+      "event_type"
+    ],
+    "remediation": "fix_input",
+    "en": "The event {event_type} is scoped to a workspace; name the workspace"
+  },
+  {
     "code": "error.401.unauthorized",
     "status": 401,
     "params": [],
@@ -227,6 +236,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Payment required"
+  },
+  {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
   },
   {
     "code": "error.403.forbidden",
@@ -257,11 +273,43 @@
     "en": "Additional verification required"
   },
   {
+    "code": "error.403.webhooks_delivery_not_allowed",
+    "status": 403,
+    "params": [
+      "delivery"
+    ],
+    "remediation": "fix_input",
+    "en": "Your subscriptions cannot use the delivery type {delivery}"
+  },
+  {
+    "code": "error.403.webhooks_event_not_public",
+    "status": 403,
+    "params": [
+      "event_type"
+    ],
+    "remediation": "contact_support",
+    "en": "The event {event_type} is not open for subscription"
+  },
+  {
     "code": "error.403.webhooks_forbidden",
     "status": 403,
     "params": [],
     "remediation": "contact_support",
     "en": "You do not have access to this subscription"
+  },
+  {
+    "code": "error.403.webhooks_not_a_member",
+    "status": 403,
+    "params": [],
+    "remediation": "verify",
+    "en": "You are not a member of this workspace"
+  },
+  {
+    "code": "error.403.webhooks_operator_rule",
+    "status": 403,
+    "params": [],
+    "remediation": "contact_support",
+    "en": "This subscription is managed by the deployment and cannot be changed here"
   },
   {
     "code": "error.404.ad_not_found",
@@ -413,5 +461,12 @@
     "params": [],
     "remediation": "retry",
     "en": "Cannot verify workspace mandate right now"
+  },
+  {
+    "code": "error.503.webhooks_policy_unavailable",
+    "status": 503,
+    "params": [],
+    "remediation": "wait_and_retry",
+    "en": "Access to this event cannot be checked right now"
   }
 ]

@@ -52,6 +52,7 @@ export const profilesErrorBundleRu: Record<ProfilesErrorCode, string> = {
   "error.401.unauthorized": "Требуется аутентификация",
   "error.402.payment_required": "Требуется оплата",
   "error.403.contacts_registration_required": "Зарегистрируйтесь, чтобы увидеть телефон продавца",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",
   "error.403.network_blocked": "Запросы из этой сети не разрешены.",
   "error.403.verification_enrollment_required": "Требуется регистрация фактора подтверждения.",

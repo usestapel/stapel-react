@@ -4,7 +4,7 @@
   "version": "0.4.2",
   "backend": {
     "module": "stapel-gdpr",
-    "contract": ">=0.9 <0.10"
+    "contract": ">=0.10 <0.11"
   },
   "layers": [
     "api",
@@ -393,6 +393,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -767,6 +772,7 @@
     "error.401.gdpr.closure_token_invalid",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.gdpr.account_closed",
     "error.403.gdpr.closure_token_scope",

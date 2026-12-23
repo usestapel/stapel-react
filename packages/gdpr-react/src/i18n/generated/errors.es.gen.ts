@@ -38,6 +38,7 @@ export const gdprErrorBundleEs: Record<GdprErrorCode, string> = {
   "error.401.gdpr.closure_token_invalid": "Este enlace de cierre no es válido.",
   "error.401.unauthorized": "Se requiere autenticación",
   "error.402.payment_required": "Se requiere pago",
+  "error.403.delegation_scope": "El acceso delegado no cubre esta solicitud",
   "error.403.forbidden": "No tienes permiso para realizar esta acción",
   "error.403.gdpr.account_closed": "Esta cuenta se está eliminando y ya no se puede utilizar.",
   "error.403.gdpr.closure_token_scope": "Este enlace de cierre pertenece a un cierre anterior de esta cuenta.",

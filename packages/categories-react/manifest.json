@@ -4,7 +4,7 @@
   "version": "0.36.1",
   "backend": {
     "module": "stapel-categories",
-    "contract": ">=0.25 <0.26"
+    "contract": ">=0.26 <0.27"
   },
   "layers": [
     "api",
@@ -608,6 +608,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -1097,6 +1102,7 @@
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",

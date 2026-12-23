@@ -470,6 +470,13 @@
     "en": "Online payment is not available for this recipient"
   },
   {
+    "code": "error.409.plan_not_purchasable",
+    "status": 409,
+    "params": [],
+    "remediation": "verify",
+    "en": "This plan cannot be bought right now"
+  },
+  {
     "code": "error.409.reference_not_payable",
     "status": 409,
     "params": [],

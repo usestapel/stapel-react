@@ -1,6 +1,6 @@
 # @stapel/profiles-react 0.27.2
 
-Headless React flow pair for stapel-profiles (contract >=0.23 <0.24) — business + state, zero visual opinion.
+Headless React flow pair for stapel-profiles (contract >=0.24 <0.25) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -70,7 +70,7 @@ Paths are relative to `/profiles/api/v1/`.
 - useInitialSetupGate(options: InitialSetupGateOptions — required { mode: "always" | "daily"; require: "displayName" | "initialSetup" }) → InitialSetupGate
 
 ## Errors (render t(code, params); UX from remediation)
-67 keys (full catalog: manifest.json §errors). By remediation: fix_input 36 · retry 15 · wait_and_retry 7 · verify 5 · contact_support 2 · reauthenticate 2.
+68 keys (full catalog: manifest.json §errors). By remediation: fix_input 36 · retry 15 · wait_and_retry 7 · verify 5 · contact_support 2 · reauthenticate 2 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.avatar_url_scheme [400] → fix_input {schemes}
 - error.400.contacts_invalid_code [400] → fix_input {attempts_remaining}

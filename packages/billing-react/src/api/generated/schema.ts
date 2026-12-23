@@ -34,12 +34,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Overridable serializer seam for every billing APIView.
-         *
-         *     Host projects can swap the request/response serializer of any view by
-         *     subclassing and setting ``request_serializer_class`` /
-         *     ``response_serializer_class`` (or overriding the getters for
-         *     per-request decisions) — no need to rewrite the HTTP method bodies.
+         * @description Start a provider checkout for a credit package or a plan. A plan is refused with 409 `error.409.plan_not_purchasable` before the provider is asked, `params`: `reason` (`subscription_active`, `payment_past_due`, `checkout_in_progress`), `plan`, `status`, `current_period_end`, `resolution` (`none`: already subscribed; `manage_payment`: open the portal to pay the open invoice; `cancel_first`: cancel, then buy; `retry`: once, after the `Retry-After` header). A subscription set to end at its period end is not refused. A second plan checkout expires the caller's previous open plan session.
          *
          *     **Permissions:** `IsAuthenticated`
          */
@@ -1073,6 +1068,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckoutResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
                 };
             };
             501: {

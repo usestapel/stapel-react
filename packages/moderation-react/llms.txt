@@ -1,6 +1,6 @@
 # @stapel/moderation-react 0.5.0
 
-Headless React flow pair for stapel-moderation (contract >=0.9 <0.10) — business + state, zero visual opinion.
+Headless React flow pair for stapel-moderation (contract >=0.10 <0.11) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -76,7 +76,7 @@ Paths are relative to `/moderation/api/v1/`.
 - useAppealsQueue(initialState?: unknown) → AppealsQueueBag
 
 ## Errors (render t(code, params); UX from remediation)
-71 keys (full catalog: manifest.json §errors). By remediation: fix_input 26 · verify 18 · retry 13 · wait_and_retry 7 · contact_support 6 · reauthenticate 1.
+74 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · verify 18 · retry 13 · wait_and_retry 8 · contact_support 6 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

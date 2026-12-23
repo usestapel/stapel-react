@@ -4,7 +4,7 @@
   "version": "0.43.2",
   "backend": {
     "module": "stapel-listings",
-    "contract": ">=0.30 <0.31"
+    "contract": ">=0.31 <0.32"
   },
   "layers": [
     "api",
@@ -609,6 +609,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -1111,6 +1116,7 @@
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.listing_anonymous_not_allowed",
     "error.403.listing_not_owner",

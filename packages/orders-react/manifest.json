@@ -4,7 +4,7 @@
   "version": "0.3.1",
   "backend": {
     "module": "stapel-orders",
-    "contract": ">=0.2 <0.3"
+    "contract": ">=0.3 <0.4"
   },
   "layers": [
     "api",
@@ -519,6 +519,11 @@
       "params": [],
       "remediation": "reauthenticate"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -865,6 +870,7 @@
     "error.401.unauthorized",
     "error.402.payment_required",
     "error.403.checkout_requires_account",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",

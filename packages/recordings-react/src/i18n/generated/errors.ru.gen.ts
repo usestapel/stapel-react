@@ -39,6 +39,7 @@ export const recordingsErrorBundleRu: Record<RecordingsErrorCode, string> = {
   "error.401.unauthorized": "Требуется аутентификация",
   "error.402.payment_required": "Требуется оплата",
   "error.402.recording_payment_required": "Для этого действия нужен доступный баланс",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",
   "error.403.network_blocked": "Запросы из этой сети не разрешены.",
   "error.403.recording_action_denied": "Вам не разрешено выполнять это действие с этой записью",

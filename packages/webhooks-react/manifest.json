@@ -4,7 +4,7 @@
   "version": "0.2.2",
   "backend": {
     "module": "stapel-webhooks",
-    "contract": ">=0.1 <0.2"
+    "contract": ">=0.2 <0.3"
   },
   "layers": [
     "api",
@@ -373,6 +373,13 @@
       ],
       "remediation": "fix_input"
     },
+    "error.400.webhooks_workspace_required": {
+      "status": 400,
+      "params": [
+        "event_type"
+      ],
+      "remediation": "fix_input"
+    },
     "error.401.unauthorized": {
       "status": 401,
       "params": [],
@@ -382,6 +389,11 @@
       "status": 402,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -403,7 +415,31 @@
       "params": [],
       "remediation": "verify"
     },
+    "error.403.webhooks_delivery_not_allowed": {
+      "status": 403,
+      "params": [
+        "delivery"
+      ],
+      "remediation": "fix_input"
+    },
+    "error.403.webhooks_event_not_public": {
+      "status": 403,
+      "params": [
+        "event_type"
+      ],
+      "remediation": "contact_support"
+    },
     "error.403.webhooks_forbidden": {
+      "status": 403,
+      "params": [],
+      "remediation": "contact_support"
+    },
+    "error.403.webhooks_not_a_member": {
+      "status": 403,
+      "params": [],
+      "remediation": "verify"
+    },
+    "error.403.webhooks_operator_rule": {
       "status": 403,
       "params": [],
       "remediation": "contact_support"
@@ -516,6 +552,11 @@
       "status": 503,
       "params": [],
       "remediation": "retry"
+    },
+    "error.503.webhooks_policy_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
     }
   },
   "events": {
@@ -700,13 +741,19 @@
     "error.400.webhooks_not_signed_type",
     "error.400.webhooks_unknown_delivery",
     "error.400.webhooks_unknown_event",
+    "error.400.webhooks_workspace_required",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",
     "error.403.verification_required",
+    "error.403.webhooks_delivery_not_allowed",
+    "error.403.webhooks_event_not_public",
     "error.403.webhooks_forbidden",
+    "error.403.webhooks_not_a_member",
+    "error.403.webhooks_operator_rule",
     "error.404.ad_not_found",
     "error.404.not_found",
     "error.404.verification_challenge_not_found",
@@ -728,6 +775,7 @@
     "error.429.too_many_requests",
     "error.500.internal",
     "error.503.mandate_unavailable",
+    "error.503.webhooks_policy_unavailable",
     "webhooks.active.label",
     "webhooks.active.off",
     "webhooks.active.on",

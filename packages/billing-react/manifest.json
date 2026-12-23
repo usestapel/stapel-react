@@ -677,6 +677,11 @@
       "params": [],
       "remediation": "contact_support"
     },
+    "error.409.plan_not_purchasable": {
+      "status": 409,
+      "params": [],
+      "remediation": "verify"
+    },
     "error.409.reference_not_payable": {
       "status": 409,
       "params": [],
@@ -1075,6 +1080,7 @@
     "error.409.payment_not_refundable",
     "error.409.payment_not_submitted",
     "error.409.payments_unavailable",
+    "error.409.plan_not_purchasable",
     "error.409.reference_not_payable",
     "error.409.refund_amount_invalid",
     "error.409.subscription_not_paid",

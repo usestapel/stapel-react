@@ -37,6 +37,7 @@ export const moderationErrorBundleEs: Record<ModerationErrorCode, string> = {
   "error.400.moderation_invalid_transition": "El caso no puede pasar a ese estado",
   "error.400.moderation_own_content": "No puedes denunciar tu propio contenido",
   "error.400.moderation_reason_not_applicable": "Ese motivo no se aplica a este tipo de contenido",
+  "error.400.moderation_scope_mismatch": "El contenido reportado no pertenece a ese ámbito",
   "error.400.moderation_unknown_reason": "Motivo de denuncia desconocido",
   "error.400.moderation_unknown_target_type": "Este tipo de contenido no se modera aquí",
   "error.400.too_many_ids": "Demasiados identificadores: {requested} solicitados, como máximo {limit} por solicitud por lotes",
@@ -45,6 +46,7 @@ export const moderationErrorBundleEs: Record<ModerationErrorCode, string> = {
   "error.400.verification_invalid_factor": "Este factor de verificación no está disponible",
   "error.401.unauthorized": "Se requiere autenticación",
   "error.402.payment_required": "Se requiere pago",
+  "error.403.delegation_scope": "El acceso delegado no cubre esta solicitud",
   "error.403.forbidden": "No tienes permiso para realizar esta acción",
   "error.403.moderation_cannot_report": "No puedes denunciar este contenido",
   "error.403.moderation_forbidden": "No tienes el nivel de acceso necesario para esta acción",
@@ -83,4 +85,5 @@ export const moderationErrorBundleEs: Record<ModerationErrorCode, string> = {
   "error.500.internal": "Algo salió mal",
   "error.503.mandate_unavailable": "No se puede verificar el mandato del espacio de trabajo",
   "error.503.moderation_content_unavailable": "Ahora mismo no se puede leer el contenido",
+  "error.503.moderation_scope_unavailable": "Ahora mismo no se pueden comprobar tus ámbitos de moderación",
 };

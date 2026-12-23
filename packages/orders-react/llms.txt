@@ -1,6 +1,6 @@
 # @stapel/orders-react 0.3.1
 
-Headless React flow pair for stapel-orders (contract >=0.2 <0.3) — business + state, zero visual opinion.
+Headless React flow pair for stapel-orders (contract >=0.3 <0.4) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -54,7 +54,7 @@ Paths are relative to `/orders/api/v1/`.
 - useAddToCartButton(props: AddToCartProps — required { purchasableType: string; purchasableKey: string }, 3 optional) → AddToCartBag
 
 ## Errors (render t(code, params); UX from remediation)
-64 keys (full catalog: manifest.json §errors). By remediation: fix_input 30 · retry 17 · wait_and_retry 8 · verify 5 · contact_support 2 · reauthenticate 2.
+65 keys (full catalog: manifest.json §errors). By remediation: fix_input 30 · retry 17 · wait_and_retry 8 · verify 5 · contact_support 2 · reauthenticate 2 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.checkout_context_too_large [400] → fix_input {max_bytes}
 - error.400.field.blank [400] → fix_input {field}

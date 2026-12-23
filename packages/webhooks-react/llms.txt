@@ -1,6 +1,6 @@
 # @stapel/webhooks-react 0.2.2
 
-Headless React flow pair for stapel-webhooks (contract >=0.1 <0.2) — business + state, zero visual opinion.
+Headless React flow pair for stapel-webhooks (contract >=0.2 <0.3) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -46,7 +46,7 @@ Paths are relative to `/webhooks/api/v1/`.
 - useSubscriptionForm(initial?: Subscription) → SubscriptionFormBag
 
 ## Errors (render t(code, params); UX from remediation)
-54 keys (full catalog: manifest.json §errors). By remediation: fix_input 23 · retry 13 · verify 8 · wait_and_retry 5 · contact_support 4 · reauthenticate 1.
+61 keys (full catalog: manifest.json §errors). By remediation: fix_input 25 · retry 13 · verify 9 · contact_support 6 · wait_and_retry 6 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
@@ -62,6 +62,9 @@ Param-bearing keys (interpolation slots matter):
 - error.400.too_many_ids [400] → fix_input {requested,limit}
 - error.400.webhooks_unknown_delivery [400] → fix_input {delivery}
 - error.400.webhooks_unknown_event [400] → fix_input {event_type}
+- error.400.webhooks_workspace_required [400] → fix_input {event_type}
+- error.403.webhooks_delivery_not_allowed [403] → fix_input {delivery}
+- error.403.webhooks_event_not_public [403] → contact_support {event_type}
 - error.429.rate_limit [429] → wait_and_retry {retry_after_display,retry_after,retry_after_minutes}
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)

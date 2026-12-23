@@ -39,6 +39,7 @@ export const alertsErrorBundleEs: Record<AlertsErrorCode, string> = {
   "error.401.unauthorized": "Se requiere autenticación",
   "error.402.payment_required": "Se requiere pago",
   "error.403.alerts_service_key_invalid": "Esta clave de servicio no es válida",
+  "error.403.delegation_scope": "El acceso delegado no cubre esta solicitud",
   "error.403.forbidden": "No tienes permiso para realizar esta acción",
   "error.403.network_blocked": "No se permiten solicitudes desde esta red.",
   "error.403.verification_enrollment_required": "Es necesario registrar un factor de verificación.",

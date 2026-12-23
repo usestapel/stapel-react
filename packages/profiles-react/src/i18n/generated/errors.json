@@ -315,6 +315,13 @@
     "en": "Register an account to see a seller's phone number"
   },
   {
+    "code": "error.403.delegation_scope",
+    "status": 403,
+    "params": [],
+    "remediation": "bug",
+    "en": "This delegated access does not cover this request"
+  },
+  {
     "code": "error.403.forbidden",
     "status": 403,
     "params": [],

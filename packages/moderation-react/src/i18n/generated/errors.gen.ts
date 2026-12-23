@@ -60,6 +60,7 @@ export const MODERATION_ERRORS = {
   "error.400.moderation_invalid_transition": { status: 400, params: [], remediation: "verify", en: "The case cannot move to that state" },
   "error.400.moderation_own_content": { status: 400, params: [], remediation: "verify", en: "You cannot report your own content" },
   "error.400.moderation_reason_not_applicable": { status: 400, params: [], remediation: "fix_input", en: "That reason does not apply to this kind of target" },
+  "error.400.moderation_scope_mismatch": { status: 400, params: [], remediation: "fix_input", en: "The reported content does not belong to that scope" },
   "error.400.moderation_unknown_reason": { status: 400, params: [], remediation: "fix_input", en: "Unknown report reason" },
   "error.400.moderation_unknown_target_type": { status: 400, params: [], remediation: "fix_input", en: "This kind of target is not moderated here" },
   "error.400.too_many_ids": { status: 400, params: ["requested","limit"], remediation: "fix_input", en: "Too many ids: {requested} requested, at most {limit} per batch request" },
@@ -68,6 +69,7 @@ export const MODERATION_ERRORS = {
   "error.400.verification_invalid_factor": { status: 400, params: [], remediation: "verify", en: "This verification factor is not available" },
   "error.401.unauthorized": { status: 401, params: [], remediation: "reauthenticate", en: "Authentication required" },
   "error.402.payment_required": { status: 402, params: [], remediation: "retry", en: "Payment required" },
+  "error.403.delegation_scope": { status: 403, params: [], remediation: "bug", en: "This delegated access does not cover this request" },
   "error.403.forbidden": { status: 403, params: [], remediation: "retry", en: "You do not have permission to perform this action" },
   "error.403.moderation_cannot_report": { status: 403, params: [], remediation: "contact_support", en: "You may not report this target" },
   "error.403.moderation_forbidden": { status: 403, params: [], remediation: "contact_support", en: "You do not have the clearance for this action" },
@@ -106,6 +108,7 @@ export const MODERATION_ERRORS = {
   "error.500.internal": { status: 500, params: [], remediation: "contact_support", en: "Something went wrong" },
   "error.503.mandate_unavailable": { status: 503, params: [], remediation: "retry", en: "Cannot verify workspace mandate right now" },
   "error.503.moderation_content_unavailable": { status: 503, params: [], remediation: "wait_and_retry", en: "The target's content cannot be read right now" },
+  "error.503.moderation_scope_unavailable": { status: 503, params: [], remediation: "wait_and_retry", en: "Your moderation scopes cannot be checked right now" },
 } as const;
 
 export type ModerationErrorCode = keyof typeof MODERATION_ERRORS;
@@ -137,6 +140,7 @@ export const MODERATION_ERROR_CODES: readonly ModerationErrorCode[] = [
   "error.400.moderation_invalid_transition",
   "error.400.moderation_own_content",
   "error.400.moderation_reason_not_applicable",
+  "error.400.moderation_scope_mismatch",
   "error.400.moderation_unknown_reason",
   "error.400.moderation_unknown_target_type",
   "error.400.too_many_ids",
@@ -145,6 +149,7 @@ export const MODERATION_ERROR_CODES: readonly ModerationErrorCode[] = [
   "error.400.verification_invalid_factor",
   "error.401.unauthorized",
   "error.402.payment_required",
+  "error.403.delegation_scope",
   "error.403.forbidden",
   "error.403.moderation_cannot_report",
   "error.403.moderation_forbidden",
@@ -183,6 +188,7 @@ export const MODERATION_ERROR_CODES: readonly ModerationErrorCode[] = [
   "error.500.internal",
   "error.503.mandate_unavailable",
   "error.503.moderation_content_unavailable",
+  "error.503.moderation_scope_unavailable",
 ];
 
 /**
@@ -216,6 +222,7 @@ export const moderationErrorBundleEn: Record<ModerationErrorCode, string> = {
   "error.400.moderation_invalid_transition": "The case cannot move to that state",
   "error.400.moderation_own_content": "You cannot report your own content",
   "error.400.moderation_reason_not_applicable": "That reason does not apply to this kind of target",
+  "error.400.moderation_scope_mismatch": "The reported content does not belong to that scope",
   "error.400.moderation_unknown_reason": "Unknown report reason",
   "error.400.moderation_unknown_target_type": "This kind of target is not moderated here",
   "error.400.too_many_ids": "Too many ids: {requested} requested, at most {limit} per batch request",
@@ -224,6 +231,7 @@ export const moderationErrorBundleEn: Record<ModerationErrorCode, string> = {
   "error.400.verification_invalid_factor": "This verification factor is not available",
   "error.401.unauthorized": "Authentication required",
   "error.402.payment_required": "Payment required",
+  "error.403.delegation_scope": "This delegated access does not cover this request",
   "error.403.forbidden": "You do not have permission to perform this action",
   "error.403.moderation_cannot_report": "You may not report this target",
   "error.403.moderation_forbidden": "You do not have the clearance for this action",
@@ -262,4 +270,5 @@ export const moderationErrorBundleEn: Record<ModerationErrorCode, string> = {
   "error.500.internal": "Something went wrong",
   "error.503.mandate_unavailable": "Cannot verify workspace mandate right now",
   "error.503.moderation_content_unavailable": "The target's content cannot be read right now",
+  "error.503.moderation_scope_unavailable": "Your moderation scopes cannot be checked right now",
 };

@@ -755,6 +755,22 @@ export interface components {
             summary_generated_at?: string | null;
             partial_source?: components["schemas"]["PartialSourceDTO"] | null;
         };
+        RecordingListResponse: components["schemas"]["RecordingDTO"][] | components["schemas"]["RecordingPage"];
+        /**
+         * @description One page of the recordings list, newest first.
+         *
+         *     Returned when the request carries ``anchor`` or ``limit``. The anchor is
+         *     an opaque string (``<created_at>~<id>``): echo ``next_anchor`` back as
+         *     ``anchor`` until ``has_next`` is false to walk the complete list.
+         */
+        RecordingPage: {
+            items: components["schemas"]["RecordingDTO"][];
+            next_anchor: string | null;
+            prev_anchor: string | null;
+            has_next: boolean;
+            has_prev: boolean;
+            count: number;
+        };
         /** @description The token a client presents after passing a share's passcode. */
         ShareUnlockDTO: {
             unlock_token: string;
@@ -904,6 +920,12 @@ export interface operations {
     recordings_api_v1_recordings_list: {
         parameters: {
             query?: {
+                /** @description Opaque page anchor: the previous page's next_anchor (or prev_anchor). Presence of anchor or limit switches the answer to the paged envelope. A malformed anchor is a 400. */
+                anchor?: string;
+                /** @description Paged mode only: next = older recordings, prev = newer, center = the window around the anchor. */
+                direction?: "center" | "next" | "prev";
+                /** @description Recordings per page (default LIST_PAGE_SIZE, capped at LIST_MAX_PAGE_SIZE). Presence of anchor or limit switches the answer to the paged envelope. */
+                limit?: number;
                 /** @description Narrow the listing to the single recording this opaque resource_key references. A missing/forged key yields an empty listing. */
                 resource_key?: string;
                 /** @description Narrow the listing to this workspace (requires membership). What it returns inside the workspace is still what RECORDING_POLICY makes visible. */
@@ -915,12 +937,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Without anchor and limit: a plain array, newest first, at most 200 recordings. With either: one page of the anchor envelope; follow next_anchor while has_next. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RecordingDTO"][];
+                    "application/json": components["schemas"]["RecordingListResponse"];
                 };
             };
         };

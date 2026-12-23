@@ -37,6 +37,7 @@ export const moderationErrorBundleRu: Record<ModerationErrorCode, string> = {
   "error.400.moderation_invalid_transition": "Кейс не может перейти в это состояние",
   "error.400.moderation_own_content": "Нельзя пожаловаться на собственный контент",
   "error.400.moderation_reason_not_applicable": "Эта причина неприменима к такому объекту",
+  "error.400.moderation_scope_mismatch": "Этот контент не относится к указанной области",
   "error.400.moderation_unknown_reason": "Неизвестная причина жалобы",
   "error.400.moderation_unknown_target_type": "Такие объекты здесь не модерируются",
   "error.400.too_many_ids": "Слишком много идентификаторов: запрошено {requested}, максимум {limit} за один запрос",
@@ -45,6 +46,7 @@ export const moderationErrorBundleRu: Record<ModerationErrorCode, string> = {
   "error.400.verification_invalid_factor": "Этот способ подтверждения недоступен",
   "error.401.unauthorized": "Требуется аутентификация",
   "error.402.payment_required": "Требуется оплата",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",
   "error.403.moderation_cannot_report": "Вы не можете пожаловаться на этот объект",
   "error.403.moderation_forbidden": "У вас недостаточно допуска для этого действия",
@@ -83,4 +85,5 @@ export const moderationErrorBundleRu: Record<ModerationErrorCode, string> = {
   "error.500.internal": "Что-то пошло не так",
   "error.503.mandate_unavailable": "Не удалось проверить доступ к рабочему пространству",
   "error.503.moderation_content_unavailable": "Сейчас не удаётся получить содержимое объекта",
+  "error.503.moderation_scope_unavailable": "Сейчас не удаётся проверить ваши области модерации",
 };

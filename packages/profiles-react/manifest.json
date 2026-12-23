@@ -4,7 +4,7 @@
   "version": "0.27.2",
   "backend": {
     "module": "stapel-profiles",
-    "contract": ">=0.23 <0.24"
+    "contract": ">=0.24 <0.25"
   },
   "layers": [
     "api",
@@ -508,6 +508,11 @@
       "params": [],
       "remediation": "reauthenticate"
     },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.403.forbidden": {
       "status": 403,
       "params": [],
@@ -876,6 +881,7 @@
     "error.401.unauthorized",
     "error.402.payment_required",
     "error.403.contacts_registration_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",

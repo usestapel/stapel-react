@@ -52,6 +52,7 @@ export const listingsErrorBundleEs: Partial<Record<ListingsErrorCode, string>> =
   "error.400.verification_invalid_factor": "Este factor de verificación no está disponible",
   "error.401.unauthorized": "Se requiere autenticación",
   "error.402.payment_required": "Se requiere pago",
+  "error.403.delegation_scope": "El acceso delegado no cubre esta solicitud",
   "error.403.forbidden": "No tienes permiso para realizar esta acción",
   "error.403.listing_anonymous_not_allowed": "Una cuenta de invitado no puede publicar anuncios",
   "error.403.listing_not_owner": "Este anuncio no es tuyo",

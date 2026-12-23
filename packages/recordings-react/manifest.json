@@ -4,7 +4,7 @@
   "version": "0.13.1",
   "backend": {
     "module": "stapel-recordings",
-    "contract": ">=0.47 <0.48"
+    "contract": ">=0.48 <0.49"
   },
   "layers": [
     "api",
@@ -42,7 +42,7 @@
       "path": "/recordings/api/v1/recordings",
       "tag": "Recordings",
       "request": null,
-      "response": null
+      "response": "RecordingListResponse"
     },
     "recordings_api_v1_recordings_media_retrieve": {
       "method": "GET",
@@ -428,6 +428,11 @@
       "status": 402,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -852,6 +857,7 @@
     "error.401.unauthorized",
     "error.402.payment_required",
     "error.402.recording_payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.recording_action_denied",

@@ -55,9 +55,9 @@
   },
   "size-limit": [
     {
-      "name": "index — the ru/es locales must NOT be in the main bundle. Raised 7 -> 7.6 KB for reference payments (stapel-billing 0.26: options, quote, create, watch, lists, refund, mock) and the twenty new error codes in the en floor; 7.6 -> 8.9 KB for the payment label tables, the not-payable parsing, the capabilities read and the 43 payment texts in the en bundle (stapel-billing 0.29). Measured 8.84 KB.",
+      "name": "index — the ru/es locales must NOT be in the main bundle. Raised 7 -> 7.6 KB for reference payments (stapel-billing 0.26: options, quote, create, watch, lists, refund, mock) and the twenty new error codes in the en floor; 7.6 -> 8.9 KB for the payment label tables, the not-payable parsing, the capabilities read and the 43 payment texts in the en bundle (stapel-billing 0.29). Measured 8.84 KB. 8.9 -> 9 KB for error.409.plan_not_purchasable (stapel-billing 0.29.2). Measured 8.91 KB.",
       "path": "dist/index.js",
-      "limit": "8.9 KB"
+      "limit": "9 KB"
     },
     {
       "name": "default — the antd skin (the two credit pools, the debt, the subscription card, the shop, auto-recharge and the ledger) must stay out of the main bundle. Raised 11 -> 12.6 KB for PaymentReceipt and PaymentNotice (stapel-billing 0.29). Measured 12.51 KB.",

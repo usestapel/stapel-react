@@ -1,6 +1,6 @@
 # @stapel/recordings-react 0.13.1
 
-Headless React flow pair for stapel-recordings (contract >=0.47 <0.48) — business + state, zero visual opinion.
+Headless React flow pair for stapel-recordings (contract >=0.48 <0.49) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -60,7 +60,7 @@ Paths are relative to `/recordings/api/v1/`.
 - useRecordingsFormat() → RecordingsFormat
 
 ## Errors (render t(code, params); UX from remediation)
-67 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 24 · wait_and_retry 7 · verify 5 · contact_support 2 · reauthenticate 2.
+68 keys (full catalog: manifest.json §errors). By remediation: fix_input 27 · retry 24 · wait_and_retry 7 · verify 5 · contact_support 2 · reauthenticate 2 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}

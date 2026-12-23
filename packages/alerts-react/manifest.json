@@ -4,7 +4,7 @@
   "version": "0.2.1",
   "backend": {
     "module": "stapel-alerts",
-    "contract": ">=0.4 <0.5"
+    "contract": ">=0.5 <0.6"
   },
   "layers": [
     "api",
@@ -243,6 +243,11 @@
       "status": 403,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -593,6 +598,7 @@
     "error.401.unauthorized",
     "error.402.payment_required",
     "error.403.alerts_service_key_invalid",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.network_blocked",
     "error.403.verification_enrollment_required",

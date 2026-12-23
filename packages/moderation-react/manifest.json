@@ -4,7 +4,7 @@
   "version": "0.5.0",
   "backend": {
     "module": "stapel-moderation",
-    "contract": ">=0.9 <0.10"
+    "contract": ">=0.10 <0.11"
   },
   "layers": [
     "api",
@@ -393,6 +393,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.moderation_scope_mismatch": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.moderation_unknown_reason": {
       "status": 400,
       "params": [],
@@ -435,6 +440,11 @@
       "status": 402,
       "params": [],
       "remediation": "retry"
+    },
+    "error.403.delegation_scope": {
+      "status": 403,
+      "params": [],
+      "remediation": "bug"
     },
     "error.403.forbidden": {
       "status": 403,
@@ -629,6 +639,11 @@
       "status": 503,
       "params": [],
       "remediation": "wait_and_retry"
+    },
+    "error.503.moderation_scope_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "wait_and_retry"
     }
   },
   "events": {
@@ -816,6 +831,7 @@
     "error.400.moderation_invalid_transition",
     "error.400.moderation_own_content",
     "error.400.moderation_reason_not_applicable",
+    "error.400.moderation_scope_mismatch",
     "error.400.moderation_unknown_reason",
     "error.400.moderation_unknown_target_type",
     "error.400.too_many_ids",
@@ -824,6 +840,7 @@
     "error.400.verification_invalid_factor",
     "error.401.unauthorized",
     "error.402.payment_required",
+    "error.403.delegation_scope",
     "error.403.forbidden",
     "error.403.moderation_cannot_report",
     "error.403.moderation_forbidden",
@@ -862,6 +879,7 @@
     "error.500.internal",
     "error.503.mandate_unavailable",
     "error.503.moderation_content_unavailable",
+    "error.503.moderation_scope_unavailable",
     "moderation.action.cancel",
     "moderation.appeal.about",
     "moderation.appeal.alreadyAppealed",

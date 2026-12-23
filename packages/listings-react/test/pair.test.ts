@@ -185,7 +185,8 @@ describe("errors", () => {
     // vanishes from the registry is a contract change somebody should have to
     // notice, and a code that arrives without a ru/es sentence is caught by
     // the i18n suite next door — which is exactly how these two were found.
-    expect(LISTINGS_ERROR_CODES.length).toBe(73);
+    // 74 since stapel-listings 0.31.0: error.403.delegation_scope.
+    expect(LISTINGS_ERROR_CODES.length).toBe(74);
     expect(LISTINGS_ERROR_CODES).toContain("error.400.feature_invalid_rules");
     expect(LISTINGS_ERROR_CODES).toContain(
       "error.400.listing_features_draft_shape"

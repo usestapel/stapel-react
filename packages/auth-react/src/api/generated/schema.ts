@@ -3398,7 +3398,7 @@ export interface components {
              */
             fully_erased_by: string;
             /**
-             * @description What the report may say — pending, complete, or incomplete. Never complete while an owner is unanswered or completeness was waived
+             * @description What the report may say — pending, complete, or incomplete. Never complete while an owner is unanswered or completeness was waived; incomplete also when an account closure completed while the issuer was not confirmed
              * @example incomplete
              */
             outcome?: string;

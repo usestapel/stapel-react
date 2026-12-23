@@ -38,6 +38,7 @@ export const gdprErrorBundleRu: Record<GdprErrorCode, string> = {
   "error.401.gdpr.closure_token_invalid": "Эта ссылка на закрытие учётной записи недействительна.",
   "error.401.unauthorized": "Требуется аутентификация",
   "error.402.payment_required": "Требуется оплата",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",
   "error.403.gdpr.account_closed": "Эта учётная запись удаляется и больше не может использоваться.",
   "error.403.gdpr.closure_token_scope": "Эта ссылка относится к более раннему закрытию этой учётной записи.",

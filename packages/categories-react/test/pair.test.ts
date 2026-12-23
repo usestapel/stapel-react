@@ -122,7 +122,8 @@ describe("errors", () => {
     // since 0.7.0, when the embedded stapel_attributes registry gained
     // error.400.feature_invalid_rules with the rule grammar.
     // 65 since the 2026-11-29 catch-up: core's error.400.too_many_ids.
-    expect(CATEGORIES_ERROR_CODES.length).toBe(65);
+    // 66 since stapel-categories 0.26.1: error.403.delegation_scope.
+    expect(CATEGORIES_ERROR_CODES.length).toBe(66);
     expect(CATEGORIES_ERROR_CODES).toContain("error.400.feature_invalid_rules");
     for (const code of CATEGORIES_ERROR_CODES) {
       expect(explainCategoriesError(code)).toBeTruthy();
