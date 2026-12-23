@@ -56,6 +56,7 @@ import { isWebauthnSupported } from "../webauthn.js";
 import { ForcedPasswordChangeCard, MfaEnrollPanel } from "./FirstLoginPanels.js";
 import { OtpField } from "./OtpField.js";
 import { PhoneField, usePhoneItem } from "./PhoneField.js";
+import type { PhoneFlagOverrides } from "./PhoneFlag.js";
 import { TotpCodeInput } from "./TotpCodeInput.js";
 import { QrCanvas } from "./security/QrCanvas.js";
 
@@ -257,6 +258,8 @@ export function OtpPanel(props: {
    * (no tab label in view) keeps the label.
    */
   hideChannelLabel?: boolean;
+  /** Replace the phone field's flag images, see {@link PhoneFlagOverrides}. */
+  phoneFlagOverrides?: PhoneFlagOverrides | undefined;
 }): ReactElement {
   const t = useT();
   const formName = useFormName("auth-otp");
@@ -335,6 +338,7 @@ export function OtpPanel(props: {
               {channel === "phone" ? (
                 <PhoneField
                   note={phoneItem.note}
+                  flagOverrides={props.phoneFlagOverrides}
                   autoFocus
                   placeholder={t(placeholderKey)}
                   {...(props.hideChannelLabel ? { "aria-label": t(labelKey) } : {})}

@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MaskInsertion, MaskEdit, MaskSpec } from "./maskedEdit.js";
 import { useMaskedInput } from "./useMaskedInput.js";
 import type { MaskedInputBinding } from "./useMaskedInput.js";
+import { usePrefixCountry } from "./usePrefixCountry.js";
+import type { PhoneCountry } from "@stapel/core/phone";
 import {
   callingCodeOf,
   dialDigits,
@@ -52,6 +54,15 @@ export interface PhoneEntry {
   };
   /** Country of the number entered so far, `null` while ambiguous. */
   readonly country: string | null;
+  /**
+   * Country named by the prefix the field shows, for a flag: `+79` is `RU`,
+   * `+77` is `KZ`; a shared code the digits have not settled gives
+   * {@link PhoneEntryOptions.country} if it is one of the code's, else the main
+   * one (`@stapel/core/phone`).
+   * `null` for none (draw a globe); `undefined` unless the runtime has
+   * `phone.flag`.
+   */
+  readonly prefixCountry: PhoneCountry | null | undefined;
   /** Only the dial code is shown. */
   readonly empty: boolean;
   /**
@@ -282,10 +293,12 @@ export function usePhoneEntry(options: PhoneEntryOptions): PhoneEntry {
   };
   const binding = useMaskedInput(spec, raw, apply);
   const { foreign } = current;
+  const prefixCountry = usePrefixCountry(`+${raw}`, country);
 
   return {
     input: { ...binding, type: "tel", inputMode: "tel", autoComplete: "tel", dir: "ltr" },
     country: phoneCountry(raw),
+    prefixCountry,
     empty: raw === dial || raw === "",
     switched,
     suggestion:

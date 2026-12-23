@@ -17,6 +17,8 @@ import { isKnownPhone, phoneProblem } from "../model/phoneNumber.js";
 import type { PhoneProblem } from "../model/phoneNumber.js";
 import { usePhoneCountry } from "../model/usePhoneCountry.js";
 import { usePhoneEntry } from "../model/usePhoneEntry.js";
+import { PhoneFlag } from "./PhoneFlag.js";
+import type { PhoneFlagOverrides } from "./PhoneFlag.js";
 import type { PhoneNote, PhoneSwitch } from "../model/usePhoneEntry.js";
 
 export type PhoneFieldProps = Omit<
@@ -27,6 +29,7 @@ export type PhoneFieldProps = Omit<
   readonly onChange?: (e164: string) => void;
   /** From {@link usePhoneItem}: how a refusal of the value is to be worded. */
   readonly note: RefObject<PhoneNote>;
+  readonly flagOverrides?: PhoneFlagOverrides | undefined;
 };
 
 /** Of the line under the field: tall enough to tap the question in it. */
@@ -44,7 +47,8 @@ const LINE_CSS = `
 }
 `;
 
-export function PhoneField({ value, onChange, onFocus, note, ...rest }: PhoneFieldProps): ReactElement {
+export function PhoneField(props: PhoneFieldProps): ReactElement {
+  const { value, onChange, onFocus, note, flagOverrides, ...rest } = props;
   const t = useT();
   const { locale } = useI18n();
   const phone = usePhoneEntry({
@@ -82,6 +86,9 @@ export function PhoneField({ value, onChange, onFocus, note, ...rest }: PhoneFie
       </style>
       <Input
         {...rest}
+        {...(phone.prefixCountry === undefined
+          ? {}
+          : { prefix: <PhoneFlag country={phone.prefixCountry} overrides={flagOverrides} /> })}
         {...input}
         ref={ref}
         onFocus={(event) => {

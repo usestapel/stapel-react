@@ -80,14 +80,14 @@
       "limit": "16.5 KB"
     },
     {
-      "name": "phone subpath (opt-in: the phone field's logic with libphonenumber-js min metadata). The metadata is nearly all of it. Measured 36.01 KB.",
+      "name": "phone subpath (opt-in: the phone field's logic with libphonenumber-js min metadata). The metadata is nearly all of it. Measured 36.01 KB. Raised 36.2 -> 36.4 KB for the opt-in country flag's loader and `prefixCountry`; its table is `@stapel/core/phone`, loaded on demand and not counted here. Measured 36.35 KB.",
       "path": "dist/phone.js",
-      "limit": "36.2 KB"
+      "limit": "36.4 KB"
     },
     {
-      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Raised 73.5 -> 74 KB for the code step, now the package's own row of cells: about 1.02 KB against about 0.89 KB for the antd one it replaces. Measured 73.57 KB.",
+      "name": "default — the antd skin, whole. About half is the phone library, bundled even where only email sign-in is on; loading the phone field lazily is the planned way down. Raised 73.5 -> 74 KB for the code step, now the package's own row of cells: about 1.02 KB against about 0.89 KB for the antd one it replaces. Measured 73.57 KB. Raised 74 -> 74.15 KB for the opt-in country flag in the phone field: its box, the globe and the loader of `@stapel/core/phone`. Measured 74.09 KB.",
       "path": "dist/default/index.js",
-      "limit": "74 KB"
+      "limit": "74.15 KB"
     }
   ],
   "peerDependencies": {

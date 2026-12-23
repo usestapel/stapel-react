@@ -94,6 +94,7 @@ import {
   QrPanel,
   SsoPanel,
 } from "./panels.js";
+import type { PhoneFlagOverrides } from "./PhoneFlag.js";
 import { AnonymousSession } from "../headless/misc.js";
 import type { FlowError } from "../flows/errors.js";
 
@@ -164,6 +165,11 @@ export interface AuthPanelProps {
    * which would replace the whole social button group at once.
    */
   readonly oauthIconOverrides?: Readonly<Record<string, ReactNode>>;
+  /**
+   * Replace the flags and the globe in front of the phone field (keyed by ISO
+   * code, plus `globe`). Shown only with the runtime's `phone.flag`.
+   */
+  readonly phoneFlagOverrides?: PhoneFlagOverrides;
   /** Where an OAuth provider redirects back to. Default `location.href`. */
   readonly oauthRedirectUri?: string;
   /**
@@ -400,7 +406,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
       case "email":
         return <OtpPanel channel="email" {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
       case "phone":
-        return <OtpPanel channel="phone" {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
+        return <OtpPanel channel="phone" phoneFlagOverrides={props.phoneFlagOverrides} {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
       case "password":
         // By default password is a credential, never a registration anchor,
         // so `enabledRegistrationChannels` does not route it here on the

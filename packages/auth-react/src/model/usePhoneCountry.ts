@@ -15,6 +15,11 @@ export interface AuthPhoneOptions {
   readonly defaultCountry?: string;
   /** Ask the host's IP→country endpoint when no `defaultCountry` is set. */
   readonly lookup?: UsePhoneCountryDefaultOptions;
+  /**
+   * Show the country of the typed prefix as a flag in front of the field, a
+   * globe while no calling code matches. Off unless `true`.
+   */
+  readonly flag?: boolean;
 }
 
 /**

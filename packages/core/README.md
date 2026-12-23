@@ -383,6 +383,33 @@ A long string, argument or result, is written
 `{ "prefix": "/", "repeat": ["a", 100000], "suffix": "" }`: the prefix, the text
 repeated that many times, the suffix. `prefix` and `suffix` are optional.
 
+## `/phone`: the country of a number being typed
+
+```ts
+import { flagEmoji, phoneCountry } from "@stapel/core/phone";
+
+const country = phoneCountry("+7 707"); // { iso2: "KZ", callingCode: "7" }
+const flag = country === null ? "" : flagEmoji(country.iso2);
+```
+
+`phoneCountry(input)` takes what a phone field holds at any keystroke and
+returns `null` while no calling code matches. Punctuation is ignored; the number
+may open with `+`, `00` or the calling code itself. A code shared by several
+countries gives its main one (`+44` is `GB`), except `+1`, which is split by area
+code (`US` until three of its digits are in), and `+7`, where 6 or 7 after it is
+`KZ` and anything else `RU`. It names a country for display and does not
+validate the number.
+
+`phoneCountry(input, { prefer: "CA" })` takes the host's default country. It
+wins while the digits have not told the countries of a code apart (bare `+7`,
+`+1` before the third digit of the area code, any other shared code) and is
+ignored for a code it does not belong to: `+79` is `RU` and `+1 212` is `US`
+whatever is preferred. An area code no other country holds is `US`.
+
+The rules run unchanged in another language against
+[`test/fixtures/phone-cases.json`](./test/fixtures/phone-cases.json), rows of
+`{ input, iso2, prefer? }`.
+
 ## Quick start
 
 One `<StapelProvider>` composes the three core providers

@@ -11,6 +11,7 @@
  */
 export { AuthPanel } from "./AuthPanel.js";
 export type { AuthPanelProps, AuthPanelNotice } from "./AuthPanel.js";
+export type { PhoneFlagOverrides } from "./PhoneFlag.js";
 export {
   ForcedPasswordChangeCard,
   MfaEnrollPanel,
