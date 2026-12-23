@@ -19,6 +19,8 @@ api (typed client) · model (hooks, session) · flows (machines) · headless · 
 ## Machines (createFlowMachine; analytics funnel flow.<id>.<step>)
 - createAnonymousFlow
 - createAuthenticatorChangeFlow
+- createContactConfirmFlow
+- createDelayedContactChangeFlow
 - createForcedPasswordChangeFlow
 - createMagicLinkFlow
 - createMfaEnrollFlow
@@ -222,8 +224,13 @@ Paths are relative to `/auth/api/v1/`.
 - useVerification() → VerificationController
 - useAuthAnalytics() → Analytics | null
 - useAuthSessionState() → AuthSessionState
+- useContactReleasedNotice() → ContactReleasedNotice
+- useContactsToConfirm(enabled?: unknown) → readonly OtpChannel[]
 - usePhoneCountryDefault(options?: UsePhoneCountryDefaultOptions — 5 optional) → PhoneCountryDefault
+- useContactConfirm(channel: OtpChannel) → ContactConfirm
+- useDelayedContactChangeRequest(channel: OtpChannel, options?: DelayedContactChangeRequestOptions — 2 optional) → DelayedContactChangeRequest
 - useAuthDoor(door: AuthDoor) → AuthDoorState
+- useDelayedContactChange(channel: OtpChannel) → DelayedContactChange
 - usePasskeyLogin(webauthnGet?: WebauthnBinding) → PasskeyLoginBag
 - useOtpChannel(channel: OtpChannel) → OtpChannelInfo
 - useOtpCodeEntry(options: OtpCodeEntryOptions — required { length: number; error: FlowError | undefined; submitting: boolean; onSubmit: (code: string) => void }, 1 optional) → OtpCodeEntry
@@ -282,7 +289,8 @@ const ix = useInteraction();
 - auth.admin-users-skin → <AdminUsersPanel> [default]  demo/AdminUsersSkin.demo.tsx
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx
 - auth.auth-panel-skin → <AuthPanel> [default|register|phone|session-revoked]  demo/AuthPanelSkin.demo.tsx
-- auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
+- auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|removed|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
+- auth.contact-released-notice-skin → <ContactReleasedNotice> [default]  demo/ContactReleasedNoticeSkin.demo.tsx
 - auth.email-change-skin → <EmailChangePanel> [default|scheduled]  demo/EmailChangePanelSkin.demo.tsx
 - auth.forced-password-change-skin → <ForcedPasswordChangeCard> [default]  demo/ForcedPasswordChangeSkin.demo.tsx
 - auth.mfa-enroll-skin → <MfaEnrollPanel> [default|totp-only]  demo/MfaEnrollPanelSkin.demo.tsx

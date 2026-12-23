@@ -59,6 +59,7 @@ export const authI18nBundleRu: I18nDictionary = {
   "auth.ui.continue_as_guest": "Продолжить как гость",
   "auth.ui.continue_as_guest_pending": "Входим…",
   "auth.ui.continue_as_guest_hint": "Войти можно позже — данные сохранятся.",
+  "auth.ui.send_code_in": "Код можно будет отправить через {s} с",
   "auth.ui.resend_in": "Повторить через {s} с",
   "auth.ui.email_label": "Эл. почта",
   "auth.ui.email_placeholder": "you@example.com",
@@ -220,7 +221,22 @@ export const authI18nBundleRu: I18nDictionary = {
     "Мы уведомим ваш СТАРЫЙ {channel} и подождём 14 дней перед применением изменения — код со старого {channel} не требуется. Введите новый {channel} ниже.",
   "auth.sec.change.delayed_submit_cta": "Начать смену (14 дней)",
   "auth.sec.change.delayed_started": "Смена запрошена. См. ожидающее изменение ниже.",
+  "auth.contact.released":
+    "Этот адрес почты или телефон был указан в другом аккаунте без подтверждения. Если тот аккаунт ваш, войдите в него прежним способом и добавьте контакт снова.",
+  "auth.contact.released_dismiss": "Понятно",
+  "auth.contact.removed":
+    "Ваш {channel} удалён из этого аккаунта. Добавьте его снова, чтобы подтвердить.",
+  "auth.contact.removed_closed": "Ваш {channel} удалён из этого аккаунта.",
+  "auth.sign_in.failed": "Не удалось войти. Попробуйте ещё раз.",
+  "auth.contact.removed_cta": "Подтвердить {channel}",
+  "auth.contact.session_ended": "Сеанс завершён. Войдите ещё раз и добавьте {channel}.",
+  "auth.sec.change.value_required": "Укажите новый {channel}.",
+  "auth.sec.change.other_value_cta": "Указать другой {channel}",
+  "auth.sec.change.delayed_unavailable": "Сейчас эта возможность недоступна.",
   "auth.sec.change.pending_message": "Смена на {value} вступит в силу {date} (через {days} дн.).",
+  "auth.sec.change.pending_on_hold":
+    "Запрошена смена на {value}. Она приостановлена и не будет применена, пока эта возможность отключена. Запрос можно отменить.",
+  "auth.sec.change.pending_unknown": "Запрошена смена на {value}, дата: {date}. Запрос можно отменить.",
   "auth.sec.change.pending_note": "Ваш старый {channel} уведомлён об этом изменении.",
   "auth.sec.change.pending_cancel": "Отменить",
   "auth.sec.change.cancel_confirm_title": "Отменить это ожидающее изменение?",
@@ -338,6 +354,7 @@ export const authI18nBundleRu: I18nDictionary = {
   "error.403.mock_otp_admin":
     "В этом окружении администраторы не могут входить по коду.",
   "error.400.code_required": "Нужен код.",
+  "error.400.new_value_proof_required": "Введите код, который мы отправили.",
   "error.400.totp_not_pending": "Сначала начните настройку второго фактора.",
   "error.423.account_locked":
     "Аккаунт заблокирован. Повторите через {retry_after_display} ({retry_after} с, около {retry_after_minutes} мин).",

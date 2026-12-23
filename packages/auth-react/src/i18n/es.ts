@@ -60,6 +60,7 @@ export const authI18nBundleEs: I18nDictionary = {
   "auth.ui.continue_as_guest_pending": "Continuando…",
   "auth.ui.continue_as_guest_hint":
     "Puedes iniciar sesión más tarde: tus datos se conservarán.",
+  "auth.ui.send_code_in": "Podrás enviar un código en {s} s",
   "auth.ui.resend_in": "Reenviar en {s} s",
   "auth.ui.email_label": "Correo electrónico",
   "auth.ui.email_placeholder": "tu@ejemplo.com",
@@ -224,8 +225,23 @@ export const authI18nBundleEs: I18nDictionary = {
   "auth.sec.change.delayed_submit_cta": "Iniciar el cambio de 14 días",
   "auth.sec.change.delayed_started":
     "Cambio solicitado. Consulta el cambio pendiente más abajo.",
+  "auth.contact.released":
+    "Este correo o teléfono figuraba en otra cuenta sin confirmar. Si esa cuenta es tuya, entra en ella como lo hacías antes y añade el contacto de nuevo.",
+  "auth.contact.released_dismiss": "Entendido",
+  "auth.contact.removed":
+    "Tu {channel} se ha quitado de esta cuenta. Añádelo de nuevo para confirmarlo.",
+  "auth.contact.removed_closed": "Tu {channel} se ha quitado de esta cuenta.",
+  "auth.sign_in.failed": "No se ha podido iniciar sesión. Inténtalo de nuevo.",
+  "auth.contact.removed_cta": "Confirmar {channel}",
+  "auth.contact.session_ended": "Tu sesión ha terminado. Inicia sesión de nuevo y añade tu {channel}.",
+  "auth.sec.change.value_required": "Introduce el nuevo {channel}.",
+  "auth.sec.change.other_value_cta": "Usar otro {channel}",
+  "auth.sec.change.delayed_unavailable": "Esta opción no está disponible en este momento.",
   "auth.sec.change.pending_message":
     "Cambio a {value} el {date} (dentro de {days} días).",
+  "auth.sec.change.pending_on_hold":
+    "Se solicitó un cambio a {value}. Está en pausa y no se aplicará mientras esta opción esté desactivada. Puedes cancelarlo.",
+  "auth.sec.change.pending_unknown": "Se solicitó un cambio a {value} para el {date}. Puedes cancelarlo.",
   "auth.sec.change.pending_note":
     "Se ha avisado de este cambio a tu {channel} anterior.",
   "auth.sec.change.pending_cancel": "Cancelar",
@@ -349,6 +365,7 @@ export const authI18nBundleEs: I18nDictionary = {
   "error.403.mock_otp_admin":
     "Las cuentas de administración no pueden usar códigos en este entorno.",
   "error.400.code_required": "Hace falta un código.",
+  "error.400.new_value_proof_required": "Introduce el código que te hemos enviado.",
   "error.400.totp_not_pending":
     "Empieza primero la configuración del segundo factor.",
   "error.423.account_locked":

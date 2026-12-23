@@ -37,8 +37,10 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { loadStateFromQuery, mapLoad, matchList, useT } from "@stapel/core";
 import type { WebauthnBinding } from "../headless/Passkey.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
+import { useKnownContactsToConfirm } from "../model/contactNotices.js";
 import { useAuthDoor } from "../model/doors.js";
 import { useCapabilities } from "../model/queries.js";
+import { ContactReleasedNotice, ContactReleasedNoticePlaced } from "./ContactReleasedNotice.js";
 import { AuditLogPanel } from "./security/AuditLogPanel.js";
 import { EmailChangePanel } from "./security/EmailChangePanel.js";
 import { OAuthLinks } from "./security/OAuthLinks.js";
@@ -158,7 +160,12 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
   const passwordDoor = useAuthDoor("passwordManagement");
   const emailDoor = useAuthDoor("email");
   const phoneDoor = useAuthDoor("phone");
-  const showContact = emailDoor === "open" || phoneDoor === "open";
+  // With both doors closed the group is there only to say what was removed.
+  const removed = useKnownContactsToConfirm().length > 0;
+  const showContact =
+    emailDoor === "open" ||
+    phoneDoor === "open" ||
+    (removed && emailDoor === "closed" && phoneDoor === "closed");
   return (
     /* The security page paints its own ground. Every widget below is a
        self-wrapping `SkinTheme surface="bare"` card, so one `SkinTheme` here
@@ -183,11 +190,15 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
         <Typography.Text type="secondary">{t(AUTH_I18N_KEYS.secPageSubtitle)}</Typography.Text>
       </div>
 
+      <ContactReleasedNotice />
+
       {showContact && (
-        <Section heading={t(AUTH_I18N_KEYS.secGroupContact)}>
-          <EmailChangePanel />
-          <PhoneChangePanel />
-        </Section>
+        <ContactReleasedNoticePlaced.Provider value={true}>
+          <Section heading={t(AUTH_I18N_KEYS.secGroupContact)}>
+            <EmailChangePanel />
+            <PhoneChangePanel />
+          </Section>
+        </ContactReleasedNoticePlaced.Provider>
       )}
 
       {passwordDoor === "open" && (

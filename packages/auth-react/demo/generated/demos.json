@@ -271,6 +271,11 @@
           "step": "idle"
         },
         {
+          "id": "removed",
+          "description": "The phone was removed from the account: the card says so and offers to confirm it again with a code, in place of a change that has nothing to change.",
+          "step": "contactRemoved"
+        },
+        {
           "id": "scheduled",
           "description": "The phone half is mid-cooldown while the email half is untouched — the pending banner replaces the change UI for that channel only, and takes the one control that stops it with it.",
           "step": "pendingDelayed"
@@ -278,7 +283,27 @@
       ],
       "source": {
         "file": "demo/AuthenticatorChangePanelSkin.demo.tsx",
-        "line": 54
+        "line": 59
+      }
+    },
+    {
+      "id": "auth.contact-released-notice-skin",
+      "title": "Contact released notice (default skin)",
+      "description": "Says once, until dismissed, that the contact just proven was listed in another account without confirmation, and what to do if that account is yours too.",
+      "component": "ContactReleasedNotice",
+      "covers": [],
+      "tokens": [],
+      "variants": [
+        {
+          "id": "default",
+          "description": "Right after the sign-in that proved the contact.",
+          "viewport": "phone",
+          "step": "visible"
+        }
+      ],
+      "source": {
+        "file": "demo/ContactReleasedNoticeSkin.demo.tsx",
+        "line": 14
       }
     },
     {

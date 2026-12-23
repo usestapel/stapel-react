@@ -9,7 +9,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
@@ -18,7 +18,9 @@ import type { AuthRuntime } from "../../src/model/runtime.js";
 import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { PhoneChangePanel } from "../../src/default/security/PhoneChangePanel.js";
-import { BASE, testUser } from "../helpers.js";
+import { BASE, capabilitiesDoc, testUser } from "../helpers.js";
+import { cellNow } from "../codeCells.js";
+import { enterValue, typeText } from "../typing.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -63,6 +65,11 @@ describe("<PhoneChangePanel/>", () => {
   it("starts a delayed phone change and shows the pending banner with a cancel action", async () => {
     let hasPending = false;
     server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json(
+          capabilitiesDoc({ passkey: false, sso: false, phone: true, delayedContactChange: true }) as object
+        )
+      ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser({ email: null, phone: "+15551234567" }))),
       http.get(`${BASE}/phone/change/delayed/status/`, () =>
         HttpResponse.json(
@@ -78,8 +85,12 @@ describe("<PhoneChangePanel/>", () => {
             : { has_pending_change: false }
         )
       ),
-      http.post(`${BASE}/phone/change/delayed/initiate/`, async ({ request }) => {
+      http.post(`${BASE}/phone/change/delayed/request-new/`, async ({ request }) => {
         expect(await request.json()).toEqual({ phone: "+15559999999" });
+        return HttpResponse.json({ message: "sent" });
+      }),
+      http.post(`${BASE}/phone/change/delayed/initiate/`, async ({ request }) => {
+        expect(await request.json()).toEqual({ phone: "+15559999999", code: "123456" });
         hasPending = true;
         return HttpResponse.json({
           status: "PENDING",
@@ -103,8 +114,10 @@ describe("<PhoneChangePanel/>", () => {
     screen.getByRole("button", { name: "No access to your old phone?" }).click();
 
     await screen.findByLabelText("New phone");
-    fireEvent.change(screen.getByLabelText("New phone"), { target: { value: "+15559999999" } });
-    screen.getByRole("button", { name: "Start 14-day change" }).click();
+    enterValue(screen.getByLabelText<HTMLInputElement>("New phone"), "+15559999999");
+    screen.getByRole("button", { name: "Send code to new phone" }).click();
+
+    typeText(await waitFor(() => cellNow(0)), "123456");
 
     await screen.findByText(/Changing to \+1 ••• ••• 99 99/);
     screen.getByRole("button", { name: "Cancel" }).click();
@@ -114,6 +127,11 @@ describe("<PhoneChangePanel/>", () => {
 
   it("a pending delayed phone change on mount short-circuits to the banner", async () => {
     server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json(
+          capabilitiesDoc({ passkey: false, sso: false, phone: true, delayedContactChange: true }) as object
+        )
+      ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser({ email: null, phone: "+15551234567" }))),
       http.get(`${BASE}/phone/change/delayed/status/`, () =>
         HttpResponse.json({

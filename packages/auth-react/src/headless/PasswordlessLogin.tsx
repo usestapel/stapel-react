@@ -47,6 +47,7 @@ export function PasswordlessLogin(props: {
         api,
         analytics,
         onAuthenticated: (r) => session.adopt(r),
+        isGuest: () => session.getState().user?.is_anonymous === true,
         ...(props.attribution !== undefined
           ? { attribution: props.attribution }
           : {}),

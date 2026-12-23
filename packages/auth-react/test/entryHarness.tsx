@@ -55,6 +55,13 @@ export interface Wire {
   readonly verified: unknown[];
 }
 
+/** What the person entered: every call of this panel also says it is a sign-in. */
+async function entered(request: Request): Promise<unknown> {
+  const { for_current_account: current, ...body } = (await request.json()) as Record<string, unknown>;
+  if (current !== false) throw new Error("not marked as a sign-in");
+  return body;
+}
+
 export function serve(
   server: SetupServer,
   options: { codeLength?: number; verify?: () => Response } = {}
@@ -63,11 +70,11 @@ export function serve(
   server.use(
     http.get(`${BASE}/capabilities/`, () => HttpResponse.json(capabilities(options.codeLength ?? 6) as object)),
     http.post(`${BASE}/:channel/request/`, async ({ request }) => {
-      wire.requested.push(await request.json());
+      wire.requested.push(await entered(request));
       return HttpResponse.json({ target: "•••", resend_cooldown_seconds: 30 });
     }),
     http.post(`${BASE}/:channel/verify/`, async ({ request }) => {
-      wire.verified.push(await request.json());
+      wire.verified.push(await entered(request));
       return (
         options.verify?.() ??
         HttpResponse.json(

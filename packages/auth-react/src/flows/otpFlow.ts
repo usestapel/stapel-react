@@ -13,6 +13,7 @@ import type { FlowMachine } from "@stapel/core";
 import { AUTH_FLOWS } from "./generated/flows.gen.js";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { signInCall, toSignInError } from "./signInCall.js";
 
 /**
  * Email / Phone OTP passwordless login (auth-sa.md §1–2). One machine serves
@@ -116,6 +117,8 @@ export interface OtpFlowDeps {
   readonly analytics?: Analytics | null;
   /** Called with the session-bearing response on success (token persistence). */
   readonly onAuthenticated?: (result: AuthResponse) => void;
+  /** Is the current session a guest's? The sign-in then keeps its account. */
+  readonly isGuest?: () => boolean;
   /**
    * WHERE THIS SIGN-UP CAME FROM — carried on the verify call, which is the
    * request that registers an account on this channel (the request half only
@@ -152,7 +155,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
   ): Promise<void> {
     await machine.run(
       { step: "requesting", channel, value },
-      () => deps.api.otpRequest(channel, value, captchaToken),
+      () => signInCall(deps.isGuest, (o) => deps.api.otpRequest(channel, value, captchaToken, o)),
       {
         resolve: (r): OtpState => ({
           step: "codeSent",
@@ -211,9 +214,9 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           typeof deps.attribution === "function"
             ? deps.attribution()
             : deps.attribution;
-        return attribution === undefined
-          ? deps.api.otpVerify(channel, value, code)
-          : deps.api.otpVerify(channel, value, code, { attribution });
+        return signInCall(deps.isGuest, (o) =>
+          deps.api.otpVerify(channel, value, code, attribution === undefined ? o : { ...o, attribution })
+        );
       },
       {
         resolve: (r): OtpState => {
@@ -239,7 +242,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           return { step: "authenticated", result: r };
         },
         reject: (error): OtpState => {
-          const flowError = toFlowError(error);
+          const flowError = toSignInError(error);
           if (flowError.status === LOCKED_STATUS) {
             return { step: "locked", channel, value, error: flowError };
           }
@@ -262,7 +265,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           return { step: "authenticated", result };
         },
         reject: (error): OtpState => {
-          const flowError = toFlowError(error);
+          const flowError = toSignInError(error);
           // A 423 here invalidates the challenge: a fresh code is needed.
           if (flowError.status === LOCKED_STATUS) {
             return { step: "totpLocked", error: flowError };

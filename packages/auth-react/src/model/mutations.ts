@@ -199,6 +199,13 @@ export function useUnlinkOAuth(): UseMutationResult<void, StapelApiError, string
  * sa.md §9). Invalidates `delayedChange(channel)` on success so the
  * pending-status query picks up the freshly-created request without a manual
  * refetch.
+ *
+ * NOT gated: this hook sends the request whatever the capabilities say. A
+ * custom skin must offer it only while
+ * `useDelayedContactChange(channel).available`.
+ *
+ * @deprecated Sends the value without the code that a backend reporting the
+ * surface requires. Use `useDelayedContactChangeRequest`.
  */
 export function useInitiateDelayedChange(
   channel: OtpChannel
@@ -220,7 +227,11 @@ export function useInitiateDelayedChange(
   return useMutation(options);
 }
 
-/** Cancel a pending delayed authenticator change (auth-sa.md §9). */
+/**
+ * Cancel a pending delayed authenticator change (auth-sa.md §9). Not gated, and
+ * must not be: a pending request can be cancelled whatever
+ * `useDelayedContactChange(channel).available` says.
+ */
 export function useCancelDelayedChange(
   channel: OtpChannel
 ): UseMutationResult<StatusResponse, StapelApiError, string> {

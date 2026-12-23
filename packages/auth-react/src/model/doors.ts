@@ -32,6 +32,13 @@
  * | `qr`      | `qr/*`                         | `AUTH_QR_LOGIN`                             | `login.qr`                        |
  * | `adminApi` | `admin-users/`, `admin/audit/`, `staff-roles/` | `AUTH_ADMIN_API` | `admin.api` |
  * | `serviceKeys` | `service-keys/*` | `AUTH_SERVICE_API_KEYS` | `admin.service_api_keys` |
+ * | `delayedContactChange` | `{email,phone}/change/delayed/{request-new,initiate}/` | off by default | see `delayedContactChangeReported` |
+ *
+ * `delayedContactChange` is OPT-IN, the exception to rule 2: it is open only
+ * while the latest capabilities read succeeded, in this session, with an
+ * explicit `true`. An absent key, a failed read, a dropped cache or a document
+ * restored from an earlier session keeps it from opening, and it is never
+ * latched open.
  *
  * The two password doors are read only from the `password` object, never
  * derived from `login.password`: management outlives password sign-in, so a
@@ -52,11 +59,15 @@
  * Only the default-skin panels are gated. The query hooks themselves
  * (`usePasskeys`, `useSsoOrgs`, `useSecurityStatus`, …) stay ungated: host code
  * that calls them directly gates its own screen with `useAuthDoor` or
- * `<AuthDoorGate>`.
+ * `<AuthDoorGate>`. That includes `useInitiateDelayedChange`: a custom skin
+ * offers it only while `useDelayedContactChange(channel).available`.
  */
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Capabilities } from "../api/types.js";
-import { useCapabilities } from "./queries.js";
+import type { AuthApi } from "../api/authApi.js";
+import { useAuthApi } from "./context.js";
+import { capabilitiesEntry, isCapabilitiesRead, useCapabilities } from "./queries.js";
 
 /** An optional route group a panel depends on. */
 export type AuthDoor =
@@ -69,7 +80,8 @@ export type AuthDoor =
   | "serviceKeys"
   | "email"
   | "phone"
-  | "qr";
+  | "qr"
+  | "delayedContactChange";
 
 /** `pending`: no answer yet. `open`: mount the panel. `closed`: the server
  *  does not offer this door — do not mount, do not request. */
@@ -95,16 +107,42 @@ function anyOn(a: boolean | undefined, b: boolean | undefined): boolean | undefi
   return undefined;
 }
 
+/** Where the document carries the delayed contact change axis (both channels). */
+const DELAYED_CONTACT_CHANGE_KEY = { section: "contact_change", key: "delayed" } as const;
+
+/** Where the server says that its code calls read whom the code is for. */
+const CURRENT_ACCOUNT_PROOF_KEY = { section: "contact_proof", key: "current_account" } as const;
+
+/** Does the server itself keep a confirmation to the signed-in account? */
+export function keepsCurrentAccount(caps: unknown): boolean {
+  if (typeof caps !== "object" || caps === null) return false;
+  const { section: name, key } = CURRENT_ACCOUNT_PROOF_KEY;
+  return flag(section(caps, name)?.[key]) === true;
+}
+
+/** What the document says about the delayed contact change; absent = `undefined`. */
+export function delayedContactChangeReported(caps: unknown): boolean | undefined {
+  if (typeof caps !== "object" || caps === null) return undefined;
+  const { section: name, key } = DELAYED_CONTACT_CHANGE_KEY;
+  return flag(section(caps, name)?.[key]);
+}
+
+/** Doors that stay closed until the document says `true` (see the module doc). */
+function isOptIn(door: AuthDoor): boolean {
+  return door === "delayedContactChange";
+}
+
 /**
  * What the capabilities document says about a door: `true` offered, `false`
  * not offered, `undefined` the document does not say (treated as offered).
+ * An opt-in door is never `undefined`: a document that does not say is `false`.
  * Any body — `null`, a string, a partial object — is accepted.
  */
 export function authDoorVerdict(
   caps: Partial<Capabilities> | null | undefined,
   door: AuthDoor
 ): boolean | undefined {
-  if (typeof caps !== "object" || caps === null) return undefined;
+  if (typeof caps !== "object" || caps === null) return isOptIn(door) ? false : undefined;
   switch (door) {
     case "passkey":
       return flag(section(caps, "login")?.["passkey"]);
@@ -131,7 +169,41 @@ export function authDoorVerdict(
       );
     case "qr":
       return flag(section(caps, "login")?.["qr"]);
+    case "delayedContactChange":
+      return delayedContactChangeReported(caps) === true;
   }
+}
+
+/** What {@link useCapabilitiesRead} answers. */
+export type CapabilitiesReadState =
+  | { readonly state: "pending" | "failed" }
+  | { readonly state: "read"; readonly document: Capabilities };
+
+/**
+ * The capabilities as last READ from this provider's server: a restored
+ * document, or one read through another api, is `pending`, and any failed
+ * attempt is `failed` even over cached data. While `active`, a document that
+ * was not read here is read once: a restored one can be fresh enough that
+ * nothing else would.
+ */
+export function useCapabilitiesRead(active: boolean): CapabilitiesReadState {
+  const api = useAuthApi();
+  const queryClient = useQueryClient();
+  const { data, dataUpdatedAt, failureCount, fetchStatus, refetch, status } = useCapabilities();
+  const failed = status === "error" || failureCount > 0;
+  const read = data !== undefined && isCapabilitiesRead(queryClient, api, data);
+  // Once per cache entry and api, so two providers cannot keep re-reading
+  // over each other.
+  const asked = useRef<{ entry: object | undefined; api: AuthApi } | null>(null);
+  useEffect(() => {
+    if (!active || failed || read || data === undefined || fetchStatus !== "idle") return;
+    const entry = capabilitiesEntry(queryClient);
+    if (asked.current?.entry === entry && asked.current?.api === api) return;
+    asked.current = { entry, api };
+    void refetch({ cancelRefetch: false });
+  }, [active, failed, read, data, dataUpdatedAt, fetchStatus, refetch, queryClient, api]);
+  if (failed) return { state: "failed" };
+  return read ? { state: "read", document: data } : { state: "pending" };
 }
 
 /**
@@ -146,12 +218,23 @@ export function authDoorVerdict(
  * Latched: once a verdict exists, a later loading phase (a refetch, a new
  * observer) keeps it instead of flashing back to `pending` and unmounting the
  * panel; a refetch error with cached data keeps the cached answer.
+ *
+ * An opt-in door follows none of that: see the module doc. `pending` is only
+ * its state before the first answer; afterwards, no answer means `closed`.
  */
 export function useAuthDoor(door: AuthDoor): AuthDoorState {
   const caps = useCapabilities();
+  const optIn = isOptIn(door);
+  const read = useCapabilitiesRead(optIn);
   const latched = useRef<AuthDoorState | null>(null);
   let next: AuthDoorState | null;
-  if (caps.data !== undefined) {
+  if (optIn) {
+    if (read.state === "read") {
+      next = authDoorVerdict(read.document, door) === true ? "open" : "closed";
+    } else {
+      next = read.state === "failed" || latched.current !== null ? "closed" : null;
+    }
+  } else if (caps.data !== undefined) {
     next = authDoorVerdict(caps.data, door) === false ? "closed" : "open";
   } else if (caps.status === "error" || caps.failureCount > 0) {
     next = "open";

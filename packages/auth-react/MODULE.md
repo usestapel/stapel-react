@@ -87,7 +87,9 @@ annotates them.
 | QR login/session-share §8 | `createQrLoginFlow` | `<QrLogin>` | **full** (polling) |
 | Magic link §15 | `createMagicLinkFlow` | `<MagicLink>` | **full** (request side) |
 | Anonymous §6 | `createAnonymousFlow` | `<AnonymousSession>` | **full** |
-| Authenticator change (instant) §9 | `createAuthenticatorChangeFlow` | `<AuthenticatorChange>` | **full** (delayed = CRUD hooks) |
+| Authenticator change (instant) §9 | `createAuthenticatorChangeFlow` | `<AuthenticatorChange>` | **full** |
+| Contact confirmation (signed in) | `createContactConfirmFlow` | `useContactConfirm` | **full** |
+| Authenticator change (delayed) §9 | `createDelayedContactChangeFlow` | `useDelayedContactChangeRequest` | **full** (status and cancel = model hooks) |
 | SSO discovery §18 | `createSsoFlow` | `<SsoDiscovery>` | **full** (redirect handoff) |
 | Passkeys §17 | `createPasskeyRegistrationFlow` / `createPasskeyLoginFlow` | `<PasskeyRegistration>` / `<PasskeyLogin>` | **full** (browser binding built in, host override wins) |
 
@@ -177,6 +179,34 @@ the refresh token on 401. `error.401.refresh_revoked` → `onTeardown("revoked")
 `PersistStorage` (IndexedDB→localStorage) under `stapel-auth:session`; query
 cache persistence is per-user via core's `setPersistUser` — call
 `purgePersistedCache()` from `onTeardown` for GDPR-grade logout.
+
+Contact notices (`model/contactNotices.ts`): `adopt()` raises `contactReleased`
+from `contact_released_from_another_account`, `restore()` from the OAuth
+redirect's parameter of that name, which it takes off the address
+(`history.replaceState`, everything else kept). It is persisted with the session,
+dismissal included, and goes with the account. `useAfterSignIn` holds the leave
+from the sign-in panel until it is dismissed. `user.contacts_to_confirm` is read
+through `contactsToConfirm`/`useContactsToConfirm`.
+
+Confirming a contact from settings (`flows/contactConfirmFlow.ts`) keeps the
+current account. It uses the code calls of the sign-in with
+`{ forCurrentAccount: true }` (body field `for_current_account`), which makes the
+server refuse a caller that is not signed in; the client's usual 401 → refresh →
+retry applies. The flow also reads `me/` before each call and compares the
+account. A server that does not report `contact_proof.current_account` in its
+capabilities ignores the field, so there the access token is refreshed before
+each call too, and nothing is sent when that fails. An answer for another account
+is never adopted: the session is signed out and the person signs in again.
+
+The sign-in (`createOtpFlow`) sends `forCurrentAccount: false` in both calls, so
+it goes on over an expired session. For a guest session (`isGuest`) it sends
+neither value: the server then keeps the guest's account. A host that calls
+`api.otpRequest`/`otpVerify` itself follows the same rule. A stale bearer token is
+refreshed; failing that, the sign-in goes out without it (`flows/signInCall.ts`,
+core's `omitToken`), except for a guest whose session is still there.
+
+The package has no control for switching accounts. A host that adds one signs out
+first (`session.logout()`), then requests the code.
 
 ## Extension points (fork-free, frontend-standard §7)
 
@@ -288,7 +318,8 @@ auto-submit, the reference responsive alt-method sheet):
     `AUTH_EMAIL_REGISTRATION`, which mount `email/change/*`) and `phone` =
     `login.phone || registration.phone` → `<AuthenticatorChangePanel channel>`
     (so `<EmailChangePanel/>`, `<PhoneChangePanel/>`) and the contact group of
-    `<SecuritySettings/>`;
+    `<SecuritySettings/>`. A closed channel still names a contact the server
+    removed (`contacts_to_confirm`) once that is known, asking nothing for it;
   - `qr` = `login.qr` (`AUTH_QR_LOGIN`, `qr/*`) → `<QrDeviceLinkPanel/>`.
     `<QrConfirmPanel/>` stays ungated: only the backend's `qr/{key}/scan/`
     redirect reaches it, and that route exists only with QR on;
@@ -302,6 +333,29 @@ auto-submit, the reference responsive alt-method sheet):
     answer is pending they render the frame with a skeleton, and open after
     `ADMIN_DOOR_WAIT_MS` (4 s) without one: the core client has no request
     timeout, so a hanging read must not leave the console empty.
+  - `delayedContactChange`
+    (`{email,phone}/change/delayed/{request-new,initiate}/`, one axis for both
+    channels) is OPT-IN: open only while the latest capabilities read succeeded
+    in this session with an explicit `true`; an absent key, a failed read, a
+    reset cache or a restored document does not open it, and it is never latched
+    open. `useDelayedContactChange(channel)` (`model/delayedContactChange.ts`)
+    is the surface a skin reads: `available` gates the entry and the form (and
+    is `false` while a request is pending); `canContinue` keeps a form whose
+    code was already sent through a failed or running re-read, until the server
+    says off; `pending` ignores the door, since the status read and the cancel
+    work with the surface off; `schedule` words its date: `scheduled` for `true`
+    and for an absent key after a successful read, `onHold` for an explicit
+    `false`, `unknown` while the capabilities are not read; `error` is a settled
+    failure, stated beside the content, never instead;
+    `reportRequestError(error)` turns a switched-off answer to either call into
+    `refused` (say so, no retry). The form is `useDelayedContactChangeRequest`:
+    a code goes to the new value, which is then fixed; both are submitted
+    together; the waits come from the capabilities or the refusal's
+    `retry_after`; a refused value goes back to the value step. A late answer
+    never closes another journey. The raw hooks `useInitiateDelayedChange`,
+    `useCancelDelayedChange` and `useDelayedChangeStatus` are NOT gated: a
+    custom skin offers the request only while `available`. The delayed TOTP
+    removal does not follow this door.
 
   Keys without a door (stapel-auth 0.55.1): `step_up.*` predicts a
   `TOTP_REQUIRED` the flows already take from the answer; `openid.*` serves

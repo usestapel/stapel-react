@@ -32,8 +32,18 @@ export function capabilitiesDoc(doors: {
   email?: boolean;
   phone?: boolean;
   qr?: boolean;
+  /** The delayed contact change axis; omitted = not reported. */
+  delayedContactChange?: boolean;
+  /** Whether the code calls read `for_current_account`; omitted = not reported. */
+  currentAccountProof?: boolean;
 }): unknown {
   return {
+    ...(doors.delayedContactChange !== undefined
+      ? { contact_change: { delayed: doors.delayedContactChange } }
+      : {}),
+    ...(doors.currentAccountProof !== undefined
+      ? { contact_proof: { current_account: doors.currentAccountProof } }
+      : {}),
     ...(doors.password !== undefined ? { password: doors.password } : {}),
     ...(doors.admin !== undefined ? { admin: doors.admin } : {}),
     registration: {

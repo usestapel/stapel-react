@@ -7,6 +7,7 @@ import type {
   SessionStatus,
 } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
+import { takeContactReleasedFromUrl } from "../api/urls.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
 /**
@@ -32,6 +33,20 @@ export interface AuthSessionState {
   readonly user: StapelUser | null;
   readonly tokens: AuthTokens | null;
   readonly status: "anonymous" | "authenticated";
+  /**
+   * `true` from the response (or OAuth redirect) that reported the contact
+   * just proven as removed from another account, until it is dismissed.
+   */
+  readonly contactReleased?: boolean;
+}
+
+type ReleasedNotice = "shown" | "dismissed";
+
+/** What `persist()` writes. */
+interface PersistedSession {
+  readonly user: StapelUser | null;
+  readonly tokens: AuthTokens | null;
+  readonly releasedNotice?: ReleasedNotice;
 }
 
 export interface AuthSession {
@@ -43,6 +58,8 @@ export interface AuthSession {
   onAuthRefresh(): Promise<string | null>;
   /** Commit a session from any AuthResponse (login/register/merge/modify). */
   adopt(response: AuthResponse): void;
+  /** The released-contact notice was read: clears `contactReleased` for good. */
+  dismissContactReleased(): void;
   /**
    * Store a bare token pair (e.g. QR `login_request` fulfilment). Tokens
    * alone never carry a user (`AuthTokens`/`TokenPairResponse` is
@@ -277,6 +294,11 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   //: for a session, not a check of one — so its failure must never be
   //: reported as a loss (see `settleRefreshFailure`).
   let probing = false;
+  //: The released-contact notice, persisted with the session.
+  let releasedNotice: ReleasedNotice | undefined;
+  //: The page was opened by an OAuth redirect that reported it; raised once
+  //: `restore()` finds the session.
+  let releasedInUrl = false;
   const listeners = new Set<() => void>();
 
   function notify(): void {
@@ -302,8 +324,24 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     return "authenticated";
   }
 
-  function setState(next: { user: StapelUser | null; tokens: AuthTokens | null }): void {
-    state = { user: next.user, tokens: next.tokens, status: computeStatus(next.user, next.tokens) };
+  function setState(
+    next: { user: StapelUser | null; tokens: AuthTokens | null },
+    released = false
+  ): void {
+    // The notice belongs to one account.
+    if (state.user !== null && state.user.id !== next.user?.id) releasedNotice = undefined;
+    const status = computeStatus(next.user, next.tokens);
+    // A newly reported release is said again, whatever was dismissed before.
+    if ((released || releasedInUrl) && status === "authenticated") {
+      releasedInUrl = false;
+      releasedNotice = "shown";
+    }
+    state = {
+      user: next.user,
+      tokens: next.tokens,
+      status,
+      ...(releasedNotice === "shown" && status === "authenticated" ? { contactReleased: true } : {}),
+    };
     notify();
   }
 
@@ -320,6 +358,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       void storage.set(persistKey, {
         user: state.user,
         tokens: cookieMode ? null : state.tokens,
+        ...(releasedNotice !== undefined ? { releasedNotice } : {}),
       });
     }
   }
@@ -489,13 +528,32 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   });
 
   function adopt(response: AuthResponse): void {
-    setState({ user: response.user, tokens: response.tokens });
+    setState(
+      { user: response.user, tokens: response.tokens },
+      response.contact_released_from_another_account === true
+    );
     persist();
     if (response.user.is_anonymous) {
       sessionManager.markAnonymous();
     } else {
       sessionManager.markAuthenticated();
     }
+  }
+
+  function dismissContactReleased(): void {
+    if (releasedNotice !== "shown") return;
+    releasedNotice = "dismissed";
+    setState(state);
+    void storeDismissal();
+  }
+
+  /** Only the dismissal: another tab may have stored a newer session by now. */
+  async function storeDismissal(): Promise<void> {
+    const storage = options.storage;
+    const dismissedBy = state.user?.id;
+    const stored = (await storage?.get(persistKey)) as PersistedSession | undefined;
+    if (stored?.user == null || stored.user.id !== dismissedBy) return;
+    await storage?.set(persistKey, { ...stored, releasedNotice: "dismissed" });
   }
 
   /**
@@ -696,11 +754,18 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   }
 
   async function restore(): Promise<void> {
+    releasedInUrl = takeContactReleasedFromUrl() || releasedInUrl;
+    try {
+      await restoreSession();
+    } finally {
+      releasedInUrl = false;
+    }
+  }
+
+  async function restoreSession(): Promise<void> {
     const storage = options.storage;
     const stored = storage
-      ? ((await storage.get(persistKey)) as
-          | { user: StapelUser | null; tokens: AuthTokens | null }
-          | undefined)
+      ? ((await storage.get(persistKey)) as PersistedSession | undefined)
       : undefined;
     if (stored && (stored.tokens !== null || stored.user !== null)) {
       // Bearer mode: tokens are the session (and — `computeStatus`'s
@@ -711,7 +776,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       // HTTP-only cookies ride the next request, and a dead cookie pair
       // tears the session down via the refresh seam.
       const authenticated = computeStatus(stored.user, stored.tokens) === "authenticated";
+      releasedNotice = stored.releasedNotice ?? releasedNotice;
+      const raised = releasedNotice;
       setState({ user: stored.user, tokens: stored.tokens });
+      if (releasedNotice !== raised) persist();
       if (authenticated) {
         if (stored.user?.is_anonymous) {
           sessionManager.markAnonymous();
@@ -738,6 +806,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     getAccessToken,
     onAuthRefresh,
     adopt,
+    dismissContactReleased,
     setTokens,
     logout,
     restore,

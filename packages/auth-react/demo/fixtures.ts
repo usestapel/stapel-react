@@ -41,6 +41,7 @@ export const CAPABILITIES = {
     magic_link: true,
   },
   mfa: { totp: true, passkey: true },
+  contact_change: { delayed: true },
   methods: [
     { id: "email", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "", can_login: true, can_register: true },
     { id: "phone", enabled: true, placement: "main", order: 1, interaction: "inline", icon_svg: "", can_login: true, can_register: true },

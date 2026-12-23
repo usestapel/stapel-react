@@ -14,11 +14,15 @@ describe("otpFlow (email/phone passwordless)", () => {
     server.use(
       http.post(`${BASE}/email/request/`, async ({ request }) => {
         expect(request.headers.get("x-requested-with")).toBe("XMLHttpRequest");
-        expect(await request.json()).toEqual({ email: "a@b.com" });
+        expect(await request.json()).toEqual({ email: "a@b.com", for_current_account: false });
         return HttpResponse.json({ message: "sent", target: "a***@b.com" });
       }),
       http.post(`${BASE}/email/verify/`, async ({ request }) => {
-        expect(await request.json()).toEqual({ email: "a@b.com", code: "1234" });
+        expect(await request.json()).toEqual({
+          email: "a@b.com",
+          code: "1234",
+          for_current_account: false,
+        });
         return HttpResponse.json(authResponse("LOGGED_IN"));
       })
     );

@@ -6,6 +6,7 @@ import type { TestProjectInlineConfiguration } from "vitest/config";
 const SCREENS = [
   "test/antdRange.test.ts",
   "test/composition.test.tsx",
+  "test/contactNotices.test.tsx",
   "test/defaultSkin.test.tsx",
   "test/otpEntry.test.tsx",
   "test/phoneEntry.test.tsx",

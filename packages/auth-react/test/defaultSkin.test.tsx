@@ -1111,6 +1111,7 @@ describe("<AuthPanel attribution> reaches the verify call", () => {
     expect(bodies[0]).toEqual({
       email: "a@b.com",
       code: "123456",
+      for_current_account: false,
       attribution: {
         click_id: "EAIaIQ",
         click_id_type: "gclid",

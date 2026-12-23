@@ -8,7 +8,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
@@ -140,5 +140,85 @@ describe("<AuthPanel onAuthenticated/>", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(onAuthenticated).not.toHaveBeenCalled();
+  });
+});
+
+describe("a sign-in with the released-contact notice", () => {
+  const released = { ...authResponse("LOGGED_IN"), contact_released_from_another_account: true };
+  const NOTICE = /^This email or phone was listed in another account/;
+  const assign = vi.fn();
+  const original = window.location;
+
+  function stubLocation(): void {
+    assign.mockClear();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...original, search: window.location.search, href: window.location.href, assign },
+    });
+  }
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("waits for the notice, alone on the panel, then reports once", async () => {
+    const runtime = serveCapabilities();
+    const onAuthenticated = vi.fn();
+    render(wrap(runtime, <AuthPanel mode="light" onAuthenticated={onAuthenticated} />));
+    await screen.findByRole("tab", { name: "Email" });
+    act(() => runtime.session.adopt(released));
+    await screen.findByText(NOTICE);
+    expect(onAuthenticated).not.toHaveBeenCalled();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("button").length).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("without onAuthenticated the page is left only after it", async () => {
+    const runtime = serveCapabilities();
+    window.history.replaceState(null, "", "/login?next=%2Finbox");
+    stubLocation();
+    render(wrap(runtime, <AuthPanel mode="light" />));
+    await screen.findByRole("tab", { name: "Email" });
+    act(() => runtime.session.adopt(released));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(assign.mock.calls).toEqual([["/inbox"]]);
+  });
+
+  it("after an OAuth redirect the page waits too", async () => {
+    server.use(
+      http.get(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" })),
+      http.get(`${BASE}/me/`, () => HttpResponse.json(testUser())),
+      http.get(`${BASE}/capabilities/`, () => HttpResponse.json(CAPABILITIES))
+    );
+    window.history.replaceState(null, "", "/login?contact_released_from_another_account=true");
+    const onAuthenticated = vi.fn();
+    const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe: "always" });
+    render(wrap(runtime, <AuthPanel mode="light" onAuthenticated={onAuthenticated} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ["false", { ...authResponse("LOGGED_IN"), contact_released_from_another_account: false }],
+    ["absent", authResponse("LOGGED_IN")],
+  ])("the flag %s: left at once, nothing else drawn", async (_name, response) => {
+    const runtime = serveCapabilities();
+    const order: string[] = [];
+    runtime.session.subscribe(() => order.push(runtime.session.getState().status));
+    render(
+      wrap(runtime, <AuthPanel mode="light" onAuthenticated={() => order.push("left")} />)
+    );
+    await screen.findByRole("tab", { name: "Email" });
+    const drawn = screen.getByTestId("auth-panel").innerHTML;
+    order.length = 0;
+    // No wait: the leave happens in the same step as the sign-in.
+    act(() => runtime.session.adopt(response));
+    expect(order).toEqual(["authenticated", "left"]);
+    expect(screen.getByTestId("auth-panel").innerHTML).toBe(drawn);
   });
 });

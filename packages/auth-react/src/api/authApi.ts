@@ -16,6 +16,7 @@ import type {
   LoginResponse,
   MfaEnrollSessionResponse,
   OtpChannel,
+  OtpRequestOptions,
   OtpRequestResponse,
   OtpVerifyOptions,
   Passkey,
@@ -128,7 +129,12 @@ export interface AuthApi {
   jwtStatus(): Promise<JwtStatus>;
 
   // Email / Phone OTP (auth-sa.md §1–2)
-  otpRequest(channel: OtpChannel, value: string, captchaToken?: string): Promise<OtpRequestResponse>;
+  otpRequest(
+    channel: OtpChannel,
+    value: string,
+    captchaToken?: string,
+    options?: OtpRequestOptions
+  ): Promise<OtpRequestResponse>;
   /**
    * Verify the code. `options.attribution` is the landing page's advertising
    * capture, forwarded verbatim — see {@link OtpVerifyOptions}. It is sent
@@ -273,7 +279,9 @@ export interface AuthApi {
   changeInstantVerifyOld(channel: OtpChannel, code: string): Promise<ChangeOldVerifiedResponse>;
   changeInstantRequestNew(channel: OtpChannel, value: string, changeToken: string): Promise<OtpRequestResponse>;
   changeInstantVerifyNew(channel: OtpChannel, value: string, code: string, changeToken: string): Promise<AuthResponse>;
-  changeDelayedInitiate(channel: OtpChannel, value: string): Promise<DelayedChangeInitiatedResponse>;
+  /** Send a code to the NEW value; `changeDelayedInitiate` takes the same value with it. */
+  changeDelayedRequestNew(channel: OtpChannel, value: string): Promise<{ readonly message: string }>;
+  changeDelayedInitiate(channel: OtpChannel, value: string, code?: string): Promise<DelayedChangeInitiatedResponse>;
   changeDelayedStatus(channel: OtpChannel): Promise<DelayedChangeStatus>;
   changeDelayedCancel(channel: OtpChannel, changeRequestId: string): Promise<StatusResponse>;
 
@@ -334,6 +342,18 @@ export interface AuthApi {
   adminAudit(query?: AdminAuditQuery): Promise<AuditPage>;
 }
 
+function tokenFor(options: OtpRequestOptions | undefined): { omitToken?: boolean } {
+  return options?.omitToken === true ? { omitToken: true } : {};
+}
+
+/** Never defaulted here: each flow states whom its code is for. */
+const CURRENT_ACCOUNT_FIELD = "for_current_account";
+
+function whomFor(options: OtpRequestOptions | undefined): Record<string, boolean> {
+  const forCurrent = options?.forCurrentAccount;
+  return forCurrent === undefined ? {} : { [CURRENT_ACCOUNT_FIELD]: forCurrent };
+}
+
 /**
  * Build the auth API bound to an injected {@link StapelClient} (per-module
  * override from `StapelProvider`, the fork-resolution seam of §7.2). All
@@ -348,21 +368,26 @@ export function createAuthApi(client: StapelClient): AuthApi {
     jwtStatus: () => client.get("/jwt/status/"),
     logout: () => client.post("/logout/", undefined, mutating()),
 
-    otpRequest: (channel, value, captchaToken) =>
+    otpRequest: (channel, value, captchaToken, options) =>
       client.post(
         `/${channel}/request/`,
-        captchaToken === undefined
-          ? { [channel]: value }
-          : { [channel]: value, captcha_token: captchaToken },
-        mutating()
+        {
+          [channel]: value,
+          ...(captchaToken === undefined ? {} : { captcha_token: captchaToken }),
+          ...whomFor(options),
+        },
+        mutating(tokenFor(options))
       ),
     otpVerify: (channel, value, code, options) =>
       client.post(
         `/${channel}/verify/`,
-        options?.attribution === undefined
-          ? { [channel]: value, code }
-          : { [channel]: value, code, attribution: options.attribution },
-        mutating()
+        {
+          [channel]: value,
+          code,
+          ...(options?.attribution === undefined ? {} : { attribution: options.attribution }),
+          ...whomFor(options),
+        },
+        mutating(tokenFor(options))
       ),
 
     passwordLogin: (login, password) =>
@@ -561,10 +586,16 @@ export function createAuthApi(client: StapelClient): AuthApi {
         { [channel]: value, code, change_token: changeToken },
         mutating()
       ),
-    changeDelayedInitiate: (channel, value) =>
+    changeDelayedRequestNew: (channel, value) =>
+      client.post(
+        `/${channel}/change/delayed/request-new/`,
+        { [channel]: value },
+        mutating()
+      ),
+    changeDelayedInitiate: (channel, value, code) =>
       client.post(
         `/${channel}/change/delayed/initiate/`,
-        { [channel]: value },
+        { [channel]: value, ...(code !== undefined ? { code } : {}) },
         mutating()
       ),
     changeDelayedStatus: (channel) =>

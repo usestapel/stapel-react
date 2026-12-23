@@ -304,11 +304,33 @@ and open after 4 s without an answer.
 
 `<SecuritySettings/>` follows: its password group goes with its panel, its
 two-factor group when both TOTP and passkeys are off, its contact group when
-both e-mail and phone are off. A failed capabilities
+both e-mail and phone are off, unless the session already knows that a contact was
+removed: that is still said, without a button. A failed capabilities
 read or a missing key keeps the panel — a server that does not send
 `password.*` keeps the password panel exactly as before. The panels render
 nothing until the first answer, and stop waiting after the first failed
 attempt rather than the host's retries.
+
+The delayed contact change (the "No access to your old email?" entry inside the
+two contact panels) works the other way round: it is shown only while the latest
+capabilities read, made in this session, reports it enabled, so a missing key or
+a failed read hides it. A request already pending stays visible and cancellable.
+The form sends a code to the new value and submits the two together.
+
+A host with its own skin must use `useDelayedContactChange(channel)`: show the
+entry and the form only while `available` (never while a request is pending),
+show `pending` always, and state `refused` without a retry. Drive the form with
+`useDelayedContactChangeRequest(channel, { onRequested, onUnavailable })`,
+passing `reportRequestError` as `onUnavailable`: draw the value step or the code
+step by `onCodeStep`, take the code while `canEnterCode`, and gate sending with
+`sendGate`. Once a code was sent, keep the form open while `canContinue`: a
+failed capabilities read does not end it, the server saying "off" does.
+`schedule` says how to word the pending date: `"scheduled"` (the option is on,
+or the backend does not report it) promises it, `"onHold"` (reported off) shows
+none, `"unknown"` (capabilities not read) names the requested date without
+promising it. The raw hooks (`useInitiateDelayedChange`,
+`useCancelDelayedChange`, `useDelayedChangeStatus`) are not gated;
+`useInitiateDelayedChange` sends no code and is deprecated.
 
 The remaining keys stapel-auth 0.55.1 reports (`step_up.*`, `openid.*`,
 `login.grant`, `login.grant_existing_accounts`, `login.legacy_token`,
@@ -332,6 +354,46 @@ import { AuthDoorGate, PasswordReset, useAuthDoor } from "@stapel/auth-react";
 
 const sso = useAuthDoor("sso"); // "pending" | "open" | "closed"
 ```
+
+### Contact notices
+
+The server says two things about an account's email and phone. Both fields are
+absent on an older backend, and then nothing is shown.
+
+- The contact just proven was listed in another account, unconfirmed, and was
+  removed from it (`AuthResponse.contact_released_from_another_account`, or the
+  query parameter of the same name after an OAuth redirect). The session raises
+  it from every response given to `session.adopt()` and from the address on
+  `restore()`, which takes the parameter off the address. It is kept until it is
+  dismissed, across pages when the runtime has a `storage`.
+  `<ContactReleasedNotice/>` from `@stapel/auth-react/default` or
+  `useContactReleasedNotice()` shows it; the default security page has it. The
+  default sign-in panel shows it before it leaves its page: `onAuthenticated`
+  (or the panel's own redirect) runs once the person has dismissed it.
+- A contact was removed from this account (`user.contacts_to_confirm`). The
+  contact panels say so per kind and offer to add it again with a code. Your own
+  skin reads `useContactsToConfirm(signedIn)` or `contactsToConfirm(user)`.
+
+A sign-in page in your own skin, or a route guard that leaves the sign-in page by
+itself, holds its redirect while `useContactReleasedNotice().visible`; or it
+renders the notice on the page people land on, with a `storage` configured so
+that a full page load keeps it.
+
+Confirming a contact from settings keeps the current account. Use
+`useContactConfirm(channel)` for the form, not `<PasswordlessLogin>`, which signs
+in to whichever account the contact belongs to. When the session is over, or
+another account is signed in by then, it ends in the step `sessionEnded`: say so
+and offer `signInAgain` while it is there. A refresh that got no answer is an
+ordinary error there, to be tried again.
+
+Signing in to another account is the person's own step: a control that offers it
+calls `session.logout()` first and requests the code after that. While a session
+is valid the server applies the code to it. A sign-in page shown because the
+session ran out needs no sign-out.
+
+A sign-in page that shares its `onSessionLost` handler with the rest of the app
+should ignore the call while it is on screen: the stale session can end in the
+middle of a sign-in, just before the request is repeated without it.
 
 ## A sign-in page in any skin
 

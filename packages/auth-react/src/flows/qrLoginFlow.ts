@@ -6,6 +6,7 @@ import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { toSignInError } from "./signInCall.js";
 import type { RefreshOutcome } from "@stapel/core";
 
 /** The grant arrived and the session refused it (`AuthSession.setTokens`
@@ -190,7 +191,7 @@ export function createQrLoginFlow(deps: QrLoginFlowDeps): QrLoginFlow {
       const after = machine.getState();
       if (after.step !== "awaitingScan" || after.key !== key) return;
       clearTimer();
-      machine.to({ step: "error", error: toFlowError(error) });
+      machine.to({ step: "error", error: toSignInError(error) });
     }
   }
 

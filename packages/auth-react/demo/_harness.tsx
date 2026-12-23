@@ -103,9 +103,11 @@ export function AuthDemoHarness(props: {
   signedInAs?: StapelUser;
   /** The country phone fields read national numbers in. */
   phoneCountry?: string;
+  /** That sign-in removed the contact from another account. */
+  contactReleased?: boolean;
   children: ReactNode;
 }): ReactElement {
-  const { handlers, signedInAs, phoneCountry } = props;
+  const { handlers, signedInAs, phoneCountry, contactReleased = false } = props;
   const { runtime, queryClient, i18n } = useMemo(() => {
     const rt = createAuthRuntime({
       baseUrl: DEMO_BASE,
@@ -117,6 +119,7 @@ export function AuthDemoHarness(props: {
         status: "LOGGED_IN",
         user: signedInAs,
         tokens: { access: "demo-access", refresh: "demo-refresh" },
+        contact_released_from_another_account: contactReleased,
       });
     }
     const engine = createI18n({ locale: "en" });
@@ -129,7 +132,7 @@ export function AuthDemoHarness(props: {
       }),
       i18n: engine,
     };
-  }, [handlers, signedInAs, phoneCountry]);
+  }, [handlers, signedInAs, phoneCountry, contactReleased]);
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>

@@ -3,7 +3,7 @@
  * nobody took it over, the native edit at the caret plus an `input` event.
  * `fireEvent.change` skips the caret, which is what the phone field is about.
  */
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 
 const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
 
@@ -224,4 +224,14 @@ export function composeWhole(input: HTMLInputElement, text: string, engine?: Eng
   const keys = [...text];
   keys.forEach((_, index) => keyboard.update(keys.slice(0, index + 1).join("")));
   keyboard.commit(committed);
+}
+
+/** Replace the value of an email or a phone field. */
+export function enterValue(input: HTMLInputElement, text: string): void {
+  if (input.inputMode !== "tel") {
+    fireEvent.change(input, { target: { value: text } });
+    return;
+  }
+  selectAll(input);
+  typeText(input, text);
 }

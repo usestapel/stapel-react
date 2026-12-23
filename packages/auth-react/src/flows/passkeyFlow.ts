@@ -5,6 +5,7 @@ import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { toFlowError, toPasskeyFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { toSignInError } from "./signInCall.js";
 import { resolveWebauthnCreate, resolveWebauthnGet } from "../webauthn.js";
 
 /**
@@ -179,7 +180,7 @@ export function createPasskeyLoginFlow(
         },
         reject: (error): PasskeyLoginState => ({
           step: "error",
-          error: toFlowError(error),
+          error: toSignInError(error),
         }),
       }
     );

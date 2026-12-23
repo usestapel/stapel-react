@@ -41,7 +41,13 @@ type Schemas = components["schemas"];
 export type AuthStatus = Schemas["AuthResponseStatusEnum"];
 
 /** The authenticated principal. */
-export type StapelUser = Schemas["User"];
+export type StapelUser = Schemas["User"] & {
+  /**
+   * Contacts removed from this account that it has to confirm again. Absent on
+   * an older backend. Read it through `contactsToConfirm`.
+   */
+  readonly contacts_to_confirm?: readonly OtpChannel[];
+};
 
 /** Access/refresh JWT pair returned in the body (also set as cookies). */
 export type AuthTokens = Schemas["TokenPairResponse"];
@@ -52,8 +58,14 @@ export type AuthTokens = Schemas["TokenPairResponse"];
  * ADAPTER (1): the generated `AuthResponse.status` is the flattened literal
  * `"AuthResponse"`; the real values are in `AuthResponseStatusEnum`.
  */
-export type AuthResponse = Omit<Schemas["AuthResponse"], "status"> & {
+export type AuthResponse = Omit<Schemas["AuthResponse"], "status" | "user"> & {
   readonly status: AuthStatus;
+  readonly user: StapelUser;
+  /**
+   * The contact just proven was removed from another account, where it was
+   * unconfirmed. Absent on an older backend.
+   */
+  readonly contact_released_from_another_account?: boolean;
 };
 
 /**
@@ -217,9 +229,28 @@ export type SignupAttribution = Schemas["SignupAttribution"];
 /** Which platform issued the click identifier — see {@link SignupAttribution}. */
 export type ClickIdType = Schemas["ClickIdTypeEnum"];
 
+/** What both code calls may carry beside the contact. */
+export interface OtpRequestOptions {
+  /**
+   * Whom the code is for; sent as given, and no field when omitted.
+   *
+   * - `true`: the signed-in account, for a settings screen. Refused when nobody
+   *   is signed in.
+   * - `false`: a sign-in or sign-up with no session to keep. It goes on when the
+   *   access token of an earlier session has expired.
+   * - omitted: refused with a 401 while that earlier session can be refreshed.
+   *   For a guest, whose account the sign-in keeps.
+   *
+   * A server that does not know the field ignores it.
+   */
+  readonly forCurrentAccount?: boolean;
+  /** Send this call without the session's token (core's `omitToken`). */
+  readonly omitToken?: boolean;
+}
+
 /** What a verify call may carry BESIDES the code — see
  * {@link SignupAttribution}. */
-export interface OtpVerifyOptions {
+export interface OtpVerifyOptions extends OtpRequestOptions {
   readonly attribution?: SignupAttribution;
 }
 

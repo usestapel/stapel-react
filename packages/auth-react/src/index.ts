@@ -38,6 +38,7 @@ export type {
   PasswordOtpChangeResponse,
   PasswordRegisterRequest,
   OtpChannel,
+  OtpRequestOptions,
   OtpVerifyOptions,
   SignupAttribution,
   ClickIdType,
@@ -219,6 +220,20 @@ export type {
   AuthenticatorChangeFlowDeps,
   AuthenticatorChangeState,
 } from "./flows/authenticatorChangeFlow.js";
+export { createContactConfirmFlow } from "./flows/contactConfirmFlow.js";
+export type {
+  ContactConfirmFlow,
+  ContactConfirmFlowDeps,
+  ContactConfirmState,
+} from "./flows/contactConfirmFlow.js";
+export type { ContactCodeFlow, ContactCodeState, ContactCodeWait } from "./flows/contactCodeFlow.js";
+export { createDelayedContactChangeFlow } from "./flows/delayedContactChangeFlow.js";
+export type {
+  DelayedContactChangeFlow,
+  DelayedContactChangeFlowDeps,
+  DelayedContactChangeState,
+  DelayedContactChangeWait,
+} from "./flows/delayedContactChangeFlow.js";
 
 // ── model (runtime wiring, session, query hooks) ─────────────────────────────
 export { createAuthRuntime } from "./model/runtime.js";
@@ -250,6 +265,12 @@ export {
   useAuthSessionState,
 } from "./model/context.js";
 export { authQueryKeys } from "./model/queryKeys.js";
+export {
+  contactsToConfirm,
+  useContactReleasedNotice,
+  useContactsToConfirm,
+} from "./model/contactNotices.js";
+export type { ContactReleasedNotice } from "./model/contactNotices.js";
 export {
   useCapabilities,
   useMe,
@@ -293,8 +314,18 @@ export type { AuthPhoneOptions } from "./model/usePhoneCountry.js";
 export { AuthProvider } from "./headless/AuthProvider.js";
 export { AuthDoorGate } from "./headless/AuthDoorGate.js";
 export type { AuthDoorGateProps } from "./headless/AuthDoorGate.js";
+export { useContactConfirm } from "./headless/useContactConfirm.js";
+export type { ContactConfirm } from "./headless/useContactConfirm.js";
+export type { ContactCodeForm } from "./headless/useContactCode.js";
+export { useDelayedContactChangeRequest } from "./headless/useDelayedContactChangeRequest.js";
+export type {
+  DelayedContactChangeRequest,
+  DelayedContactChangeRequestOptions,
+} from "./headless/useDelayedContactChangeRequest.js";
 export { authDoorVerdict, useAuthDoor } from "./model/doors.js";
 export type { AuthDoor, AuthDoorState } from "./model/doors.js";
+export { useDelayedContactChange } from "./model/delayedContactChange.js";
+export type { DelayedContactChange } from "./model/delayedContactChange.js";
 export { PasswordlessLogin } from "./headless/PasswordlessLogin.js";
 export type { PasswordlessLoginBag } from "./headless/PasswordlessLogin.js";
 export { PasswordLogin } from "./headless/PasswordLogin.js";

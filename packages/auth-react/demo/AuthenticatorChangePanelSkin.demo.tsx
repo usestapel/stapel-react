@@ -40,6 +40,11 @@ const PHONE_PENDING: DemoHandlers = {
   "/phone/change/delayed/status/": PENDING_DELAYED_CHANGE_PHONE,
 };
 
+const PHONE_REMOVED: DemoHandlers = {
+  ...IDLE,
+  "/me/": { ...ME, phone: null, contacts_to_confirm: ["phone"] },
+};
+
 function Both(props: { handlers: DemoHandlers }): ReactElement {
   return (
     <AuthDemoHarness handlers={props.handlers}>
@@ -65,6 +70,12 @@ export default defineDemo({
       step: "idle",
       viewport: "phone",
       render: () => <Both handlers={IDLE} />,
+    },
+    removed: {
+      description:
+        "The phone was removed from the account: the card says so and offers to confirm it again with a code, in place of a change that has nothing to change.",
+      step: "contactRemoved",
+      render: () => <Both handlers={PHONE_REMOVED} />,
     },
     scheduled: {
       description:

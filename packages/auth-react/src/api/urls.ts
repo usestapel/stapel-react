@@ -130,13 +130,39 @@ export interface AuthUrls {
   ssoSamlMetadata(orgSlug: string): string;
 }
 
+/** What the OAuth redirect adds when `AuthResponse` would carry the same flag. */
+const CONTACT_RELEASED_PARAM = "contact_released_from_another_account";
+
+/** The outcome of an earlier round trip must not ride into the next one. */
+function withoutReleasedParam(redirectUri: string): string {
+  return redirectUri.includes(CONTACT_RELEASED_PARAM)
+    ? redirectUri
+        .replace(new RegExp(`([?&])${CONTACT_RELEASED_PARAM}=[^&#]*&?`, "g"), "$1")
+        .replace(/[?&](?=#|$)/, "")
+    : redirectUri;
+}
+
+/**
+ * Did the OAuth redirect to the current address report a released contact? The
+ * parameter is taken off the address, so a reload does not report it again.
+ */
+export function takeContactReleasedFromUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  const { href, search } = window.location;
+  const value = new URLSearchParams(search).get(CONTACT_RELEASED_PARAM);
+  if (value === null) return false;
+  window.history.replaceState(window.history.state, "", withoutReleasedParam(href));
+  return value === "true";
+}
+
 /** Build the browser-redirect URLs against a client base URL (e.g. `/auth/api`). */
 export function authUrls(baseUrl: string): AuthUrls {
   const base = trimBase(baseUrl);
   return {
     oauthAuthorize: (provider, target) => {
-      const redirectUri =
-        typeof target === "string" ? target : target.redirect_uri;
+      const redirectUri = withoutReleasedParam(
+        typeof target === "string" ? target : target.redirect_uri
+      );
       // `redirect_uri` stays FIRST and stays this module's: the extra tags are
       // appended after it and cannot displace it, whatever the host puts in
       // `params`.

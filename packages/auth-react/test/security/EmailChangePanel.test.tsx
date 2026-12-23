@@ -19,7 +19,7 @@ import type { AuthRuntime } from "../../src/model/runtime.js";
 import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { EmailChangePanel } from "../../src/default/security/EmailChangePanel.js";
-import { BASE, authResponse, testUser } from "../helpers.js";
+import { BASE, capabilitiesDoc, authResponse, testUser } from "../helpers.js";
 import { cellNow } from "../codeCells.js";
 
 const server = setupServer();
@@ -117,6 +117,11 @@ describe("<EmailChangePanel/>", () => {
   it("the delayed path ('no access to your old email?') starts a 14-day change with no old-channel proof", async () => {
     let hasPending = false;
     server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json(
+          capabilitiesDoc({ passkey: false, sso: false, email: true, delayedContactChange: true }) as object
+        )
+      ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser({ email: "ada@example.com" }))),
       http.get(`${BASE}/email/change/delayed/status/`, () =>
         HttpResponse.json(
@@ -132,8 +137,12 @@ describe("<EmailChangePanel/>", () => {
             : { has_pending_change: false }
         )
       ),
-      http.post(`${BASE}/email/change/delayed/initiate/`, async ({ request }) => {
+      http.post(`${BASE}/email/change/delayed/request-new/`, async ({ request }) => {
         expect(await request.json()).toEqual({ email: "new@example.com" });
+        return HttpResponse.json({ message: "sent" });
+      }),
+      http.post(`${BASE}/email/change/delayed/initiate/`, async ({ request }) => {
+        expect(await request.json()).toEqual({ email: "new@example.com", code: "123456" });
         hasPending = true;
         return HttpResponse.json({
           status: "PENDING",
@@ -154,7 +163,10 @@ describe("<EmailChangePanel/>", () => {
 
     await screen.findByLabelText("New email");
     fireEvent.change(screen.getByLabelText("New email"), { target: { value: "new@example.com" } });
-    screen.getByRole("button", { name: "Start 14-day change" }).click();
+    screen.getByRole("button", { name: "Send code to new email" }).click();
+
+    await waitFor(() => cellNow(0));
+    enterOtp("123456");
 
     // Success re-fetches delayedChangeStatus (now pending) and the panel
     // switches from the change flow to the pending banner.
@@ -164,6 +176,11 @@ describe("<EmailChangePanel/>", () => {
 
   it("a pending delayed change on mount short-circuits straight to the banner (no form)", async () => {
     server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json(
+          capabilitiesDoc({ passkey: false, sso: false, email: true, delayedContactChange: true }) as object
+        )
+      ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser({ email: "ada@example.com" }))),
       http.get(`${BASE}/email/change/delayed/status/`, () =>
         HttpResponse.json({

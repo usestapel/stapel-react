@@ -197,13 +197,13 @@ describe("5. every phone input of the skin is the same field", () => {
     const sent: unknown[] = [];
     server.use(
       http.get(`${BASE}/capabilities/`, () =>
-        HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false, phone: true }) as object)
+        HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false, phone: true, delayedContactChange: true }) as object)
       ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser({ phone: "+79000000001" }))),
       http.get(`${BASE}/phone/change/delayed/status/`, () => HttpResponse.json({ has_pending_change: false })),
-      http.post(`${BASE}/phone/change/delayed/initiate/`, async ({ request }) => {
+      http.post(`${BASE}/phone/change/delayed/request-new/`, async ({ request }) => {
         sent.push(await request.json());
-        return HttpResponse.json({ status: "PENDING" });
+        return HttpResponse.json({ message: "sent" });
       })
     );
     render(wrap(<PhoneChangePanel />, country("RU")));
@@ -212,7 +212,7 @@ describe("5. every phone input of the skin is the same field", () => {
     const field = await screen.findByLabelText<HTMLInputElement>("New phone");
     expect(field.value).toBe("+7");
     paste(field, "8 (900) 000-00-00");
-    fireEvent.click(screen.getByRole("button", { name: "Start 14-day change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send code to new phone" }));
     await waitFor(() => expect(sent).toEqual([{ phone: "+79000000000" }]));
   });
 

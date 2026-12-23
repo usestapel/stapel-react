@@ -58,6 +58,7 @@ import {
   Divider,
   Dropdown,
   Flex,
+  Result,
   Spin,
   Tabs,
   Typography,
@@ -71,6 +72,7 @@ import { passkeyFailureOf } from "../flows/errors.js";
 import { isWebauthnSupported } from "../webauthn.js";
 import { useCapabilities } from "../model/queries.js";
 import { useAfterSignIn } from "./afterSignIn.js";
+import { ContactReleasedNotice } from "./ContactReleasedNotice.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthI18nKey } from "../i18n/keys.js";
 import {
@@ -338,7 +340,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   // switch moves between them without a second route.
   const [picked, setPicked] = useState<"login" | "register" | null>(null);
   const variant = picked ?? props.variant ?? "login";
-  useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
+  const after = useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
 
   // ── Passkey: the system prompt IS the first screen ──────────────────────
   //
@@ -517,7 +519,16 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   const bare = props.chrome === "bare";
 
   /** Zones A–D — the panel's content, identical under either chrome. */
-  const zoneContent = (
+  const zoneContent = after !== null ? (
+        <Flex vertical gap="large" style={{ width: "100%" }} data-testid="auth-panel">
+          {props.brand}
+          {after === "notice" ? (
+            <ContactReleasedNotice continues />
+          ) : (
+            <Result status="success" title={t(AUTH_I18N_KEYS.verificationSuccess)} />
+          )}
+        </Flex>
+  ) : (
         <Flex vertical gap="large" style={{ width: "100%" }} data-testid="auth-panel">
           {/* Zone A — brand, title, and the single system-notice slot */}
           <Flex vertical gap="small">
@@ -541,6 +552,8 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
               showIcon
             />
           )}
+
+          <ContactReleasedNotice />
 
           {/* Zone B — main channels as tabs (or a lone form) */}
           {caps.isLoading ? (
@@ -677,7 +690,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
 
   /** The dialogs ride beside the zones under BOTH chromes — they portal out
    * of the layout anyway, so the chrome owns nothing about them. */
-  const dialogs = (
+  const dialogs = after !== null ? null : (
     <>
       {/* The alt-method dialog (owner directive point 1): picking anything
           from the bottom row or the overflow menu (other than a direct OAuth
