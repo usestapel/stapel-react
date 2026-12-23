@@ -1,5 +1,5 @@
 ---
-"@stapel/notifications-react": patch
+"@stapel/notifications-react": minor
 ---
 
 Pinned contract follows stapel-notifications 0.37.0 (was 0.35.0): contract pin and generated client updated.
