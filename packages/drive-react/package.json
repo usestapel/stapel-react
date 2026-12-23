@@ -82,7 +82,7 @@
     }
   ],
   "peerDependencies": {
-    "@stapel/core": ">=0.22.0 <1.0.0",
+    "@stapel/core": ">=0.39.0 <1.0.0",
     "@stapel/docs-react": ">=0.9.0",
     "@stapel/tokens": ">=0.6.0",
     "@stapel/tokens-antd": ">=0.15.0",

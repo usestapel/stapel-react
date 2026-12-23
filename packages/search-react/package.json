@@ -86,7 +86,7 @@
   ],
   "peerDependencies": {
     "@stapel/attributes-react": ">=0.4.0",
-    "@stapel/core": ">=0.26.0 <1.0.0",
+    "@stapel/core": ">=0.39.0 <1.0.0",
     "@stapel/image": ">=0.3.0",
     "@stapel/tokens-antd": ">=0.12.0",
     "@tanstack/react-query": "^5.0.0",
