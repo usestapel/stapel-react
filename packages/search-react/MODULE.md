@@ -122,8 +122,13 @@ not dependencies (spec §6.2 items 1–2):
 - **`renderCardSkeleton`** — that card's placeholder while the first answer is
   in flight, `<ListingCardSkeleton>` for the card above. The pane supplies the
   cells, their number and the busy status; the slot fills one cell and is told
-  whether it is a grid column or a list row. Without it the pane draws the
-  generic card's shape.
+  whether it is a grid column or a list row. Without it the pane draws a photo
+  and three lines: the generic card's shape in a grid; in a list, a compact row
+  that is shorter than the generic card on wide screens. A host with its own row
+  card passes this slot.
+- **`renderEmpty`** — the host's own empty state in place of the built-in one,
+  given the built-in `exits` and the `query` text; `renderEmptyExits` (a node
+  between the advice and the exits) is ignored beside it.
 - **`categoryFeatures`** — the category's feature schema, from
   `categories-react`. The server sends `{value: count}` and no labels; the
   captions are translation keys in that schema.

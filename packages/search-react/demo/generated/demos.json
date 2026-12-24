@@ -632,6 +632,12 @@
           "step": "results-phone"
         },
         {
+          "id": "column-map",
+          "description": "A column count per breakpoint, `{ phone: 1, tablet: 2, desktop: 3 }`, compared against the width of the results block rather than of the window.",
+          "viewport": "desktop",
+          "step": "column-map"
+        },
+        {
           "id": "sticky-toolbar",
           "description": "The compact (phone) header with `stickyToolbar`: what pins is the TOOLBAR alone — one row, the height of one phone control — and not the heading/toolbar/count stack, which at ~112px under a 56px header would be a third of the screen spent on chrome. The stack draws no box of its own (`display: contents`), so the row's parent is the results column and it has the whole feed to travel in. The pin costs the column nothing in flow: no padding on, no negative margin to take back.",
           "viewport": "phone",
@@ -682,7 +688,7 @@
       ],
       "source": {
         "file": "demo/SearchResultsPane.demo.tsx",
-        "line": 82
+        "line": 85
       }
     },
     {

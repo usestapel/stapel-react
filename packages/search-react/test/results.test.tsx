@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { breakpoints } from "@stapel/tokens";
 import {
   RESULTS_AUTO_FILL_COLUMNS,
+  RESULTS_COLUMNS_BOX_CLASS,
   RESULTS_COLUMNS_CLASS,
   SearchResultsPane,
   resultsColumnsCss,
@@ -359,18 +360,27 @@ describe("<SearchResultsPane columns> — the host's own column count", () => {
     );
     const grid = await screen.findByTestId("search-results-grid");
     expect(grid.getAttribute("data-columns")).toBe("responsive");
+    // A container query never matches against the element it styles, so the
+    // container is the grid's wrapper. The results column is the window minus
+    // a 280px rail: a media query would hand it a desktop count at a width it
+    // never has.
+    const box = grid.parentElement;
+    expect(box?.classList.contains(RESULTS_COLUMNS_BOX_CLASS)).toBe(true);
+    expect(grid.classList.contains(RESULTS_COLUMNS_CLASS)).toBe(true);
 
     const css = resultsColumnsCss({ phone: 1, tablet: 2, desktop: 4 });
-    // The grid is its own container: the results column is the window minus a
-    // 280px rail, so a media query would hand it a desktop count at a width it
-    // never has.
-    expect(css).toContain("container-type:inline-size");
-    expect(css).toContain(
-      `@container (min-width: ${String(breakpoints.tablet)}px)`
+    const rules = css.split("\n");
+    expect(rules).toContain(
+      `.${RESULTS_COLUMNS_BOX_CLASS}{container-type:inline-size}`
     );
-    expect(css).toContain(
-      `@container (min-width: ${String(breakpoints.desktop)}px)`
-    );
+    expect(
+      rules.filter((rule) => rule.includes("container-type"))
+    ).toHaveLength(1);
+    for (const at of [breakpoints.tablet, breakpoints.desktop]) {
+      expect(css).toContain(
+        `@container (min-width: ${String(at)}px){.${RESULTS_COLUMNS_CLASS}{`
+      );
+    }
     // Ascending, so the widest matching rung wins by ordinary cascade order.
     expect(css.indexOf("min-width: 768px")).toBeLessThan(
       css.indexOf("min-width: 1200px")

@@ -789,8 +789,11 @@ branches on it.
 ### While it loads
 
 The first load draws up to twenty placeholders in the same grid or list the
-results will take, one per row of the page size when `limit` is known. The
-built-in placeholder has the generic card's shape. A host with its own card
+results will take: as many as `limit` when it is set, at most 20, and 20
+otherwise. In a grid the built-in placeholder has the generic card's shape. In a
+list it is a compact row, a photo beside three lines, while the generic card
+stacks a full-width photo, so on wide screens the placeholder is much shorter
+than the card that replaces it. A host with its own card, a row card included,
 passes that card's placeholder, and the pane keeps supplying the cells:
 
 ```tsx
@@ -811,7 +814,35 @@ gentlest first and as the accent button: clear all filters (or drop the only
 one), a wider radius, anywhere, up a level, the whole catalogue, clear the
 query. A value the page itself supplies through `defaultCategory` or `defaultQ`
 gets no "clear" button, because the default would come straight back;
-`useSearchState()` says so in `canClearCategory` and `canClearText`.
+`useSearchState()` says so in `canClearCategory` and `canClearText`. Pressing an
+exit moves focus to the results heading, which outlives the button.
+
+`renderEmptyExits` adds the host's node between the advice and the exits.
+`renderEmpty` replaces the whole empty state, drawing and headline included, and
+`renderEmptyExits` is then ignored. It is handed `exits` (the built-in advice
+and buttons) and `query`:
+
+```tsx
+<SearchResultsPane
+  renderEmpty={({ exits, query }) => (
+    <Flex vertical gap={spacing[4]}>
+      <div role="status">
+        <NothingFor query={query} />
+      </div>
+      {exits}
+    </Flex>
+  )}
+/>
+```
+
+`<SearchPage>` takes both.
+
+### Columns
+
+`columns` sets the grid's column count: a number for every width, or a map such
+as `{ phone: 1, tablet: 2, desktop: 3 }`. A map is compared against the width of
+the results block, not of the window; the pane wraps the grid in the query
+container that makes this work.
 
 ## `promoted` is not optional
 

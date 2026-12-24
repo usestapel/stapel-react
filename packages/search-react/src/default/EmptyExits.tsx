@@ -50,8 +50,9 @@
  * this renders nothing under the sentence. A row of disabled buttons would
  * be worse than the sentence.
  */
-import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { Button, Flex, Typography } from "antd";
+import { createContext, useContext } from "react";
+import type { Context, CSSProperties, ReactElement, ReactNode } from "react";
+import { Button, Flex, Typography, theme as antdTheme } from "antd";
 import { useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens";
 import type { FeatureDef } from "@stapel/attributes-react";
@@ -80,6 +81,27 @@ export interface EmptyExitsProps {
   readonly renderExtra?: () => ReactNode;
 }
 
+/** Told that an exit was pressed. `<SearchResultsPane>` provides it around its
+ * empty state, to move focus off a button that is about to leave. */
+export const ExitPressedContext: Context<(() => void) | null> = createContext<
+  (() => void) | null
+>(null);
+
+/**
+ * A label is as long as the filter's name. The button wraps it, a single long
+ * word included: a button that keeps one line is wider than a phone, and a
+ * centred row pushes the excess past both edges. Height follows the text, with
+ * the theme's control height as the floor (the 44px touch target on phones).
+ */
+const EXIT_BUTTON: CSSProperties = {
+  maxInlineSize: "100%",
+  blockSize: "auto",
+  whiteSpace: "normal",
+  overflowWrap: "anywhere",
+  textAlign: "center",
+  paddingBlock: spacing[1],
+};
+
 /** A column of advice and buttons, not a line across a wide page. */
 const EXITS: CSSProperties = {
   maxInlineSize: 480,
@@ -105,6 +127,8 @@ export function parentCategory(category: string | undefined): string | undefined
 
 export function EmptyExits(props: EmptyExitsProps): ReactElement | null {
   const t = useT();
+  const onExit = useContext(ExitPressedContext);
+  const { token } = antdTheme.useToken();
   const {
     state,
     activeFilters,
@@ -237,7 +261,11 @@ export function EmptyExits(props: EmptyExitsProps): ReactElement | null {
               data-testid={`search-empty-exit-${exit.id}`}
               data-analytics="none"
               data-analytics-reason="widening a search is a read, not a flow step"
-              onClick={exit.apply}
+              style={{ ...EXIT_BUTTON, minBlockSize: token.controlHeight }}
+              onClick={() => {
+                onExit?.();
+                exit.apply();
+              }}
             >
               {exit.label}
             </Button>

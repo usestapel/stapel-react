@@ -102,6 +102,7 @@ import { SearchResultsPane } from "./SearchResultsPane.js";
 import type {
   ResultsColumns,
   SearchCardSkeletonRenderer,
+  SearchEmptyRenderer,
   SearchResultsWrapper,
   SearchToolbarPin,
 } from "./SearchResultsPane.js";
@@ -458,6 +459,9 @@ export interface SearchPageProps extends ThemeModeProp, ParseSearchStateOptions 
   /** The placeholder for {@link renderCard}'s card while the results load. See
    * {@link SearchResultsPaneProps.renderCardSkeleton}. */
   readonly renderCardSkeleton?: SearchCardSkeletonRenderer;
+  /** The whole empty state of the results, in place of the built-in one. See
+   * {@link SearchResultsPaneProps.renderEmpty}. */
+  readonly renderEmpty?: SearchEmptyRenderer;
   readonly categoryFeatures?: readonly FeatureDef[];
   /**
    * The schema is ON ITS WAY — the third state `categoryFeatures` does not
@@ -1050,6 +1054,7 @@ export interface SearchPageProps extends ThemeModeProp, ParseSearchStateOptions 
 interface SearchPageBodyProps {
   readonly renderCard?: SearchCardRenderer;
   readonly renderCardSkeleton?: SearchCardSkeletonRenderer;
+  readonly renderEmpty?: SearchEmptyRenderer;
   readonly resultsColumns?: ResultsColumns;
   readonly resultsReserve?: number | string;
   readonly resultsHeadingVisible?: boolean;
@@ -1416,6 +1421,9 @@ function SearchPageBody(props: SearchPageBodyProps): ReactElement {
       {...(props.wrapResults !== undefined ? { wrapResults: props.wrapResults } : {})}
       {...(view.layout !== undefined ? { layout: view.layout } : {})}
       {...(props.renderCard !== undefined ? { renderCard: props.renderCard } : {})}
+      {...(props.renderEmpty !== undefined
+        ? { renderEmpty: props.renderEmpty }
+        : {})}
       {...(props.renderCardSkeleton !== undefined
         ? { renderCardSkeleton: props.renderCardSkeleton }
         : {})}
@@ -1655,6 +1663,7 @@ export function SearchPage(props: SearchPageProps): ReactElement {
     adapter,
     renderCard,
     renderCardSkeleton,
+    renderEmpty,
     renderEmptyExits,
     categoryFeatures,
     categoryFeaturesPending,
@@ -1720,6 +1729,7 @@ export function SearchPage(props: SearchPageProps): ReactElement {
         <SearchPageBody
           {...(renderCard !== undefined ? { renderCard } : {})}
           {...(renderCardSkeleton !== undefined ? { renderCardSkeleton } : {})}
+          {...(renderEmpty !== undefined ? { renderEmpty } : {})}
           {...(renderEmptyExits !== undefined ? { renderEmptyExits } : {})}
           {...(resultsColumns !== undefined ? { resultsColumns } : {})}
           {...(resultsReserve !== undefined ? { resultsReserve } : {})}

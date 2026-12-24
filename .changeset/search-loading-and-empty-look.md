@@ -2,14 +2,18 @@
 "@stapel/search-react": minor
 ---
 
-The default look of the results pane changes in two states, loading and empty. The error state, the loaded results and a refetch over rows already on screen look as they did.
+The default look of the results pane changes in two states, loading and empty. The error state, the loaded results and a refetch over rows already on screen are unchanged.
 
-**Loading.** `<SearchResultsPane>` and `<SearchPage>` draw placeholders in the results' own grid or list, with the same columns and gaps, instead of a column of text bars. The number is the page size when `limit` is known, at most 20. The built-in placeholder has the generic card's shape: a photo and three lines, side by side in a list. The region is one busy status, the placeholders are inert and hidden from assistive technology, and their pulse runs only without `prefers-reduced-motion`. The compact header keeps the count's line while the count is on its way.
+**Loading.** `<SearchResultsPane>` and `<SearchPage>` draw placeholders in the results' own grid or list, with the same columns and gaps. Their number is `limit` when it is set, at most 20, and 20 otherwise. In a grid the built-in placeholder has the generic card's shape. In a list it is a compact row, a photo beside three lines, and is shorter than the generic card on wide screens. The region is one busy status, the placeholders are inert and hidden from assistive technology, and they pulse only without `prefers-reduced-motion`. The compact header reserves the count's line while the first answer loads. Under forced colours the placeholders are outlined.
 
-New slot `renderCardSkeleton?: (layout: "grid" | "list") => ReactNode` on both components: the placeholder for a host's own `renderCard`, called once per cell. A host that passes `renderCard` should pass it too, for example `<ListingCardSkeleton>` from `@stapel/listings-react/default`. A pane under `renderResults` still loads as text bars.
+New slot `renderCardSkeleton?: (layout: "grid" | "list") => ReactNode` on both components: the placeholder for a host's own `renderCard`, called once per cell. A host that passes `renderCard` should pass it too, for example `<ListingCardSkeleton>` from `@stapel/listings-react/default`. Under `renderResults` the slot is ignored and the pane loads as text bars.
 
-**Empty.** A line drawing, the headline, one line of advice and the exits that apply, centred, with the first as the accent button: clear all filters (or drop the only one), widen the radius, search anywhere, up a level, search the whole catalogue, clear the query, then each filter by name. The catalogue and query exits are new. "Clear all filters" appears from two filters up and counts filters only; it used to count the place and the category, which it does not clear.
+**Empty.** A line drawing, the headline, one line of advice and the exits that apply, centred, the first as the accent button: clear all filters (or drop the only one), widen the radius, search anywhere, go up a level, search the whole catalogue, clear the query, then each filter by name when there are several. The catalogue and query exits are new. "Clear all filters (N)" appears when two or more filters are applied, and N counts filter values and ranges only: the button keeps the query, the place and the category. A long filter name wraps inside its button. Pressing an exit moves focus to the results heading.
 
-`useSearchState()` gains `canClearText` and `canClearCategory`, false where `defaultQ` or `defaultCategory` would bring the value straight back; the two new exits are not drawn there.
+`useSearchState()` gains `canClearText` and `canClearCategory`. They are false where `defaultQ` or `defaultCategory` supplies the value, and the matching exit is not drawn there. Code that builds a `SearchStateBag` by hand, such as a typed test mock, must add both fields.
 
-`<SearchPage renderEmptyExits>` now reaches the results pane. The page accepted the prop and dropped it.
+`<SearchPage renderEmptyExits>` renders the host's node in the empty state, between the advice and the built-in exits.
+
+New slot `renderEmpty?: (context: { exits: ReactNode; query: string }) => ReactNode` on both components replaces the whole built-in empty state, and `renderEmptyExits` is ignored beside it.
+
+**Column map.** A map of columns per breakpoint, such as `columns={{ phone: 1, tablet: 2, desktop: 3 }}`, takes effect: the grid's wrapper is the query container, and a host that passes a map sees its column counts apply. `resultsColumnsCss` of a map declares the container on `RESULTS_COLUMNS_BOX_CLASS`, the class of that wrapper.

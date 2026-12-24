@@ -145,6 +145,14 @@ describe("the loading region, to a screen reader", () => {
     expect(skeleton().hasAttribute("inert")).toBe(true);
   });
 
+  it("outlines the photo and the bars where forced colours drop their fill", () => {
+    const css = resultSkeletonCss();
+    const forced = css.slice(css.indexOf("@media (forced-colors:active)"));
+    expect(forced).toContain("-bone,.stapel-search-skeleton-photo");
+    expect(forced).toContain("border:1px solid CanvasText");
+    expect(forced).toContain("clip-path:none");
+  });
+
   it("moves only for a reader who has not asked for less motion", () => {
     const css = resultSkeletonCss();
     const gate = css.indexOf("@media (prefers-reduced-motion:no-preference){");

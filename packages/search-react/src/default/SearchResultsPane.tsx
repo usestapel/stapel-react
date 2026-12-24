@@ -24,6 +24,7 @@
  *    empty state is the fleet's C-DEADPAGER defect; the pager now appears only
  *    when the answer actually has another page in some direction.
  */
+import { useCallback, useRef } from "react";
 import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from "react";
 import { Flex, Typography, theme as antdTheme } from "antd";
 import { errorCode, useT, useTPlural } from "@stapel/core";
@@ -46,7 +47,7 @@ import { SEARCH_WINDOW_EXCEEDED } from "../i18n/errorsMap.js";
 import { SEARCH_I18N_KEYS } from "../i18n/keys.js";
 import { DegradationNotice } from "./DegradationNotice.js";
 import { EmptyArt } from "./EmptyArt.js";
-import { EmptyExits } from "./EmptyExits.js";
+import { EmptyExits, ExitPressedContext } from "./EmptyExits.js";
 import type { DegradationNoticeVariant } from "./DegradationNotice.js";
 import { OtherCategoriesLine } from "./OtherCategoriesLine.js";
 import type {
@@ -488,9 +489,10 @@ const RESULTS_LIST: CSSProperties = {
  * HOW MANY CARD COLUMNS, when the host has an opinion.
  *
  * A number is that many columns at every width. A map is one number per token
- * breakpoint, and the two named rungs are the only ones there are: `phone` is
- * the base, `tablet` and `desktop` take over as the block gets wider. A key
- * left out inherits the rung below it.
+ * breakpoint, with three named rungs: `phone` is the base, `tablet` and
+ * `desktop` take over as the block gets wider. A key left out inherits the
+ * rung below it. The widths compared are those of the box around the grid,
+ * which the pane makes a query container.
  */
 export type ResultsColumns =
   | number
@@ -498,6 +500,9 @@ export type ResultsColumns =
 
 /** The class the responsive arm's rules are hung on. */
 export const RESULTS_COLUMNS_CLASS = "stapel-search-results-columns";
+/** The class of the query container around a mapped grid: a container query
+ * cannot match against the element it styles. */
+export const RESULTS_COLUMNS_BOX_CLASS = "stapel-search-results-columns-box";
 /** The `href` the hoisted column sheet is deduplicated by. */
 export const RESULTS_COLUMNS_STYLE_HREF = "stapel-search-results-columns";
 
@@ -510,7 +515,11 @@ function fixedColumns(count: number): string {
 /**
  * The map, as CSS — and the query measures the BLOCK, not the window.
  *
- * It has to: this grid sits in the results column, which on a 1440px desktop
+ * For a map the rules expect two elements: the grid
+ * ({@link RESULTS_COLUMNS_CLASS}) inside a wrapper
+ * ({@link RESULTS_COLUMNS_BOX_CLASS}) that is the query container.
+ *
+ * It has to measure the block: this grid sits in the results column, which on a 1440px desktop
  * is the window minus a 280px filter rail minus the gap. A media query would
  * hand it a desktop column count at a width it never has, and the same three
  * rungs are what `<PopularValues columns="responsive">` already climbs one
@@ -530,7 +539,7 @@ export function resultsColumnsCss(columns: ResultsColumns): string {
   // to, "a key left out inherits the rung below it" has to mean the default
   // grid, said out loud.
   const rules = [
-    `${block}{container-type:inline-size}`,
+    `.${RESULTS_COLUMNS_BOX_CLASS}{container-type:inline-size}`,
     `${block}{grid-template-columns:${
       columns.phone === undefined
         ? RESULTS_AUTO_FILL_COLUMNS
@@ -561,6 +570,22 @@ export function resultsColumnsCss(columns: ResultsColumns): string {
  */
 export type SearchCardSkeletonRenderer = (layout: SearchResultsLayout) => ReactNode;
 
+/** What a host's own empty state is composed from. */
+export interface SearchEmptyContext {
+  /** The built-in advice and exit buttons (`<EmptyExits>`, named from
+   * `categoryFeatures`). It draws nothing where there is nothing to offer. */
+  readonly exits: ReactNode;
+  /** The query text that found nothing; `""` when there is none. */
+  readonly query: string;
+}
+
+/**
+ * The host's own empty state. It replaces the drawing, the headline, the
+ * advice and the exits; what it returns is announced to a screen reader only
+ * if it carries its own `role="status"`.
+ */
+export type SearchEmptyRenderer = (context: SearchEmptyContext) => ReactNode;
+
 export interface SearchResultsPaneProps extends ThemeModeProp {
   /**
    * The card slot (spec §6.2 item 1). A storefront passes
@@ -572,8 +597,9 @@ export interface SearchResultsPaneProps extends ThemeModeProp {
   /**
    * The placeholder for {@link renderCard}'s card, drawn while the first
    * answer is in flight ({@link SearchCardSkeletonRenderer}). Omitted, the
-   * pane draws the generic card's shape: a photo and three lines, side by side
-   * in a list. Ignored under {@link renderResults}, whose arrangement the pane
+   * pane draws a photo and three lines. In a grid that is the generic card's
+   * shape. In a list it is a compact row, shorter than the generic card on wide
+   * screens; a host with its own row card passes this. Ignored under {@link renderResults}, whose arrangement the pane
    * does not know; that one loads as plain text bars.
    */
   readonly renderCardSkeleton?: SearchCardSkeletonRenderer;
@@ -853,6 +879,12 @@ export interface SearchResultsPaneProps extends ThemeModeProp {
    */
   readonly renderEmptyExits?: () => ReactNode;
   /**
+   * The whole empty state, in place of the built-in one
+   * ({@link SearchEmptyRenderer}). {@link renderEmptyExits} is ignored when
+   * this is given: the host places its own nodes around `exits`.
+   */
+  readonly renderEmpty?: SearchEmptyRenderer;
+  /**
    * Draw "Search in other categories: Cars 12 · Buses 3 · …" above the
    * results — the sections THIS answer is made of, one line, from the same
    * response (`<OtherCategoriesLine>`).
@@ -945,7 +977,16 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
   const t = useT();
   const { renderCard, renderCardSkeleton, renderResults, wrapResults } = props;
   const layout = props.layout ?? "grid";
-  const pageSize = useSearchState().state.limit ?? RESULTS_SKELETON_MAX;
+  const { state: searchState } = useSearchState();
+  const pageSize = searchState.limit ?? RESULTS_SKELETON_MAX;
+  // An exit removes itself along with the empty state it stands in, and focus
+  // would fall to <body>. The heading stays through every load arm. Whether a
+  // ring shows is the browser's `:focus-visible` rule: after a keyboard press,
+  // not after a pointer one.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useCallback(() => {
+    headingRef.current?.focus();
+  }, []);
   const scorerName = useScorerNames();
   const maxWidth = props.maxWidth === undefined ? RESULTS_MAX_WIDTH : props.maxWidth;
   // A column count is the host's opinion about the GRID; the list arrangement
@@ -1010,29 +1051,38 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
   const arrange = (
     cells: ReactNode,
     attributes: HTMLAttributes<HTMLDivElement> & { readonly "data-testid": string }
-  ): ReactElement => (
-    <div
-      {...attributes}
-      style={gridStyle}
-      data-layout={layout}
-      // The class carries the host's column count; without one it is absent
-      // and the `auto-fill` default is the only rule in play.
-      {...(columnRules !== null
-        ? {
-            className: RESULTS_COLUMNS_CLASS,
-            "data-columns":
-              typeof props.columns === "number" ? String(props.columns) : "responsive",
-          }
-        : {})}
-    >
-      {columnRules !== null ? (
-        <style href={RESULTS_COLUMNS_STYLE_HREF} precedence="default">
-          {columnRules}
-        </style>
-      ) : null}
-      {cells}
-    </div>
-  );
+  ): ReactElement => {
+    const grid = (
+      <div
+        {...attributes}
+        style={gridStyle}
+        data-layout={layout}
+        // The class carries the host's column count; without one it is absent
+        // and the `auto-fill` default is the only rule in play.
+        {...(columnRules !== null
+          ? {
+              className: RESULTS_COLUMNS_CLASS,
+              "data-columns":
+                typeof props.columns === "number" ? String(props.columns) : "responsive",
+            }
+          : {})}
+      >
+        {columnRules !== null ? (
+          <style href={RESULTS_COLUMNS_STYLE_HREF} precedence="default">
+            {columnRules}
+          </style>
+        ) : null}
+        {cells}
+      </div>
+    );
+    // A map is compared against its container's width, which cannot be the
+    // grid's own.
+    return columnRules !== null && typeof props.columns !== "number" ? (
+      <div className={RESULTS_COLUMNS_BOX_CLASS}>{grid}</div>
+    ) : (
+      grid
+    );
+  };
 
   return (
     <SkinTheme
@@ -1071,6 +1121,8 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                 data-testid="search-results-header-compact"
               >
                 <Typography.Title
+                  ref={headingRef}
+                  tabIndex={-1}
                   level={props.headingLevel ?? 4}
                   style={compactHeadingSeen ? { margin: 0 } : visuallyHidden}
                   data-testid="search-results-heading"
@@ -1109,6 +1161,8 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
               <>
                 <div style={WIDE_HEADING_ROW} data-testid="search-results-heading-row">
                   <Typography.Title
+                    ref={headingRef}
+                    tabIndex={-1}
                     level={props.headingLevel ?? 4}
                     style={WIDE_HEADING}
                     data-testid="search-results-heading"
@@ -1209,24 +1263,41 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
               }
               onRetry={bag.refetch}
               empty={
-                <>
-                  <EmptyState
-                    icon={<EmptyArt />}
-                    title={
-                      <span style={EMPTY_TITLE}>{t(SEARCH_I18N_KEYS.resultsEmpty)}</span>
-                    }
-                    testId="search-empty"
-                    style={EMPTY_HEAD}
-                  />
-                  <EmptyExits
-                    {...(props.categoryFeatures !== undefined
-                      ? { categoryFeatures: props.categoryFeatures }
-                      : {})}
-                    {...(props.renderEmptyExits !== undefined
-                      ? { renderExtra: props.renderEmptyExits }
-                      : {})}
-                  />
-                </>
+                <ExitPressedContext.Provider value={focusHeading}>
+                  {props.renderEmpty !== undefined ? (
+                    props.renderEmpty({
+                      exits: (
+                        <EmptyExits
+                          {...(props.categoryFeatures !== undefined
+                            ? { categoryFeatures: props.categoryFeatures }
+                            : {})}
+                        />
+                      ),
+                      query: searchState.q,
+                    })
+                  ) : (
+                    <>
+                      <EmptyState
+                        icon={<EmptyArt />}
+                        title={
+                          <span style={EMPTY_TITLE}>
+                            {t(SEARCH_I18N_KEYS.resultsEmpty)}
+                          </span>
+                        }
+                        testId="search-empty"
+                        style={EMPTY_HEAD}
+                      />
+                      <EmptyExits
+                        {...(props.categoryFeatures !== undefined
+                          ? { categoryFeatures: props.categoryFeatures }
+                          : {})}
+                        {...(props.renderEmptyExits !== undefined
+                          ? { renderExtra: props.renderEmptyExits }
+                          : {})}
+                      />
+                    </>
+                  )}
+                </ExitPressedContext.Provider>
               }
               failed={(error) => {
                 // The window refusal is a DIFFERENT sentence from a failed

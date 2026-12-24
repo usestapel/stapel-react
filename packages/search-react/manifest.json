@@ -720,6 +720,7 @@
       "variants": [
         "desktop",
         "phone",
+        "column-map",
         "sticky-toolbar",
         "loading",
         "loading-phone",

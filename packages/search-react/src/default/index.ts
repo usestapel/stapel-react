@@ -100,6 +100,7 @@ export {
   SearchResultsPane,
   RESULTS_MAX_WIDTH,
   RESULTS_AUTO_FILL_COLUMNS,
+  RESULTS_COLUMNS_BOX_CLASS,
   RESULTS_COLUMNS_CLASS,
   RESULTS_COLUMNS_STYLE_HREF,
   RESULTS_TOOLBAR_CLASS,
@@ -114,6 +115,8 @@ export {
 export type {
   ResultsColumns,
   SearchCardSkeletonRenderer,
+  SearchEmptyContext,
+  SearchEmptyRenderer,
   SearchResultsPaneProps,
   SearchResultsRenderer,
   SearchResultsWrapper,

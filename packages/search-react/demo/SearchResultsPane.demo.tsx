@@ -15,6 +15,7 @@
 import type { ReactElement } from "react";
 import { defineDemo } from "@stapel/showcase";
 import { SearchResultsPane } from "../src/default/SearchResultsPane.js";
+import type { ResultsColumns } from "../src/default/SearchResultsPane.js";
 import { SortSelect } from "../src/default/SortSelect.js";
 import { DEMO_PENDING, SearchSkinHarness } from "./_harness.js";
 import type { DemoHandlers, DemoSeed } from "./_harness.js";
@@ -55,6 +56,7 @@ function Pane(props: {
   seed?: DemoSeed;
   search?: string;
   layout?: "grid" | "list";
+  columns?: ResultsColumns;
   /** The pinned toolbar — see the `sticky-toolbar` variant. */
   sticky?: boolean;
 }): ReactElement {
@@ -67,6 +69,7 @@ function Pane(props: {
       <SearchResultsPane
         categoryFeatures={DEMO_FEATURES}
         {...(props.layout !== undefined ? { layout: props.layout } : {})}
+        {...(props.columns !== undefined ? { columns: props.columns } : {})}
         {...(props.sticky === true
           ? {
               header: "compact" as const,
@@ -101,6 +104,13 @@ export default defineDemo({
       viewport: "phone",
       step: "results-phone",
       render: () => <Pane phone seed={FOUND} />,
+    },
+    "column-map": {
+      description:
+        "A column count per breakpoint, `{ phone: 1, tablet: 2, desktop: 3 }`, compared against the width of the results block rather than of the window.",
+      viewport: "desktop",
+      step: "column-map",
+      render: () => <Pane seed={FOUND} columns={{ phone: 1, tablet: 2, desktop: 3 }} />,
     },
     "sticky-toolbar": {
       description:

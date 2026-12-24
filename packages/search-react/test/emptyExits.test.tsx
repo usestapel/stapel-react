@@ -17,6 +17,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactElement } from "react";
 import { SearchStateProvider } from "../src/index.js";
 import { SearchPage, SearchResultsPane, parentCategory } from "../src/default/index.js";
+import type { SearchResultsPaneProps } from "../src/default/index.js";
 import { PHONE_RANGE_FEATURES, searchResponse } from "./fixtures.js";
 import { TestHarness, TestProviders, mockServer, useTestParams } from "./harness.js";
 
@@ -29,7 +30,7 @@ const EMPTY = searchResponse({
   next_anchor: null,
 });
 
-function mount(initialSearch: string) {
+function mount(initialSearch: string, pane: SearchResultsPaneProps = {}) {
   const seen: { search: string; history: readonly string[] } = { search: "", history: [] };
   render(
     <TestHarness
@@ -40,7 +41,7 @@ function mount(initialSearch: string) {
         seen.history = adapter.history;
       }}
     >
-      <SearchResultsPane categoryFeatures={PHONE_RANGE_FEATURES} />
+      <SearchResultsPane categoryFeatures={PHONE_RANGE_FEATURES} {...pane} />
     </TestHarness>
   );
   return seen;
@@ -277,6 +278,122 @@ describe("an empty result offers the exits it can derive", () => {
     await waitFor(() => {
       expect(screen.getByTestId("host-siblings")).toBeTruthy();
     });
+  });
+
+  it("lets a long label wrap inside its button instead of running off both edges", async () => {
+    mount("type=listing&q=bosch&f.condition=b-u&r.weight_for_delivery=1..5");
+    const button = await screen.findByTestId("search-empty-exit-filter:condition");
+    expect(button.style.maxInlineSize).toBe("100%");
+    expect(button.style.blockSize).toBe("auto");
+    expect(button.style.whiteSpace).toBe("normal");
+    expect(button.style.overflowWrap).toBe("anywhere");
+    expect(button.style.textAlign).toBe("center");
+    expect(button.style.minBlockSize).not.toBe("");
+  });
+
+  it("counts filter values in 'clear all', not filter names", async () => {
+    mount("type=listing&f.condition=b-u&f.condition=new&r.weight_for_delivery=1..5");
+    const clear = await screen.findByTestId("search-empty-exit-clear");
+    expect(clear.textContent).toContain("(3)");
+  });
+
+  it("clears the query and keeps the category, the place and the filters", async () => {
+    const seen = mount(
+      "type=listing&q=bosch&category=140/145&lat=55.75&lon=37.61&radius_km=25&f.condition=b-u&r.weight_for_delivery=1..5"
+    );
+    fireEvent.click(await screen.findByTestId("search-empty-exit-query"));
+    await waitFor(() => {
+      expect(new URLSearchParams(seen.search).get("q")).toBeNull();
+    });
+    const left = new URLSearchParams(seen.search);
+    expect(left.get("category")).toBe("140/145");
+    expect(left.get("lat")).toBe("55.75");
+    expect(left.get("lon")).toBe("37.61");
+    expect(left.get("radius_km")).toBe("25");
+    expect(left.get("f.condition")).toBe("b-u");
+    expect(left.get("r.weight_for_delivery")).toBe("1..5");
+  });
+
+  it("offers to clear a typed query on a page whose default query is empty", async () => {
+    function Page(): ReactElement {
+      const adapter = useTestParams("q=bosch");
+      return (
+        <SearchStateProvider adapter={adapter} defaultType="listing" defaultQ="">
+          <SearchResultsPane />
+        </SearchStateProvider>
+      );
+    }
+    render(
+      <TestProviders server={mockServer({ "/query": { body: EMPTY } })}>
+        <Page />
+      </TestProviders>
+    );
+    expect(await screen.findByTestId("search-empty-exit-query")).toBeTruthy();
+  });
+
+  it("lets the host replace the whole empty state, handing it the exits and the query", async () => {
+    const seen = mount("type=listing&q=bosch&category=140/145", {
+      renderEmpty: ({ exits, query }) => (
+        <div data-testid="host-empty">
+          <span data-testid="host-query">{query}</span>
+          {exits}
+        </div>
+      ),
+      renderEmptyExits: () => <div data-testid="host-siblings" />,
+    });
+    await screen.findByTestId("host-empty");
+    expect(screen.getByTestId("host-query").textContent).toBe("bosch");
+    expect(screen.queryByTestId("search-empty")).toBeNull();
+    expect(screen.queryByTestId("host-siblings")).toBeNull();
+    fireEvent.click(screen.getByTestId("search-empty-exit-up"));
+    await waitFor(() => {
+      expect(new URLSearchParams(seen.search).get("category")).toBe("140");
+    });
+  });
+
+  it("takes renderEmpty through <SearchPage> as well", async () => {
+    function Page(): ReactElement {
+      return (
+        <SearchPage
+          adapter={useTestParams("type=listing&q=bosch")}
+          defaultType="listing"
+          renderEmpty={() => <div data-testid="host-empty" />}
+        />
+      );
+    }
+    render(
+      <TestProviders server={mockServer({ "/query": { body: EMPTY } })}>
+        <Page />
+      </TestProviders>
+    );
+    expect(await screen.findByTestId("host-empty")).toBeTruthy();
+    expect(screen.queryByTestId("search-empty")).toBeNull();
+  });
+
+  it("moves focus to the results heading once an exit is used", async () => {
+    mount("type=listing&q=bosch&category=140/145");
+    const up = await screen.findByTestId("search-empty-exit-up");
+    const heading = screen.getByTestId("search-results-heading");
+    expect(document.activeElement).not.toBe(heading);
+    up.focus();
+    fireEvent.click(up);
+    expect(document.activeElement).toBe(heading);
+    expect(heading.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("moves focus from an exit a host placed in its own empty state", async () => {
+    mount("type=listing&q=bosch", {
+      header: "compact",
+      renderEmpty: ({ exits }) => <div>{exits}</div>,
+    });
+    fireEvent.click(await screen.findByTestId("search-empty-exit-query"));
+    expect(document.activeElement).toBe(screen.getByTestId("search-results-heading"));
+  });
+
+  it("leaves focus alone on a search nobody started from an exit", async () => {
+    mount("type=listing&q=bosch");
+    await screen.findByTestId("search-empty-exit-query");
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("is not rendered over a result set that has results", async () => {

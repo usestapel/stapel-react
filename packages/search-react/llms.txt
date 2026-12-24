@@ -107,7 +107,7 @@ const ix = useInteraction();
 - search.range-filter-row → <RangeFilterRow> [untouched|applied]  demo/RangeFilterRow.demo.tsx
 - search.ranking-pane → <RankingDisclosurePane> [desktop|phone]  demo/RankingDisclosurePane.demo.tsx
 - search.result-card → <SearchResultCard> [gallery|promoted|unresolved|plain]  demo/SearchResultCard.demo.tsx
-- search.results-pane → <SearchResultsPane> [desktop|phone|sticky-toolbar|loading|loading-phone|loading-list|empty|empty-filters|empty-place|empty-category]  demo/SearchResultsPane.demo.tsx
+- search.results-pane → <SearchResultsPane> [desktop|phone|column-map|sticky-toolbar|loading|loading-phone|loading-list|empty|empty-filters|empty-place|empty-category]  demo/SearchResultsPane.demo.tsx
 - search.sort-select → <SortSelect> [no-centre|with-centre]  demo/SortSelect.demo.tsx
 - search.url-issue-notice → <UrlIssueNotice> [two-issues|one-issue]  demo/UrlIssueNotice.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).

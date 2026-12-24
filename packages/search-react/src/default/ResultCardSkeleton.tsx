@@ -1,7 +1,11 @@
 /**
- * A result that has not arrived yet: the generic card with nothing written in
- * it. Same frame, same photo ratio, same type steps, so the lines land where
- * their placeholders stood.
+ * A result that has not arrived yet: the generic card's frame, photo ratio and
+ * type steps with nothing written in them.
+ *
+ * In a grid that is the shape of the generic card. In a list it is a compact
+ * row, a photo beside three lines, while the generic `<SearchResultCard>`
+ * stacks a full-width photo: on a wide screen the placeholder is much shorter
+ * than the card that replaces it.
  *
  * A host whose `renderCard` draws a different card passes its own placeholder
  * through `<SearchResultsPane renderCardSkeleton>`.
@@ -14,6 +18,7 @@ import type { SearchResultsLayout } from "./ViewSwitch.js";
 
 const PULSE = "stapel-search-skeleton";
 const BONE = `${PULSE}-bone`;
+const PHOTO_CLASS = `${PULSE}-photo`;
 
 /** The most placeholders ever drawn: more than a first screen at any column
  * count, and whole rows at one, two, four and five across. */
@@ -25,7 +30,10 @@ export function resultSkeletonCss(): string {
   return (
     `.${BONE}{background:${cssVar("surface-sunken")};clip-path:inset(15% 0 round ${String(radii.sm)}px)}` +
     `@keyframes ${PULSE}{to{opacity:.6}}` +
-    `@media (prefers-reduced-motion:no-preference){.${PULSE}{animation:${PULSE} 1s ease-in-out infinite alternate}}`
+    `@media (prefers-reduced-motion:no-preference){.${PULSE}{animation:${PULSE} 1s ease-in-out infinite alternate}}` +
+    // Forced colours drop the fills, which leaves nothing to see. The bars are
+    // unclipped there, or the clip takes the top and bottom edges off.
+    `@media (forced-colors:active){.${BONE},.${PHOTO_CLASS}{border:1px solid CanvasText;clip-path:none}}`
   );
 }
 
@@ -64,7 +72,7 @@ export function ResultCardSkeleton(props: {
         {resultSkeletonCss()}
       </style>
       <Flex className={PULSE} vertical={!row} wrap={row} gap={spacing[2]}>
-        <div style={row ? ROW_PHOTO : PHOTO} />
+        <div className={PHOTO_CLASS} style={row ? ROW_PHOTO : PHOTO} />
         <Flex vertical gap={spacing[1]} style={row ? ROW_TEXT : undefined}>
           {BONES.map((bone) => (
             <Typography.Text key={bone.width} className={BONE} style={bone}>
