@@ -347,7 +347,10 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     );
   }
 
-  /** The session may not know the account: then the server is asked who it is. */
+  /**
+   * The server is asked who it is, also when the session holds an account: with
+   * shared cookies another tab may have signed in as somebody else since.
+   */
   async function continueSignedIn(): Promise<void> {
     const s = machine.getState();
     const { session } = deps;
@@ -355,7 +358,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     const { channel, value } = s;
     await machine.run(
       { ...s, pending: "continue" },
-      async () => session.user() ?? (await deps.api.me()),
+      () => deps.api.me(),
       {
         resolve: (user): OtpState => {
           // The session ended meanwhile, so there is nobody to go on as.

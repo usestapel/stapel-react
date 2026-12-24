@@ -57,6 +57,7 @@ function open(layout: Layout, props: AuthPanelProps, session?: (own: AuthSession
     http.post(`${BASE}/email/request/`, () =>
       HttpResponse.json({ error: "Refused.", localizable_error: "error.409.already_signed_in", params: {} }, { status: 409 })
     ),
+    http.get(`${BASE}/me/`, () => HttpResponse.json(ADA)),
     http.post(`${BASE}/logout/`, () => HttpResponse.json({ status: "ok" }))
   );
   const own = createAuthRuntime({ baseUrl: BASE });
@@ -136,6 +137,14 @@ describe.each(CASES)("%s, %s, %s", (variant, chrome, layout) => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
   });
+});
+
+it("closing the dialog on the step brings back every other way", async () => {
+  open("dialog", {});
+  const before = await reach("dialog");
+  await waitFor(() => expect(controls()).toEqual(["Continue", "Sign out"]));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(controls()).toEqual(before));
 });
 
 it("an answer that comes after another tab was opened is shown", async () => {

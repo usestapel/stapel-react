@@ -18,3 +18,8 @@ keeps one row.
 
 `SiteBrand`: a name longer than its box ends in an ellipsis instead of running
 under the next control.
+
+Known limits: not checked in Safari or Firefox, on a real phone, with a screen reader, or in a host with a theme of its own. Server-rendered markup is always one
+row, and the browser measures it on hydration. When the row changes
+its shape on a resize or a late font, Chrome may report "ResizeObserver loop
+completed with undelivered notifications" once; the header is settled by then.

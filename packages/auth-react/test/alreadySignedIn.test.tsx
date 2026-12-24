@@ -150,7 +150,7 @@ describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("Continue leaves as a sign-in does, with no further call", async () => {
+  it("Continue leaves as a sign-in does, once the server names the same account", async () => {
     const backend = serve(channel, step);
     const { runtime, logout, onAuthenticated } = mount(ADA);
     await reach(channel, step);
@@ -162,7 +162,7 @@ describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
     await screen.findByText("Verified");
     expect(onAuthenticated).toHaveBeenCalledTimes(1);
-    expect(backend.calls).toEqual(calls);
+    expect(backend.calls).toEqual([...calls, "me"]);
     expect(runtime.session.getState()).toBe(before);
     expect(logout).not.toHaveBeenCalled();
   });
@@ -228,6 +228,39 @@ describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
     expect(backend.calls).toEqual([`${channel}/request`, `${channel}/verify`]);
     expect(backend.bodies.every((body) => !("for_current_account" in body))).toBe(true);
     expect(screen.queryByTestId(TITLE)).toBeNull();
+  });
+});
+
+describe("the session holds one account and the cookies another", () => {
+  const BOB = testUser({ id: "u_2", email: "bob@app.example" });
+  const said = (): string | null | undefined => screen.getByTestId(TITLE).firstElementChild?.textContent;
+
+  it("the server's account is shown before anybody goes on as it", async () => {
+    serve("email", "request", { me: () => HttpResponse.json(BOB) });
+    const { runtime, onAuthenticated, queryClient } = mount(ADA);
+    await reach("email", "request");
+    await screen.findByTestId(TITLE);
+    expect(said()).toBe("You are signed in as ada@app.example");
+    press("Continue");
+    await waitFor(() => expect(said()).toBe("You are signed in as bob@app.example"));
+    expect(onAuthenticated).not.toHaveBeenCalled();
+    expect(runtime.session.getState().user).toEqual(ADA);
+    press("Continue");
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
+    expect(runtime.session.getState().user).toEqual(BOB);
+    // What was read for the other account goes with it.
+    expect(queryClient.getQueryData(["auth", "me"])).not.toEqual(ADA);
+  });
+
+  it("no answer about the account: nobody goes on", async () => {
+    serve("email", "request", { me: () => refuse("error.500.internal", 500) });
+    const { runtime, onAuthenticated } = mount(ADA);
+    await reach("email", "request");
+    await screen.findByTestId(TITLE);
+    press("Continue");
+    expect((await field()).value).toBe(CONTACT.email);
+    expect(onAuthenticated).not.toHaveBeenCalled();
+    expect(runtime.session.getState().user).toEqual(ADA);
   });
 });
 

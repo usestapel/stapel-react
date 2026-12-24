@@ -63,40 +63,42 @@ export function PasswordlessLogin(props: {
   useEffect(() => {
     onContinue.current = props.onContinue;
   });
-  const flow = useMemo(
-    () =>
-      createOtpFlow({
-        api,
-        analytics,
-        onAuthenticated: (r) => session.adopt(r),
-        account: () => sessionAccount(session),
-        session: {
-          user: () => signedInUser(session.getState()),
-          goOn: (user) => {
-            const state = session.getState();
-            if (signedInUser(state) === null) {
-              // The cookies carry this session; a pair is held only if there is one.
-              const tokens = state.tokens ?? { access: "", refresh: "" };
-              session.adopt({ status: "LOGGED_IN", user, tokens });
-            }
-            onContinue.current?.();
-          },
-          signOut: async () => {
-            await session.logout();
-            // The reads of the account that left. The capabilities are the
-            // server's, and this screen is drawn from them.
-            queryClient?.removeQueries({
-              queryKey: authQueryKeys.all,
-              predicate: ({ queryKey }) => queryKey[1] !== authQueryKeys.capabilities()[1],
-            });
-          },
+  const flow = useMemo(() => {
+    // The reads of the account that left. The capabilities are the server's,
+    // and this screen is drawn from them.
+    const forget = (): void =>
+      queryClient?.removeQueries({
+        queryKey: authQueryKeys.all,
+        predicate: ({ queryKey }) => queryKey[1] !== authQueryKeys.capabilities()[1],
+      });
+    return createOtpFlow({
+      api,
+      analytics,
+      onAuthenticated: (r) => session.adopt(r),
+      account: () => sessionAccount(session),
+      session: {
+        user: () => signedInUser(session.getState()),
+        goOn: (user) => {
+          const state = session.getState();
+          const held = signedInUser(state);
+          if (held?.id !== user.id) {
+            // The cookies carry this session; a pair is held only if there is one.
+            const tokens = state.tokens ?? { access: "", refresh: "" };
+            session.adopt({ status: "LOGGED_IN", user, tokens });
+            if (held) forget();
+          }
+          onContinue.current?.();
         },
-        ...(props.attribution !== undefined
-          ? { attribution: props.attribution }
-          : {}),
-      }),
-    [api, analytics, session, queryClient, props.attribution]
-  );
+        signOut: async () => {
+          await session.logout();
+          forget();
+        },
+      },
+      ...(props.attribution !== undefined
+        ? { attribution: props.attribution }
+        : {}),
+    });
+  }, [api, analytics, session, queryClient, props.attribution]);
   const state = useFlow(flow.machine);
   return props.children({
     state,

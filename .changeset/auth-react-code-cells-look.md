@@ -12,4 +12,6 @@ A host with its own design gets its own one-time-code cells in the default skin.
 
 A host that sets none of these keeps its cells, in its theme's border, radius and colours. A theme with controls taller than 48 px gets cells of that height, and one with `fontSizeLG` above 22 px digits of that size.
 
-The `default` entry is 0.46 KB larger, measured 81.07 KB, for the properties, the states and the choice of antd's field; its size cap goes from 80.7 to 81.3 KB. The other entries keep their caps.
+The `default` entry is 0.46 KB larger, measured 81.07 KB, for the properties, the states and the choice of antd's field; its size cap goes from 80.7 to 81.3 KB.
+
+Known limits: not checked in Safari or Firefox, on a real phone, with a screen reader, or in a host with a theme of its own. The look needs a browser with `revert-layer` and container units (`cqi`).

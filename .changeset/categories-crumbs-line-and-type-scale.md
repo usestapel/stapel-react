@@ -17,3 +17,5 @@ heading 22px, item 16px).
   and the current crumb carries `aria-current="page"`.
 
 A host that makes this trail one line with its own CSS can drop those rules.
+
+Known limits: not checked in Safari or Firefox, on a real phone, with a screen reader, or in a host with a theme of its own. Without `--stapel-text` or `mask-image` the trail scrolls without the faded edge.

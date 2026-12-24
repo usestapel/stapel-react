@@ -236,9 +236,10 @@ in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
   itself names nobody.
 - While the step is shown, `<AuthPanel>` draws none of its other ways to sign in,
   the guest entry and the switch to registration included (`SignedInStepShown`).
-- `continueSignedIn()` sends nothing when the session holds the account. Otherwise
-  it reads `me/` and adopts that user; one that is not the account on screen is
-  shown first instead. It ends in `continued` (`otpStage`: `authenticated`)
+- `continueSignedIn()` reads `me/`, also when the session holds an account: with
+  shared cookies another tab may have signed in as somebody else. One that is not
+  the account on screen is shown first; otherwise the session keeps its account or
+  adopts that user. It ends in `continued` (`otpStage`: `authenticated`)
   and calls `onContinue`, by which `<AuthPanel>` leaves as after a sign-in.
 - `signOut()` calls `session.logout()`, drops the module's cached reads except the
   capabilities, and returns to `idle` with the entered value.
