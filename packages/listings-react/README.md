@@ -208,8 +208,17 @@ share to the OS sheet and left the menu — built for exactly that platform —
 unreachable. A host overrules it in either direction:
 
 ```tsx
-<ListingDetailPane sharePrefer="menu" />   // this pair's menu on every device
-<ShareAction prefer="native" />            // the sheet wherever the API exists
+import { ListingDetailPane, ShareAction } from "@stapel/listings-react/default";
+
+// This pair's menu on every device.
+export function MenuEverywhere({ id }: { id: number }) {
+  return <ListingDetailPane id={id} sharePrefer="menu" />;
+}
+
+// The sheet wherever the API exists.
+export function SheetWhereItExists() {
+  return <ShareAction prefer="native" />;
+}
 ```
 
 `"auto"` is the default; a missing `navigator.share` is the menu in all three.
@@ -270,8 +279,18 @@ otherwise — so there is no new dependency and no host wiring.
 **A host switches either action off**, and the old node slot is untouched:
 
 ```tsx
-<ListingDetailPane id={id} actions={{ share: false }} />          {/* no share button */}
-<ListingDetailPane id={id} actions={<ReportButton id={id} />} />  {/* extra chrome, as before */}
+import type { ReactNode } from "react";
+import { ListingDetailPane } from "@stapel/listings-react/default";
+
+// No share button.
+export function WithoutShare({ id }: { id: number }) {
+  return <ListingDetailPane id={id} actions={{ share: false }} />;
+}
+
+// Extra chrome, as before: a node of the host's own, a report button say.
+export function WithReport({ id, report }: { id: number; report: ReactNode }) {
+  return <ListingDetailPane id={id} actions={report} />;
+}
 ```
 
 Headless hosts get the same answers without antd: `useShare({ url, title, text })`

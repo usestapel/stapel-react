@@ -30,7 +30,7 @@
  * Neither is drawn empty. A heading over nothing is worse than no heading: it
  * reads as a section that failed to load.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
 import { Flex, Typography, theme as antdTheme } from "antd";
 import { useT } from "@stapel/core";
@@ -157,6 +157,47 @@ export function relatedStripCss(): string {
 }
 
 /**
+ * THE FOCUSED ARROW HANDS ITS FOCUS ON when the edge it points at is reached:
+ * a `hidden` element cannot keep focus, and the browser would drop a keyboard
+ * reader to `<body>`. The opposite arrow takes it, or the rail itself when
+ * neither has anywhere to go. Focus held anywhere else is left where it is.
+ *
+ * In two halves, because the browser blurs the arrow while `hidden` is being
+ * written: who holds focus is read at measuring time, before the commit, and
+ * the hand-off is made after it, when the opposite arrow can take focus.
+ */
+function useRailArrows(rail: RefObject<HTMLDivElement | null>): {
+  readonly edges: { readonly back: boolean; readonly forward: boolean };
+  readonly back: RefObject<HTMLButtonElement | null>;
+  readonly forward: RefObject<HTMLButtonElement | null>;
+} {
+  const back = useRef<HTMLButtonElement>(null);
+  const forward = useRef<HTMLButtonElement>(null);
+  const held = useRef<Element | null>(null);
+  const noteFocus = useCallback((): void => {
+    const active = document.activeElement;
+    held.current =
+      active === back.current || active === forward.current ? active : null;
+  }, []);
+  const edges = useRailEdges(rail, noteFocus);
+  useLayoutEffect(() => {
+    const arrow = held.current;
+    if (arrow === null) return;
+    const gone =
+      (arrow === back.current && !edges.back) ||
+      (arrow === forward.current && !edges.forward);
+    // Focus that has since gone to another element stays there.
+    const active = document.activeElement;
+    if (!gone || (active !== arrow && active !== document.body)) return;
+    held.current = null;
+    const opposite = arrow === back.current ? forward.current : back.current;
+    const next = edges.back || edges.forward ? opposite : rail.current;
+    next?.focus({ preventScroll: true });
+  }, [edges, rail]);
+  return { edges, back, forward };
+}
+
+/**
  * WHETHER THE RAIL HAS ANYWHERE TO GO, in each direction.
  *
  * Measured from the element and not guessed from the item count: how many
@@ -168,7 +209,10 @@ export function relatedStripCss(): string {
  * honest floor: a control that scrolls nowhere is worse than no control, and
  * a rail whose content fits draws neither arrow at all.
  */
-function useRailEdges(ref: RefObject<HTMLDivElement | null>): {
+function useRailEdges(
+  ref: RefObject<HTMLDivElement | null>,
+  beforeChange: () => void
+): {
   readonly back: boolean;
   readonly forward: boolean;
 } {
@@ -181,6 +225,7 @@ function useRailEdges(ref: RefObject<HTMLDivElement | null>): {
       // remainder that is not a card and not a pixel anybody can see.
       const forward = rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1;
       const back = rail.scrollLeft > 1;
+      beforeChange();
       setEdges((was) =>
         was.back === back && was.forward === forward ? was : { back, forward }
       );
@@ -194,7 +239,7 @@ function useRailEdges(ref: RefObject<HTMLDivElement | null>): {
       rail.removeEventListener("scroll", read);
       observer?.disconnect();
     };
-  }, [ref]);
+  }, [ref, beforeChange]);
   return edges;
 }
 
@@ -260,7 +305,7 @@ export function ListingRelatedStrip(
   const t = useT();
   const { token } = antdTheme.useToken();
   const rail = useRef<HTMLDivElement>(null);
-  const edges = useRailEdges(rail);
+  const { edges, back, forward } = useRailArrows(rail);
   const { items, listingHref } = props;
 
   /**
@@ -311,6 +356,7 @@ export function ListingRelatedStrip(
             that appears the moment a finger touches the rail is a control
             nobody saw arrive. */}
         <button
+          ref={back}
           type="button"
           data-edge="back"
           className={RELATED_ARROW_CLASS}
@@ -325,7 +371,15 @@ export function ListingRelatedStrip(
         >
           <Chevron back />
         </button>
-        <div ref={rail} className={RELATED_STRIP_CLASS}>
+        {/* Focusable by script only, for the hand-off above; a named group so
+            a screen reader landing there says which rail it is. */}
+        <div
+          ref={rail}
+          className={RELATED_STRIP_CLASS}
+          role="group"
+          aria-label={props.heading}
+          tabIndex={-1}
+        >
         {items.map((row) => {
           const href = listingHref?.(row.id);
           const open: ReactNode =
@@ -342,6 +396,7 @@ export function ListingRelatedStrip(
         })}
         </div>
         <button
+          ref={forward}
           type="button"
           data-edge="forward"
           className={RELATED_ARROW_CLASS}

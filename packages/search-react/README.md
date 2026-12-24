@@ -222,11 +222,50 @@ with no schema there is no other order to have). Stable under a click, which a
 rail that reshuffles as you tick is not.
 
 ```tsx
-<SearchPage
-  partition={<PartitionChips variant="segmented" items={children} … />}
-  pinnedFacets={["body_type_ref_select"]}
-/>
-orderFacetGroupsBySchema({ groups, categoryFeatures, pinned })
+import type { FeatureDef } from "@stapel/attributes-react";
+import { orderFacetGroupsBySchema } from "@stapel/search-react";
+import type { FacetGroup, SearchParamsAdapter } from "@stapel/search-react";
+import { PartitionChips, SearchPage } from "@stapel/search-react/default";
+import type { PartitionChild } from "@stapel/search-react/default";
+
+interface CatalogueProps {
+  adapter: SearchParamsAdapter;
+  categoryFeatures: readonly FeatureDef[];
+  sections: readonly PartitionChild[]; // the category's children
+  section: string | null;
+  onSection: (path: string | null) => void;
+}
+
+export function Catalogue(props: CatalogueProps) {
+  return (
+    <SearchPage
+      defaultType="listing"
+      adapter={props.adapter}
+      categoryFeatures={props.categoryFeatures}
+      partition={
+        <PartitionChips
+          variant="segmented"
+          items={props.sections}
+          value={props.section}
+          onChange={props.onSection}
+        />
+      }
+      pinnedFacets={["body_type_ref_select"]}
+    />
+  );
+}
+
+// The same order, for a host that draws its own rail.
+export function railOrder(
+  groups: readonly FacetGroup[],
+  categoryFeatures: readonly FeatureDef[],
+) {
+  return orderFacetGroupsBySchema({
+    groups,
+    categoryFeatures,
+    pinned: ["body_type_ref_select"],
+  });
+}
 ```
 
 Past `visibleGroups` the tail folds under one **All filters (K)** control —

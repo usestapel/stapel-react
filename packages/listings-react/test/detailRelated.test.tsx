@@ -13,7 +13,7 @@
  * measured was in the DATA. What `characteristicsLimit` adds is the reference's
  * fold, off by default.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   ListingDetailPane,
@@ -315,5 +315,113 @@ describe("the find-more rails are rails", () => {
     expect(screen.getByTestId("listings-detail-similar-back").getAttribute("aria-label")).toBe(
       "Previous"
     );
+  });
+});
+
+/**
+ * AN ARROW THAT LEAVES DOES NOT TAKE THE KEYBOARD WITH IT.
+ *
+ * An edge arrow is `hidden`, and a hidden element cannot keep focus: Chrome
+ * blurs it to `<body>` synchronously, while the attribute is being written, so
+ * nothing running after the commit can read who held focus, and refuses
+ * `focus()` on it from then on. jsdom does neither, so these arrows are taught
+ * both (`behavesAsHidden`): without it a hand-off that works here and fails in
+ * the browser passes.
+ */
+describe("a rail arrow that reaches the edge hands its focus on", () => {
+  async function mount(): Promise<{
+    rail: HTMLElement;
+    back: HTMLElement;
+    forward: HTMLElement;
+    at: (scrollLeft: number, scrollWidth?: number) => void;
+  }> {
+    render(
+      <TestProviders server={server()} resolveImage>
+        <ListingDetailPane id={7} similar={rows([11, 12, 13, 14])} />
+        <button type="button" data-testid="elsewhere">
+          elsewhere
+        </button>
+      </TestProviders>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("listings-detail-similar")).toBeTruthy();
+    });
+    const rail = document.querySelector(`.${RELATED_STRIP_CLASS}`) as HTMLElement;
+    Object.defineProperty(rail, "clientWidth", { value: 500, configurable: true });
+    const at = (scrollLeft: number, scrollWidth = 1000): void => {
+      Object.defineProperty(rail, "scrollWidth", { value: scrollWidth, configurable: true });
+      rail.scrollLeft = scrollLeft;
+      fireEvent.scroll(rail);
+    };
+    const back = screen.getByTestId("listings-detail-similar-back");
+    const forward = screen.getByTestId("listings-detail-similar-forward");
+    behavesAsHidden(back);
+    behavesAsHidden(forward);
+    return { rail, back, forward, at };
+  }
+
+  function behavesAsHidden(arrow: HTMLElement): void {
+    const focus = arrow.focus.bind(arrow);
+    arrow.focus = (options?: FocusOptions): void => {
+      if (!arrow.hidden) focus(options);
+    };
+    const set = arrow.setAttribute.bind(arrow);
+    arrow.setAttribute = (name: string, value: string): void => {
+      set(name, value);
+      if (name === "hidden") arrow.blur();
+    };
+  }
+
+  it("moves from next to previous at the end", async () => {
+    const { back, forward, at } = await mount();
+    at(0);
+    forward.focus();
+    at(500);
+    expect(forward.hidden).toBe(true);
+    expect(document.activeElement).toBe(back);
+  });
+
+  it("moves from previous to next at the start", async () => {
+    const { back, forward, at } = await mount();
+    at(500);
+    back.focus();
+    at(0);
+    expect(back.hidden).toBe(true);
+    expect(document.activeElement).toBe(forward);
+  });
+
+  it("moves to the rail, a named region, when neither arrow is left", async () => {
+    const { rail, forward, at } = await mount();
+    at(0);
+    forward.focus();
+    at(0, 500);
+    expect(document.activeElement).toBe(rail);
+    expect(rail.getAttribute("tabindex")).toBe("-1");
+    expect(screen.getByRole("group", { name: "Similar listings" })).toBe(rail);
+  });
+
+  it("leaves focus alone when the arrow did not hold it", async () => {
+    const { at } = await mount();
+    at(0);
+    const elsewhere = screen.getByTestId("elsewhere");
+    elsewhere.focus();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    at(500);
+    at(0);
+    at(0, 500);
+    expect(focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(elsewhere);
+    focus.mockRestore();
+  });
+
+  it("calls no focus for a rail too short to scroll", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const { back, forward, at } = await mount();
+    at(0, 500);
+    expect(back.hidden).toBe(true);
+    expect(forward.hidden).toBe(true);
+    expect(focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+    focus.mockRestore();
   });
 });
