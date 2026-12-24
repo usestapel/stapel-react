@@ -890,9 +890,9 @@ export interface SearchPageProps extends ThemeModeProp, ParseSearchStateOptions 
    *  - the row reserves its own height whether or not it pins, so nothing in
    *    the feed moves when the rule engages.
    *
-   * `stickyToolbar` still wins where it is given (it pins on every pointer, at
-   * its own offset). `false` turns the default off and leaves the row static —
-   * for a surface that draws a bar of its own over the page.
+   * `stickyToolbar` says where a row that sticks stands (every pointer, at its
+   * own offset). `false` leaves the row in the flow whatever `stickyToolbar`
+   * says — for a surface that draws a bar of its own over the page.
    */
   readonly toolbarSticky?: boolean;
   /**

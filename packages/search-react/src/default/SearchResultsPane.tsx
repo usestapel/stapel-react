@@ -841,6 +841,9 @@ export interface SearchResultsPaneProps extends ThemeModeProp {
    * the room back, and which spacing that is belongs to the host), and it draws
    * no second sort control. There is exactly one on a results page, and this
    * pins it where it stands.
+   *
+   * It says WHERE the row sticks. `toolbarSticky={false}` switches sticking
+   * off, this pin included.
    */
   readonly stickyToolbar?: SearchToolbarPin;
   /**
@@ -860,8 +863,9 @@ export interface SearchResultsPaneProps extends ThemeModeProp {
    * instruction and is honoured on every pointer; passing it takes this
    * default out of play, so the two can never both be on one row.
    *
-   * `false` leaves the row exactly where it stood: no class, no sheet, no
-   * custom property.
+   * `false` leaves the row in the flow, whatever {@link stickyToolbar} says:
+   * no class, no sheet, no custom property, no inline pin. It is what a host
+   * with a bar of its own at the same offset passes.
    */
   readonly toolbarSticky?: boolean;
   /**
@@ -1028,7 +1032,12 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
   // The compact arm's caption: the host's word is drawn, the pair's own is
   // not, and `headingVisible` overrides either way — see that prop.
   const compactHeadingSeen = props.headingVisible ?? props.heading !== undefined;
-  const toolbarPin = toolbarPinStyle(props.stickyToolbar);
+  /* `toolbarSticky={false}` is the switch and it covers both pins:
+     `stickyToolbar` only says where a row that sticks stands. */
+  const toolbarPin =
+    props.toolbarSticky === false
+      ? undefined
+      : toolbarPinStyle(props.stickyToolbar);
   // The chips' own height, from the theme they are drawn in — see
   // `toolbarRowMinHeight`.
   const { token } = antdTheme.useToken();

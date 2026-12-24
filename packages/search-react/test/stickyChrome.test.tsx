@@ -554,3 +554,54 @@ describe("the pinned row holds its own height", () => {
     expect(row.style.minBlockSize).toBe(`${String(toolbarRowMinHeight(32))}px`);
   });
 });
+
+/**
+ * The two props together. `toolbarSticky={false}` is the switch for the row's
+ * sticking; `stickyToolbar` only says where an unswitched row pins. A host
+ * with a bar of its own under the header needs that switch to hold, or both
+ * rows stand at one offset.
+ */
+describe("stickyToolbar × toolbarSticky", () => {
+  type Pin = "inline" | "default" | "none";
+  const cases: ReadonlyArray<
+    readonly [SearchToolbarPin | undefined, boolean | undefined, Pin]
+  > = [
+    [undefined, undefined, "default"],
+    [undefined, true, "default"],
+    [undefined, false, "none"],
+    [{ top: 64 }, undefined, "inline"],
+    [{ top: 64 }, true, "inline"],
+    [{ top: 64 }, false, "none"],
+  ];
+
+  for (const width of [RAIL_WIDTH, PHONE_WIDTH]) {
+    for (const [stickyToolbar, toolbarSticky, expected] of cases) {
+      it(`stickyToolbar=${JSON.stringify(stickyToolbar)} toolbarSticky=${String(toolbarSticky)} at ${String(width)}: ${expected}`, async () => {
+        await mount(width, {
+          ...(stickyToolbar === undefined ? {} : { stickyToolbar }),
+          ...(toolbarSticky === undefined ? {} : { toolbarSticky }),
+        });
+        const row = screen.getByTestId("search-results-toolbar");
+        expect(row.classList.contains(RESULTS_TOOLBAR_STICKY_CLASS)).toBe(
+          expected === "default"
+        );
+        expect(row.style.position).toBe(expected === "inline" ? "sticky" : "");
+        expect(row.style.top).toBe(expected === "inline" ? "64px" : "");
+        if (expected === "none") {
+          expect(row.style.zIndex).toBe("");
+          expect(row.style.background).toBe("");
+          expect(row.style.getPropertyValue(RESULTS_TOOLBAR_TOP_VAR)).toBe("");
+        }
+        // One sticky row at most in the results column, so no two of the
+        // pane's rows can stand at one offset.
+        const stuck = [...(row.parentElement as HTMLElement).querySelectorAll<HTMLElement>("*")]
+          .filter(
+            (node) =>
+              node.style.position === "sticky" ||
+              node.classList.contains(RESULTS_TOOLBAR_STICKY_CLASS)
+          );
+        expect(stuck).toEqual(expected === "none" ? [] : [row]);
+      });
+    }
+  }
+});

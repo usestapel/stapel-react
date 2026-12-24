@@ -661,12 +661,25 @@ pointer and a media query cannot be written in a `style` attribute. A phone
 keeps its toolbar in flow — a pinned bar over a 390px viewport spends the fold
 on chrome. The row states its own box from the first frame
 (`toolbarRowMinHeight(token.controlHeight)`), so nothing in the feed moves when
-the rule engages. `toolbarSticky={false}` leaves the row static: no class, no
-custom property, no sheet.
+the rule engages. `toolbarSticky={false}` leaves the row static, whatever
+`stickyToolbar` says: no class, no custom property, no sheet, no inline pin.
 
 **`stickyToolbar`** is the same pin asked for EXPLICITLY — written inline, at
 its own offset, on every pointer — and it takes the default out of play, so one
-row can never carry two pins. It is a prop rather than a host stylesheet
+row can never carry two pins. It says where the row sticks; whether it sticks
+is `toolbarSticky`:
+
+| `stickyToolbar` | `toolbarSticky` | The toolbar row |
+|---|---|---|
+| absent | absent or `true` | sticks at `toolbarTop` (`<SearchPage railTop>`), fine pointer only |
+| `{ top }` | absent or `true` | sticks at `stickyToolbar.top`, every pointer |
+| absent | `false` | stays in the flow |
+| `{ top }` | `false` | stays in the flow |
+
+The toolbar row is the only row of the results column the pane sticks. A host
+with a bar of its own under the header (filter chips, say) passes
+`toolbarSticky={false}`, or a `stickyToolbar.top` that adds its bar's height,
+so the two rows never share an offset. It is a prop rather than a host stylesheet
 because the pane knows which of its two header shapes it drew and a sheet has
 to guess:
 
@@ -702,12 +715,9 @@ Two things the pin does NOT do, both deliberate:
   two sort controls over one search, and the one a person presses is whichever
   the layout put under their thumb.
 
-The row is also one line that cannot become two: `flex-wrap: nowrap`,
-`min-inline-size: 0`, `overflow-x: auto` and a thin scrollbar (an invisible
-scroll port is indistinguishable from a row that ends where it was cut). The count arrives WITH the answer,
-one render after the toolbar is already on screen, and a row that wraps grows a
-second line at exactly that moment — a bar that grows while it is pinned pushes
-the first cards of the feed down under the reader's eye.
+The row wraps: when the count and the controls do not fit on one line, the
+controls take the next one. The row holds the room of a count while the results
+load, so the number arriving does not change its height under a reader's eye.
 
 ## The other sections are a line, and they come with the results
 
