@@ -64,10 +64,13 @@ describe("against the library's metadata", () => {
     return [...found];
   }
 
-  it("splits +1 by area code as the library does", () => {
+  // Asynchronous: this takes minutes on a slow machine, and a worker that does
+  // not answer the runner for one is failed with every test green.
+  it("splits +1 by area code as the library does", async () => {
     const wrong: string[] = [];
     const seen = new Set<string>();
     for (let area = 200; area <= 999; area += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
       const countries = countriesOf(area);
       const expected = countries[0] ?? "US";
       expect(countries.length, String(area)).toBeLessThanOrEqual(1);
