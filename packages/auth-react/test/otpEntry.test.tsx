@@ -37,10 +37,11 @@ const cell = (cells: readonly HTMLInputElement[], index: number): HTMLInputEleme
 describe("7. cell size", () => {
   it.each([4, 6, 8])("%i cells are fixed at 44x48 or more with a 20px digit or larger", async (length) => {
     const { cells } = await atCode(length);
+    const fallback = (value: string): number => parseFloat(/, ([\d.]+px)\)$/.exec(value)?.[1] ?? "");
     for (const box of cells) {
-      expect(parseFloat(box.style.width)).toBeGreaterThanOrEqual(44);
-      expect(parseFloat(box.style.height)).toBeGreaterThanOrEqual(48);
-      expect(parseFloat(box.style.fontSize)).toBeGreaterThanOrEqual(20);
+      expect(fallback(box.style.width)).toBeGreaterThanOrEqual(44);
+      expect(fallback(box.style.height)).toBeGreaterThanOrEqual(48);
+      expect(fallback(box.style.fontSize)).toBeGreaterThanOrEqual(20);
     }
   });
 });

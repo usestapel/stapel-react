@@ -6,17 +6,20 @@
  * version to the next and offers no way to see a paste, an autofill or a
  * composition, all of which decide what is sent.
  *
- * Size: a cell is a fixed 44x48 (the phone control height by a step taller) at
- * every width, so it is a touch target on a phone and does not stretch on a
- * desktop. What gives in a narrow container is the gap, then the row: the cells
- * break into two equal rows. The switch reads the field's own width, not the
- * viewport's.
+ * Look: MODULE.md, "Restyling the code cells". The cells are antd inputs, so
+ * the host's theme colours them; what is set here goes through a custom property.
+ * A property only antd sets falls back to `revert-layer`, the value the
+ * stylesheets give it in the state the cell is in.
+ *
+ * Size: a cell is at least 44x48, a touch target, at every width. What gives in
+ * a narrow container is the gap, then the row: the cells break into two equal
+ * rows. The switch reads the field's own width, not the viewport's.
  *
  * Entry: MODULE.md, "One-time code". A composition stays in the cell it began
  * in until it ends: moving the focus or the value earlier ends it early and
  * makes the keyboard send its text again.
  */
-import { Input } from "antd";
+import { Input, theme } from "antd";
 import type { InputProps, InputRef } from "antd";
 import { useT } from "@stapel/core";
 import { controls, fontSize, spacing } from "@stapel/tokens";
@@ -31,6 +34,8 @@ import type {
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { asciiDigits } from "../model/asciiDigits.js";
+import { useAuthRuntime } from "../model/context.js";
+import { AntdCodeCells } from "./AntdCodeCells.js";
 
 export interface OtpFieldProps {
   /** Names the group: which code is asked for depends on the screen. */
@@ -47,6 +52,8 @@ export interface OtpFieldProps {
   readonly id?: string;
   readonly "aria-describedby"?: string;
   readonly "aria-invalid"?: InputProps["aria-invalid"];
+  /** With antd's own cells: at the size antd gives them, not this skin's row. */
+  readonly antdSize?: boolean | undefined;
 }
 
 export interface OtpFieldRef {
@@ -54,14 +61,27 @@ export interface OtpFieldRef {
   readonly focus: () => void;
 }
 
-const CELL_WIDTH = controls["height-phone"];
+const property = (name: string, fallback: string): string =>
+  `var(--stapel-auth-code-cell-${name}, ${fallback})`;
+
+const WIDTH = property("width", `${String(controls["height-phone"])}px`);
+const GAP = property("gap", `${String(spacing[2])}px`);
+const TIGHT = `min(${GAP}, ${String(spacing[1])}px)`;
+/** The smallest digit, in px, whatever the theme's text size. */
+const MIN_DIGIT = fontSize.xl.fontSize;
+const THEMED = "revert-layer";
 
 const CELL: CSSProperties = {
-  width: CELL_WIDTH,
-  height: spacing[7],
-  fontSize: fontSize.xl.fontSize,
+  width: WIDTH,
   paddingInline: 0,
   textAlign: "center",
+  fontWeight: property("font-weight", THEMED),
+  color: property("color", THEMED),
+  background: property("background", THEMED),
+  borderWidth: property("border-width", THEMED),
+  borderColor: property("border-color", THEMED),
+  borderRadius: property("radius", THEMED),
+  boxShadow: property("shadow", THEMED),
 };
 
 const FRAME: CSSProperties = {
@@ -71,21 +91,22 @@ const FRAME: CSSProperties = {
   justifyContent: "center",
 };
 
-const rowWidth = (cells: number, gap: number): number => cells * CELL_WIDTH + (cells - 1) * gap;
+const rowOf = (cells: number, gap: string): string =>
+  `(${String(cells)} * ${WIDTH} + ${String(cells - 1)} * ${gap})`;
+/**
+ * Beyond any size where a row of `cells` fits the field, below zero where it
+ * does not. The slack makes an exact fit fit; it is below a browser's 1/64 px.
+ */
+const whenFits = (cells: number, gap: string): string =>
+  `(100cqi - ${rowOf(cells, gap)} + 0.01px) * 1e6`;
 
-function rowCss(row: string, length: number): string {
-  const roomy = spacing[2];
-  const tight = spacing[1];
-  return `
-.${row} { display: flex; flex-wrap: wrap; justify-content: center; gap: ${String(roomy)}px; }
-@container (max-width: ${String(rowWidth(length, roomy) - 0.02)}px) {
-  .${row} { gap: ${String(tight)}px; }
-}
-@container (max-width: ${String(rowWidth(length, tight) - 0.02)}px) {
-  .${row} { max-width: ${String(rowWidth(Math.ceil(length / 2), tight))}px; }
-}
-`;
-}
+const rowStyle = (length: number): CSSProperties => ({
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "center",
+  gap: `clamp(${TIGHT}, ${whenFits(length, GAP)}, ${GAP})`,
+  maxWidth: `max(${rowOf(Math.ceil(length / 2), TIGHT)}, ${whenFits(length, TIGHT)})`,
+});
 
 /** How the text of a composition reaches the field, and never any other text. */
 const COMPOSED = /^insert(CompositionText|FromComposition)$/;
@@ -101,7 +122,15 @@ function nextCell(cells: readonly string[]): number {
 
 export const OtpField: ForwardRefExoticComponent<
   OtpFieldProps & RefAttributes<OtpFieldRef>
-> = forwardRef<OtpFieldRef, OtpFieldProps>(function OtpField(
+> = forwardRef<OtpFieldRef, OtpFieldProps>(function OtpField({ antdSize, ...props }, ref) {
+  return useAuthRuntime().codeCells === "antd" ? (
+    <AntdCodeCells {...props} ref={ref} antdSize={antdSize} />
+  ) : (
+    <CodeCells {...props} ref={ref} />
+  );
+});
+
+const CodeCells = forwardRef<OtpFieldRef, OtpFieldProps>(function CodeCells(
   {
     "aria-label": label,
     "aria-describedby": describedBy,
@@ -117,6 +146,7 @@ export const OtpField: ForwardRefExoticComponent<
   ref
 ) {
   const t = useT();
+  const { token } = theme.useToken();
   const inputs = useRef<(InputRef | null)[]>([]);
   const [cells, setCells] = useState(() => cellsOf(value, length));
   const [given, setGiven] = useState(value);
@@ -196,13 +226,14 @@ export const OtpField: ForwardRefExoticComponent<
   };
 
   const positions = shown.map((_, index) => index);
-  const row = `stapel-auth-otp-${String(length)}`;
+  const cell: CSSProperties = {
+    ...CELL,
+    height: property("height", `${String(Math.max(spacing[7], token.controlHeight))}px`),
+    fontSize: property("font-size", `${String(Math.max(MIN_DIGIT, token.fontSizeLG))}px`),
+  };
   return (
     <div style={FRAME}>
-      <style href={row} precedence="default">
-        {rowCss(row, length)}
-      </style>
-      <div role="group" aria-label={label} dir="ltr" className={row}>
+      <div role="group" aria-label={label} dir="ltr" className="stapel-auth-code-row" style={rowStyle(length)}>
         {positions.map((index) => (
           <Input
             key={index}
@@ -221,7 +252,10 @@ export const OtpField: ForwardRefExoticComponent<
             tabIndex={index === Math.min(stop, length - 1) ? 0 : -1}
             autoFocus={autoFocus && index === 0}
             disabled={disabled}
-            style={CELL}
+            className="stapel-auth-code-cell"
+            data-filled={shown[index] === "" ? undefined : ""}
+            data-invalid={status === "error" || invalid ? "" : undefined}
+            style={cell}
             value={draft?.index === index ? draft.text : shown[index]}
             // `onChange` is silent when the digit typed is the one already there.
             onInput={(event) => onInput(index, event)}

@@ -5,6 +5,7 @@ import type { TestProjectInlineConfiguration } from "vitest/config";
 /** What a person does on the code step and around it: the files that render the skin's fields. */
 const SCREENS = [
   "test/antdRange.test.ts",
+  "test/codeCellsLook.test.tsx",
   "test/composition.test.tsx",
   "test/contactNotices.test.tsx",
   "test/defaultSkin.test.tsx",

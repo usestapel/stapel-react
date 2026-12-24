@@ -44,6 +44,8 @@ export interface AuthRuntime {
   readonly elevation: ElevationSource | null;
   /** Phone settings, read by every phone field. See {@link CreateAuthRuntimeOptions.phone}. */
   readonly phone?: AuthPhoneOptions | undefined;
+  /** Who draws the one-time-code cells. See {@link CreateAuthRuntimeOptions.codeCells}. */
+  readonly codeCells?: "antd" | undefined;
 }
 
 export interface CreateAuthRuntimeOptions {
@@ -143,6 +145,13 @@ export interface CreateAuthRuntimeOptions {
    * `lookup` decides, then the browser locale's region, then a bare `+`.
    */
   readonly phone?: AuthPhoneOptions;
+  /**
+   * `"antd"` draws every one-time-code field of the default skin with antd's own
+   * `Input.OTP`. Without it the skin draws its own, larger cells, which take their
+   * look from the theme and from `--stapel-auth-code-cell-*` custom properties.
+   * What antd's cells do not do: MODULE.md, "Restyling the code cells".
+   */
+  readonly codeCells?: "antd" | undefined;
 }
 
 export function createAuthRuntime(
@@ -272,5 +281,5 @@ export function createAuthRuntime(
           storage: options.storage ?? defaultPersistStorage(),
         });
 
-  return { client, api, session, verification, analytics, elevation, phone: options.phone };
+  return { client, api, session, verification, analytics, elevation, phone: options.phone, codeCells: options.codeCells };
 }

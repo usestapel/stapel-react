@@ -183,6 +183,44 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     expect(new Set(seen)).toEqual(new Set(["44 48 numeric one-time-code"]));
   });
 
+  /** What a cell looks like and, last, the gap of its row. */
+  const look = (index: number): Promise<string[]> =>
+    cells.nth(index).evaluate((cell) => {
+      const { width, height, fontSize, borderRadius, borderWidth, borderColor, backgroundColor } = getComputedStyle(cell);
+      const gap = getComputedStyle(cell.parentElement as Element).columnGap;
+      return [width, height, fontSize, borderRadius, borderWidth, borderColor, backgroundColor, gap];
+    });
+  async function hostStyles(content: string): Promise<void> {
+    await page.addStyleTag({ content: `* { transition: none !important } ${content}` });
+  }
+
+  it("cells keep the theme's look until a host sets a custom property or styles the class", async () => {
+    await open();
+    await hostStyles("");
+    const themed = await look(1);
+    expect(themed.slice(0, 5)).toEqual(["44px", "48px", "22px", "8px", "1px"]);
+    await hostStyles(".stapel-auth-code-cell { border-radius: 3px }");
+    expect(await look(1)).toEqual(themed.map((value, at) => (at === 3 ? "3px" : value)));
+    const set = { width: "30px", height: "36px", "font-size": "14px", radius: "0px", "border-width": "2px" };
+    const colours = { "border-color": "rgb(1, 2, 3)", background: "rgb(4, 5, 6)" };
+    const all = Object.entries({ ...set, ...colours, gap: "2px" });
+    await hostStyles(`:root { ${all.map(([name, value]) => `--stapel-auth-code-cell-${name}: ${value}`).join(";")} }`);
+    expect(await look(1)).toEqual(all.map(([, value]) => value));
+  });
+
+  it("antd's own cells keep the width of a digit, and a typed code is sent once", async () => {
+    await visit("?antd", async () => {
+      const phone = page.getByRole("textbox").first();
+      await phone.fill("9161234567");
+      await phone.press("Enter");
+    });
+    const [width = "", height] = await look(1);
+    expect(parseFloat(width)).toBeLessThan(20);
+    expect(height).toBe("44px");
+    await page.keyboard.type("123456", { delay: 50 });
+    await sentOnce("123456");
+  });
+
   it("typed: letters are ignored, the last digit sends once, a refusal clears and refocuses", async () => {
     await open();
     await page.keyboard.type("1a2b3456");

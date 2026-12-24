@@ -512,6 +512,26 @@ For digits that would be a number abroad, `phone.suggestion` holds
 does nothing in the field. The full behaviour is specified in MODULE.md, "Phone
 and one-time-code entry".
 
+## The look of the code cells
+
+The default skin draws one-time-code cells in the host's theme, large enough to
+tap. To change them:
+
+- set `--stapel-auth-code-cell-*` custom properties (width, height, gap, radius,
+  font size, border, colours), or style `.stapel-auth-code-cell`;
+- or draw every code field with antd's own `Input.OTP`:
+
+```ts
+const runtime = createAuthRuntime({
+  baseUrl: "/auth/api",
+  codeCells: "antd",
+});
+```
+
+antd's cells are as wide as a digit and do less on retyping, pasting and input
+methods. The names, the defaults and that list are in `MODULE.md`, "Restyling the
+code cells".
+
 ## Where a sign-up came from
 
 An advertising click identifier is read off the LANDING URL — minutes and

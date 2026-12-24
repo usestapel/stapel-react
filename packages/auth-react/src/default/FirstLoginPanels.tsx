@@ -435,7 +435,7 @@ function EnrollTotpJourney(props: {
             ? { validateStatus: "error" as const, help: formatError(err) }
             : {})}
         >
-          <OtpField aria-label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)} length={props.codeLength} autoFocus />
+          <OtpField aria-label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)} length={props.codeLength} autoFocus {...(err ? { status: "error" as const } : {})} />
         </Form.Item>
         <Button
           type="primary"

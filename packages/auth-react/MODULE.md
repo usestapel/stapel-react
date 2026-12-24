@@ -562,13 +562,63 @@ handful of countries.
 4. On the sign-in screen the last digit submits, once. A wrong code is stated,
    the cells clear and stay editable, focus returns to the first one.
 5. A cell is at least 44 wide and 48 high with a digit of at least 20, the same
-   fixed size on a wide screen. In a narrow container the gap shrinks, then the
+   size on a wide screen, unless the host sets another. In a narrow container the gap shrinks, then the
    cells break into two equal rows; they never shrink or overflow.
 6. **While a composition is on, no cell takes its text, the focus stays and
    nothing is submitted.** The text goes into the cells once, when the
    composition ends, as if it had been typed or pasted there.
 7. An authenticator code gets the same keyboard and autofill; a backup code gets
    neither.
+
+**Restyling the code cells**
+
+The names below are public API, held by `test/codeCellsLook.test.tsx`.
+
+1. *The theme.* The cells are antd inputs inside `SkinTheme`: border, radius,
+   colours, focus, error and disabled looks are the host's own (`--stapel-*`
+   theme properties, antd tokens). The height follows `controlHeight` above 48
+   and the digit follows `fontSizeLG` above 22.
+2. *Custom properties*, set on `:root`, on any ancestor, or on the cells by class
+   and state. `…` is `--stapel-auth-code-cell`.
+
+   | Property | Default |
+   | --- | --- |
+   | `…-width` | `44px` |
+   | `…-height` | the larger of `48px` and `controlHeight` |
+   | `…-gap` | `8px`; up to `4px` in a narrow container |
+   | `…-font-size` | the larger of `22px` and `fontSizeLG` |
+   | `…-font-weight`, `…-color`, `…-background` | the theme's |
+   | `…-border-width`, `…-border-color`, `…-radius`, `…-shadow` | the theme's |
+
+   A colour, border or shadow set for every cell also replaces the focus and
+   error looks; give those states their own value.
+3. *Selectors.* The row is `stapel-auth-code-row`, a cell `stapel-auth-code-cell`,
+   with `data-filled` while it holds a digit and `data-invalid` after an error.
+   Focus and disabled are `:focus` and `:disabled`. Width, height, gap and digit
+   size are set by their properties only.
+
+```css
+.stapel-auth-code-cell:focus {
+  --stapel-auth-code-cell-border-color: var(--stapel-brand);
+}
+```
+
+4. *antd's own field.* `createAuthRuntime({ codeCells: "antd" })` draws every code
+   field of this skin with antd's `Input.OTP`, with its class names (`ant-otp`,
+   `ant-otp-input`) and its look: cells as wide as their digit, not a touch
+   target. The names above do not apply. Digits only, in any script; the numeric
+   keyboard, sending on the last digit and clearing after a refusal stay. Behaviour
+   inside the row is antd's and differs between its versions (measured on 6.0.0,
+   6.5.0 and 6.7.4). Missing there:
+   - on 6.0 and 6.5 a digit typed over the same one does not move on, so a code
+     retyped over a full row comes out wrong;
+   - Backspace clears a filled cell only when the caret is after its digit;
+   - a whole code fills the row from the first cell only; from a later one it
+     loses its end;
+   - on 6.0 and 6.5 a code pasted with a space in it loses its last digit;
+   - text composed by an input method comes out doubled or is lost;
+   - `one-time-code` autofill is asked for on 6.5 and 6.7, not on 6.0;
+   - each cell is a stop for Tab, and its label is antd's, in antd's locale.
 
 **Here**: `model/phoneNumber.ts` is the only module that imports the phone
 library (`libphonenumber-js`, `min` metadata). That build accepts any code
@@ -578,7 +628,8 @@ in the nine countries of rule 4 (`test/phoneSwallowed.test.ts`); `model/maskedEd
 caret model; `usePhoneEntry` joins them for any skin and `default/PhoneField.tsx`
 is the antd face of it. `default/OtpField.tsx` is a row of
 antd `Input`s of its own, not `Input.OTP`, whose cells change name, focus and
-composition handling between antd minors; it uses no antd internals. The root entry never reaches the phone library
+composition handling between antd minors; it uses no antd internals.
+`default/AntdCodeCells.tsx` is `Input.OTP` for the hosts that choose it. The root entry never reaches the phone library
 (`test/phoneLibraryBoundary.test.ts`); it is opt-in through
 `@stapel/auth-react/phone` or the default skin.
 

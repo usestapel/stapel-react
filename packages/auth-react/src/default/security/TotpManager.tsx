@@ -363,7 +363,7 @@ function SetupJourney(props: {
           label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)}
           {...(err ? { validateStatus: "error" as const, help: formatError(err) } : {})}
         >
-          <OtpField aria-label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)} length={totpLength} autoFocus onChange={setCode} />
+          <OtpField aria-label={t(AUTH_I18N_KEYS.secTotpConfirmLabel)} length={totpLength} autoFocus onChange={setCode} antdSize {...(err ? { status: "error" as const } : {})} />
         </Form.Item>
         <Button
           type="primary"

@@ -1,7 +1,8 @@
 /**
  * The sign-in panel as a host mounts it, with `?form` the code field in a form,
  * where a full row stays, or with `?contact` the email card of the settings for
- * the account the backend names. The backend is the test's.
+ * the account the backend names. `&antd` draws the cells with antd's own field.
+ * The backend is the test's.
  */
 import { useState } from "react";
 import type { ReactElement } from "react";
@@ -14,7 +15,12 @@ import { OtpField } from "../../../src/default/OtpField.js";
 import { AuthProvider, createAuthRuntime, registerAuthI18n } from "../../../src/index.js";
 import type { StapelUser } from "../../../src/index.js";
 
-const runtime = createAuthRuntime({ baseUrl: "/auth/api", phone: { defaultCountry: "RU" } });
+const query = new URLSearchParams(location.search);
+const runtime = createAuthRuntime({
+  baseUrl: "/auth/api",
+  phone: { defaultCountry: "RU" },
+  codeCells: query.has("antd") ? "antd" : undefined,
+});
 const i18n = createI18n({ locale: "en" });
 registerAuthI18n(i18n);
 
@@ -32,8 +38,8 @@ function CodeForm(): ReactElement {
 }
 
 async function screen(): Promise<ReactElement> {
-  if (location.search === "?form") return <CodeForm />;
-  if (location.search !== "?contact") return <AuthPanel mode="light" />;
+  if (query.has("form")) return <CodeForm />;
+  if (!query.has("contact")) return <AuthPanel mode="light" />;
   const user = (await (await fetch("/auth/api/me/")).json()) as StapelUser;
   runtime.session.adopt({ status: "LOGGED_IN", user, tokens: { access: "a", refresh: "r" } });
   return <AuthenticatorChangePanel channel="email" />;
