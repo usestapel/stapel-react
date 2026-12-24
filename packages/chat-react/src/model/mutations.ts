@@ -17,6 +17,7 @@ import type {
 } from "../api/types.js";
 import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
+import { rereadConversationOnRefusal } from "./rooms.js";
 import { nextReadMarker } from "./readMarker.js";
 import { THREAD_PAGE } from "./queries.js";
 import { mergeMessage, mergeOlderPage } from "./threadWindow.js";
@@ -118,6 +119,7 @@ export function useSendMessage(
           ? { mention_ids: [...vars.mentionIds] }
           : {}),
       }),
+    onError: (error) => rereadConversationOnRefusal(queryClient, conversationId, error),
     onSuccess: (message) => {
       absorbMessage(queryClient, conversationId, message);
       // The list orders by `updated_at` and carries the unread badge; both

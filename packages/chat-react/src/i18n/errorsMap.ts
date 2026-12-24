@@ -29,3 +29,21 @@ export function explainChatError(code: string): Remediation | undefined {
   return (CHAT_ERRORS as Record<string, { remediation: Remediation }>)[code]
     ?.remediation;
 }
+
+/** Socket refusals that have a REST twin, so a person can be told in words. */
+const SOCKET_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
+  ["send_refused", "error.403.chat_send_refused"],
+  ["workspace_boundary", "error.403.chat_workspace_boundary"],
+  ["kind_disabled", "error.403.chat_kind_disabled"],
+  // "Messaging is temporarily unavailable": send, edit and delete alike.
+  ["unavailable", "error.503.chat_workspaces_unavailable"],
+]);
+
+/**
+ * The i18n key for an `error{code}` frame a socket write was refused with, or
+ * `undefined` for a code with no sentence of its own. For hosts that write
+ * over the socket (`createChatSocketWrites`); REST refusals carry their key.
+ */
+export function chatSocketRefusalKey(code: string): string | undefined {
+  return SOCKET_REFUSAL_KEYS.get(code);
+}

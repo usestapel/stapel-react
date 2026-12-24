@@ -4,7 +4,7 @@
   "version": "0.29.0",
   "backend": {
     "module": "stapel-chat",
-    "contract": ">=0.18 <0.19"
+    "contract": ">=0.18 <0.21"
   },
   "layers": [
     "api",
@@ -433,6 +433,13 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.chat_too_many_participants": {
+      "status": 400,
+      "params": [
+        "max"
+      ],
+      "remediation": "fix_input"
+    },
     "error.400.chat_unknown_activity_state": {
       "status": 400,
       "params": [],
@@ -579,6 +586,11 @@
       ],
       "remediation": "fix_input"
     },
+    "error.403.chat_kind_disabled": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
     "error.403.chat_message_hidden": {
       "status": 403,
       "params": [],
@@ -615,6 +627,11 @@
       "remediation": "retry"
     },
     "error.403.chat_send_refused": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.403.chat_workspace_boundary": {
       "status": 403,
       "params": [],
       "remediation": "retry"
@@ -764,6 +781,11 @@
       "remediation": "retry"
     },
     "error.503.chat_blocks_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.503.chat_workspaces_unavailable": {
       "status": 503,
       "params": [],
       "remediation": "retry"
@@ -1294,6 +1316,7 @@
     "chat.transport.degraded.revoked",
     "chat.transport.degraded.sign_in_required",
     "chat.transport.degraded.unsupported",
+    "chat.transport.degraded.workspace_boundary",
     "chat.transport.idle",
     "chat.transport.live",
     "error.400.bad_request",
@@ -1315,6 +1338,7 @@
     "error.400.chat_not_a_room",
     "error.400.chat_not_editable",
     "error.400.chat_not_support",
+    "error.400.chat_too_many_participants",
     "error.400.chat_unknown_activity_state",
     "error.400.chat_unknown_attachment_type",
     "error.400.chat_unknown_subject_type",
@@ -1338,6 +1362,7 @@
     "error.401.unauthorized",
     "error.402.payment_required",
     "error.403.chat_attachment_not_owned",
+    "error.403.chat_kind_disabled",
     "error.403.chat_message_hidden",
     "error.403.chat_not_author",
     "error.403.chat_not_moderator",
@@ -1346,6 +1371,7 @@
     "error.403.chat_room_closed",
     "error.403.chat_rooms_forbidden",
     "error.403.chat_send_refused",
+    "error.403.chat_workspace_boundary",
     "error.403.chat_write_forbidden",
     "error.403.delegation_scope",
     "error.403.forbidden",
@@ -1375,6 +1401,7 @@
     "error.503.chat_access_unavailable",
     "error.503.chat_attachment_unavailable",
     "error.503.chat_blocks_unavailable",
+    "error.503.chat_workspaces_unavailable",
     "error.503.mandate_unavailable"
   ],
   "exports": {
@@ -1456,6 +1483,7 @@
       "chatQueryKeys",
       "chatQuote",
       "chatQuoteLine",
+      "chatSocketRefusalKey",
       "chatSocketUrl",
       "chatSocketUrlForStreamKey",
       "chatStreamForConversation",

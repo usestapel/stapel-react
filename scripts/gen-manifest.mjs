@@ -17,6 +17,9 @@
 //   MANIFEST_PKG_DIR   package dir (default packages/auth-react)
 //   MANIFEST_MODULE    backend module name (default "stapel-auth")
 //   MANIFEST_TAGPREFIX operation path prefix filter (default "/auth/api/v1/")
+//   MANIFEST_BACKEND_FLOOR  oldest backend minor the pair still reads ("0.18").
+//                      Widens `backend.contract` downwards only; the ceiling
+//                      always comes from the pinned backend's pyproject.
 //   API_SCHEMA         source schema.json (default ../<MANIFEST_MODULE>/docs/schema.json)
 //   MANIFEST_NO_HTTP   "1" for an L1 library with a backend module/contract but
 //                      no HTTP surface (no schema.json ever) — generic render
@@ -132,7 +135,9 @@ const LLMS_TOKEN_BUDGET = 6000; // §2.4 — a pair's slice must fit an agent's 
 /**
  * Derive the semver contract range from the backend module's pyproject
  * version: `0.5.3` → `>=0.5 <0.6` (pre-1.0 minors are breaking, so the range
- * is one backend minor wide — frontend-standard §3).
+ * is one backend minor wide — frontend-standard §3). A pair that also reads an
+ * older minor's answers says so with MANIFEST_BACKEND_FLOOR, and owes tests
+ * over that minor's answer shapes.
  */
 async function backendContract() {
   const src = await readFile(BACKEND_PYPROJECT, "utf8");
@@ -143,7 +148,14 @@ async function backendContract() {
     );
   }
   const [, major, minor] = m;
-  return `>=${major}.${minor} <${major}.${Number(minor) + 1}`;
+  const floor = process.env.MANIFEST_BACKEND_FLOOR ?? `${major}.${minor}`;
+  const f = floor.match(/^(\d+)\.(\d+)$/);
+  if (!f || f[1] !== major || Number(f[2]) > Number(minor)) {
+    throw new Error(
+      `gen:manifest: MANIFEST_BACKEND_FLOOR=${floor} is not a ${major}.x minor at or below ${major}.${minor}`
+    );
+  }
+  return `>=${floor} <${major}.${Number(minor) + 1}`;
 }
 
 const refName = (schema) =>

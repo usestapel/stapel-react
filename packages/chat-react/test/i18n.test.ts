@@ -38,8 +38,8 @@ const UI_KEYS = Object.values(CHAT_I18N_KEYS).filter(
 );
 
 describe("the keys upstream does not localize", () => {
-  it("there are 36 of them, and the generated bundles do not carry them", () => {
-    expect(CHAT_OWNED).toHaveLength(36);
+  it("there are 40 of them, and the generated bundles do not carry them", () => {
+    expect(CHAT_OWNED).toHaveLength(40);
     for (const code of CHAT_OWNED) {
       expect(chatErrorBundleRu, code).not.toHaveProperty(code);
       expect(chatErrorBundleEs, code).not.toHaveProperty(code);

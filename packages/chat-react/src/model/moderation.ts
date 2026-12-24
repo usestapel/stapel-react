@@ -19,6 +19,7 @@ import type { StapelApiError } from "@stapel/core";
 import type { ChatMessage, Conversation, UpdateRoomRequest } from "../api/types.js";
 import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
+import { rereadConversationOnRefusal } from "./rooms.js";
 import type { ChatThreadWindow } from "./threadWindow.js";
 
 /** Put `message` in place of the row with its id, unless the window already
@@ -78,6 +79,7 @@ export function useHideMessage(): UseMutationResult<ChatMessage, StapelApiError,
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars) => api.hideMessage(vars.conversationId, vars.messageId, vars.reason),
+    onError: (error, vars) => rereadConversationOnRefusal(queryClient, vars.conversationId, error),
     onSuccess: (message, vars) => settleMessage(queryClient, vars.conversationId, message),
   });
 }
@@ -92,6 +94,7 @@ export function useUnhideMessage(): UseMutationResult<ChatMessage, StapelApiErro
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars) => api.unhideMessage(vars.conversationId, vars.messageId),
+    onError: (error, vars) => rereadConversationOnRefusal(queryClient, vars.conversationId, error),
     onSuccess: (message, vars) => settleMessage(queryClient, vars.conversationId, message),
   });
 }
@@ -106,6 +109,7 @@ export function useEditMessage(): UseMutationResult<ChatMessage, StapelApiError,
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars) => api.editMessage(vars.conversationId, vars.messageId, vars.body),
+    onError: (error, vars) => rereadConversationOnRefusal(queryClient, vars.conversationId, error),
     onSuccess: (message, vars) => settleMessage(queryClient, vars.conversationId, message),
   });
 }
@@ -116,6 +120,7 @@ export function useDeleteMessage(): UseMutationResult<ChatMessage, StapelApiErro
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars) => api.deleteMessage(vars.conversationId, vars.messageId),
+    onError: (error, vars) => rereadConversationOnRefusal(queryClient, vars.conversationId, error),
     onSuccess: (message, vars) => settleMessage(queryClient, vars.conversationId, message),
   });
 }

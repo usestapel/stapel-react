@@ -26,8 +26,21 @@ export type ChatMessage = Schemas["MessageResponse"];
  * loading the original; its `seq` opens the history around it. */
 export type ReplyPreview = Schemas["ReplyPreviewResponse"];
 /** GET /capabilities 200 body (stapel-chat 0.17): the axes of this deployment
- * a client shapes its UI by, and the limits a composer enforces. */
-export type ChatCapabilities = Schemas["ChatCapabilitiesResponse"];
+ * a client shapes its UI by, and the limits a composer enforces.
+ *
+ * The fields a backend newer than 0.18 added are optional here: a 0.18 server
+ * omits all of them and a 0.19 server omits the last two, so read an absent
+ * one as "no such rule or feature". */
+export type ChatCapabilities = Omit<Schemas["ChatCapabilitiesResponse"], CapabilitiesSince019> &
+  Partial<Pick<Schemas["ChatCapabilitiesResponse"], CapabilitiesSince019>>;
+/** Capability fields that stapel-chat 0.18 does not send. */
+type CapabilitiesSince019 =
+  | "max_group_participants"
+  | "blocks_enforced"
+  | "direct_message_push"
+  | "viewing_lease_s"
+  | "workspace_boundary"
+  | "disabled_kinds_readable";
 /** One attachment type of {@link ChatCapabilities.attachment_types}. */
 export type ChatAttachmentTypeInfo = Schemas["AttachmentTypeInfo"];
 /** One activity state of {@link ChatCapabilities.activity_states}. */

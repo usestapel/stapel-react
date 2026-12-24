@@ -690,8 +690,8 @@ export interface components {
             attachment_types: components["schemas"]["AttachmentTypeInfo"][];
             /** @description Every activity state a client may announce (``ACTIVITY_STATES`` merged over the builtins), by name */
             activity_states: components["schemas"]["ActivityStateInfo"][];
-            /** @description Conversation kinds that may be created (``CHAT_KINDS``) */
-            chat_kinds: string[];
+            /** @description Conversation kinds that may be created (``CHAT_KINDS``). Existing rooms (``membership: scope``) are not limited by it: read each one's ``can_post`` */
+            chat_kinds: ("direct" | "group" | "support")[];
             /** @description Whether a message may carry attachments at all (``ATTACHMENTS``); when false every type below is refused */
             attachments: boolean;
             /** @description Whether the builtin ``location`` type is on (``LOCATION_ATTACHMENTS``) */
@@ -700,6 +700,14 @@ export interface components {
             attachment_metadata: "cdn" | "client";
             /** @description Attachments per message (``MAX_ATTACHMENTS``) */
             max_attachments: number;
+            /** @description Other people one group may be created with (``MAX_GROUP_PARTICIPANTS``) */
+            max_group_participants: number;
+            /** @description Whether a block closes direct threads in this deployment (``BLOCK_ENFORCEMENT`` and a provider that can serve it). Says nothing about any person */
+            blocks_enforced: boolean;
+            /** @description Whether the workspace boundary is on here (``WORKSPACE_BOUNDARY`` resolved): a group reaches those who share an active workspace with its owner, mentions and presence likewise. Direct threads follow it too unless the host names its own ``DIRECT_MESSAGE_AUTHORIZER`` */
+            workspace_boundary: boolean;
+            /** @description Whether threads of a kind missing from ``chat_kinds`` are still listed and read (``DISABLED_KINDS_READABLE``). Nobody writes into them either way (403 ``chat_kind_disabled``) */
+            disabled_kinds_readable: boolean;
             /** @description Ceiling on an inline ``preview_b64`` data URI a client sends (``MAX_PREVIEW_B64_BYTES``) */
             max_preview_b64_bytes: number;
             /** @description Characters in one message body (``MAX_BODY_LENGTH``) */
@@ -710,13 +718,17 @@ export interface components {
             subject_types: string[];
             /** @description The stapel-moderation target type a report about a message names (``MODERATION_TARGET_TYPE``); empty when messages are not reportable here */
             moderation_target_type: string;
+            /** @description Whether a message in a direct thread notifies the other person (``DIRECT_MESSAGE_PUSH`` with a notification type named) */
+            direct_message_push: boolean;
+            /** @description Seconds one socket ``viewing`` frame holds back the caller's own direct-message notification for that thread (``VIEWING_LEASE_S``): repeat it every ~4 seconds while the thread is on screen and send ``active: false`` when it no longer is; ``0`` = the frame changes nothing here */
+            viewing_lease_s: number;
         };
         /** @description A conversation (thread). */
         ConversationResponse: {
             /** @description Conversation id (UUID) */
             id: string;
             /** @description ``direct`` / ``group`` / ``support`` */
-            kind: string;
+            kind: "direct" | "group" | "support";
             /** @description Opaque host scope (workspace/org/tenant) */
             scope_key: string;
             /** @description ``open`` / ``pending`` / ``resolved`` on a support thread, empty on direct and group threads */
@@ -758,7 +770,7 @@ export interface components {
              */
             cleared_at?: string | null;
             /** @description ``explicit`` (the participants are the membership) or ``scope`` (a ROOM: every member of ``scope_key`` reads and writes, and ``participants`` lists only those who have opened it) */
-            membership?: string;
+            membership?: "explicit" | "scope";
             /** @description The room's topic, blank when the header is the counterpart or the subject card */
             title?: string;
             /** @description Who reads this ROOM: ``scope`` (every scope member), ``restricted`` (participants the host named plus holders of a capability) or ``staff`` (capability holders only); blank on an explicit thread */
@@ -777,8 +789,8 @@ export interface components {
         /** @description Create a conversation. */
         CreateConversationRequest: {
             /** @description ``direct`` / ``group`` / ``support``; ``direct`` takes exactly one other participant, and ``support`` opens a thread for the requesting user with no other participants */
-            kind?: string;
-            /** @description Other participants to add (the requesting user is always a participant) */
+            kind?: "direct" | "group" | "support";
+            /** @description Other participants to add (the requesting user is always a participant). A group takes at most ``max_group_participants`` of them (capabilities), repeats and the requesting user not counted */
             participant_ids?: string[];
             /** @description What this thread is about, by registered type; supply both subject fields or neither, and note that for a direct thread the subject is part of the thread's identity (the same pair asking about a different subject get a different thread) */
             subject_type?: string;
@@ -787,7 +799,7 @@ export interface components {
             /** @description Ignored — the scope is resolved server-side from the SCOPE_PROVIDER seam; present for symmetry only */
             scope_key?: string;
             /** @description ``explicit`` (default — the participants are the membership) or ``scope`` (a ROOM every member of the caller's scope reads and writes: ``kind=group``, no ``participant_ids``, and the scope provider's ``can_manage_rooms`` to create it) */
-            membership?: string;
+            membership?: "explicit" | "scope";
             /** @description The room's topic (optional, ≤200 chars) */
             title?: string;
             /** @description What the room is for (optional, rooms only) */
@@ -813,7 +825,7 @@ export interface components {
             /** @description That message's position in the thread — the newest one in it — so a client can tell whether the line it holds is still the row's current one; it is NOT always equal to the conversation's ``last_seq`` */
             seq: number;
             /** @description ``text`` or ``system`` */
-            kind: string;
+            kind: "text" | "system";
             /**
              * Format: date-time
              * @description When it was posted — what the row timestamps
@@ -834,10 +846,10 @@ export interface components {
         MarkReadRequest: {
             /** @description seq of the newest message now considered read */
             upto_seq: number;
-            /** @description seq of the newest message the client holds; omit it (or send 0) to leave the delivery marker alone. Both markers only ever move forward */
+            /** @description seq of the newest message the client holds; omit it (or send 0) to leave the delivery marker alone. A number below the stored marker is ignored */
             delivered_upto_seq?: number;
         };
-        /** @description Whether each marker moved (a marker never goes backwards). */
+        /** @description Whether each marker moved (a number below the stored one does not). */
         MarkReadResponse: {
             /** @description The read marker moved. */
             updated: boolean;
@@ -862,7 +874,7 @@ export interface components {
             /** @description Position in the conversation's revision journal, changing on every edit, delete, hide and unhide — the realtime resume cursor, never a sort key */
             rev_seq: number;
             /** @description ``text`` or ``system`` */
-            kind: string;
+            kind: "text" | "system";
             /** @description Message text — empty when only attachments are present, and empty on a tombstone (deleted, or hidden from this reader; see ``hidden``) */
             body: string;
             /**
@@ -976,10 +988,10 @@ export interface components {
             /** @description The participant's user id */
             user_id: string;
             /** @description ``member`` or ``operator`` */
-            role: string;
-            /** @description seq of the newest message this participant has read */
+            role: "member" | "operator";
+            /** @description seq of the newest message this participant has read; while a block separates the two people of a direct thread (either way round), the other person's is the seq of their own last message there. Not guaranteed to be monotonic: clients MUST keep the highest value they have seen (a block, a repaired marker or an erased last message can show a lower one) */
             last_read_seq: number;
-            /** @description seq of the newest message their client acknowledged receiving — a weaker fact than read, so a UI that draws one tick and two ticks needs both */
+            /** @description seq of the newest message their client acknowledged receiving — a weaker fact than read, so a UI that draws one tick and two ticks needs both; held behind a block, and not guaranteed to be monotonic, like ``last_read_seq`` */
             last_delivered_seq?: number;
             /** @description Whether THIS participant is connected right now, derived on the server from their own sockets (:mod:`stapel_chat.presence`) and never from the reader's */
             online?: boolean;

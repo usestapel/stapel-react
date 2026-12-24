@@ -101,7 +101,8 @@ export interface ChatDegraded {
   readonly messageKey: string;
   /**
    * The server's `kick` reason for a `revoked` stream (`left_conversation`,
-   * `removed_from_conversation`, `account_deleted`, `access_revoked`), when
+   * `removed_from_conversation`, `account_deleted`, `access_revoked`,
+   * `workspace_boundary`), when
    * it gave one.
    */
   readonly kickReason?: string;
@@ -118,6 +119,12 @@ const DEGRADED_KEYS: Readonly<Record<ChatDegradedReason, string>> = {
   origin_not_allowed: CHAT_I18N_KEYS.transportOriginNotAllowed,
   unsupported: CHAT_I18N_KEYS.transportUnsupported,
   no_socket: CHAT_I18N_KEYS.transportNoSocket,
+};
+
+/** Kick reasons that get their own sentence instead of the generic one. */
+const KICK_KEYS: Readonly<Record<string, string>> = {
+  access_revoked: CHAT_I18N_KEYS.transportAccessRevoked,
+  workspace_boundary: CHAT_I18N_KEYS.transportWorkspaceBoundary,
 };
 
 export function chatDegraded(
@@ -192,11 +199,12 @@ export function chatDegradation(
       // A room whose access policy stopped admitting this reader says so in
       // the kick (stapel-chat 0.15.0) — a different sentence from leaving or
       // being removed.
-      return degraded.reason === "revoked" && status.reason === "access_revoked"
-        ? { ...degraded, kickReason: status.reason, messageKey: CHAT_I18N_KEYS.transportAccessRevoked }
-        : status.reason !== undefined && degraded.reason === "revoked"
-          ? { ...degraded, kickReason: status.reason }
-          : degraded;
+      if (degraded.reason !== "revoked" || status.reason === undefined) return degraded;
+      return {
+        ...degraded,
+        kickReason: status.reason,
+        messageKey: KICK_KEYS[status.reason] ?? degraded.messageKey,
+      };
     }
     case "idle":
       // Subscribed to nothing yet (the thread window is still loading, or the

@@ -133,6 +133,15 @@
     "en": "This operation applies only to support conversations"
   },
   {
+    "code": "error.400.chat_too_many_participants",
+    "status": 400,
+    "params": [
+      "max"
+    ],
+    "remediation": "fix_input",
+    "en": "A group may be created with at most {max} other people"
+  },
+  {
     "code": "error.400.chat_unknown_activity_state",
     "status": 400,
     "params": [],
@@ -325,6 +334,13 @@
     "en": "Attachment {index} of this message is not yours to share"
   },
   {
+    "code": "error.403.chat_kind_disabled",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "Conversations of this kind are read-only here"
+  },
+  {
     "code": "error.403.chat_message_hidden",
     "status": 403,
     "params": [],
@@ -379,6 +395,13 @@
     "params": [],
     "remediation": "retry",
     "en": "This message could not be sent"
+  },
+  {
+    "code": "error.403.chat_workspace_boundary",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "You can only write to people you share a workspace with"
   },
   {
     "code": "error.403.chat_write_forbidden",
@@ -582,6 +605,13 @@
   },
   {
     "code": "error.503.chat_blocks_unavailable",
+    "status": 503,
+    "params": [],
+    "remediation": "retry",
+    "en": "Messaging is temporarily unavailable, please try again"
+  },
+  {
+    "code": "error.503.chat_workspaces_unavailable",
     "status": 503,
     "params": [],
     "remediation": "retry",

@@ -22,7 +22,7 @@ import type {
 import { Dropdown, Flex, Spin } from "antd";
 import type { MenuProps } from "antd";
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
-import { STAPEL_UI_KEYS, useT } from "@stapel/core";
+import { STAPEL_UI_KEYS, useErrorDisplay, useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens-antd";
 import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
 import type { Attachment, ChatMessage, Conversation, ReplyPreview } from "../api/types.js";
@@ -61,6 +61,7 @@ import {
 } from "./icons.js";
 import { isMediaAttachment, MessageAttachments } from "./MessageAttachments.js";
 import { QuoteContent } from "./Quote.js";
+import { ErrorAlert } from "./ErrorAlert.js";
 
 export { ChatSkinStyle } from "./chatSkin.js";
 
@@ -433,6 +434,7 @@ interface OutboxLine {
   readonly status: "pending" | "error";
   readonly variables: SendMessageVariables;
   readonly submittedAt: number;
+  readonly error: unknown;
 }
 
 function useOutbox(conversationId: string): OutboxLine[] {
@@ -448,6 +450,7 @@ function useOutbox(conversationId: string): OutboxLine[] {
         status: state.status,
         variables,
         submittedAt: state.submittedAt,
+        error: state.error,
       };
     },
   }).filter((line): line is OutboxLine => line !== null);
@@ -689,6 +692,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
   const queryClient = useQueryClient();
   const resend = useSendMessage(conversationId);
   const deletion = useDeleteMessage();
+  const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const floating = useFloatingDay(list);
 
@@ -911,6 +915,10 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
             </button>
           </span>
         ) : null}
+        {/* No composer to say why (read-only thread): say it on the line. */}
+        {status === "failed" && props.onReply === undefined ? (
+          <ErrorAlert error={errorDisplay(line.error)} testId="chat-outbox-error" />
+        ) : null}
       </Flex>
     );
   });
@@ -927,6 +935,9 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
       </div>
       <JumpNote jump={jump} />
       {rendered}
+      {deletion.variables?.conversationId === conversationId ? (
+        <ErrorAlert error={errorDisplay(deletion.error)} testId="chat-delete-error" />
+      ) : null}
       <SkinConfirm
         open={deleting !== null}
         danger

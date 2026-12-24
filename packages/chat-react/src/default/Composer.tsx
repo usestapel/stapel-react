@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Input, Typography } from "antd";
-import { useActionGate, useT } from "@stapel/core";
+import { useActionGate, useErrorDisplay, useT } from "@stapel/core";
 import { handleComposerKeyDown } from "@stapel/core/dom";
 import type { ChatMessage } from "../api/types.js";
 import type { MessageComposerBag } from "../headless/MessageComposer.js";
@@ -22,6 +22,7 @@ import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
 import { AttachmentChips } from "./ComposeAttachments.js";
 import { QuoteContent } from "./Quote.js";
+import { ErrorAlert } from "./ErrorAlert.js";
 import { ChatSkinStyle } from "./chatSkin.js";
 import { CloseIcon, EditIcon, ReplyIcon, SendIcon } from "./icons.js";
 
@@ -105,6 +106,7 @@ export function PillComposer(props: PillComposerProps): ReactElement {
   const gate = useActionGate(bag.availability);
   const earned = useActionGate(bag.visibleAvailability);
   const edit = useEditMessage();
+  const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   const field = useRef<HTMLTextAreaElement | null>(null);
   const [seeded, setSeeded] = useState<string | null>(null);
 
@@ -166,6 +168,9 @@ export function PillComposer(props: PillComposerProps): ReactElement {
     <div className={chatClass.composer} data-testid="chat-composer">
       <ChatSkinStyle />
       {props.errorNode}
+      {editing !== null && edit.variables?.messageId === editing.id ? (
+        <ErrorAlert error={errorDisplay(edit.error)} />
+      ) : null}
       {editing !== null ? (
         <ContextStrip mode="edit" message={editing} name={null} onClose={() => {
           reset();

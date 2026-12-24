@@ -1,6 +1,6 @@
 # @stapel/chat-react 0.29.0
 
-Headless React flow pair for stapel-chat (contract >=0.18 <0.19) — business + state, zero visual opinion.
+Headless React flow pair for stapel-chat (contract >=0.18 <0.21) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -74,8 +74,9 @@ Paths are relative to `/chat/api/v1/`.
 - useAttachmentDraft(options: UseAttachmentDraftOptions — required { upload: AttachmentUpload }, 1 optional) → AttachmentDraftBag
 
 ## Errors (render t(code, params); UX from remediation)
-80 keys (full catalog: manifest.json §errors). By remediation: fix_input 38 · retry 28 · verify 5 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
+84 keys (full catalog: manifest.json §errors). By remediation: fix_input 39 · retry 31 · verify 5 · wait_and_retry 5 · contact_support 2 · bug 1 · reauthenticate 1.
 Param-bearing keys (interpolation slots matter):
+- error.400.chat_too_many_participants [400] → fix_input {max}
 - error.400.field.blank [400] → fix_input {field}
 - error.400.field.does_not_exist [400] → fix_input {field}
 - error.400.field.invalid [400] → fix_input {field}

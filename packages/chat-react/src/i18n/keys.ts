@@ -214,6 +214,8 @@ export const CHAT_I18N_KEYS = {
   composerReadOnly: "chat.composer.read_only",
   /** A room's access policy stopped admitting this reader (kick `access_revoked`). */
   transportAccessRevoked: "chat.transport.degraded.access_revoked",
+  /** Cut off by the workspace boundary (kick `workspace_boundary`). */
+  transportWorkspaceBoundary: "chat.transport.degraded.workspace_boundary",
 
   /**
    * The right pane of the desktop split inbox before anything is open. An
@@ -675,6 +677,8 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.composer.room_closed": "This room is closed for new messages.",
   "chat.composer.read_only": "You can read this conversation but not post in it.",
   "chat.transport.degraded.access_revoked": "This conversation is no longer open to you.",
+  "chat.transport.degraded.workspace_boundary":
+    "New messages here no longer reach you: you do not share a workspace any more.",
 
   "chat.split.empty": "Pick a conversation",
 

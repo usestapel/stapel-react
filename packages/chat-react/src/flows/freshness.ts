@@ -646,6 +646,15 @@ export function useChatFreshness(
   const degradedKey = degradation?.messageKey ?? "";
   const kickReason = degradation?.kickReason;
 
+  // Cut off by the workspace boundary: the history stays readable, but the
+  // cached `can_post` is stale.
+  useEffect(() => {
+    if (kickReason !== "workspace_boundary" || conversationId === undefined) return;
+    void queryClient.invalidateQueries({
+      queryKey: chatQueryKeys.conversation(conversationId),
+    });
+  }, [kickReason, conversationId, queryClient]);
+
   return useMemo(
     () => ({
       transport,

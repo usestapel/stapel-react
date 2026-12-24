@@ -73,6 +73,10 @@ export const chatI18nBundleEs: I18nDictionary = {
   "error.403.chat_not_moderator": "No moderas esta conversación",
   "error.403.chat_room_closed": "Esta sala está cerrada para mensajes nuevos",
   "error.403.chat_write_forbidden": "Puedes leer esta conversación, pero no escribir en ella",
+  "error.403.chat_workspace_boundary": "Solo puedes escribir a personas con las que compartes un espacio de trabajo",
+  "error.403.chat_kind_disabled": "Las conversaciones de este tipo son de solo lectura aquí",
+  "error.503.chat_workspaces_unavailable": "La mensajería no está disponible temporalmente, inténtalo de nuevo",
+  "error.400.chat_too_many_participants": "Al crear un grupo puedes añadir como máximo a {max} personas más",
   "error.503.chat_access_unavailable": "No se pudo verificar el acceso a esta conversación, inténtalo de nuevo",
   // A 503: the block check could not be reached, which is NOT a refusal. The
   // copy has to invite another try, or a transient outage reads as a ban.
@@ -257,6 +261,8 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.composer.room_closed": "Esta sala está cerrada para mensajes nuevos.",
   "chat.composer.read_only": "Puedes leer esta conversación, pero no escribir en ella.",
   "chat.transport.degraded.access_revoked": "Esta conversación ya no está disponible para ti.",
+  "chat.transport.degraded.workspace_boundary":
+    "Ya no recibes los mensajes nuevos de aquí: ya no tienes un espacio de trabajo en común.",
 
   "chat.split.empty": "Elige una conversación",
 

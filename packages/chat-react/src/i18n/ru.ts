@@ -73,6 +73,10 @@ export const chatI18nBundleRu: I18nDictionary = {
   "error.403.chat_not_moderator": "Вы не модерируете этот диалог",
   "error.403.chat_room_closed": "Комната закрыта для новых сообщений",
   "error.403.chat_write_forbidden": "Вы можете читать этот диалог, но не писать в него",
+  "error.403.chat_workspace_boundary": "Писать можно только тем, с кем у вас есть общее рабочее пространство",
+  "error.403.chat_kind_disabled": "Диалоги этого типа здесь доступны только для чтения",
+  "error.503.chat_workspaces_unavailable": "Обмен сообщениями временно недоступен, попробуйте ещё раз",
+  "error.400.chat_too_many_participants": "При создании группы можно добавить не более {max} других участников",
   "error.503.chat_access_unavailable": "Не удалось проверить доступ к диалогу, попробуйте ещё раз",
   // A 503: the block check could not be reached, which is NOT a refusal. The
   // copy has to invite another try, or a transient outage reads as a ban.
@@ -268,6 +272,8 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.composer.room_closed": "Комната закрыта для новых сообщений.",
   "chat.composer.read_only": "Вы можете читать этот диалог, но не писать в него.",
   "chat.transport.degraded.access_revoked": "Этот диалог вам больше недоступен.",
+  "chat.transport.degraded.workspace_boundary":
+    "Новые сообщения здесь вам больше не приходят: у вас больше нет общего рабочего пространства.",
 
   "chat.split.empty": "Выберите диалог",
 

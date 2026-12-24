@@ -427,6 +427,7 @@ export {
   CHAT_ERROR_CODES,
   chatErrorBundleEn,
   explainChatError,
+  chatSocketRefusalKey,
 } from "./i18n/errorsMap.js";
 export type {
   ChatErrorCode,

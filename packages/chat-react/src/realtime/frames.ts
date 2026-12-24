@@ -81,6 +81,8 @@ export const CHAT_KICK_REASONS = {
   accountDeleted: "account_deleted",
   /** A room's access policy no longer admits this reader (0.15.0). */
   accessRevoked: "access_revoked",
+  /** No shared workspace any more (0.20.0). */
+  workspaceBoundary: "workspace_boundary",
 } as const;
 
 // ── client → server frame types (`stapel_chat.consumers`) ────────────────────
@@ -107,7 +109,8 @@ export const CHAT_FRAME_ACTIVITY = "activity";
  * `error{code}` values chat adds to the substrate's three.
  *
  * They are SOCKET-LOCAL: none of them is an `error.<status>.<code>` key from
- * the module's registry, so none has an i18n key or a remediation. A surface
+ * the module's registry, so none carries an i18n key or a remediation of its
+ * own (`chatSocketRefusalKey` maps the few that have a REST twin). A surface
  * that shows a person one of these strings is showing them a protocol
  * fragment — which is exactly why {@link ChatWriteRefusal} exists and why the
  * REST path stays the default for a composer.
@@ -132,6 +135,10 @@ export const CHAT_WS_ERRORS = {
   roomClosed: "room_closed",
   /** The message is hidden by a moderator and cannot be edited (0.15.0). */
   hidden: "hidden",
+  /** No shared workspace: send, edit, delete (0.20.0). */
+  workspaceBoundary: "workspace_boundary",
+  /** The conversation's kind is disabled here: send, edit, delete (0.20.0). */
+  kindDisabled: "kind_disabled",
 } as const;
 
 /** One socket-local refusal code. */
