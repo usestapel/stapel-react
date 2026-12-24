@@ -141,8 +141,8 @@ const STEPS: [OtpChannel, Step][] = [
 describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
   it("says who is signed in, with two actions and no error", async () => {
     serve(channel, step);
-    mount(ADA);
-    await reach(channel, step);
+    mount(testUser({ email: "ada@app.example", phone: CONTACT.phone }));
+    await reach(channel, step, channel === "email" ? "ada@app.example" : CONTACT.phone);
     expect((await screen.findByTestId(TITLE)).textContent).toContain("You are signed in as ada@app.example");
     expect(screen.getByRole("button", { name: "Continue" })).toBe(document.activeElement);
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
@@ -194,11 +194,10 @@ describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
   });
 
-  it("the screen is the same for any contact", async () => {
+  it("the screen is the same for any contact that is not the account's", async () => {
     const drawn: string[] = [];
     const free = channel === "email" ? "free@app.example" : "+12025550188";
-    const own = channel === "email" ? "ada@app.example" : "+12025550199";
-    for (const contact of [free, own, CONTACT[channel]]) {
+    for (const contact of [free, CONTACT[channel]]) {
       serve(channel, step);
       mount(testUser({ email: "ada@app.example", phone: "+12025550199" }));
       await reach(channel, step, contact);

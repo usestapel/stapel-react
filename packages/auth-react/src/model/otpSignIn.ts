@@ -84,6 +84,8 @@ export type OtpStage =
       readonly kind: "alreadySignedIn";
       /** The account; `null` when it is not known, or not yet. */
       readonly user: StapelUser | null;
+      /** The account is not shown to have the contact that was entered. */
+      readonly mismatch?: boolean | undefined;
       /** The action in flight. */
       readonly pending: "continue" | "signOut" | undefined;
     }
@@ -97,7 +99,7 @@ export type OtpStage =
 export function otpStage(state: OtpState): OtpStage {
   switch (state.step) {
     case "alreadySignedIn":
-      return { kind: "alreadySignedIn", user: state.user, pending: state.pending };
+      return { kind: "alreadySignedIn", user: state.user, mismatch: state.mismatch, pending: state.pending };
     case "authenticated":
     case "continued":
       return { kind: "authenticated" };

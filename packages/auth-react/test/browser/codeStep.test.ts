@@ -430,7 +430,7 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
         login: { ...own.login, qr: true, passkey: true },
         methods: [...own.methods, other("qr"), other("passkey")],
       },
-      "/me/": testUser({ email: "ada@app.example" }),
+      "/me/": testUser({ email: "ada@app.example", phone: "+79161234567" }),
       "/phone/verify/": [409, { localizable_error: "error.409.already_signed_in", params: {} }],
       "/logout/": { status: "ok" },
     });
@@ -450,6 +450,23 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await page.getByRole("button", { name: "Passkey", exact: true }).waitFor();
     await press("Send code");
     await atCells();
+  });
+
+  it("signed in with another number: Enter does nothing until Continue is reached", async () => {
+    await open({
+      "/me/": testUser({ email: "ada@app.example", phone: "+79160000000" }),
+      "/phone/verify/": [409, { localizable_error: "error.409.already_signed_in", params: {} }],
+    });
+    await page.keyboard.type("123456");
+    await page.getByText("This is not the number you entered", { exact: true }).waitFor();
+    const step = page.getByRole("group", { name: "You are signed in as ada@app.example" });
+    expect(await step.evaluate((group) => group === document.activeElement)).toBe(true);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    expect(await step.count()).toBe(1);
+    await page.keyboard.press("Tab");
+    // Without a handler of the host's, the panel leaves for "/".
+    await Promise.all([page.waitForEvent("framenavigated"), page.keyboard.press("Enter")]);
   });
 
   it("Tab leaves the cells from any of them", async () => {

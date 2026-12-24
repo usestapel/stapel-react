@@ -228,12 +228,19 @@ request or verify answered 409 `error.409.already_signed_in` puts `createOtpFlow
 in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
 `default/AlreadySignedIn.tsx`.
 
-- The answer is the same for any contact, so the screen never names the one that
-  was entered.
+- The answer is the same for any contact. The screen never names the one that was
+  entered; it only compares it with the account's own.
 - `state.user` is the account the session holds. For a guest, or no user, it is
   `null` until `me/` is read once, for the name only: nothing is adopted. Without
   an answer it stays `null`, and the screen says "You are signed in". The 409
   itself names nobody.
+- `state.mismatch` (optional; also on `otpStage`): `true` when a contact was
+  entered and the account is not shown to have it: another one, none of that
+  channel, or `user` is `null`. Compared are email with email, trimmed and in any
+  case, and phone with phone by the digits, country code included. The screen says
+  so without the contact, and the focus is on the step as a whole, not on
+  "Continue", so the Enter that sent the form cannot go on as that account. It
+  moves there as well when "Continue" finds such an account.
 - While the step is shown, `<AuthPanel>` draws none of its other ways to sign in,
   the guest entry and the switch to registration included (`SignedInStepShown`).
 - `continueSignedIn()` reads `me/`, also when the session holds an account: with

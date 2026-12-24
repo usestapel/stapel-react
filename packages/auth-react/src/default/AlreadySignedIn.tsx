@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useLayoutEffect } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { Context, ReactElement } from "react";
 import { Button, Flex, Typography } from "antd";
 import { useT } from "@stapel/core";
@@ -21,6 +21,8 @@ export function AlreadySignedIn(props: {
   channel: OtpChannel;
   /** `null`: the account is not known, or not yet, so it is not named. */
   user: StapelUser | null;
+  /** The account is not shown to have the contact that was entered. */
+  mismatch: boolean;
   pending: "continue" | "signOut" | undefined;
   onContinue: () => void;
   onSignOut: () => void;
@@ -29,7 +31,8 @@ export function AlreadySignedIn(props: {
 }): ReactElement {
   const t = useT();
   const said = useId();
-  const { channel, user, pending } = props;
+  const warned = useId();
+  const { channel, user, mismatch, pending } = props;
   const name = user && accountIdentity(user);
   const report = useContext(SignedInStepShown);
   // Before the paint, so that the other ways are never drawn beside this.
@@ -37,16 +40,44 @@ export function AlreadySignedIn(props: {
     report?.(channel);
     return () => report?.(null);
   }, [report, channel]);
+  // On a mismatch the focus is on the step as a whole, which reads out both
+  // sentences: a key press meant for the form must not go on as this account.
+  const step = useRef<HTMLDivElement>(null);
+  const goOn = useRef<HTMLButtonElement>(null);
+  const placed = useRef(false);
+  const account = user?.id;
+  useEffect(() => {
+    const at = document.activeElement;
+    if (mismatch && (!placed.current || at === goOn.current)) step.current?.focus();
+    else if (!mismatch && placed.current && at === step.current) goOn.current?.focus();
+    placed.current = true;
+  }, [mismatch, account]);
   return (
-    <Flex vertical gap="middle" data-testid="auth-already-signed-in">
+    <Flex
+      vertical
+      gap="middle"
+      ref={step}
+      role="group"
+      tabIndex={-1}
+      aria-labelledby={said}
+      aria-describedby={mismatch ? warned : undefined}
+      style={{ outline: "none" }}
+      data-testid="auth-already-signed-in"
+    >
       <Typography.Text id={said} aria-live="polite" style={{ overflowWrap: "anywhere" }}>
         {name ? t(AUTH_I18N_KEYS.signedInAs, { name }) : t(AUTH_I18N_KEYS.signedIn)}
       </Typography.Text>
+      {mismatch && (
+        <Typography.Text id={warned} strong aria-live="polite" data-testid="auth-signed-in-mismatch">
+          {t(AUTH_I18N_KEYS[!name ? "maybeOther" : channel === "email" ? "notThisEmail" : "notThisPhone"])}
+        </Typography.Text>
+      )}
       <Button
+        ref={goOn}
         type="primary"
         block
-        autoFocus
-        aria-describedby={said}
+        autoFocus={!mismatch}
+        aria-describedby={mismatch ? `${said} ${warned}` : said}
         loading={pending === "continue"}
         disabled={pending === "signOut"}
         onClick={props.onContinue}

@@ -11,6 +11,7 @@ import { isFirstLoginChallenge, isTotpChallenge } from "../api/types.js";
 import type { TotpProof } from "./passwordLoginFlow.js";
 import { createFlowMachine, errorCodePredicate } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
+import { asciiDigits } from "../model/asciiDigits.js";
 import { AUTH_FLOWS } from "./generated/flows.gen.js";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
@@ -89,6 +90,12 @@ export type OtpState =
       readonly value: string;
       /** The account: the session's, else `me/`'s; `null` without either. */
       readonly user: StapelUser | null;
+      /**
+       * `true`: the account is not shown to have the contact that was entered
+       * (another one, none of that channel, or `user` is `null`). Say so, and do
+       * not put the focus on "Continue".
+       */
+      readonly mismatch?: boolean;
       /** The action in flight. */
       readonly pending?: "continue" | "signOut";
     }
@@ -192,6 +199,17 @@ const isAlreadySignedIn: (error: unknown) => boolean = errorCodePredicate(
   "error.409.already_signed_in"
 );
 
+/** What two spellings of one contact have in common. */
+const plain = (channel: OtpChannel, contact: string): string =>
+  channel === "email" ? contact.trim().toLowerCase() : asciiDigits(contact).replace(/\D/g, "");
+
+/** The signed-in step for `user`, compared with the contact that was entered. */
+function signedInAs(channel: OtpChannel, value: string, user: StapelUser | null): OtpState {
+  const own = user?.[channel];
+  const mismatch = value.trim() !== "" && !(own && plain(channel, own) === plain(channel, value));
+  return { step: "alreadySignedIn", channel, value, user, mismatch };
+}
+
 export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
   const machine = createFlowMachine<OtpState>({
     // Email/phone OTP IS the `auth.passwordless_login` flow in flows.json —
@@ -204,7 +222,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
 
   function alreadySignedIn(error: unknown, channel: OtpChannel, value: string): OtpState | null {
     if (deps.session === undefined || !isAlreadySignedIn(error)) return null;
-    return { step: "alreadySignedIn", channel, value, user: deps.session.user() };
+    return signedInAs(channel, value, deps.session.user());
   }
 
   /** The refusal names nobody, so an unknown account is read for its name. */
@@ -213,7 +231,8 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     if (shown.step !== "alreadySignedIn" || shown.user !== null) return;
     const user = await deps.api.me().catch(() => null);
     // An action taken meanwhile goes on with its own state.
-    if (user && !user.is_anonymous && machine.getState() === shown) machine.to({ ...shown, user });
+    if (user && !user.is_anonymous && machine.getState() === shown)
+      machine.to(signedInAs(shown.channel, shown.value, user));
   }
 
   async function requestCode(
@@ -367,7 +386,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           // The session ended meanwhile, so there is nobody to go on as.
           if (user.is_anonymous) return { step: "idle", value };
           // Not the account on screen, or none was named there: shown first.
-          if (!s.user || s.user.id !== user.id) return { ...s, user };
+          if (!s.user || s.user.id !== user.id) return signedInAs(channel, value, user);
           session.goOn(user);
           return { step: "continued" };
         },

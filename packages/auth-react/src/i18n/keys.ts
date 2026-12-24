@@ -262,6 +262,11 @@ export const AUTH_I18N_KEYS = {
   // is for an account this page does not know.
   signedInAs: "auth.sign_in.signed_in_as",
   signedIn: "auth.sign_in.signed_in",
+  // Beside it, when the account is not shown to have the contact entered. The
+  // third one is for an account without a name on screen.
+  notThisEmail: "auth.sign_in.not_this_email",
+  notThisPhone: "auth.sign_in.not_this_phone",
+  maybeOther: "auth.sign_in.maybe_other",
   contactRemovedCta: "auth.contact.removed_cta",
   contactSessionEnded: "auth.contact.session_ended",
   secChangeValueRequired: "auth.sec.change.value_required",
@@ -771,6 +776,9 @@ export const authI18nBundleEn: I18nDictionary = {
   "auth.sign_in.failed": "Sign-in failed. Try again.",
   "auth.sign_in.signed_in_as": "You are signed in as {name}",
   "auth.sign_in.signed_in": "You are signed in",
+  "auth.sign_in.not_this_email": "This is not the address you entered",
+  "auth.sign_in.not_this_phone": "This is not the number you entered",
+  "auth.sign_in.maybe_other": "This may be another account",
   "auth.contact.removed_cta": "Confirm {channel}",
   "auth.contact.session_ended": "Your session ended. Sign in again, then add your {channel}.",
   "auth.sec.change.value_required": "Enter the new {channel}.",
