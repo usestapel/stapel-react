@@ -27,7 +27,7 @@ afterAll(() => server.close());
 const STEP = "auth-already-signed-in";
 const MISMATCH = "auth-signed-in-mismatch";
 const PHONE = "+12025550123";
-const A = testUser({ id: "a", email: "Ann@App.example", phone: PHONE });
+const A = testUser({ id: "a", email: "Ann@App.example", phone: PHONE, is_phone_verified: true });
 const B = testUser({ id: "b", email: "bob@app.example", phone: "+12025550199" });
 const NOT_EMAIL = "This is not the address you entered";
 const NOT_PHONE = "This is not the number you entered";
@@ -154,6 +154,26 @@ it.each<[OtpChannel, string, Partial<StapelUser>, string]>([
   await reach(typed, [says(A)], { channel, held: testUser(fields) });
   expect(warning()).toBe(text);
   expect(document.activeElement).toBe(step());
+});
+
+describe("the same contact, not shown to be verified", () => {
+  const { is_email_verified: _email, is_phone_verified: _phone, ...unflagged } = A;
+  it.each<[string, OtpChannel, string, StapelUser]>([
+    ["an unverified email", "email", "ann@app.example", { ...A, is_email_verified: false }],
+    ["an unverified phone", "phone", PHONE, { ...A, is_phone_verified: false }],
+    ["an email without the flag", "email", "ann@app.example", unflagged as StapelUser],
+    ["a phone without the flag", "phone", PHONE, unflagged as StapelUser],
+    ["a username that is the email entered", "email", "ann@app.example", { ...A, email: null, phone: null, username: "ann@app.example" }],
+  ])("%s: it may be another account, and Enter goes nowhere", async (_name, channel, typed, user) => {
+    const t = await reach(typed, [says(user)], { channel, held: user });
+    expect(warning()).toBe(UNKNOWN);
+    expect(document.activeElement).toBe(step());
+    enter();
+    await settle();
+    expect(t.onAuthenticated).not.toHaveBeenCalled();
+    fireEvent.click(goOn());
+    await waitFor(() => expect(t.onAuthenticated).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe("nobody is named yet", () => {

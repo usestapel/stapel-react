@@ -425,7 +425,7 @@ and needs its answer: without one the form comes back with the error. An account
 that `state.user` did not name is put there and the step stays, so draw the name
 again; the next "Continue" goes on as it. Draw no other way to sign in beside
 that step. `state.mismatch` is `true` when the account is not shown to have the
-contact that was entered: say so, let a screen reader hear it, and keep the
+contact that was entered as a verified one: say so, let a screen reader hear it, and keep the
 initial focus off "Continue". The session may not change on "Continue", so leave the page in the
 `onContinue` prop or on the step `continued`. An older server applies the code to the valid
 session. A sign-in page shown because the session ran out needs no sign-out. With `bootstrapProbe: "off"` and the session

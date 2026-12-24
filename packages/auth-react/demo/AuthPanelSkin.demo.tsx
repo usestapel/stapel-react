@@ -148,6 +148,7 @@ function AlreadySignedInDemo(): ReactElement {
           channel="email"
           user={ME as unknown as StapelUser}
           mismatch={false}
+          entered=""
           pending={undefined}
           onContinue={noop}
           onSignOut={noop}

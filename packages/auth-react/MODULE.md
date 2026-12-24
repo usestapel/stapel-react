@@ -236,9 +236,11 @@ in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
   itself names nobody.
 - `state.mismatch` (optional; also on `otpStage`): `true` when a contact was
   entered and the account is not shown to have it: another one, none of that
-  channel, or `user` is `null`. Compared are email with email, trimmed and in any
-  case, and phone with phone by the digits, country code included. The screen says
-  so without the contact, and the focus is on the step as a whole, not on
+  channel, the same one while `is_email_verified` / `is_phone_verified` is not
+  `true` (proving it may open another account), or `user` is `null`. Compared are
+  email with email, trimmed and in any case, and phone with phone by the digits,
+  country code included. The screen says so without the contact ("may be another
+  account" where the contact is the same or nobody is named), and the focus is on the step as a whole, not on
   "Continue", so the Enter that sent the form cannot go on as that account. It
   moves there as well when "Continue" finds such an account.
 - While the step is shown, `<AuthPanel>` draws none of its other ways to sign in,

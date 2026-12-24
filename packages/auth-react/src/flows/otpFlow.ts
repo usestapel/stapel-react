@@ -91,9 +91,9 @@ export type OtpState =
       /** The account: the session's, else `me/`'s; `null` without either. */
       readonly user: StapelUser | null;
       /**
-       * `true`: the account is not shown to have the contact that was entered
-       * (another one, none of that channel, or `user` is `null`). Say so, and do
-       * not put the focus on "Continue".
+       * `true`: the account is not shown to have the contact that was entered:
+       * another one, none of that channel, the same one unverified, or `user` is
+       * `null`. Say so, and do not put the focus on "Continue".
        */
       readonly mismatch?: boolean;
       /** The action in flight. */
@@ -199,14 +199,18 @@ const isAlreadySignedIn: (error: unknown) => boolean = errorCodePredicate(
   "error.409.already_signed_in"
 );
 
-/** What two spellings of one contact have in common. */
-const plain = (channel: OtpChannel, contact: string): string =>
-  channel === "email" ? contact.trim().toLowerCase() : asciiDigits(contact).replace(/\D/g, "");
+/** Whether two spellings are of one contact. */
+export function sameContact(channel: OtpChannel, own: string | null | undefined, entered: string): boolean {
+  const plain = (contact: string): string =>
+    channel === "email" ? contact.trim().toLowerCase() : asciiDigits(contact).replace(/\D/g, "");
+  return !!own && plain(own) === plain(entered);
+}
 
 /** The signed-in step for `user`, compared with the contact that was entered. */
 function signedInAs(channel: OtpChannel, value: string, user: StapelUser | null): OtpState {
-  const own = user?.[channel];
-  const mismatch = value.trim() !== "" && !(own && plain(channel, own) === plain(channel, value));
+  // Proving a contact that this account has not verified may open another one.
+  const verified = user?.[`is_${channel}_verified`] === true;
+  const mismatch = value.trim() !== "" && !(verified && sameContact(channel, user[channel], value));
   return { step: "alreadySignedIn", channel, value, user, mismatch };
 }
 

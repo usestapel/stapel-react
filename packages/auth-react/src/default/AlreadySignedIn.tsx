@@ -4,7 +4,10 @@ import { Button, Flex, Typography } from "antd";
 import { useT } from "@stapel/core";
 import type { OtpChannel, StapelUser } from "../api/types.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
+import { sameContact } from "../flows/otpFlow.js";
 import { accountIdentity } from "./AccountMenu.js";
+
+const STEP = "stapel-auth-signed-in";
 
 /**
  * Told which channel's panel is on this step, `null` once none is: a panel that
@@ -23,6 +26,8 @@ export function AlreadySignedIn(props: {
   user: StapelUser | null;
   /** The account is not shown to have the contact that was entered. */
   mismatch: boolean;
+  /** That contact. Compared, never drawn. */
+  entered: string;
   pending: "continue" | "signOut" | undefined;
   onContinue: () => void;
   onSignOut: () => void;
@@ -34,6 +39,9 @@ export function AlreadySignedIn(props: {
   const warned = useId();
   const { channel, user, mismatch, pending } = props;
   const name = user && accountIdentity(user);
+  // Not to be called another contact: nothing named, or the same one, which the
+  // account has not verified or has for a username.
+  const maybe = !name || [name, user[channel]].some((own) => sameContact(channel, own, props.entered));
   const report = useContext(SignedInStepShown);
   // Before the paint, so that the other ways are never drawn beside this.
   useLayoutEffect(() => {
@@ -61,7 +69,7 @@ export function AlreadySignedIn(props: {
       tabIndex={-1}
       aria-labelledby={said}
       aria-describedby={mismatch ? warned : undefined}
-      style={{ outline: "none" }}
+      className={STEP}
       data-testid="auth-already-signed-in"
     >
       <Typography.Text id={said} aria-live="polite" style={{ overflowWrap: "anywhere" }}>
@@ -69,7 +77,7 @@ export function AlreadySignedIn(props: {
       </Typography.Text>
       {mismatch && (
         <Typography.Text id={warned} strong aria-live="polite" data-testid="auth-signed-in-mismatch">
-          {t(AUTH_I18N_KEYS[!name ? "maybeOther" : channel === "email" ? "notThisEmail" : "notThisPhone"])}
+          {t(AUTH_I18N_KEYS[maybe ? "maybeOther" : channel === "email" ? "notThisEmail" : "notThisPhone"])}
         </Typography.Text>
       )}
       <Button
@@ -94,6 +102,9 @@ export function AlreadySignedIn(props: {
       >
         {t(AUTH_I18N_KEYS.accountMenuSignOut)}
       </Button>
+      <style href={STEP} precedence="default">
+        {`.${STEP}:focus-visible{outline:2px solid var(--stapel-focus-ring,currentColor);outline-offset:4px}`}
+      </style>
     </Flex>
   );
 }

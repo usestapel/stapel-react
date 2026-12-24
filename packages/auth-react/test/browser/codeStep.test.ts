@@ -430,7 +430,7 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
         login: { ...own.login, qr: true, passkey: true },
         methods: [...own.methods, other("qr"), other("passkey")],
       },
-      "/me/": testUser({ email: "ada@app.example", phone: "+79161234567" }),
+      "/me/": testUser({ email: "ada@app.example", phone: "+79161234567", is_phone_verified: true }),
       "/phone/verify/": [409, { localizable_error: "error.409.already_signed_in", params: {} }],
       "/logout/": { status: "ok" },
     });
@@ -461,6 +461,7 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await page.getByText("This is not the number you entered", { exact: true }).waitFor();
     const step = page.getByRole("group", { name: "You are signed in as ada@app.example" });
     expect(await step.evaluate((group) => group === document.activeElement)).toBe(true);
+    expect(await step.evaluate((group) => getComputedStyle(group).outline)).toMatch(/^2px solid /);
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);
     expect(await step.count()).toBe(1);

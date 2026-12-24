@@ -297,6 +297,7 @@ export function OtpPanel(props: {
               channel={channel}
               user={stage.user}
               mismatch={stage.mismatch === true}
+              entered={bag.state.step === "alreadySignedIn" ? bag.state.value : ""}
               pending={stage.pending}
               onContinue={bag.continueSignedIn}
               onSignOut={bag.signOut}

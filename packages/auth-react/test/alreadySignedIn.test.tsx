@@ -141,7 +141,7 @@ const STEPS: [OtpChannel, Step][] = [
 describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
   it("says who is signed in, with two actions and no error", async () => {
     serve(channel, step);
-    mount(testUser({ email: "ada@app.example", phone: CONTACT.phone }));
+    mount(testUser({ email: "ada@app.example", phone: CONTACT.phone, is_phone_verified: true }));
     await reach(channel, step, channel === "email" ? "ada@app.example" : CONTACT.phone);
     expect((await screen.findByTestId(TITLE)).textContent).toContain("You are signed in as ada@app.example");
     expect(screen.getByRole("button", { name: "Continue" })).toBe(document.activeElement);
