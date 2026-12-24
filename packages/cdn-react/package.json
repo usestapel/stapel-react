@@ -63,14 +63,14 @@
       "limit": "16.7 KB"
     },
     {
-      "name": "i18n/ru — the Russian bundle is opt-in, not carried by the main entry Raised 3 -> 3.4 KB in 0.5.0: the microphone's seventeen keys — five controls and states, the elapsed and limit sentences, the meter's accessible name, the take that recorded nothing, and the SIX refusals, which are six because \"open the https page\", \"use another browser\", \"allow the microphone\" and \"plug one in\" are four different next actions and one grey button that says none of them is how a person concludes the feature is broken. Measured with dependencies held constant, this package's src at HEAD and then with the change: 2.66 -> 3.07 KB, 410 B.",
+      "name": "i18n/ru — the Russian bundle is opt-in, not carried by the main entry Raised 3 -> 3.4 KB in 0.5.0: the microphone's seventeen keys — five controls and states, the elapsed and limit sentences, the meter's accessible name, the take that recorded nothing, and the SIX refusals, which are six because \"open the https page\", \"use another browser\", \"allow the microphone\" and \"plug one in\" are four different next actions and one grey button that says none of them is how a person concludes the feature is broken. Measured with dependencies held constant, this package's src at HEAD and then with the change: 2.66 -> 3.07 KB, 410 B. Raised 3.4 -> 3.45 KB in the stapel-cdn 0.36 follow: two generated error sentences (expected_account_invalid, account_mismatch). Measured on this dist before and after: 3332 -> 3409 B, 77 B.",
       "path": "dist/i18n/ru.js",
-      "limit": "3.4 KB"
+      "limit": "3.45 KB"
     },
     {
-      "name": "i18n/es — the Spanish bundle is opt-in, not carried by the main entry 0.5.0 adds the same seventeen microphone keys and the ceiling does NOT move: measured with dependencies held constant, 2.02 -> 2.35 KB, which still leaves 150 B under the standing 2.5 KB. Raising a ceiling the measurement did not reach would be a margin rather than a gate. Raised 2.5 -> 2.6 KB in the stapel-cdn 0.35 follow: three authored error sentences (image_not_sanitizable, image_too_many_pixels, image_sanitizer_busy) took the bundle to 2.55 KB, 51 B over the old ceiling; a 50 B ceiling over the measured figure.",
+      "name": "i18n/es — the Spanish bundle is opt-in, not carried by the main entry 0.5.0 adds the same seventeen microphone keys and the ceiling does NOT move: measured with dependencies held constant, 2.02 -> 2.35 KB, which still leaves 150 B under the standing 2.5 KB. Raising a ceiling the measurement did not reach would be a margin rather than a gate. Raised 2.5 -> 2.6 KB in the stapel-cdn 0.35 follow: three authored error sentences (image_not_sanitizable, image_too_many_pixels, image_sanitizer_busy) took the bundle to 2.55 KB, 51 B over the old ceiling; a 50 B ceiling over the measured figure. Raised 2.6 -> 2.65 KB in the stapel-cdn 0.36 follow: two generated error sentences (expected_account_invalid, account_mismatch). Measured on this dist before and after: 2551 -> 2608 B, 57 B.",
       "path": "dist/i18n/es.js",
-      "limit": "2.6 KB"
+      "limit": "2.65 KB"
     }
   ],
   "peerDependencies": {
