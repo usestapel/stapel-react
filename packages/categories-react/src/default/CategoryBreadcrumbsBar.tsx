@@ -1,5 +1,6 @@
 /**
- * `<CategoryBreadcrumbsBar>` — root → current, as antd breadcrumbs.
+ * `<CategoryBreadcrumbsBar>` — root → current, as antd breadcrumbs. Below the
+ * `tablet` breakpoint it is one line that scrolls sideways (`crumbsRow.ts`).
  *
  * Every caption goes through `renderCategoryLabel`, which is the one place
  * this skin decides between "translate this" and "print this": a category's
@@ -16,6 +17,8 @@ import { CategoryBreadcrumbs } from "../headless/CategoryBreadcrumbs.js";
 import type { CategoryCrumbInput } from "../headless/CategoryBreadcrumbs.js";
 import { CATEGORIES_I18N_KEYS } from "../i18n/keys.js";
 import { CategoryLink } from "./CategoryLink.js";
+import { CrumbsScroller } from "./CrumbsScroller.js";
+import { CRUMBS_HOLD_CLASS, CRUMBS_STYLE_HREF, crumbsRowCss } from "./crumbsRow.js";
 import type { LinkComponentProp } from "./CategoryLink.js";
 import { ErrorAlert, LoadBoundary, SkinTheme } from "@stapel/tokens-antd/skin";
 import type { ThemeModeProp } from "./types.js";
@@ -123,6 +126,9 @@ export function CategoryBreadcrumbsBar(
       style={BARE_TRAIL_STYLE}
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
     >
+      <style href={CRUMBS_STYLE_HREF} precedence="default">
+        {crumbsRowCss()}
+      </style>
       <CategoryBreadcrumbs
         {...(props.slug !== undefined ? { slug: props.slug } : {})}
         {...(props.categoryId !== undefined
@@ -139,11 +145,14 @@ export function CategoryBreadcrumbsBar(
             testId="categories-breadcrumbs"
             onRetry={bag.refetch}
             loading={
-              <Skeleton.Input
-                active
-                size="small"
-                data-testid="categories-breadcrumbs-loading"
-              />
+              // Holds the row's height, so the trail lands without a shift.
+              <div className={CRUMBS_HOLD_CLASS}>
+                <Skeleton.Input
+                  active
+                  size="small"
+                  data-testid="categories-breadcrumbs-loading"
+                />
+              </div>
             }
             failed={(error) =>
               quiet ? null : (
@@ -168,31 +177,41 @@ export function CategoryBreadcrumbsBar(
                   </Typography.Text>
                 )
               ) : (
-                <Breadcrumb
-                  data-testid="categories-breadcrumbs"
-                  items={[
-                    { title: crumbLink(base, t(CATEGORIES_I18N_KEYS.breadcrumbsRoot)) },
-                    ...crumbs.map((crumb) => ({
-                      // The CURRENT crumb is where you already are: a label,
-                      // never a link — the one item antd would happily render
-                      // as a link to the page under your feet. A crumb marked
-                      // `linked: false` (a transparent wrapper, or the host's
-                      // own `unlink`) gets the same plain-text treatment —
-                      // same typography, no anchor — without touching
-                      // `aria-current`, which only ever belongs to the
-                      // current crumb above.
-                      title:
-                        crumb.isCurrent || !crumb.linked
-                          ? renderCategoryLabel(crumb.label, t)
-                          : crumbLink(
-                              `${base}/${crumb.category.slug}`,
-                              renderCategoryLabel(crumb.label, t),
-                              crumb.category.slug,
-                              crumb.category.id
-                            ),
-                    })),
-                  ]}
-                />
+                <CrumbsScroller
+                  trail={crumbs.map((crumb) => crumb.category.id).join()}
+                >
+                  <Breadcrumb
+                    data-testid="categories-breadcrumbs"
+                    aria-label={t(CATEGORIES_I18N_KEYS.breadcrumbsLabel)}
+                    items={[
+                      { title: crumbLink(base, t(CATEGORIES_I18N_KEYS.breadcrumbsRoot)) },
+                      ...crumbs.map((crumb) => ({
+                        // The CURRENT crumb is where you already are: a label,
+                        // never a link — the one item antd would happily render
+                        // as a link to the page under your feet. A crumb marked
+                        // `linked: false` (a transparent wrapper, or the host's
+                        // own `unlink`) gets the same plain-text treatment —
+                        // same typography, no anchor — without
+                        // `aria-current`, which only ever belongs to the
+                        // current crumb.
+                        title: crumb.isCurrent ? (
+                          <span aria-current="page">
+                            {renderCategoryLabel(crumb.label, t)}
+                          </span>
+                        ) : !crumb.linked ? (
+                          renderCategoryLabel(crumb.label, t)
+                        ) : (
+                          crumbLink(
+                            `${base}/${crumb.category.slug}`,
+                            renderCategoryLabel(crumb.label, t),
+                            crumb.category.slug,
+                            crumb.category.id
+                          )
+                        ),
+                      })),
+                    ]}
+                  />
+                </CrumbsScroller>
               )
             }
           </LoadBoundary>

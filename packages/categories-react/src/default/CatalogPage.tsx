@@ -36,6 +36,12 @@ import {
   blockRhythmCss,
 } from "./blockRhythm.js";
 import type { BlockRhythm } from "./blockRhythm.js";
+import {
+  CATALOG_CLASS,
+  PAGE_TITLE_CLASS,
+  TYPE_SCALE_STYLE_HREF,
+  typeScaleCss,
+} from "./typeScale.js";
 import type { ThemeModeProp } from "./types.js";
 
 export interface CatalogPageProps extends ThemeModeProp, LinkComponentProp {
@@ -76,8 +82,8 @@ export function CatalogPage(props: CatalogPageProps): ReactElement {
       <Flex
         vertical
         {...(legacyRhythm
-          ? { gap: spacing[4] }
-          : { className: BLOCK_RHYTHM_CLASS })}
+          ? { gap: spacing[4], className: CATALOG_CLASS }
+          : { className: `${BLOCK_RHYTHM_CLASS} ${CATALOG_CLASS}` })}
         style={{ padding: spacing[4], maxWidth: CATEGORY_MEASURE }}
         data-rhythm={legacyRhythm ? "legacy" : "token"}
         data-testid="categories-catalog-page"
@@ -87,7 +93,14 @@ export function CatalogPage(props: CatalogPageProps): ReactElement {
             {blockRhythmCss()}
           </style>
         )}
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <style href={TYPE_SCALE_STYLE_HREF} precedence="default">
+          {typeScaleCss()}
+        </style>
+        <Typography.Title
+          level={3}
+          className={PAGE_TITLE_CLASS}
+          style={{ margin: 0 }}
+        >
           {t(CATEGORIES_I18N_KEYS.catalogTitle)}
         </Typography.Title>
         {/* The strip and the tree read the SAME catalogue, so an empty or a

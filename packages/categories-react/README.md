@@ -831,6 +831,24 @@ indent:
 <CategoryPage slug={slug} measure="none" gutter={false} />
 ```
 
+## The trail on a narrow window, and the catalogue's type
+
+Below 768px `<CategoryBreadcrumbsBar>` is one line that scrolls sideways, opens
+at the current category and gives each crumb link a 44px tap target. A vertical
+swipe that starts on it scrolls the page.
+
+| Property | Default | What |
+|---|---|---|
+| `--stapel-categories-crumbs-tap` | `44px` | a crumb link's height |
+| `--stapel-categories-crumbs-row` | `32px` | the bar's height in the layout |
+| `--stapel-categories-crumbs-gap` | `8px` | space under it (a block rhythm's gap applies instead) |
+| `--stapel-categories-crumbs-fade` | `24px` | the faded edge over hidden crumbs; `0px` turns it off |
+| `--stapel-categories-title-size`, `-title-line` | `28px`, `1.3` | the catalogue page's title |
+| `--stapel-categories-group-size`, `-group-line` | `22px`, `1.35` | group headings on the catalogue page |
+| `--stapel-categories-item-size` | `16px` | items on the catalogue page |
+
+The size defaults are read through the `--stapel-font-size-*` scale.
+
 ## Category chrome inside a SPA: `linkComponent`
 
 Breadcrumbs, the tree and the carousel are nothing but links, and by default

@@ -19,6 +19,7 @@ import type { CarouselEntry } from "../headless/CategoryCarousel.js";
 import { CATEGORIES_I18N_KEYS } from "../i18n/keys.js";
 import { CategoryLink } from "./CategoryLink.js";
 import type { LinkComponentProp } from "./CategoryLink.js";
+import { GROUP_HEADING_CLASS } from "./typeScale.js";
 import {
   CARD_TILE_CLASS,
   CATEGORY_TILE_CLASS,
@@ -113,7 +114,11 @@ export function CategoryCarouselStrip(
       >
         {(bag) => (
           <Flex vertical gap={spacing[2]} data-testid="categories-carousel">
-            <Typography.Title level={5} style={{ margin: 0 }}>
+            <Typography.Title
+              level={5}
+              className={GROUP_HEADING_CLASS}
+              style={{ margin: 0 }}
+            >
               {t(CATEGORIES_I18N_KEYS.carouselTitle)}
             </Typography.Title>
 

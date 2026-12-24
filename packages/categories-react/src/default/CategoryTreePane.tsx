@@ -27,6 +27,7 @@ import { CategoryTree } from "../headless/CategoryTree.js";
 import { CATEGORIES_I18N_KEYS } from "../i18n/keys.js";
 import { CategoryLevelList } from "./CategoryLevelList.js";
 import type { LinkComponentProp } from "./CategoryLink.js";
+import { GROUP_HEADING_CLASS } from "./typeScale.js";
 import {
   EmptyState,
   ErrorAlert,
@@ -61,7 +62,11 @@ export function CategoryTreePane(props: CategoryTreePaneProps): ReactElement {
         {(bag) => (
           <Flex vertical gap={spacing[2]} data-testid="categories-tree">
             {props.titleKey !== undefined ? (
-              <Typography.Title level={5} style={{ margin: 0 }}>
+              <Typography.Title
+                level={5}
+                className={GROUP_HEADING_CLASS}
+                style={{ margin: 0 }}
+              >
                 {t(props.titleKey)}
               </Typography.Title>
             ) : null}
