@@ -4,7 +4,7 @@
   "version": "0.11.1",
   "backend": {
     "module": "stapel-cdn",
-    "contract": ">=0.35 <0.36"
+    "contract": ">=0.35 <0.37"
   },
   "layers": [
     "api",
@@ -134,6 +134,11 @@
       "status": 400,
       "params": [],
       "remediation": "retry"
+    },
+    "error.400.expected_account_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "bug"
     },
     "error.400.expected_list": {
       "status": 400,
@@ -390,6 +395,11 @@
       "status": 408,
       "params": [],
       "remediation": "retry"
+    },
+    "error.409.account_mismatch": {
+      "status": 409,
+      "params": [],
+      "remediation": "reauthenticate"
     },
     "error.409.conflict": {
       "status": 409,
@@ -673,6 +683,7 @@
     "error.400.bad_request",
     "error.400.captcha_invalid",
     "error.400.captcha_required",
+    "error.400.expected_account_invalid",
     "error.400.expected_list",
     "error.400.field.blank",
     "error.400.field.does_not_exist",
@@ -717,6 +728,7 @@
     "error.405.method_not_allowed",
     "error.406.not_acceptable",
     "error.408.request_timeout",
+    "error.409.account_mismatch",
     "error.409.conflict",
     "error.410.gone",
     "error.413.file_too_large",

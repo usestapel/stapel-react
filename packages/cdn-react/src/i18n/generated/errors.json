@@ -21,6 +21,13 @@
     "en": "Captcha token is required."
   },
   {
+    "code": "error.400.expected_account_invalid",
+    "status": 400,
+    "params": [],
+    "remediation": "bug",
+    "en": "The expected account is not a valid account id"
+  },
+  {
     "code": "error.400.expected_list",
     "status": 400,
     "params": [],
@@ -363,6 +370,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Request timeout"
+  },
+  {
+    "code": "error.409.account_mismatch",
+    "status": 409,
+    "params": [],
+    "remediation": "reauthenticate",
+    "en": "This request was made for an account that is not signed in here"
   },
   {
     "code": "error.409.conflict",
