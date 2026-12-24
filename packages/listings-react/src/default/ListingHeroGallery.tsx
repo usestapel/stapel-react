@@ -85,7 +85,7 @@ import {
   LISTINGS_THUMB_CLASS,
   detailGalleryCss,
 } from "./detailGallery.js";
-import { ListingPhoto } from "./ListingPhoto.js";
+import { DraggedPhoto, ListingPhoto, preventNativeDrag } from "./ListingPhoto.js";
 import { GalleryNextIcon, GalleryPrevIcon } from "./icons.js";
 
 /**
@@ -398,8 +398,9 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
+          onDragStart={preventNativeDrag}
         >
-          <ListingPhoto
+          <DraggedPhoto
             key={images[index]}
             {...(images[index] !== undefined
               ? { imageRef: images[index] }

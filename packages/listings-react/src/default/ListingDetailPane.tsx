@@ -176,7 +176,7 @@ import { useNotice } from "./notice.js";
 import { ListingSpecColumns, ListingSpecList } from "./ListingSpecList.js";
 import { SignInLink } from "./SignInLink.js";
 import { BackIcon, HeartIcon } from "./icons.js";
-import { ListingPhoto } from "./ListingPhoto.js";
+import { DraggedPhoto, ListingPhoto, preventNativeDrag } from "./ListingPhoto.js";
 import { ListingPrice } from "./ListingPrice.js";
 import { ListingStatusBlock } from "./StatusTags.js";
 import type { ListingCard as ListingCardData } from "../api/types.js";
@@ -1257,12 +1257,14 @@ export function ListingDetailPane(props: ListingDetailPaneProps): ReactElement {
 
             /* Element-width tiles: the grid decides how many fit, the
                photos fill them. */
+            const StripPhoto = strip ? DraggedPhoto : ListingPhoto;
             const galleryBox = (
               <div
                 ref={photo.ref}
                 // A finger scrolls the strip natively; a drag that does not
                 // scroll (a mouse) is committed here. See `useGalleryPosition`.
                 {...photo.gesture}
+                {...(strip ? { onDragStart: preventNativeDrag } : {})}
                 data-testid="listings-detail-gallery"
                 data-gallery-active={String(photo.active)}
                 className={LISTINGS_GALLERY_CLASS}
@@ -1291,7 +1293,7 @@ export function ListingDetailPane(props: ListingDetailPaneProps): ReactElement {
                   />
                 ) : (
                   bag.images.map((ref, index) => (
-                    <ListingPhoto
+                    <StripPhoto
                       key={ref}
                       imageRef={ref}
                       alt={t(LISTINGS_I18N_KEYS.detailPhotoAlt, {

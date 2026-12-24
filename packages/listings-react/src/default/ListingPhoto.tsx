@@ -21,7 +21,7 @@
  * `preview_b64` and never downgrades on a re-measure. None of that logic
  * belongs here — it is why `@stapel/image` exists.
  */
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, DragEvent, ReactElement } from "react";
 import { useMemo } from "react";
 import { Typography, theme as antdTheme } from "antd";
 import { Image } from "@stapel/image";
@@ -94,6 +94,24 @@ function CameraGlyph(): ReactElement {
 }
 
 export function ListingPhoto(props: ListingPhotoProps): ReactElement {
+  return <PhotoBox {...props} />;
+}
+
+/** A photograph on a surface that reads a drag: the image itself is not
+ * draggable. Internal to the skin. */
+export function DraggedPhoto(props: ListingPhotoProps): ReactElement {
+  return <PhotoBox {...props} draggable={false} />;
+}
+
+/** For the surface around it: a native drag (a selection, a link, the
+ * placeholder image) cancels the pointer gesture, so none starts. */
+export function preventNativeDrag(event: DragEvent): void {
+  event.preventDefault();
+}
+
+function PhotoBox(
+  props: ListingPhotoProps & { readonly draggable?: boolean }
+): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   const runtime = useListingsRuntime();
@@ -157,6 +175,7 @@ export function ListingPhoto(props: ListingPhotoProps): ReactElement {
       meta={meta}
       alt={props.alt}
       data-testid="listings-photo"
+      {...(props.draggable !== undefined ? { draggable: props.draggable } : {})}
       fit={props.fit ?? "cover"}
       style={{
         width: "100%",
