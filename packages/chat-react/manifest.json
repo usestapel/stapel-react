@@ -4,7 +4,7 @@
   "version": "0.30.0",
   "backend": {
     "module": "stapel-chat",
-    "contract": ">=0.18 <0.21"
+    "contract": ">=0.18 <0.22"
   },
   "layers": [
     "api",
@@ -455,6 +455,11 @@
       "params": [],
       "remediation": "fix_input"
     },
+    "error.400.expected_account_invalid": {
+      "status": 400,
+      "params": [],
+      "remediation": "bug"
+    },
     "error.400.expected_list": {
       "status": 400,
       "params": [],
@@ -710,6 +715,11 @@
       "status": 408,
       "params": [],
       "remediation": "retry"
+    },
+    "error.409.account_mismatch": {
+      "status": 409,
+      "params": [],
+      "remediation": "reauthenticate"
     },
     "error.409.chat_already_assigned": {
       "status": 409,
@@ -1342,6 +1352,7 @@
     "error.400.chat_unknown_activity_state",
     "error.400.chat_unknown_attachment_type",
     "error.400.chat_unknown_subject_type",
+    "error.400.expected_account_invalid",
     "error.400.expected_list",
     "error.400.field.blank",
     "error.400.field.does_not_exist",
@@ -1387,6 +1398,7 @@
     "error.405.method_not_allowed",
     "error.406.not_acceptable",
     "error.408.request_timeout",
+    "error.409.account_mismatch",
     "error.409.chat_already_assigned",
     "error.409.conflict",
     "error.410.gone",
