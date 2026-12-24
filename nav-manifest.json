@@ -369,7 +369,7 @@
     },
     {
       "package": "@stapel/docs-react",
-      "version": "0.9.4",
+      "version": "0.9.5",
       "entries": [
         {
           "id": "docs.files",
@@ -413,7 +413,7 @@
     },
     {
       "package": "@stapel/drive-react",
-      "version": "0.5.4",
+      "version": "0.5.5",
       "entries": [
         {
           "id": "drive.home",
