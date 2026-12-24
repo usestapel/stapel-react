@@ -3,6 +3,7 @@ import type { Analytics } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
 import type { DelayedChangeInitiatedResponse, OtpChannel } from "../api/types.js";
 import { createContactCodeFlow } from "./contactCodeFlow.js";
+import { noteMissingMember } from "../model/sessionMembers.js";
 import type { ContactCodeFlow, ContactCodeState, ContactCodeWait } from "./contactCodeFlow.js";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
@@ -71,7 +72,13 @@ export function createDelayedContactChangeFlow(
   >({
     id: "auth.delayed_contact_change",
     analytics: deps.analytics,
-    send: (value) => api.changeDelayedRequestNew(channel, value),
+    send: (value) => {
+      if (typeof api.changeDelayedRequestNew === "function") {
+        return api.changeDelayedRequestNew(channel, value);
+      }
+      noteMissingMember(api, "AuthApi.changeDelayedRequestNew");
+      return Promise.reject(new Error("AuthApi.changeDelayedRequestNew is missing"));
+    },
     submit: (value, code) =>
       api
         .changeDelayedInitiate(channel, value, code)

@@ -18,6 +18,7 @@ import type { OtpChannel, StapelUser } from "../api/types.js";
 import { useAuthSession, useAuthSessionState } from "./context.js";
 import { useMe } from "./queries.js";
 import { authQueryKeys } from "./queryKeys.js";
+import { dismissNotice, useClosedHere } from "./sessionMembers.js";
 
 const KINDS: readonly OtpChannel[] = ["email", "phone"];
 
@@ -66,14 +67,15 @@ export interface ContactReleasedNotice {
 /** The one-time notice, for any place the person lands on after the step. */
 export function useContactReleasedNotice(): ContactReleasedNotice {
   const session = useAuthSession();
-  const visible = useAuthSessionState().contactReleased === true;
-  const dismiss = useCallback(() => session.dismissContactReleased(), [session]);
+  const closed = useClosedHere(session, "dismissContactReleased");
+  const visible = useAuthSessionState().contactReleased === true && !closed;
+  const dismiss = useCallback(() => dismissNotice(session, "dismissContactReleased"), [session]);
   return { visible, dismiss };
 }
 
 /** What {@link useCredentialsRemoved} hands back. */
 export interface CredentialsRemoved {
-  /** As the server sent it (`"password"`, …); empty when there is nothing to say. */
+  /** Kinds the contract documents (`"password"`, …); empty when there is nothing to say. */
   readonly credentials: readonly string[];
   /** Said and read; not shown again. */
   dismiss(): void;
@@ -84,7 +86,9 @@ const NONE: readonly string[] = [];
 /** The credentials the sign-in removed, for any place the person lands on after it. */
 export function useCredentialsRemoved(): CredentialsRemoved {
   const session = useAuthSession();
-  const credentials = useAuthSessionState().credentialsRemoved ?? NONE;
-  const dismiss = useCallback(() => session.dismissCredentialsRemoved(), [session]);
+  const closed = useClosedHere(session, "dismissCredentialsRemoved");
+  const reported = useAuthSessionState().credentialsRemoved ?? NONE;
+  const credentials = closed ? NONE : reported;
+  const dismiss = useCallback(() => dismissNotice(session, "dismissCredentialsRemoved"), [session]);
   return { credentials, dismiss };
 }

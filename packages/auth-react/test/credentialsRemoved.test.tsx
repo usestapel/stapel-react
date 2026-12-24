@@ -282,9 +282,9 @@ describe("the default skin", () => {
     return runtime;
   }
 
-  it("has no text for an unknown value, which a host reads", async () => {
-    await signedIn(<><ContactReleasedNotice /><Raw /></>, { ...removed, credentials_removed: ["badge"] });
-    expect(raw()).toBe("badge");
+  it("has no text for another kind, which a host reads", async () => {
+    await signedIn(<><ContactReleasedNotice /><Raw /></>, { ...removed, credentials_removed: ["totp"] });
+    expect(raw()).toBe("totp");
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByTestId("raw"));
     expect(raw()).toBe("");
@@ -364,9 +364,9 @@ describe("the sign-in panel", () => {
     expect(runtime.session.getState().credentialsRemoved).toBeUndefined();
   });
 
-  it("does not wait for a value it has no text for", async () => {
-    const { runtime, onAuthenticated } = await panel({}, { ...removed, credentials_removed: ["badge"] });
+  it("does not wait for a kind it has no text for", async () => {
+    const { runtime, onAuthenticated } = await panel({}, { ...removed, credentials_removed: ["totp"] });
     expect(onAuthenticated).toHaveBeenCalledTimes(1);
-    expect(runtime.session.getState().credentialsRemoved).toEqual(["badge"]);
+    expect(runtime.session.getState().credentialsRemoved).toEqual(["totp"]);
   });
 });

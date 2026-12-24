@@ -385,8 +385,11 @@ changed. The fields are absent on an older backend, and then nothing is shown.
   the first notice. `<ContactReleasedNotice/>` draws it too, so a host that has
   that component on the page people land on, or uses the default sign-in panel or
   security page, mounts nothing more. The text is for `"password"` only: other
-  values draw nothing, and `useCredentialsRemoved()` gives your own skin the
-  whole list with its `dismiss()`. Pass `onSetPassword` to
+  kinds draw nothing, and `useCredentialsRemoved()` gives your own skin the
+  list with its `dismiss()`. The list holds the documented kinds (`"password"`,
+  `"passkeys"`, `"totp"`, `"oauth"`), each once; any other value, from an answer,
+  the address or storage, is ignored, and a repeated parameter keeps the known
+  values. Pass `onSetPassword` to
   `<ContactReleasedNotice/>` and `<AuthPanel/>` to add "Set a password": it
   dismisses the notice and calls you to open the place where a password is set
   (on the panel, instead of `onAuthenticated`). Without it the notice can only be

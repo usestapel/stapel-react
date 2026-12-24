@@ -9,6 +9,7 @@ import { useFlow } from "@stapel/core";
 import { useAuthAnalytics, useAuthApi, useAuthSession } from "../model/context.js";
 import { authQueryKeys } from "../model/queryKeys.js";
 import { signedInUser } from "../model/session.js";
+import { sessionAccount } from "../model/sessionMembers.js";
 
 /** Render-prop bag for {@link PasswordlessLogin}. */
 export interface PasswordlessLoginBag {
@@ -68,7 +69,7 @@ export function PasswordlessLogin(props: {
         api,
         analytics,
         onAuthenticated: (r) => session.adopt(r),
-        account: () => session.getAccount?.() ?? "none",
+        account: () => sessionAccount(session),
         session: {
           user: () => signedInUser(session.getState()),
           goOn: (user) => {

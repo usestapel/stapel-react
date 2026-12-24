@@ -5,6 +5,7 @@ import { createPasswordChangeFlow } from "../flows/passwordChangeFlow.js";
 import type { PasswordChangeState } from "../flows/passwordChangeFlow.js";
 import { useFlow } from "@stapel/core";
 import { useAuthAnalytics, useAuthApi, useAuthSession } from "../model/context.js";
+import { dismissNotice } from "../model/sessionMembers.js";
 
 export interface PasswordChangeBag {
   readonly state: PasswordChangeState;
@@ -39,7 +40,7 @@ export function PasswordChange(props: {
   const changed = state.step === "changed";
   useEffect(() => {
     // The password is set: nothing is left to ask for.
-    if (changed && session.getState().credentialsRemoved) session.dismissCredentialsRemoved();
+    if (changed && session.getState().credentialsRemoved) dismissNotice(session, "dismissCredentialsRemoved");
   }, [changed, session]);
   return props.children({
     state,

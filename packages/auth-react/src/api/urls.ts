@@ -133,15 +133,44 @@ export interface AuthUrls {
 /** What the redirect of a sign-in adds when `AuthResponse` would carry the same fields. */
 const CONTACT_RELEASED_PARAM = "contact_released_from_another_account";
 const CREDENTIALS_REMOVED_PARAM = "credentials_removed";
-const REPORT_PARAMS = new RegExp(
-  `([?&])(?:(?:${CONTACT_RELEASED_PARAM}|${CREDENTIALS_REMOVED_PARAM})=[^&#]*&?)+`,
-  "g"
-);
 
-/** The outcome of an earlier round trip must not ride into the next one. */
-function withoutReport(redirectUri: string): string {
-  const stripped = redirectUri.replace(REPORT_PARAMS, "$1");
-  return stripped === redirectUri ? stripped : stripped.replace(/[?&](?=#|$)/, "");
+/** The kinds the contract documents for `credentials_removed`. */
+const CREDENTIAL_KINDS: readonly string[] = ["password", "passkeys", "totp", "oauth"];
+
+/** The documented kinds among `listed`, each once; anything else is dropped. */
+export function knownCredentials(listed: unknown): readonly string[] {
+  return Array.isArray(listed) ? CREDENTIAL_KINDS.filter((kind) => listed.includes(kind)) : [];
+}
+
+/**
+ * The report parameters of `address`, and the address without them. Only the
+ * query is read; every other parameter keeps its place and its spelling.
+ */
+function splitReport(address: string) {
+  // The first "?" before any "#" begins the query; the pattern matches every string.
+  const [, path = "", query = "", hash = ""] = /^([^?#]*)(\?[^#]*)?(.*)$/s.exec(address) ?? [];
+  const released: string[] = [];
+  const credentials: string[] = [];
+  const parts = query.slice(1).split("&");
+  const kept = parts.filter((part) => {
+    // The leading "&" keeps a "?" that begins the part.
+    const read = new URLSearchParams(`&${part}`);
+    const state = read.get(CONTACT_RELEASED_PARAM);
+    const listed = read.get(CREDENTIALS_REMOVED_PARAM);
+    if (state !== null) released.push(state);
+    // A redirect lists the kinds comma-separated.
+    if (listed !== null) credentials.push(...listed.split(","));
+    return state === null && listed === null;
+  });
+  const found = kept.length < parts.length;
+  const rest = kept.join("&");
+  return {
+    found,
+    released,
+    credentials,
+    // The outcome of an earlier round trip must not ride into the next one.
+    address: found ? `${path}${rest && `?${rest}`}${hash}` : address,
+  };
 }
 
 /** What a sign-in reports besides the session, once. */
@@ -158,16 +187,12 @@ export interface SignInReport {
  */
 export function takeReportFromUrl(): SignInReport | undefined {
   if (typeof window === "undefined") return undefined;
-  const { href, search } = window.location;
-  const params = new URLSearchParams(search);
-  const released = params.get(CONTACT_RELEASED_PARAM);
-  const credentials = params.get(CREDENTIALS_REMOVED_PARAM);
-  if (released === null && credentials === null) return undefined;
-  window.history.replaceState(window.history.state, "", withoutReport(href));
-  return {
-    released: released === "true",
-    credentials: (credentials ?? "").split(",").filter((name) => name !== ""),
-  };
+  const read = splitReport(window.location.href);
+  if (!read.found) return undefined;
+  window.history.replaceState(window.history.state, "", read.address);
+  const released = read.released[0] === "true";
+  const credentials = knownCredentials(read.credentials);
+  return released || credentials.length > 0 ? { released, credentials } : undefined;
 }
 
 /** Build the browser-redirect URLs against a client base URL (e.g. `/auth/api`). */
@@ -175,9 +200,9 @@ export function authUrls(baseUrl: string): AuthUrls {
   const base = trimBase(baseUrl);
   return {
     oauthAuthorize: (provider, target) => {
-      const redirectUri = withoutReport(
+      const redirectUri = splitReport(
         typeof target === "string" ? target : target.redirect_uri
-      );
+      ).address;
       // `redirect_uri` stays FIRST and stays this module's: the extra tags are
       // appended after it and cannot displace it, whatever the host puts in
       // `params`.

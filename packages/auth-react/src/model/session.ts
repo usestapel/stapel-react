@@ -7,7 +7,7 @@ import type {
   SessionStatus,
 } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
-import { takeReportFromUrl } from "../api/urls.js";
+import { knownCredentials, takeReportFromUrl } from "../api/urls.js";
 import type { SignInReport } from "../api/urls.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
@@ -40,8 +40,8 @@ export interface AuthSessionState {
    */
   readonly contactReleased?: boolean;
   /**
-   * `credentials_removed` of the response (or redirect) that carried it, as the
-   * server sent it, until it is dismissed. Never empty.
+   * The documented kinds in `credentials_removed` of the response (or redirect)
+   * that carried it, until it is dismissed. Never empty.
    */
   readonly credentialsRemoved?: readonly string[];
 }
@@ -576,7 +576,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       { user: response.user, tokens: response.tokens },
       {
         released: response.contact_released_from_another_account === true,
-        credentials: response.credentials_removed ?? [],
+        credentials: knownCredentials(response.credentials_removed),
       }
     );
     persist();
@@ -844,7 +844,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       // tears the session down via the refresh seam.
       const authenticated = computeStatus(stored.user, stored.tokens) === "authenticated";
       releasedNotice = stored.releasedNotice ?? releasedNotice;
-      removedCredentials = stored.removedCredentials ?? removedCredentials;
+      const kept: unknown = stored.removedCredentials;
+      const known = knownCredentials(kept);
+      // Empty as stored: dismissed. Nothing documented in it: as if absent.
+      if (known.length > 0 || (Array.isArray(kept) && kept.length === 0)) removedCredentials = known;
       const raised = [releasedNotice, removedCredentials];
       setState({ user: stored.user, tokens: stored.tokens });
       if (releasedNotice !== raised[0] || removedCredentials !== raised[1]) persist();
