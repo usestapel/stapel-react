@@ -115,6 +115,13 @@ export interface ListingHeroGalleryProps {
   /** The page's own gutter between the hero and the filmstrip — the pane
    * reads the responsive token and hands the value down. */
   readonly gap: string;
+  /**
+   * Cap the hero at a share of the screen ({@link DETAIL_HERO_MAX}, or the
+   * host's `--stapel-listing-detail-hero-max`), cropping the photograph to the
+   * box. The pane asks for it in its one-column layout, where the title and the
+   * price are under the photograph. Default `false`: the whole 4:3 box.
+   */
+  readonly fitScreen?: boolean;
 }
 
 /**
@@ -168,6 +175,7 @@ export function ListingHeroGallery(props: ListingHeroGalleryProps): ReactElement
         type="button"
         ref={hero}
         className={LISTINGS_HERO_CLASS}
+        {...(props.fitScreen === true ? { "data-fit": "screen" } : {})}
         aria-label={t(LISTINGS_I18N_KEYS.detailGalleryOpen)}
         aria-haspopup="dialog"
         data-testid="listings-detail-hero"
@@ -252,7 +260,7 @@ interface ListingLightboxProps {
  * The set at full size — see the file header for the three things this adds to
  * `<SkinDialog>` and why each one was needed.
  *
- * The photograph is drawn `object-fit: contain` and not `cover`: a lightbox
+ * The photograph is drawn `fit="contain"` and not `cover`: a lightbox
  * exists to show the WHOLE picture, and a crop at this size is the defect a
  * person opened it to get away from.
  */
@@ -397,8 +405,8 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
               ? { imageRef: images[index] }
               : { imageRef: undefined })}
             alt={props.alt(index)}
+            fit="contain"
             style={{
-              objectFit: "contain",
               maxHeight: LIGHTBOX_MAX_HEIGHT,
               borderRadius: radii.md,
             }}

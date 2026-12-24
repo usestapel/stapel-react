@@ -270,6 +270,20 @@ writes `display` inline: it is on `LISTINGS_GALLERY_CLASS` with a
 that wants a third shape at its own breakpoints writes a selector rather than
 an `!important` over a pair's geometry.
 
+**In one column the title and the price are on the first screen.** The `"hero"`
+photo is capped at 45% of the screen's height and never under 15rem, and is
+cropped to that box; the lightbox behind it shows it whole. The box is reserved
+before the photo loads. In `layout="split"` the title and the price are beside
+the photo and it keeps its 4:3 box. The price is the largest text under the
+photo in both layouts, whatever `headingLevel` says. Set any of these on `:root`
+or on any element around the pane:
+
+| Custom property | Default |
+|---|---|
+| `--stapel-listing-detail-hero-max` | `max(15rem, 45svh)`; `none` gives the one-column photo its whole 4:3 box |
+| `--stapel-listing-detail-price-size` | `clamp(28px, 22px + 1.5vw, 34px)` |
+| `--stapel-listing-detail-title-size` | `24px` |
+
 **Confirmations are said twice.** "Link copied" stands inside the open menu AND
 goes out as a two-second toast; the heart's fill is the state and
 "Added to favourites" is the acknowledgement. The toast seam is antd's own —

@@ -253,11 +253,10 @@ function toolbarTopLength(top: number | string | undefined): string {
  * ran off the right edge of the screen mid-word, with nothing on screen to say
  * there was anything to the right of it.
  *
- * So the row wraps, and the height stays a constant anyway, because the
- * arriving count is not what breaks the line: the leading half has a ZERO
- * basis ({@link TOOLBAR_LEAD}), so the only item whose own width can push the
- * line over is the controls group — which is on the glass from the first
- * frame and does not change when the answer comes back.
+ * So the row wraps, and the height is a constant anyway: the leading half
+ * holds the width of an ordinary count from the first frame
+ * ({@link TOOLBAR_LEAD}), so the line is broken, or not, before the number
+ * arrives.
  *
  * `overflow-x: auto` stays as the last resort under a group too wide to wrap
  * (one enormous select on a 320px phone), where the alternative is still a
@@ -353,19 +352,30 @@ const TOOLBAR_END: CSSProperties = {
  *
  * A leading box that is always there, and grows, is what fixes it: the
  * trailing group's x is then `row right − its own width` in every frame,
- * whatever the count says or whether it says anything. `min-inline-size: 0`
- * lets a long count shrink into the space that is left rather than push the
- * controls, which the row's own `overflow-x` then scrolls.
+ * whatever the count says or whether it says anything.
+ *
+ * THE COUNT IS NEVER CUT. The basis is the count's own width, so a wrapping
+ * row gives the controls the next line when the two do not fit on one. And the
+ * number landing does not break the line, because {@link CountSlot} holds the
+ * room of an ordinary count before it is known.
  */
 const TOOLBAR_LEAD: CSSProperties = {
-  // A ZERO basis, not `auto`: on a wrapping row the browser breaks the line by
-  // each item's OWN width, so an `auto` basis would let a long count push the
-  // controls onto a second line the moment the answer landed — the height
-  // change `nowrap` used to exist to prevent. With `0` the leading half asks
-  // for nothing and grows into what is left, so the line breaks only when the
-  // controls themselves do not fit.
-  flex: "1 1 0",
+  flex: "1 1 auto",
   minInlineSize: 0,
+  // One cell for the count and the width it is held by.
+  display: "grid",
+  gridTemplateColumns: "minmax(0, max-content)",
+};
+
+/** The count {@link CountSlot} holds room for: five digits and a plus. */
+const COUNT_SIZER = 10_000;
+
+const COUNT_SIZER_STYLE: CSSProperties = {
+  gridArea: "1 / 1",
+  visibility: "hidden",
+  overflow: "hidden",
+  whiteSpace: "nowrap",
+  pointerEvents: "none",
 };
 
 /**
@@ -379,10 +389,9 @@ const TOOLBAR_LEAD: CSSProperties = {
  * host's own node decide HOW it gives it back — an ellipsis, a shorter label —
  * instead of being cut by the row's edge.
  *
- * It deliberately does NOT take the elastic basis {@link TOOLBAR_LEAD} has.
- * That half is the count's reservation and its zero basis is load-bearing
- * (D466); a second elastic item beside it would split the slack between them
- * and the controls would travel again the moment a number arrived.
+ * It deliberately does NOT grow, as {@link TOOLBAR_LEAD} does: that half is
+ * the count's reservation (D466), and a second elastic item beside it would
+ * split the slack between them.
  */
 const TOOLBAR_HOST_LEAD: CSSProperties = {
   flex: "0 1 auto",
@@ -923,17 +932,42 @@ function Count(props: { bag: SearchResultsBag }): ReactElement | null {
       type="secondary"
       data-testid="search-count"
       data-count-kind={page.countKind}
-      // ONE LINE, ALWAYS. The count sits in the elastic half of the toolbar,
-      // so it is handed whatever width the controls left — which at 768 was
-      // narrower than one word of it, and the sentence printed one GLYPH per
-      // line. It is a short phrase, not prose: it holds its line and ends in an
-      // ellipsis if the line is shorter than it is.
-      style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+      // No clip and no ellipsis: a number with its end missing is a wrong
+      // number. A count wider than the whole column folds between its words.
+      style={{ gridArea: "1 / 1" }}
     >
       {page.countKind === "at_least"
         ? tPlural(SEARCH_I18N_KEYS.resultsCountAtLeast, { count: page.count })
         : tPlural(SEARCH_I18N_KEYS.resultsCountExact, { count: page.count })}
     </Typography.Text>
+  );
+}
+
+/**
+ * The toolbar's count, in a cell already as wide as an ordinary one.
+ *
+ * The room is held while the answer is on its way and kept under the count, so
+ * the row breaks its line at the same width before and after the number lands.
+ * Only a count longer than {@link COUNT_SIZER}'s can move the break. A page
+ * whose total the server cannot say holds nothing.
+ */
+function CountSlot(props: { bag: SearchResultsBag }): ReactElement {
+  const tPlural = useTPlural();
+  const { page, state } = props.bag;
+  const counted = page !== null && page.countKind !== "unknown" && page.count !== null;
+  return (
+    <>
+      {state.status === "loading" || counted ? (
+        <Typography.Text
+          aria-hidden="true"
+          data-testid="search-count-sizer"
+          style={COUNT_SIZER_STYLE}
+        >
+          {tPlural(SEARCH_I18N_KEYS.resultsCountAtLeast, { count: COUNT_SIZER })}
+        </Typography.Text>
+      ) : null}
+      <Count bag={props.bag} />
+    </>
   );
 }
 
@@ -1179,9 +1213,8 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                 >
                   {/* The surface's own item, at the head of the row. Ahead of
                       the count's half rather than inside it: that half is a
-                      reservation with a zero basis, and a host node sharing it
-                      would be sharing the slack the reservation exists to
-                      absorb. See `TOOLBAR_HOST_LEAD`. */}
+                      reservation, and a host node sharing it would be sharing
+                      the slack the reservation exists to absorb. See `TOOLBAR_HOST_LEAD`. */}
                   {props.toolbarLead !== undefined && (
                     <div style={TOOLBAR_HOST_LEAD} data-testid="search-toolbar-lead">
                       {props.toolbarLead}
@@ -1192,7 +1225,7 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                       controls against the trailing edge in the frame before
                       the number arrives, so nothing travels when it does. */}
                   <div style={TOOLBAR_LEAD} data-testid="search-results-toolbar-lead">
-                    <Count bag={bag} />
+                    <CountSlot bag={bag} />
                   </div>
                   {/* `wrap`: when the group itself is wider than the line it
                       was given, its own controls fold onto another one rather

@@ -99,6 +99,7 @@ export type { GalleryPosition, ListingGalleryLayout } from "./detailGallery.js";
 // the hero measures against the same numbers instead of guessing them back
 // out of a screenshot.
 export {
+  DETAIL_HERO_MAX,
   DETAIL_THUMB_SIZE,
   LIGHTBOX_MAX_HEIGHT,
   LISTINGS_FILMSTRIP_CLASS,
@@ -112,11 +113,14 @@ export type { ListingHeroGalleryProps } from "./ListingHeroGallery.js";
 // The listing page's block rhythm: the reset that keeps a child's own margin
 // out of the column's gap, and the section rule's own token spacing.
 export {
+  DETAIL_PRICE_CLASS,
   DETAIL_RHYTHM_CLASS,
   DETAIL_RHYTHM_STYLE_HREF,
   DETAIL_RULE_CLASS,
   DETAIL_RULE_SPACE,
+  DETAIL_TITLE_CLASS,
   DETAIL_TITLE_RESET,
+  DETAIL_TYPE_DEFAULTS,
   detailRhythmCss,
 } from "./detailRhythm.js";
 // The condensed top bar the pane draws for `actionsPlacement="condensed-top"`

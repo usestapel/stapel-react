@@ -57,6 +57,23 @@ export const DETAIL_RHYTHM_CLASS = "stapel-listings-detail-column";
 /** The class the pane's horizontal rule carries. */
 export const DETAIL_RULE_CLASS = "stapel-listings-detail-rule";
 
+/** The classes the page's title and its price carry. */
+export const DETAIL_TITLE_CLASS = "stapel-listings-detail-title";
+export const DETAIL_PRICE_CLASS = "stapel-listings-detail-price";
+
+/**
+ * The page's two type sizes, with the value used when a host sets none.
+ *
+ * Each is read as `var(--stapel-listing-detail-<name>, <default>)` and declared
+ * nowhere, so setting one on any ancestor is enough. They do not depend on
+ * `headingLevel` or `layout`: the level is the document's outline, and the
+ * price leads the title in both layouts. 28px on a phone, 34px from 800px.
+ */
+export const DETAIL_TYPE_DEFAULTS = {
+  "price-size": "clamp(28px, 22px + 1.5vw, 34px)",
+  "title-size": "24px",
+} as const;
+
 /** The `href` the hoisted rhythm sheet is deduplicated by. */
 export const DETAIL_RHYTHM_STYLE_HREF = "stapel-listings-detail-rhythm";
 
@@ -95,7 +112,12 @@ export const DETAIL_TITLE_RESET: CSSProperties = {
   marginBlockEnd: 0,
 };
 
-/** The rhythm's two rules. */
+/** One of {@link DETAIL_TYPE_DEFAULTS} as a declaration. */
+function detailSize(name: keyof typeof DETAIL_TYPE_DEFAULTS): string {
+  return `font-size:var(--stapel-listing-detail-${name},${DETAIL_TYPE_DEFAULTS[name]})`;
+}
+
+/** The rhythm's two rules, and the title's and the price's type. */
 export function detailRhythmCss(): string {
   const column = `.${DETAIL_RHYTHM_CLASS}`;
   return [
@@ -103,5 +125,9 @@ export function detailRhythmCss(): string {
     `${column}>*{margin-block:0}`,
     // …except the section rule, which is a break and not a block.
     `${column}>.${DETAIL_RULE_CLASS}{margin-block:${String(DETAIL_RULE_SPACE)}px}`,
+    // Doubled: antd's own heading rule is a class and an element.
+    `.${DETAIL_TITLE_CLASS}.${DETAIL_TITLE_CLASS}{${detailSize("title-size")};line-height:1.3}`,
+    `.${DETAIL_PRICE_CLASS}.${DETAIL_PRICE_CLASS}{${detailSize("price-size")};line-height:1.25;` +
+      `font-variant-numeric:tabular-nums}`,
   ].join("");
 }

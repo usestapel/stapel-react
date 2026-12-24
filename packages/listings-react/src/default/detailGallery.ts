@@ -125,6 +125,19 @@ export const LISTINGS_GALLERY_FRAME_CLASS = "stapel-listings-detail-gallery-fram
 /** The class on the button holding the large photograph. */
 export const LISTINGS_HERO_CLASS = "stapel-listings-detail-hero";
 
+/**
+ * The tallest the hero gets in the one-column page, where the title and the
+ * price stand under it: 45% of the screen, and never under 15rem.
+ *
+ * A cap on the 4:3 box and not a height, so a box that is already shorter (a
+ * phone) keeps its shape. `svh` because it does not move with a mobile
+ * browser's own bars; a browser without it draws the whole 4:3 box.
+ *
+ * Read as `var(--stapel-listing-detail-hero-max, <this>)`. The floor is part of
+ * the default, so a host's value is taken as written, `none` included.
+ */
+export const DETAIL_HERO_MAX = "max(15rem, 45svh)";
+
 /** The class on the row of thumbnails under the hero. */
 export const LISTINGS_FILMSTRIP_CLASS = "stapel-listings-detail-filmstrip";
 
@@ -155,8 +168,11 @@ export const DETAIL_THUMB_SIZE = "5rem";
  * `dvh` and not `vh`, for the reason the sheet's own maximum gives: on mobile
  * Safari `vh` is the tallest the viewport ever gets, so a picture sized
  * against it hides its own controls under the browser chrome.
+ *
+ * The second arm is what the dialog's body can show without scrolling: the
+ * skin's modal leaves 220px around the body and pads its foot by 24.
  */
-export const LIGHTBOX_MAX_HEIGHT = "78dvh";
+export const LIGHTBOX_MAX_HEIGHT = "min(78dvh, 100dvh - 244px)";
 
 /**
  * How much of the strip's width ONE photograph takes.
@@ -365,6 +381,9 @@ export function detailGalleryCss(): string {
   cursor: zoom-in;
   border-radius: ${String(radii.md)}px;
   overflow: hidden;
+}
+.${LISTINGS_HERO_CLASS}[data-fit="screen"] > * {
+  max-block-size: var(--stapel-listing-detail-hero-max, ${DETAIL_HERO_MAX});
 }
 .${LISTINGS_FILMSTRIP_CLASS} {
   display: flex;

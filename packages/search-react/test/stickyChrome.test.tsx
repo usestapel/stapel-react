@@ -342,10 +342,9 @@ describe("the pinned row cannot change height when the count lands", () => {
    * of the feed down under the reader's eye.
    *
    * `nowrap` used to be how that was held — at the price of a sort select that
-   * left a 360px screen mid-word. The row wraps now, and the height is still a
-   * constant for the reason below: the LEAD asks for zero width, so the
-   * arriving count cannot break the line. Only the controls group can, and it
-   * is on the glass from the first frame.
+   * left a 360px screen mid-word. The row wraps, and the height is a constant
+   * for the reason below: the LEAD holds an ordinary count's width from the
+   * first frame, so the arriving count does not break the line.
    */
   function controlsRow(): HTMLElement {
     // One answer in BOTH shapes since D452: the row that pins is the controls'
@@ -379,23 +378,20 @@ describe("the pinned row cannot change height when the count lands", () => {
     expect(without.minInlineSize).toBe(withCount.minInlineSize);
   });
 
-  it("holds the height with a ZERO-basis lead, which is what a wrap costs", async () => {
+  it("never cuts the count: the lead is as wide as what is in it", async () => {
     await mount(RAIL_WIDTH, {}, 25);
-    // The leading half is what the count lands in. A wrapping row breaks its
-    // line by each item's OWN width, so an `auto` basis here would put the
-    // controls on a second line the moment a number arrived — the height
-    // change the old `nowrap` existed to prevent. `0` asks for nothing.
+    // A wrapping row breaks its line by each item's OWN width, so an `auto`
+    // basis is what sends the controls to the next line instead of taking the
+    // room out of the count.
     const lead = getComputedStyle(screen.getByTestId("search-results-toolbar-lead"));
     expect(lead.flexGrow).toBe("1");
     expect(lead.flexShrink).toBe("1");
-    expect(lead.flexBasis).toBe("0px");
+    expect(lead.flexBasis).toBe("auto");
     expect(lead.minInlineSize).toBe("0");
-    // And the count itself is one line: in a narrow lead it ends in an
-    // ellipsis, never in one glyph per line (measured at 768).
+    // And the count itself has nothing that could clip it.
     const count = getComputedStyle(screen.getByTestId("search-count"));
-    expect(count.whiteSpace).toBe("nowrap");
-    expect(count.textOverflow).toBe("ellipsis");
-    expect(count.overflow).toBe("hidden");
+    expect(count.textOverflow).not.toBe("ellipsis");
+    expect(count.overflow).not.toBe("hidden");
   });
 
   it("gives the controls the trailing edge, on whichever line they land", async () => {

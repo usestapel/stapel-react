@@ -65,6 +65,9 @@ export interface ListingPhotoProps {
   readonly imageRef: string | undefined;
   /** Alt text — required, and the caller has the context to write it. */
   readonly alt: string;
+  /** `"cover"` (default) crops the photo to the box; `"contain"` shows it
+   * whole. */
+  readonly fit?: "cover" | "contain";
   readonly style?: CSSProperties;
 }
 
@@ -154,10 +157,10 @@ export function ListingPhoto(props: ListingPhotoProps): ReactElement {
       meta={meta}
       alt={props.alt}
       data-testid="listings-photo"
+      fit={props.fit ?? "cover"}
       style={{
         width: "100%",
         aspectRatio: LISTING_PHOTO_RATIO,
-        objectFit: "cover",
         borderRadius: radii.md,
         ...props.style,
       }}

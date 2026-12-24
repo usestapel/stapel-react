@@ -153,9 +153,11 @@ import {
 import type { ListingGalleryLayout } from "./detailGallery.js";
 import { useMovableCluster } from "./movableCluster.js";
 import {
+  DETAIL_PRICE_CLASS,
   DETAIL_RHYTHM_CLASS,
   DETAIL_RHYTHM_STYLE_HREF,
   DETAIL_RULE_CLASS,
+  DETAIL_TITLE_CLASS,
   DETAIL_TITLE_RESET,
   detailRhythmCss,
 } from "./detailRhythm.js";
@@ -1325,6 +1327,9 @@ export function ListingDetailPane(props: ListingDetailPaneProps): ReactElement {
                 images={bag.images}
                 title={listing.title ?? String(listing.id)}
                 gap={DETAIL_GALLERY_GUTTER}
+                // One column puts the title and the price under the photo; the
+                // split has both beside or above it.
+                fitScreen={!split}
                 {...(placement === "gallery" ? { overlay: homeActions } : {})}
               />
             ) : !strip ? (
@@ -1359,6 +1364,7 @@ export function ListingDetailPane(props: ListingDetailPaneProps): ReactElement {
                   <Typography.Title
                     level={props.headingLevel ?? 3}
                     ref={titleRef}
+                    className={DETAIL_TITLE_CLASS}
                     data-testid="listings-detail-title"
                     /* …and the same reset the price carries: the heading's own
                        margin is a second opinion about the column's gap. */
@@ -1419,14 +1425,12 @@ export function ListingDetailPane(props: ListingDetailPaneProps): ReactElement {
               </>
             );
 
-            /* In the split the price leads the buy column at level 2 — the
-               measured page had it at 22px UNDER the title, smaller than the
-               thing it prices, which is backwards on the one line a buyer
-               came to read. In the column it stays the level-4 line it has
-               always been. */
+            /* The level is the outline's; the size is the class's and is the
+               same rule in both layouts. See `DETAIL_TYPE_DEFAULTS`. */
             const price = (
               <Typography.Title
                 level={split ? 2 : 4}
+                className={DETAIL_PRICE_CLASS}
                 data-testid="listings-detail-price"
                 /* The column's declared gap, and nothing else, between the
                    price and the button under it — antd's heading margin

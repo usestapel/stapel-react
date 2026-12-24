@@ -139,7 +139,11 @@ describe("D466 — the toolbar control does not travel when the count lands", ()
     const before = toolbarChildren();
     expect(before).toHaveLength(2);
     expect(before[0]?.dataset["testid"]).toBe("search-results-toolbar-lead");
-    expect(before[0]?.textContent).toBe("");
+    // Only the room the number will take, which nobody sees or hears.
+    const sizer = screen.getByTestId("search-count-sizer");
+    expect(before[0]?.textContent).toBe(sizer.textContent);
+    expect(sizer.style.visibility).toBe("hidden");
+    expect(sizer.getAttribute("aria-hidden")).toBe("true");
     expect(before[1]?.contains(screen.getByTestId("sort"))).toBe(true);
 
     // FRAME TWO — the answer lands and the number appears INSIDE the leading
@@ -158,6 +162,44 @@ describe("D466 — the toolbar control does not travel when the count lands", ()
     expect(after[1]).toBe(before[1]);
   });
 
+  it("holds an ordinary count's room before the answer and under it", async () => {
+    setViewport(DESKTOP_WIDTH);
+    render(
+      <TestHarness
+        server={mockServer({ "/query": { body: searchResponse({ count: 25 }) } })}
+      >
+        <SearchResultsPane toolbar={<button data-testid="sort">sort</button>} />
+      </TestHarness>
+    );
+    // The row breaks its line by this width, so it must be the same width in
+    // both frames.
+    const waiting = screen.getByTestId("search-count-sizer").textContent;
+    expect(waiting).toBe("10000+ results");
+    await waitFor(() => {
+      expect(screen.getByTestId("search-count").textContent).toBe("25 results");
+    });
+    const sizer = screen.getByTestId("search-count-sizer");
+    expect(sizer.textContent).toBe(waiting);
+    // One cell, so the number stands in the room and not after it.
+    expect(sizer.style.gridArea).toBe(screen.getByTestId("search-count").style.gridArea);
+  });
+
+  it("holds no room for a total the server cannot say", async () => {
+    setViewport(DESKTOP_WIDTH);
+    render(
+      <TestHarness
+        server={mockServer({ "/query": { body: searchResponse({ count: null }) } })}
+      >
+        <SearchResultsPane toolbar={<button data-testid="sort">sort</button>} />
+      </TestHarness>
+    );
+    expect(screen.getByTestId("search-count-sizer")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByTestId("search-count-sizer")).toBeNull();
+    });
+    expect(screen.queryByTestId("search-count")).toBeNull();
+  });
+
   it("lets only the count's half absorb the width", async () => {
     setViewport(DESKTOP_WIDTH);
     render(
@@ -172,12 +214,9 @@ describe("D466 — the toolbar control does not travel when the count lands", ()
     });
 
     const [lead, end] = toolbarChildren();
-    // The leading box grows into whatever is left, from a ZERO basis: the row
-    // wraps now, and a wrapping row breaks its line by each item's OWN width,
-    // so a basis of `auto` here would move the controls to a second line the
-    // moment a number arrived — the same travel this suite exists for, in the
-    // other axis.
-    expect(lead?.style.flex).toBe("1 1 0px");
+    // The leading box grows into whatever is left, from the count's own width:
+    // the controls take the next line rather than the count's last letters.
+    expect(lead?.style.flex).toBe("1 1 auto");
     expect(lead?.style.minInlineSize).toBe("0");
     // The trailing group keeps its measure (it never GROWS) and takes the
     // trailing edge of whichever line it lands on.
