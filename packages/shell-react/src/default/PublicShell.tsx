@@ -167,12 +167,15 @@ export const PUBLIC_HEADER_CLASS = "stapel-public-shell-header";
  * {@link PublicShellProps.scrolledChipRow}.
  *
  * Everything about that row that cannot be written inline is written against
- * this class: the collapse (a grid row that goes from `0fr` to `1fr`, which is
- * the one way to transition to a height nobody has measured), the transition
- * itself, the media query that keeps it to coarse pointers, and the pin under
- * the header wherever {@link HEADER_HEIGHT_VAR} is declared.
+ * this class: the overlay (the row takes no room in the page), the fade, and
+ * the media query that keeps it to coarse pointers. The pin under the header,
+ * wherever {@link HEADER_HEIGHT_VAR} is declared, is its anchor's.
  */
 export const PUBLIC_CHIPS_CLASS = "stapel-public-shell-chips";
+
+/** The zero-height box the chip row hangs from: the pin and the layer are
+ * its, the paint is the row's. */
+const PUBLIC_CHIPS_ANCHOR_CLASS = "stapel-public-shell-chips-anchor";
 
 /** The `href` the hoisted shell sheet is deduplicated by (React 19) at the
  * DEFAULT edge. See {@link publicShellStyleHref}. */
@@ -304,31 +307,31 @@ export function publicShellCss(chromeFrom: number = DEFAULT_CHROME_FROM): string
   const shell = `.${PUBLIC_SHELL_CLASS}`;
   const header = `.${PUBLIC_HEADER_CLASS}[data-sticky="true"]`;
   const chips = `.${PUBLIC_CHIPS_CLASS}`;
+  const anchor = `.${PUBLIC_CHIPS_ANCHOR_CLASS}`;
   return [
     `${shell}:where([data-phone-chrome="dock"]){${HEADER_HEIGHT_VAR}:${String(HEADER_HEIGHT_PHONE)}px}`,
     `@media (min-width:${String(chromeFrom)}px){` +
       `${shell}{${HEADER_HEIGHT_VAR}:${String(HEADER_HEIGHT_DESKTOP)}px}}`,
     // ── The scrolled chip row ────────────────────────────────────────────────
     //
-    // A GRID ROW, not a height. The row holds a host's chips and nobody knows
-    // how tall they are — `max-height: 999px` is the trick that makes a
-    // collapse take 400ms of nothing first — so the collapse is
-    // `grid-template-rows: 0fr -> 1fr`, which animates to the content's OWN
-    // height with no number in it. The child needs `min-block-size: 0` or the
-    // grid refuses to shrink it below its content.
+    // THE ROW LIES OVER THE PAGE AND TAKES NO ROOM IN IT. A row that opens in
+    // flow pushes the content down while the reader is scrolling it, and one
+    // that arrives with a fetch or leaves with a route moves it again. So the
+    // box in flow is an anchor with no height, and the row is absolute inside
+    // it, at the host's own height, with only opacity and visibility to
+    // change. The anchor is what pins: a `fixed` row would leave the shell's
+    // own box wherever the shell does not start at the window's corner.
     //
     // Hidden means HIDDEN. `visibility` (transitioned as a discrete property,
-    // so it flips at the end of the collapse and at the start of the reveal)
-    // is what keeps a collapsed row out of the tab order and off a screen
-    // reader — a `0fr` row with `overflow: hidden` is still focusable content
-    // at zero height, which is how a keyboard walk ends up inside a strip
-    // nobody can see.
-    `${chips}{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;` +
-      `transition:grid-template-rows 160ms ease-out,opacity 160ms ease-out,` +
-      `visibility 160ms}`,
-    `${chips}>*{min-block-size:0;overflow:hidden}`,
-    `${chips}[data-scrolled="true"]{grid-template-rows:1fr;opacity:1;` +
-      `visibility:visible}`,
+    // so it flips at the end of the fade out and at the start of the reveal)
+    // is what keeps a hidden row out of the tab order, off a screen reader,
+    // and out of the way of a press on the content under it.
+    `${anchor}{position:relative;flex:none;block-size:0}`,
+    `${chips}{position:absolute;inset-block-start:0;inset-inline:0;` +
+      `opacity:0;visibility:hidden;` +
+      `transition:opacity 160ms ease-out,visibility 160ms}`,
+    `${chips}>*{overflow:hidden}`,
+    `${chips}[data-scrolled="true"]{opacity:1;visibility:visible}`,
     // COARSE POINTERS ONLY, and the rule is a media query rather than a
     // render: the row exists because a thumb has no browse bar to go back to,
     // and a desktop already carries the categories in one. A width test would
@@ -340,10 +343,10 @@ export function publicShellCss(chromeFrom: number = DEFAULT_CHROME_FROM): string
     // property is undeclared (a phone in `"drawer"`, whose header wraps to a
     // second line and is `height: auto`) the row scrolls with the page rather
     // than pinning at an offset nobody computed.
-    `${shell}:where([data-phone-chrome="dock"]) ${chips}[data-sticky="true"]` +
+    `${shell}:where([data-phone-chrome="dock"]) ${anchor}[data-sticky="true"]` +
       `{position:sticky;inset-block-start:var(${HEADER_HEIGHT_VAR})}`,
     `@media (min-width:${String(chromeFrom)}px){` +
-      `${shell} ${chips}[data-sticky="true"]` +
+      `${shell} ${anchor}[data-sticky="true"]` +
       `{position:sticky;inset-block-start:var(${HEADER_HEIGHT_VAR})}}`,
     `@media (prefers-reduced-motion:reduce){${chips}{transition:none}}`,
     `${header}{transition:box-shadow 120ms ease-out}`,
@@ -793,11 +796,14 @@ export interface PublicShellProps extends SignInCtaProp {
    * shell's own sheet rather than a width test, because the device this is for
    * is "a thumb", and a 1280px tablet is one.
    *
-   * It collapses rather than unmounting — a grid row from `0fr` to the
-   * content's own height, 160ms, none at all under
-   * `prefers-reduced-motion: reduce` — and a collapsed strip is
-   * `visibility: hidden`, so it is out of the tab order and off a screen
-   * reader instead of being focusable content at zero height.
+   * ── It never moves the page ───────────────────────────────────────────────
+   *
+   * The strip lies OVER the content and takes no room in the flow, so the
+   * page stands where it would without one: when the strip appears and hides,
+   * when the slot is filled late, and when a route has none. It fades in
+   * 160ms, not at all under `prefers-reduced-motion: reduce`, and a hidden
+   * strip is `visibility: hidden`: out of the tab order and off a screen
+   * reader.
    */
   readonly scrolledChipRow?: ReactNode;
   /**
@@ -1444,29 +1450,35 @@ function PublicChrome(props: PublicShellProps): ReactElement {
       {/* THE SCROLLED CHIP ROW — below the header and never inside it, so the
           published header height stays the height of the header (two pairs pin
           against that number). Everything about how it appears is in the sheet
-          — see `publicShellCss` and `scrolledChipRow`: the collapse, the
-          coarse-pointer rule, and the pin under the header wherever the height
+          — see `publicShellCss` and `scrolledChipRow`: the overlay, the fade,
+          the coarse-pointer rule, and the pin under the header wherever the height
           is a number. Here there are only the two facts: whether the page has
           moved, and whether the header above it is pinned at all — an unpinned
           header has nothing for this row to pin under. */}
       {chipRow !== undefined && (
         <div
-          className={PUBLIC_CHIPS_CLASS}
-          data-testid="public-shell-chip-row"
-          data-scrolled={scrolled ? "true" : "false"}
+          className={PUBLIC_CHIPS_ANCHOR_CLASS}
+          data-testid="public-shell-chip-anchor"
           data-sticky={stickyHeader ? "true" : "false"}
-          style={{
-            background: token.colorBgContainer,
-            borderBottom: `1px solid ${token.colorSplit}`,
-            // Under the header, over the page that slides beneath it. The
-            // header keeps `zIndexPopupBase` and is earlier in the DOM, so one
-            // step down is what keeps the two in the order they are drawn in
-            // while still clearing the content that comes after.
-            zIndex: token.zIndexPopupBase - 1,
-          }}
+          // Under the header, over the page that slides beneath it. The
+          // header keeps `zIndexPopupBase` and is earlier in the DOM, so one
+          // step down is what keeps the two in the order they are drawn in
+          // while still clearing the content that comes after.
+          style={{ zIndex: token.zIndexPopupBase - 1 }}
         >
-          <div style={{ padding: `${String(spacing[2])}px ${PAGE_GUTTER_CSS}` }}>
-            {chipRow}
+          <div
+            className={PUBLIC_CHIPS_CLASS}
+            data-testid="public-shell-chip-row"
+            data-scrolled={scrolled ? "true" : "false"}
+            data-sticky={stickyHeader ? "true" : "false"}
+            style={{
+              background: token.colorBgContainer,
+              borderBottom: `1px solid ${token.colorSplit}`,
+            }}
+          >
+            <div style={{ padding: `${String(spacing[2])}px ${PAGE_GUTTER_CSS}` }}>
+              {chipRow}
+            </div>
           </div>
         </div>
       )}

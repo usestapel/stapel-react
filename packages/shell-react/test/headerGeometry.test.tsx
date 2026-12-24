@@ -747,8 +747,8 @@ describe("D458 — the sticky header's seam", () => {
  * chips are in it is the host's. Those two facts are what is asserted here,
  * plus the three properties that keep the row from being a liability: it never
  * enters the header (two pairs pin against the header's published height), it
- * is hidden from the keyboard while collapsed, and it is drawn for coarse
- * pointers only.
+ * takes no room in the page and is hidden from the keyboard while shut, and it
+ * is drawn for coarse pointers only.
  */
 describe("scrolledChipRow", () => {
   const chips = <span data-testid="host-chips">Cars · Phones · Flats</span>;
@@ -784,11 +784,11 @@ describe("scrolledChipRow", () => {
     expect(sentinel.dataset["scrollOff"]).toBe("40");
   });
 
-  it("starts collapsed, and says so where the sheet can see it", () => {
+  it("starts hidden, and says so where the sheet can see it", () => {
     setViewportWidth(PHONE);
     render(wrap({ scrolledChipRow: chips }));
     const row = screen.getByTestId("public-shell-chip-row");
-    // Rendered — it collapses rather than unmounting, so the reveal has
+    // Rendered — it fades rather than unmounting, so the reveal has
     // something to transition — and marked as not-yet-scrolled.
     expect(row.dataset["scrolled"]).toBe("false");
     expect(row.classList.contains(PUBLIC_CHIPS_CLASS)).toBe(true);
@@ -820,19 +820,24 @@ describe("scrolledChipRow", () => {
     expect(screen.getByTestId("public-shell-chip-row").dataset["sticky"]).toBe("false");
   });
 
-  it("collapses to a grid row and hides itself from the keyboard while it is shut", () => {
-    const css = publicShellCss();
+  it("takes no room in the page and hides itself from the keyboard while it is shut", () => {
+    setViewportWidth(PHONE);
+    render(wrap({ scrolledChipRow: chips }));
     const row = `.${PUBLIC_CHIPS_CLASS}`;
-    // `0fr -> 1fr` is the collapse that animates to the content's OWN height:
-    // nobody knows how tall a host's chips are, and `max-height: 999px` spends
-    // most of the transition doing nothing visible.
-    expect(css).toContain(`${row}{display:grid;grid-template-rows:0fr;`);
-    expect(css).toContain(`${row}[data-scrolled="true"]{grid-template-rows:1fr;`);
-    // A `0fr` row with `overflow: hidden` is still focusable content at zero
-    // height — which is how a keyboard walk ends up inside a strip nobody can
-    // see. `visibility` is what actually takes it out.
-    expect(css).toContain("visibility:hidden");
-    expect(css).toContain("visibility:visible");
+    const anchor = `.${PUBLIC_CHIPS_CLASS}-anchor`;
+    expect(screen.getByTestId("public-shell-chip-row").parentElement?.matches(anchor)).toBe(true);
+    const css = publicShellCss();
+    // The box in flow has no height, and the row is out of flow inside it:
+    // whatever the row does, the content under it stays where it is.
+    expect(css).toContain(`${anchor}{position:relative;flex:none;block-size:0}`);
+    expect(css).toContain(`${row}{position:absolute;inset-block-start:0;inset-inline:0;`);
+    // Nothing that has a size is animated.
+    expect(css).toContain("transition:opacity 160ms ease-out,visibility 160ms}");
+    expect(css).not.toContain("grid-template-rows");
+    // A transparent row is still focusable and still takes a press.
+    // `visibility` is what takes it out.
+    expect(css).toContain(`opacity:0;visibility:hidden;`);
+    expect(css).toContain(`${row}[data-scrolled="true"]{opacity:1;visibility:visible}`);
     expect(css).toContain(
       `@media (prefers-reduced-motion:reduce){${row}{transition:none}}`
     );
@@ -850,7 +855,7 @@ describe("scrolledChipRow", () => {
 
   it("pins at the published header height, wherever that number exists", () => {
     const css = publicShellCss();
-    const row = `.${PUBLIC_CHIPS_CLASS}[data-sticky="true"]`;
+    const row = `.${PUBLIC_CHIPS_CLASS}-anchor[data-sticky="true"]`;
     // The same two rungs that DECLARE the height, in the same order — the
     // WIDE one last, so a width above the edge wins over the dock rung exactly
     // the way the height itself does (D449).

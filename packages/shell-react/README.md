@@ -372,6 +372,12 @@ silently never fires. (The one `scroll` listener this package does register is
 `scrollRestoration`'s, below, and it answers a different kind of question — an
 offset, which no observer reports.)
 
+**`scrolledChipRow`** is a strip of the host's own chips that appears under the
+header off the same fact, on coarse pointers only. It lies over the page and
+takes no room in it: the content stands where it would with no strip at all,
+whether the strip appears, hides, is filled late, or is absent on a route. There
+is nothing for a host to reserve.
+
 ### `scrollRestoration` — where a route lands (both shells, ON by default)
 
 ```tsx
@@ -399,6 +405,12 @@ component resets on every PUSH unless each individual `<Link>` and `navigate()`
 passes `preventScrollReset`, so one forgotten call site throws a filtering
 reader back to the top of the results. Here the rule is read off the address,
 and there is nothing per call site to forget.
+
+A page that comes back shorter than its offset (a feed that fetches comes back
+as a skeleton) is put as far down as it goes and follows its own growth for up
+to 5 seconds. A wheel, a touch, or any other move of the page ends the wait, and
+the page is left where the reader put it. Offsets live in memory, so a reload
+starts at the top.
 
 `scrollRestoration={false}` hands the viewport back whole, including
 `history.scrollRestoration` — which the shell otherwise takes for as long as it

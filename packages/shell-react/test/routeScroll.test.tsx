@@ -23,17 +23,18 @@
  * the viewport is FAKED — one writable offset, `scrollTo` writes it and fires
  * a `scroll` event exactly as a browser does, and `scrollDown` is a reader's
  * flick. Every claim below is then about the offset this hook leaves behind,
- * which is the whole of what it decides. What jsdom cannot answer — whether
- * the document is tall enough to hold that offset — is not a claim this
- * module makes either.
+ * which is the whole of what it decides. The document's height is faked the same
+ * way for the cases about a page that is still growing, and `scrollTo` clamps
+ * to it.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Link, MemoryRouter, Outlet, Route, Routes, useNavigate } from "react-router";
+import { Link, MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
+import { useLayoutEffect } from "react";
 import type { ReactElement } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
 import { PublicShell } from "../src/default/PublicShell.js";
-import { useRouteScrollReset } from "../src/headless/routeScroll.js";
+import { RESTORE_WAIT_MS, useRouteScrollReset } from "../src/headless/routeScroll.js";
 import { registerShellI18n } from "../src/i18n/keys.js";
 
 /** The faked viewport: the offset, and every move written to it. */
@@ -41,6 +42,8 @@ interface Viewport {
   readonly moves: readonly number[];
   offset: () => number;
   scrollDown: (to: number) => void;
+  /** Moved, with the `scroll` event still to come. */
+  jump: (to: number) => void;
 }
 
 let viewport: Viewport;
@@ -63,6 +66,9 @@ beforeEach(() => {
     scrollDown: (to: number) => {
       y = to;
       window.dispatchEvent(new Event("scroll"));
+    },
+    jump: (to: number) => {
+      y = to;
     },
   };
 });
@@ -87,6 +93,7 @@ function Feed(): ReactElement {
       <Link to="/?sort=new">sort</Link>
       <Link to="/#terms">anchor</Link>
       <button onClick={() => navigate("/l/7", { replace: true })}>replace</button>
+      <button onClick={() => navigate("/?page=1", { replace: true })}>canonical</button>
       <div id="terms">terms</div>
     </div>
   );
@@ -179,6 +186,155 @@ describe("useRouteScrollReset", () => {
     viewport.scrollDown(2500);
     fireEvent.click(screen.getByText("card"));
     expect(viewport.offset()).toBe(2500);
+  });
+});
+
+describe("the offset a page is left at", () => {
+  it("is read before a scroll event has reported it", () => {
+    render(app(<Chrome />));
+    viewport.jump(2500);
+    fireEvent.click(screen.getByText("card"));
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(2500);
+  });
+
+  it("is not the clamp of the page that follows it", () => {
+    /** The browser clamping the offset to a shorter page, right after the
+     * commit and before any passive effect. */
+    function Clamp(): null {
+      const { pathname } = useLocation();
+      useLayoutEffect(() => {
+        if (pathname === "/l/7") viewport.scrollDown(40);
+      }, [pathname]);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Chrome />}>
+            <Route path="/" element={<Feed />} />
+            <Route path="/l/:id" element={<Listing />} />
+          </Route>
+        </Routes>
+        <Clamp />
+      </MemoryRouter>
+    );
+    viewport.scrollDown(2500);
+    fireEvent.click(screen.getByText("card"));
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(2500);
+  });
+});
+
+describe("a page that is not tall enough yet", () => {
+  const SCREEN = window.innerHeight;
+  let height = 0;
+
+  /** Left at 2500, and back on a page that can only scroll to 300. */
+  function returnToSkeleton(): ReturnType<typeof render> {
+    const view = render(app(<Chrome />));
+    viewport.scrollDown(2500);
+    fireEvent.click(screen.getByText("card"));
+    height = SCREEN + 300;
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(300);
+    return view;
+  }
+
+  function grow(to: number): void {
+    height = SCREEN + to;
+    vi.advanceTimersByTime(50);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    height = SCREEN + 6000;
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      get: () => height,
+    });
+    const free = window.scrollTo as (x: number, top: number) => void;
+    window.scrollTo = ((x: number, top: number): void => {
+      free(x, Math.min(top, height - SCREEN));
+    }) as typeof window.scrollTo;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document.documentElement, "scrollHeight");
+  });
+
+  it("follows the growth until the offset fits, then lets go", () => {
+    returnToSkeleton();
+    grow(1200);
+    expect(viewport.offset()).toBe(1200);
+    grow(6000);
+    expect(viewport.offset()).toBe(2500);
+    const moves = viewport.moves.length;
+    grow(9000);
+    expect(viewport.moves).toHaveLength(moves);
+  });
+
+  it.each(["wheel", "touchmove"])("stops at the reader's %s", (type) => {
+    returnToSkeleton();
+    window.dispatchEvent(new Event(type));
+    grow(6000);
+    expect(viewport.offset()).toBe(300);
+  });
+
+  it("stops when the page is moved without a wheel or a touch", () => {
+    returnToSkeleton();
+    viewport.scrollDown(120);
+    vi.advanceTimersByTime(50);
+    grow(6000);
+    expect(viewport.offset()).toBe(120);
+  });
+
+  it("gives up when the time runs out", () => {
+    returnToSkeleton();
+    vi.advanceTimersByTime(RESTORE_WAIT_MS + 100);
+    grow(6000);
+    expect(viewport.offset()).toBe(300);
+  });
+
+  it("keeps the offset of a page left again before it grew", () => {
+    returnToSkeleton();
+    fireEvent.click(screen.getByText("card"));
+    expect(viewport.offset()).toBe(0);
+    grow(6000);
+    expect(viewport.offset()).toBe(0);
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(2500);
+  });
+
+  it("carries on through a REPLACE of its own address", () => {
+    returnToSkeleton();
+    fireEvent.click(screen.getByText("canonical"));
+    grow(6000);
+    expect(viewport.offset()).toBe(2500);
+  });
+
+  it("does not follow a redirect to another page", () => {
+    returnToSkeleton();
+    fireEvent.click(screen.getByText("replace"));
+    grow(6000);
+    expect(viewport.offset()).toBe(300);
+  });
+
+  it("leaves no listener and no frame behind", () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const view = returnToSkeleton();
+    view.unmount();
+    const kinds = (calls: readonly (readonly unknown[])[]): unknown[] =>
+      calls.map(([type]) => type).filter((type) => type === "wheel" || type === "touchmove");
+    expect(kinds(add.mock.calls)).toEqual(["wheel", "touchmove"]);
+    expect(kinds(remove.mock.calls)).toEqual(["wheel", "touchmove"]);
+    add.mockRestore();
+    remove.mockRestore();
+    const moves = viewport.moves.length;
+    grow(6000);
+    expect(viewport.moves).toHaveLength(moves);
   });
 });
 

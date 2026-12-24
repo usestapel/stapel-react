@@ -43,21 +43,39 @@
  * about them: a chrome that grew an inner scroller would have to move this
  * hook onto that element in the same change.
  *
- * ── Why a `scroll` listener here, of all places ───────────────────────────
+ * ── When the outgoing offset is read ──────────────────────────────────────
  *
- * The offset a POP has to restore is the offset the OUTGOING page had at the
- * moment the navigation started, and by the time any effect of ours runs
- * React has already committed the incoming page's DOM — a shorter document,
- * against which the browser clamps `scrollY` before we can read it. So the
- * number has to have been taken earlier. The listener is `passive` and its
- * whole body is one assignment to a ref: no state, no render, no layout read
- * beyond the one the browser has already done to fire the event. Elsewhere in
- * this package a scroll listener is refused in favour of an
+ * The offset a POP has to restore is the offset the OUTGOING page had while
+ * its own DOM was standing. Once React has committed the incoming page the
+ * document may be shorter, and the browser clamps `scrollY` to it and reports
+ * the clamp as a `scroll` event of its own. Two readings cover the time
+ * before that, and the later one is banked:
+ *
+ *  - the RENDER that carries the new location, which runs over the old DOM.
+ *    It is the only one that sees a programmatic scroll whose event has not
+ *    been dispatched yet.
+ *  - the `scroll` listener, for a reader who scrolls on while a transition is
+ *    still preparing the next page.
+ *
+ * Banking happens in a LAYOUT effect: it runs inside the commit, before the
+ * clamp's event can be dispatched. A passive effect may run a frame later,
+ * and would bank the clamp.
+ *
+ * The listener is `passive` and stores one number: no state, no render.
+ * Elsewhere in this package a scroll listener is refused in favour of an
  * `IntersectionObserver` (`PublicShell`'s header flag) because the question
  * there is a THRESHOLD, which an observer answers off the main thread. There
  * is no observer that reports an offset.
+ *
+ * ── Restoring a page that is not tall enough yet ──────────────────────────
+ *
+ * A feed that fetches comes back as a skeleton, and a skeleton cannot hold
+ * the offset. The page is then put as far down as it goes, and put again each
+ * time its height changes, until it holds the offset, {@link RESTORE_WAIT_MS}
+ * run out, or somebody else moves it: the reader or the page's own code. After
+ * any of these it is left where it is.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router";
 
 /**
@@ -67,6 +85,78 @@ import { useLocation, useNavigationType } from "react-router";
  * the entry a reader is least likely to reach with Back.
  */
 const OFFSETS_KEPT = 64;
+
+/** How long a restored page may take to grow tall enough for its offset. */
+export const RESTORE_WAIT_MS = 5000;
+
+/**
+ * Input that means the reader has taken the page over, even where a short page
+ * cannot move under it. A key or a dragged scrollbar shows as a move instead,
+ * and a press is not a scroll: it may be a link out of the page.
+ */
+const TAKEOVER = ["wheel", "touchmove"] as const;
+
+/** An offset, and when it was read. */
+interface Reading {
+  readonly y: number;
+  readonly at: number;
+}
+
+/** A restoration that is waiting for its page to grow. */
+interface Pending {
+  readonly top: number;
+  readonly stop: () => void;
+}
+
+function readOffset(): Reading {
+  return typeof window === "undefined"
+    ? { y: 0, at: 0 }
+    : { y: window.scrollY, at: performance.now() };
+}
+
+/**
+ * Put the page at `top`, waiting for it to grow if it is too short.
+ *
+ * Returns the wait, or `null` when the page holds the offset at once. `done`
+ * runs when the wait ends on its own.
+ */
+function restore(top: number, done: () => void): Pending | null {
+  const height = (): number => document.documentElement.scrollHeight;
+  let tall = 0;
+  let placed = 0;
+  const place = (): boolean => {
+    window.scrollTo(0, top);
+    tall = height();
+    placed = window.scrollY;
+    // The second half is a host's `scroll-behavior: smooth`, which is still on
+    // its way to an offset the page can hold.
+    return placed >= top - 1 || tall - window.innerHeight >= top - 1;
+  };
+  if (place()) return null;
+
+  const until = performance.now() + RESTORE_WAIT_MS;
+  let frame = 0;
+  const stop = (): void => {
+    cancelAnimationFrame(frame);
+    for (const type of TAKEOVER) window.removeEventListener(type, end, true);
+  };
+  function end(): void {
+    stop();
+    done();
+  }
+  const check = (): void => {
+    const grown = height() !== tall;
+    // Moved at an unchanged height: not a clamp, so somebody else's scroll.
+    const moved = !grown && Math.abs(window.scrollY - placed) > 1;
+    if (moved || performance.now() > until || (grown && place())) end();
+    else frame = requestAnimationFrame(check);
+  };
+  frame = requestAnimationFrame(check);
+  for (const type of TAKEOVER) {
+    window.addEventListener(type, end, { capture: true, passive: true });
+  }
+  return { top, stop };
+}
 
 /** Bank one entry's offset, dropping the oldest once the cap is reached. */
 function bank(offsets: Map<string, number>, key: string, value: number): void {
@@ -116,13 +206,18 @@ export function useRouteScrollReset(enabled: boolean): void {
   const location = useLocation();
   const navigationType = useNavigationType();
 
-  /** The live offset of the entry on screen. A ref: writing it costs no
+  /** The offset the page on screen has while this location is still being
+   * rendered: the OUTGOING page's, read before React touches its DOM. */
+  const leaving = useMemo(readOffset, [location]);
+  /** The last offset a `scroll` event reported. A ref: writing it costs no
    * render, which is what makes a per-frame listener affordable. */
-  const offset = useRef(0);
+  const scrolled = useRef<Reading>({ y: 0, at: 0 });
   /** Offset per history entry, keyed by `location.key`. */
   const offsets = useRef<Map<string, number>>(new Map());
   /** The entry this hook last saw, or `null` before the first one. */
   const seen = useRef<{ key: string; pathname: string } | null>(null);
+  /** The restoration still waiting for its page, if there is one. */
+  const pending = useRef<Pending | null>(null);
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return undefined;
@@ -131,58 +226,57 @@ export function useRouteScrollReset(enabled: boolean): void {
     // lands on the wrong offset and then fights the right one.
     window.history.scrollRestoration = "manual";
     const record = (): void => {
-      offset.current = window.scrollY;
+      scrolled.current = readOffset();
     };
     window.addEventListener("scroll", record, { passive: true });
     return () => {
       window.removeEventListener("scroll", record);
       window.history.scrollRestoration = "auto";
+      pending.current?.stop();
+      pending.current = null;
     };
   }, [enabled]);
 
-  useEffect(() => {
-    if (!enabled || typeof window === "undefined") return;
+  useLayoutEffect(() => {
+    if (!enabled) return;
     const previous = seen.current;
     seen.current = { key: location.key, pathname: location.pathname };
 
-    // The first location is the one the browser itself placed — a deep link
-    // opened at the top, a reload the browser restored. Nothing to correct.
-    if (previous === null) {
-      offset.current = window.scrollY;
-      return;
-    }
+    // The first location is where the document was loaded. Nothing to correct.
+    if (previous === null) return;
     // The same entry twice: a re-render, or an effect re-run under
     // StrictMode. Not a navigation, and banking here would overwrite the
     // outgoing offset with the incoming one.
     if (previous.key === location.key) return;
 
-    bank(offsets.current, previous.key, offset.current);
-
-    const settle = (top: number): void => {
-      window.scrollTo(0, top);
-      offset.current = top;
-    };
+    // A page left while it was still being restored keeps the offset it was
+    // being restored to: its reader has not moved it.
+    const last = scrolled.current;
+    bank(
+      offsets.current,
+      previous.key,
+      pending.current?.top ?? (last.at > leaving.at ? last.y : leaving.y)
+    );
+    const replaced = navigationType === "REPLACE";
+    const samePage = location.pathname === previous.pathname;
+    // A page that corrects its own address is the page being restored.
+    if (!(replaced && samePage)) {
+      pending.current?.stop();
+      pending.current = null;
+    }
+    // An address corrected under a standing screen: nothing moves.
+    if (replaced) return;
 
     if (navigationType === "POP") {
-      // An entry with no banked offset is one from before a reload: the top
-      // is the honest answer, and it is what the browser would have done.
-      settle(offsets.current.get(location.key) ?? 0);
+      // An entry with no banked offset is one from before a reload: the top.
+      pending.current = restore(offsets.current.get(location.key) ?? 0, () => {
+        pending.current = null;
+      });
       return;
     }
-    if (navigationType === "REPLACE") {
-      offset.current = window.scrollY;
-      return;
-    }
-    // PUSH.
-    if (toHash(location.hash)) {
-      offset.current = window.scrollY;
-      return;
-    }
-    // A chip, a tab, `?step=` — the same page under a different query.
-    if (location.pathname === previous.pathname) {
-      offset.current = window.scrollY;
-      return;
-    }
-    settle(0);
-  }, [enabled, location, navigationType]);
+    // PUSH. A hash target wins, and the same page under a different query (a
+    // chip, a tab, `?step=`) does not move.
+    if (toHash(location.hash) || samePage) return;
+    window.scrollTo(0, 0);
+  }, [enabled, location, navigationType, leaving]);
 }
