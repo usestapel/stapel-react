@@ -833,14 +833,17 @@ indent:
 
 ## The trail on a narrow window, and the catalogue's type
 
-Below 768px `<CategoryBreadcrumbsBar>` is one line that scrolls sideways, opens
-at the current category and gives each crumb link a 44px tap target. A vertical
-swipe that starts on it scrolls the page.
+Below 768px `<CategoryBreadcrumbsBar>` is one line that scrolls sideways and
+opens at the current category; the crumbs before it are a swipe away, under a
+faded edge. The bar is one text line tall. Each crumb link is a 44px tap target
+that overhangs the bar: below it by no more than the gap, the rest above, where
+it takes taps over the bottom of whatever is there (12px with the defaults and a
+24px line). A vertical swipe that starts on the trail scrolls the page.
 
 | Property | Default | What |
 |---|---|---|
 | `--stapel-categories-crumbs-tap` | `44px` | a crumb link's height |
-| `--stapel-categories-crumbs-row` | `32px` | the bar's height in the layout |
+| `--stapel-categories-crumbs-row` | `1lh` | the bar's height in the layout |
 | `--stapel-categories-crumbs-gap` | `8px` | space under it (a block rhythm's gap applies instead) |
 | `--stapel-categories-crumbs-fade` | `24px` | the faded edge over hidden crumbs; `0px` turns it off |
 | `--stapel-categories-title-size`, `-title-line` | `28px`, `1.3` | the catalogue page's title |

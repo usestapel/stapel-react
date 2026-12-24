@@ -18,11 +18,14 @@ const rows = [1, 2, 3, 4, 5].map((id) =>
     `A rather long category name ${String(id)}`,
     id === 1 ? null : id - 1,
     Array.from({ length: id - 1 }, (_, i) => i + 1).join(","),
-    id < 5 ? String(id + 1) : "",
+    id < 5 ? `${String(id + 1)},${String(id + 10)}` : "",
     { translatable: false }
   )
 );
+/** `?hold` never answers, so the page stays on the loading arm. */
+const hold = new URLSearchParams(location.search).has("hold");
 const fetchImpl = ((input: RequestInfo | URL) => {
+  if (hold) return new Promise<Response>(() => undefined);
   const one = /\/categories\/(\d+)\/$/.exec(
     new URL(String(input instanceof Request ? input.url : input)).pathname
   );

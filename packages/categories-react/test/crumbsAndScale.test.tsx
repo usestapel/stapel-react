@@ -57,7 +57,7 @@ describe("<CategoryBreadcrumbsBar> as one line", () => {
 
   it("opens scrolled to its end", async () => {
     const nav = await trail();
-    expect(nav.scrollLeft).toBe(900);
+    expect(nav.querySelector("ol")?.scrollLeft).toBe(900);
   });
 
   it("scrolls a focused crumb into view", async () => {
@@ -67,11 +67,29 @@ describe("<CategoryBreadcrumbsBar> as one line", () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   });
 
+  it("holds one line in the trail's own type while it loads", () => {
+    const never = () => new Promise<Response>(() => undefined);
+    render(
+      <TestProviders server={{ ...mockServer(SERVER), fetch: never as typeof fetch }}>
+        <CategoryBreadcrumbsBar categoryId={USLUGI_CURRENT.id} />
+      </TestProviders>
+    );
+    const hold = screen.getByTestId("categories-breadcrumbs-loading").closest<HTMLElement>(
+      ".stapel-categories-crumbs-hold"
+    );
+    expect(hold?.style.fontSize).not.toBe("");
+    expect(hold?.style.lineHeight).not.toBe("");
+  });
+
   it("states its narrow rules through custom properties", async () => {
     await trail();
     const css = sheets();
     expect(css).toContain("@media (max-width:767px)");
     expect(css).toContain("overscroll-behavior-x:contain");
+    // The row is one text line unless a host says otherwise, and the fade has
+    // an opaque stop without the token sheet.
+    expect(css).toContain("var(--stapel-categories-crumbs-row,1lh)");
+    expect(css).toContain("var(--stapel-text,CanvasText)");
     for (const name of ["tap", "row", "gap", "fade"]) {
       expect(css).toContain(`var(--stapel-categories-crumbs-${name},`);
     }

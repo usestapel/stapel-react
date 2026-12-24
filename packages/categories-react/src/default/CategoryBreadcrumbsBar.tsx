@@ -10,7 +10,7 @@
  * never called it would show `category.electronics` at a visitor.
  */
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { Breadcrumb, Skeleton, Typography } from "antd";
+import { Breadcrumb, Skeleton, theme, Typography } from "antd";
 import { useT } from "@stapel/core";
 import { renderCategoryLabel } from "../catalog/labels.js";
 import { CategoryBreadcrumbs } from "../headless/CategoryBreadcrumbs.js";
@@ -71,6 +71,26 @@ export interface CategoryBreadcrumbsBarProps
  * See the block comment on the `<SkinTheme>` below.
  */
 const BARE_TRAIL_STYLE: CSSProperties = { color: "var(--stapel-text)" };
+
+/**
+ * The loading arm. It takes the trail's type, so that its one line is as tall
+ * as the trail's and the trail lands without a shift.
+ */
+function CrumbsHold(): ReactElement {
+  const { token } = theme.useToken();
+  return (
+    <div
+      className={CRUMBS_HOLD_CLASS}
+      style={{ fontSize: token.fontSize, lineHeight: token.lineHeight }}
+    >
+      <Skeleton.Input
+        active
+        size="small"
+        data-testid="categories-breadcrumbs-loading"
+      />
+    </div>
+  );
+}
 
 export function CategoryBreadcrumbsBar(
   props: CategoryBreadcrumbsBarProps
@@ -145,14 +165,7 @@ export function CategoryBreadcrumbsBar(
             testId="categories-breadcrumbs"
             onRetry={bag.refetch}
             loading={
-              // Holds the row's height, so the trail lands without a shift.
-              <div className={CRUMBS_HOLD_CLASS}>
-                <Skeleton.Input
-                  active
-                  size="small"
-                  data-testid="categories-breadcrumbs-loading"
-                />
-              </div>
+              <CrumbsHold />
             }
             failed={(error) =>
               quiet ? null : (

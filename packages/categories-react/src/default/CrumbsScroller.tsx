@@ -17,22 +17,23 @@ export function CrumbsScroller(props: {
   useLayoutEffect(() => {
     const box = ref.current;
     const nav = box?.querySelector("nav");
-    const list = nav?.firstElementChild;
+    const list = nav?.querySelector("ol");
     if (!box || !nav || !list) return;
+    const items = [...list.children];
     const mark = (): void => {
-      const outer = nav.getBoundingClientRect();
-      const inner = list.getBoundingClientRect();
-      box.toggleAttribute("data-fade-left", inner.left < outer.left - 1);
-      box.toggleAttribute("data-fade-right", inner.right > outer.right + 1);
+      const outer = list.getBoundingClientRect();
+      const boxes = items.map((item) => item.getBoundingClientRect());
+      box.toggleAttribute("data-fade-left", boxes.some((b) => b.left < outer.left - 1));
+      box.toggleAttribute("data-fade-right", boxes.some((b) => b.right > outer.right + 1));
     };
     const pin = (): void => {
       // A right-to-left scroller counts from zero downwards.
-      const sign = getComputedStyle(nav).direction === "rtl" ? -1 : 1;
-      nav.scrollLeft = sign * nav.scrollWidth;
+      const sign = getComputedStyle(list).direction === "rtl" ? -1 : 1;
+      list.scrollLeft = sign * list.scrollWidth;
       mark();
     };
     pin();
-    nav.addEventListener("scroll", mark, { passive: true });
+    list.addEventListener("scroll", mark, { passive: true });
     // Fonts and the window change widths after the first paint. A reader who
     // is on a crumb keeps their place.
     const resized =
@@ -42,11 +43,10 @@ export function CrumbsScroller(props: {
             if (nav.contains(document.activeElement)) mark();
             else pin();
           });
-    resized?.observe(nav);
-    resized?.observe(list);
+    for (const observed of [list, ...items]) resized?.observe(observed);
     return () => {
       resized?.disconnect();
-      nav.removeEventListener("scroll", mark);
+      list.removeEventListener("scroll", mark);
     };
   }, [props.trail]);
 
