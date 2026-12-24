@@ -352,6 +352,35 @@ selector is (0,2,0) against the wide rule's (0,1,0), a media query adds no
 specificity, and a `"dock"` storefront read 56px under a 64px header at every
 width — everything pinned to the variable then sat 8px behind the header (D449).
 
+**A header with too much in it.** The row is measured, so what counts is whether
+the brand, the search field and the account area FIT, not how wide the window
+is. While they do, nothing here applies. When they do not, the brand stays whole
+and things give way in this order:
+
+1. The header carries `data-crowded="true"`. Put away what the account area can
+   spare; the shell measures again with your rule applied, and one row that then
+   fits stays one row:
+
+   ```css
+   [data-testid="public-shell-header"][data-crowded="true"] .my-header-links {
+     display: none;
+   }
+   ```
+
+   Hide only what has another door on the page: the shell cannot tell a link
+   from a control in a slot you fill.
+2. The search field takes a second line, and `--stapel-header-height` says 120px
+   (112px on a docked phone). A header whose height your own sheet sets keeps its
+   one row, with a narrower field.
+3. An account area wider than the window on its own scrolls inside itself.
+
+| Property | Default | What it sets |
+|---|---|---|
+| `--stapel-header-search-min` | `180px`, `120px` below `chromeFrom` | the width under which the search field stops giving way |
+| `--stapel-header-brand-max` | `240px`, at most half the window | the least a crowded row keeps of a longer brand, which ends in an ellipsis |
+
+Set them on the header or anywhere above it.
+
 **`headerScrollFlag`** puts `data-scrolled="true" | "false"` on the header once
 the page has moved, and nothing else — a hairline, a shadow or a blur is a
 brand decision, so the pair owns the fact and not the paint:

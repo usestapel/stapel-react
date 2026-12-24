@@ -69,9 +69,9 @@
       "limit": "4.85 KB"
     },
     {
-      "name": "default — the antd + react-router chrome must stay out of the main bundle. Measured 12.22 KB.",
+      "name": "default — the antd + react-router chrome must stay out of the main bundle. Measured 13.27 KB (the fit of the header row is 1 KB of it).",
       "path": "dist/default/index.js",
-      "limit": "12.42 KB"
+      "limit": "13.47 KB"
     },
     {
       "name": "theme — plain DOM + inline SVG chrome: the mode READER is @stapel/core/dom's (one implementation), no antd, no react-router, no CSS file",

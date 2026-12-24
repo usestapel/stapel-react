@@ -65,6 +65,7 @@ import { pageOrigin, safeReturnPath } from "@stapel/core/url";
 import type { ShellSlotId, SignInCta as SignInDoor, SignInCtaProp } from "@stapel/core";
 import { cssVar, spacing } from "@stapel/tokens-antd";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
+import { BRAND_CAP, PUBLIC_BRAND_CLASS, PUBLIC_SEARCH_CLASS, useHeaderFit } from "./headerFit.js";
 import { NavMenu } from "./navMenu.js";
 import type { SubmenuTrigger } from "./navMenu.js";
 import { NavDock, DOCK_CLEARANCE, dockRenders } from "./NavDock.js";
@@ -363,6 +364,9 @@ export function publicShellCss(chromeFrom: number = DEFAULT_CHROME_FROM): string
     `@media (min-width:${String(chromeFrom)}px){` +
       `${pinnedChips(shell)}}`,
     `@media (prefers-reduced-motion:reduce){${chips}{transition:none}}`,
+    // A brand held to its cap ends in its own ellipsis instead of running on
+    // under the box beside it.
+    `.${PUBLIC_HEADER_CLASS}[data-crowded="true"] .${PUBLIC_BRAND_CLASS}>*{min-inline-size:0}`,
     `${header}{transition:box-shadow 120ms ease-out}`,
     `${header}::before{content:"";position:absolute;inset-inline:0;` +
       `inset-block-start:-1px;block-size:1px;background:inherit;` +
@@ -1178,6 +1182,30 @@ function PublicChrome(props: PublicShellProps): ReactElement {
       />
     ) : null;
 
+  /*
+   * ── A row with more in it than it holds ───────────────────────────────────
+   *
+   * What gives way, in order: the header says `data-crowded="true"` and a
+   * host's sheet puts its secondary links away; a brand longer than its cap
+   * ends in an ellipsis; the search field takes a second line, as it does in
+   * the phone's sheet chrome; and an account area wider than the window on its
+   * own scrolls inside itself, from its trailing end. See `headerFit.ts`.
+   *
+   * The nav is not in this row: `<NavMenu/>` folds its own overflow.
+   */
+  const accountRef = useRef<HTMLDivElement | null>(null);
+  const fit = useHeaderFit(
+    accountRef,
+    PUBLIC_HEADER_CLASS,
+    wide,
+    [dockChrome, brandContent !== undefined, props.searchSlot !== undefined, hasBrowse].join()
+  );
+  const crowded = fit !== "row";
+  const searchBelow = fit.startsWith("below");
+  const accountScrolls = fit.endsWith("scroll");
+  const rowHeight = wide ? HEADER_HEIGHT_DESKTOP : HEADER_HEIGHT_PHONE;
+  const headerHeight = searchBelow ? rowHeight + HEADER_HEIGHT_PHONE : rowHeight;
+
   // The three header slots, built once and ARRANGED differently per arm. On
   // a phone the brand, the account control and a search field cannot share one
   // 390px line without each of them being unreadable, so the search takes a
@@ -1190,7 +1218,15 @@ function PublicChrome(props: PublicShellProps): ReactElement {
   const brandNode =
     brandContent !== undefined && !dockChrome ? (
       <div
-        style={{ display: "flex", alignItems: "center", minWidth: 0 }}
+        className={PUBLIC_BRAND_CLASS}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          minWidth: 0,
+          ...(crowded
+            ? { flex: `1 0 ${BRAND_CAP}`, maxInlineSize: "max-content" }
+            : { flex: wide ? "0 0 auto" : "0 1 auto" }),
+        }}
         data-testid="public-shell-brand"
       >
         {brandContent}
@@ -1258,13 +1294,16 @@ function PublicChrome(props: PublicShellProps): ReactElement {
   const searchNode =
     props.searchSlot !== undefined ? (
       <div
+        className={PUBLIC_SEARCH_CLASS}
         style={
-          wide || dockChrome
-            ? // Dominant: on a phone in dock mode the search field IS the
-              // header, and every other row it used to share space with has
-              // moved into the dock.
-              { flex: "1 1 auto", minWidth: 0 }
-            : { flex: "0 0 auto", width: "100%", minWidth: 0 }
+          searchBelow
+            ? { gridArea: "2 / 1 / auto / -1", minWidth: 0 }
+            : wide || dockChrome
+              ? // Dominant: on a phone in dock mode the search field IS the
+                // header, and every other row it used to share space with has
+                // moved into the dock.
+                { flex: "1 1 auto", minWidth: 0 }
+              : { flex: "0 0 auto", width: "100%", minWidth: 0 }
         }
         data-testid="public-shell-search"
       >
@@ -1281,6 +1320,7 @@ function PublicChrome(props: PublicShellProps): ReactElement {
   // fourth control three targets wide would push one of those off the row.
   const accountNode = (
     <div
+      ref={accountRef}
       style={{
         marginInlineStart:
           (wide || dockChrome) && props.searchSlot !== undefined ? 0 : "auto",
@@ -1288,6 +1328,11 @@ function PublicChrome(props: PublicShellProps): ReactElement {
         display: "flex",
         alignItems: "center",
         gap: spacing[3],
+        ...(searchBelow ? { gridColumn: 2, justifySelf: "end", maxInlineSize: "100%" } : {}),
+        // As tall as the row, so that scrolling clips no focus ring.
+        ...(accountScrolls
+          ? { flex: "0 1 auto", minWidth: 0, alignSelf: "stretch", overflowX: "auto" }
+          : {}),
       }}
       data-testid="public-shell-account"
     >
@@ -1361,6 +1406,8 @@ function PublicChrome(props: PublicShellProps): ReactElement {
         minHeight: "100vh",
         boxSizing: "border-box",
         ...(dockFloats ? { paddingBottom: DOCK_CLEARANCE } : {}),
+        // Two lines are a height the sheet's rungs do not know.
+        ...(searchBelow ? { [HEADER_HEIGHT_VAR]: `${String(headerHeight)}px` } : {}),
       }}
       data-testid="public-shell"
     >
@@ -1400,11 +1447,21 @@ function PublicChrome(props: PublicShellProps): ReactElement {
            than `"false"`: nothing may match on it by accident. */
         data-layer={props.headerLayer === true ? "true" : undefined}
         data-scrolled={flagAsked !== null ? (scrolled ? "true" : "false") : undefined}
+        /* A host's hook for putting its secondary links away. Absent while the
+           row fits. */
+        data-crowded={crowded ? "true" : undefined}
         style={{
-          display: "flex",
+          ...(searchBelow
+            ? {
+                display: "grid",
+                gridTemplateColumns: `fit-content(${BRAND_CAP}) minmax(0, 1fr)`,
+                gridTemplateRows: `minmax(0, 1fr) ${String(HEADER_HEIGHT_PHONE)}px`,
+              }
+            : { display: "flex" }),
           alignItems: wide || dockChrome ? "center" : "stretch",
           flexDirection: wide || dockChrome ? "row" : "column",
-          gap: wide ? spacing[4] : dockChrome ? spacing[3] : spacing[2],
+          columnGap: wide ? spacing[4] : spacing[3],
+          rowGap: wide || dockChrome ? 0 : spacing[2],
           // The side padding is the PAGE's, not the header's — see
           // `PAGE_GUTTER_CSS`. Only the block padding differs by chrome.
           padding: wide
@@ -1412,11 +1469,7 @@ function PublicChrome(props: PublicShellProps): ReactElement {
             : dockChrome
               ? `0 ${PAGE_GUTTER_CSS}`
               : `${String(spacing[2])}px ${PAGE_GUTTER_CSS}`,
-          height: wide
-            ? HEADER_HEIGHT_DESKTOP
-            : dockChrome
-              ? HEADER_HEIGHT_PHONE
-              : "auto",
+          height: wide || dockChrome ? headerHeight : "auto",
           lineHeight: 1,
           // Pinned on both sides by default, and wherever `headerSticky` says.
           // With the sheet gone the header is the only way back to search from

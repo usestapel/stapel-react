@@ -57,6 +57,7 @@ export function SiteBrand(props: SiteBrandProps): ReactElement | null {
         alignItems: "center",
         gap: spacing[2],
         minWidth: 0,
+        maxWidth: "100%",
         color: token.colorText,
       }}
     >
