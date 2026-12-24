@@ -533,7 +533,7 @@ const runtime = createAuthRuntime({
 });
 ```
 
-antd's cells are as wide as a digit and do less on retyping, pasting and input
+antd's cells are about as wide as a digit and do less on retyping, pasting and input
 methods. The names, the defaults and that list are in `MODULE.md`, "Restyling the
 code cells".
 

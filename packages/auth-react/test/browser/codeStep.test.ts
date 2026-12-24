@@ -214,14 +214,17 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     expect(await look(1)).toEqual(all.map(([, value]) => value));
   });
 
-  it("antd's own cells keep the width of a digit, and a typed code is sent once", async () => {
+  it("antd's own cells stay narrower than this skin's, and a typed code is sent once", async () => {
     await visit("?antd", async () => {
       const phone = page.getByRole("textbox").first();
       await phone.fill("9161234567");
       await phone.press("Enter");
     });
     const [width = "", height] = await look(1);
-    expect(parseFloat(width)).toBeLessThan(20);
+    // antd sizes a cell by `size="1"`, which Chrome turns into a width by the
+    // font's own metrics: under 20px with a Mac's system font, 32px on Linux.
+    // Stretched over the row they would be wider than this skin's 44px.
+    expect(parseFloat(width)).toBeLessThan(44);
     expect(height).toBe("44px");
     await page.keyboard.type("123456", { delay: 50 });
     await sentOnce("123456");

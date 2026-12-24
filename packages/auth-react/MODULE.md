@@ -616,7 +616,8 @@ The names below are public API, held by `test/codeCellsLook.test.tsx`.
 
 4. *antd's own field.* `createAuthRuntime({ codeCells: "antd" })` draws every code
    field of this skin with antd's `Input.OTP`, with its class names (`ant-otp`,
-   `ant-otp-input`) and its look: cells as wide as their digit, not a touch
+   `ant-otp-input`) and its look: cells about as wide as their digit
+   (the browser sizes them by the font: under 20px on a Mac, 32px on Linux), not a touch
    target. The names above do not apply. Digits only, in any script; the numeric
    keyboard, sending on the last digit and clearing after a refusal stay. Behaviour
    inside the row is antd's and differs between its versions (measured on 6.0.0,
