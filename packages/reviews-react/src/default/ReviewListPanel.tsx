@@ -36,6 +36,7 @@ import type { ReviewWindowBag } from "../headless/ReviewList.js";
 import { REVIEWS_I18N_KEYS } from "../i18n/keys.js";
 import { useReviewsRuntime } from "../model/context.js";
 import { useReviewDateFormat } from "../model/dates.js";
+import { STARS_CLASS, StarSheet } from "./starSheet.js";
 import { MoreButton, ScopeNotice, VisibilityTag } from "./listParts.js";
 import { ReviewResponseComposer } from "./ReviewResponseComposer.js";
 import type { ThemeModeProp } from "./types.js";
@@ -140,7 +141,8 @@ function ReviewRow(props: {
     <List.Item data-testid="reviews-row" data-review-id={review.id}>
       <Flex vertical gap={spacing[1]} style={{ width: "100%" }}>
         <Flex align="center" gap={spacing[2]} wrap>
-          <Rate disabled count={props.max} value={review.rating} />
+          <StarSheet />
+          <Rate className={STARS_CLASS} disabled count={props.max} value={review.rating} />
           {/* min-width 0 so a long author name can never split the badge
               beside it across a line (C-ROWOVERFLOW). */}
           <Typography.Text strong style={{ minWidth: 0 }}>

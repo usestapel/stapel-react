@@ -76,6 +76,7 @@ import {
   visuallyHidden,
 } from "@stapel/tokens-antd/skin";
 import { fontSize, spacing } from "@stapel/tokens";
+import { STARS_CLASS, StarSheet } from "./starSheet.js";
 import { pickRatingFit, ratingFitShape } from "./ratingFit.js";
 import { starBreakdown } from "../model/rating.js";
 import { ReviewAggregate } from "../headless/ReviewAggregate.js";
@@ -233,7 +234,9 @@ export function RatingBadge(props: RatingBadgeProps): ReactElement {
                         >
                           {shape.withScale ? score : scoreBare}
                         </Typography.Text>
+                        <StarSheet />
                         <Rate
+                          className={STARS_CLASS}
                           disabled
                           allowHalf
                           aria-hidden="true"

@@ -28,6 +28,7 @@ import type { ReviewTarget } from "../api/types.js";
 import { ReviewForm } from "../headless/ReviewForm.js";
 import type { ReviewFormBag } from "../headless/ReviewForm.js";
 import { REVIEWS_I18N_KEYS } from "../i18n/keys.js";
+import { STARS_CLASS, StarSheet } from "./starSheet.js";
 import { SignInLink } from "./SignInLink.js";
 import type { ThemeModeProp } from "./types.js";
 
@@ -111,7 +112,9 @@ function FormBody(props: {
           so the second row reads as a continuation of a scale rather than as
           two leftover stars. */}
       <div style={{ maxWidth: STAR_ROW_MEASURE }}>
+        <StarSheet />
         <Rate
+          className={STARS_CLASS}
           count={bag.bounds.max}
           value={bag.rating ?? 0}
           onChange={bag.setRating}

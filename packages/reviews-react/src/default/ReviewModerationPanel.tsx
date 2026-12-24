@@ -49,6 +49,7 @@ import { REVIEWS_I18N_KEYS } from "../i18n/keys.js";
 import { useReviewsRuntime } from "../model/context.js";
 import { useReviewDateFormat } from "../model/dates.js";
 import { reviewVisibility } from "../model/list.js";
+import { STARS_CLASS, StarSheet } from "./starSheet.js";
 import { MoreButton, ScopeNotice, VisibilityTag } from "./listParts.js";
 import type { ThemeModeProp } from "./types.js";
 
@@ -115,7 +116,8 @@ function ModerationRow(props: {
     >
       <Flex vertical gap={spacing[2]}>
         <Flex align="center" gap={spacing[2]} wrap>
-          <Rate disabled count={props.max} value={review.rating} />
+          <StarSheet />
+          <Rate className={STARS_CLASS} disabled count={props.max} value={review.rating} />
           <Typography.Text strong style={{ minWidth: 0 }}>
             {props.renderAuthor?.(review) ??
               t(REVIEWS_I18N_KEYS.authorFallback)}
