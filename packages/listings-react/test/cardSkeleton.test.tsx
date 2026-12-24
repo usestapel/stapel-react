@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { ListingBoardPane, ListingCardSkeleton } from "../src/default/index.js";
+import {
+  FavoritesPane,
+  ListingBoardPane,
+  ListingCardSkeleton,
+} from "../src/default/index.js";
 import { ListingGridSkeleton } from "../src/default/ListingCardSkeleton.js";
 import { TestProviders, mockServer } from "./harness.js";
 import { PAGE } from "./fixtures.js";
@@ -62,6 +66,39 @@ describe("the board while its first page loads", () => {
       expect(ghost.querySelector("a,button,[tabindex]")).toBeNull();
     }
     expect(screen.queryAllByRole("img")).toHaveLength(0);
+  });
+});
+
+describe("the board's page size", () => {
+  it("is how many cards it draws while it loads", () => {
+    render(
+      <TestProviders server={mockServer({ "/listings/": { body: PAGE } })}>
+        <ListingBoardPane limit={3} hrefFor={(id) => `/l/${String(id)}`} />
+      </TestProviders>
+    );
+    expect(screen.getAllByTestId("listings-card-skeleton")).toHaveLength(3);
+  });
+});
+
+describe("the favourites while they load", () => {
+  it("draws one row of card placeholders when it cannot know how many are coming", () => {
+    render(
+      <TestProviders server={mockServer({ "/favorites/": { body: PAGE } })}>
+        <FavoritesPane />
+      </TestProviders>
+    );
+    const loading = screen.getByTestId("listings-favorites-loading");
+    expect(loading.getAttribute("aria-busy")).toBe("true");
+    expect(loading.querySelectorAll('[data-testid="listings-card-skeleton"]')).toHaveLength(4);
+  });
+});
+
+describe("in forced colours", () => {
+  it("outlines the placeholders, which lose their fill", () => {
+    const { container } = render(<ListingCardSkeleton />);
+    expect(container.ownerDocument.head.textContent).toMatch(
+      /@media \(forced-colors:active\)\{[^}]*outline:1px solid CanvasText/
+    );
   });
 });
 

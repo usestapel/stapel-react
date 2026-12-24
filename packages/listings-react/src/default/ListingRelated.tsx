@@ -129,7 +129,9 @@ export interface ListingRelatedContext {
  */
 export function relatedStripCss(): string {
   return (
-    `.${RELATED_FRAME_CLASS}{position:relative;min-inline-size:0}` +
+    // Isolated: the arrows are layered over the rail's own cards and over
+    // nothing else on the host's page.
+    `.${RELATED_FRAME_CLASS}{position:relative;min-inline-size:0;isolation:isolate}` +
     `.${RELATED_STRIP_CLASS}{display:flex;overflow-x:auto;` +
       `gap:${String(RELATED_CARD_GAP)}px;scroll-snap-type:x proximity;` +
       `scroll-behavior:smooth}` +
@@ -147,6 +149,8 @@ export function relatedStripCss(): string {
       `border-radius:50%;border:none;cursor:pointer;z-index:1;` +
       `background:var(--listing-rail-arrow-bg);color:var(--listing-rail-arrow-fg);` +
       `box-shadow:var(--listing-rail-arrow-shadow)}` +
+    // The class's own `display` outranks the browser's rule for `hidden`.
+    `.${RELATED_ARROW_CLASS}[hidden]{display:none}` +
     `.${RELATED_ARROW_CLASS}[data-edge="back"]{inset-inline-start:0}` +
     `.${RELATED_ARROW_CLASS}[data-edge="forward"]{inset-inline-end:0}`
   );

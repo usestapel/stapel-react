@@ -468,7 +468,12 @@ export function cardTargetCss(): string {
       `.${CARD_TARGET_CLASS}:active{transform:none;opacity:0.9}}`,
     // The card asks about its OWN width, not the window's — see
     // `LISTING_CARD_ROW_MIN`.
-    `${q}{container-type:inline-size}`,
+    // The wrapper is also the card's own stacking context, so the heart and
+    // the photo counter are layered inside the card and nowhere else on the
+    // page, and a grid of one, so a host that sets the wrapper's height sets
+    // the card's.
+    `${q}{container-type:inline-size;isolation:isolate;` +
+      `display:grid;grid-template-columns:minmax(0,1fr)}`,
     `${frame}{display:flex;flex-direction:column;min-inline-size:0}`,
     // THE MEDIA WELL IS CLIPPED TO THE CARD'S OWN CORNER (D180).
     //
@@ -554,6 +559,7 @@ export function cardTargetCss(): string {
       `${tile} .${CARD_TITLE_CLASS}{font-size:${tileVar("title-size")};line-height:1.35}` +
       `${tile} .${CARD_SPEC_LINE_CLASS},${tile} .${LOCATION_CLAMP_CLASS}{font-size:${tileVar("meta-size")};line-height:1.4}` +
       `${tile} ${media}{border-radius:${tileVar("photo-radius")};` +
+      `--listing-photo-corner:${tileVar("photo-radius")};` +
       // Gives a listing with no photo, or one still loading, a shape. Faint,
       // because "No photo" is written on it.
       `background:${tint(4)};` +
@@ -573,6 +579,12 @@ export function cardTargetCss(): string {
     `@media (prefers-reduced-motion:reduce){.${hover},${tile} ${picture}{transition:none}` +
       `${tile} ${media}{--listing-photo-zoom:none}` +
       `${pop},.${CARD_SKELETON_CLASS}{animation:none}}`,
+    // Forced colours paint every fill as the page's ground; an outline drawn
+    // inwards keeps the placeholders visible without changing a box.
+    `@media (forced-colors:active){` +
+      `.${CARD_BONE_CLASS},.${CARD_SKELETON_CLASS} ${media}` +
+      `{outline:1px solid CanvasText;outline-offset:-1px}` +
+      `.${CARD_BONE_CLASS}{clip-path:none}}`,
     // Already seen. The photo and everything inside the card's anchor dim
     // together; the heart is outside the anchor and stays as it was — see
     // CARD_VIEWED_CLASS.

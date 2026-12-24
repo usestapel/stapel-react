@@ -128,7 +128,13 @@ export function ListingPhoto(props: ListingPhotoProps): ReactElement {
           aspectRatio: LISTING_PHOTO_RATIO,
           background: token.colorFillQuaternary,
           color: token.colorTextQuaternary,
-          borderRadius: radii.md,
+          // A surface that cuts its corners rounder says so, or the outline
+          // below is clipped at all four.
+          borderRadius: `var(--listing-photo-corner,${String(radii.md)}px)`,
+          // Forced colours drop the fill and repaint the outline, so the tile
+          // keeps an edge there; it takes no room.
+          outline: "1px solid transparent",
+          outlineOffset: -1,
           ...props.style,
         }}
       >

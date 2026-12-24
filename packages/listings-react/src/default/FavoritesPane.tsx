@@ -151,7 +151,10 @@ export function FavoritesPane(props: FavoritesPaneProps): ReactElement {
           <>
             {matchList(bag.rows, {
               loading: () => (
+                // Nothing says how many are saved until the list arrives,
+                // and two saved must not collapse a page of twenty: one row.
                 <ListingGridSkeleton
+                  count="row"
                   label={t(LISTINGS_I18N_KEYS.favoritesLoading)}
                   testId="listings-favorites-loading"
                 />

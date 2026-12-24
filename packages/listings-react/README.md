@@ -110,6 +110,14 @@ Set any of these on `:root` or on any element around the cards:
 | `--stapel-listing-card-photo-ratio` | `4 / 3`, and `1` under 240px |
 | `--stapel-listing-card-photo-zoom` | `1.04` under a hovering pointer; `1` turns it off |
 
+`--stapel-listing-card-photo-ratio` has to be a valid `aspect-ratio`: CSS has no
+fallback for a value that is set and invalid, and the photo is left with no
+height.
+
+The card, the similar-listings rail and the listing page's gallery are stacking
+contexts, so their hearts, counters and arrows never rise above the host's own
+bars.
+
 While a page loads, `<ListingBoardPane>` and `<FavoritesPane>` draw the same grid
 filled with `<ListingCardSkeleton>`s, which are the card's own boxes with nothing
 in them. A container that lays out its own grid can put them there itself.

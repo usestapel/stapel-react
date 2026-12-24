@@ -145,18 +145,17 @@ describe("the rule text — the row arm a browser applies", () => {
     // A media query would make the same card wrong in a grid on a wide
     // screen: a 300px column inside a 1440px viewport is not a row.
     expect(css).toContain(`@container (min-width:${String(LISTING_CARD_ROW_MIN)}px)`);
-    // A WIDTH media query is the defect — it asks the WINDOW. Both `@media`
-    // rules this sheet carries ask the PERSON and their device instead:
-    // whether they want motion, and whether their pointer can hover at all.
+    // A WIDTH media query is the defect — it asks the WINDOW. The `@media`
+    // rules this sheet carries ask the PERSON and their device instead.
     expect(css).not.toContain("@media (min-width");
     expect(css).not.toContain("@media (max-width");
-    // Three, and every one of them asks the person or their hardware:
-    // reduced motion (twice — the card's lift and the target's press) and
-    // whether the pointer can hover at all.
-    expect(css.match(/@media/g) ?? []).toHaveLength(3);
+    // Four, and every one of them asks the person or their hardware:
+    // reduced motion (twice — the card's lift and the target's press),
+    // whether the pointer can hover at all, and forced colours.
+    expect(css.match(/@media/g) ?? []).toHaveLength(4);
     expect(css).toContain("@media (prefers-reduced-motion:reduce)");
     expect(css).toContain("@media (hover:hover)");
-    expect(css).toContain(`.${CARD_QUERY_CLASS}{container-type:inline-size}`);
+    expect(css).toContain(`.${CARD_QUERY_CLASS}{container-type:inline-size;`);
   });
 
   it("answers a FINGER, which has no hover to give (Д176)", () => {

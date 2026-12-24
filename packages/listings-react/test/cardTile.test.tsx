@@ -136,7 +136,21 @@ describe("the tile's movement", () => {
   });
 });
 
+describe("the card inside its wrapper", () => {
+  it("fills whatever height the wrapper is given", () => {
+    expect(css).toMatch(
+      new RegExp(`\\.${CARD_QUERY_CLASS}\\{[^}]*display:grid;grid-template-columns:minmax\\(0,1fr\\)`)
+    );
+  });
+});
+
 describe("the heart on the tile", () => {
+  it("has a pop to play", () => {
+    const name = /\[data-pop\] svg\{animation:([\w-]+)/.exec(tile)?.[1] ?? "";
+    expect(name).not.toBe("");
+    expect(css).toMatch(new RegExp(`@keyframes ${name}\\{[^}]*transform:scale\\(`));
+  });
+
   it("pops when a press fills it, and not because the card was saved already", () => {
     render(providers(<ListingCard listing={CARD} href="/l/7" />));
     const heart = screen.getByTestId("listings-card-favorite");

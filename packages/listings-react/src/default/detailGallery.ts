@@ -427,6 +427,12 @@ export function detailGalleryCss(): string {
      page's. Without this a swipe on a touch screen scrolls instead. */
   touch-action: pan-y;
 }
+/* The counter and the overlaid actions are layered inside the gallery, never
+   against the host's page. */
+.${LISTINGS_GALLERY_CLASS},
+.${LISTINGS_GALLERY_FRAME_CLASS} {
+  isolation: isolate;
+}
 .${LISTINGS_GALLERY_FRAME_CLASS} {
   position: relative;
   min-inline-size: 0;
