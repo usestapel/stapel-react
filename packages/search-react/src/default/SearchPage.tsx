@@ -101,6 +101,7 @@ import type {
 import { SearchResultsPane } from "./SearchResultsPane.js";
 import type {
   ResultsColumns,
+  SearchCardSkeletonRenderer,
   SearchResultsWrapper,
   SearchToolbarPin,
 } from "./SearchResultsPane.js";
@@ -454,6 +455,9 @@ export interface SearchPageProps extends ThemeModeProp, ParseSearchStateOptions 
    * react-router one. */
   readonly adapter: SearchParamsAdapter;
   readonly renderCard?: SearchCardRenderer;
+  /** The placeholder for {@link renderCard}'s card while the results load. See
+   * {@link SearchResultsPaneProps.renderCardSkeleton}. */
+  readonly renderCardSkeleton?: SearchCardSkeletonRenderer;
   readonly categoryFeatures?: readonly FeatureDef[];
   /**
    * The schema is ON ITS WAY — the third state `categoryFeatures` does not
@@ -1045,6 +1049,7 @@ export interface SearchPageProps extends ThemeModeProp, ParseSearchStateOptions 
 
 interface SearchPageBodyProps {
   readonly renderCard?: SearchCardRenderer;
+  readonly renderCardSkeleton?: SearchCardSkeletonRenderer;
   readonly resultsColumns?: ResultsColumns;
   readonly resultsReserve?: number | string;
   readonly resultsHeadingVisible?: boolean;
@@ -1411,6 +1416,9 @@ function SearchPageBody(props: SearchPageBodyProps): ReactElement {
       {...(props.wrapResults !== undefined ? { wrapResults: props.wrapResults } : {})}
       {...(view.layout !== undefined ? { layout: view.layout } : {})}
       {...(props.renderCard !== undefined ? { renderCard: props.renderCard } : {})}
+      {...(props.renderCardSkeleton !== undefined
+        ? { renderCardSkeleton: props.renderCardSkeleton }
+        : {})}
       {...(props.resultsColumns !== undefined
         ? { columns: props.resultsColumns }
         : {})}
@@ -1646,6 +1654,8 @@ export function SearchPage(props: SearchPageProps): ReactElement {
   const {
     adapter,
     renderCard,
+    renderCardSkeleton,
+    renderEmptyExits,
     categoryFeatures,
     categoryFeaturesPending,
     locale,
@@ -1709,6 +1719,8 @@ export function SearchPage(props: SearchPageProps): ReactElement {
       <SearchStateProvider adapter={adapter} geoOffer={geoOffer} {...parseOptions}>
         <SearchPageBody
           {...(renderCard !== undefined ? { renderCard } : {})}
+          {...(renderCardSkeleton !== undefined ? { renderCardSkeleton } : {})}
+          {...(renderEmptyExits !== undefined ? { renderEmptyExits } : {})}
           {...(resultsColumns !== undefined ? { resultsColumns } : {})}
           {...(resultsReserve !== undefined ? { resultsReserve } : {})}
           {...(resultsHeadingVisible !== undefined ? { resultsHeadingVisible } : {})}

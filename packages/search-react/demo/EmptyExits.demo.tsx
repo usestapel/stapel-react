@@ -83,14 +83,14 @@ export default defineDemo({
   id: "search.empty-exits",
   title: "Empty-result exits",
   description:
-    "A search that found nothing, with a way out of every constraint that could have caused it — up a level of the category path, four times the radius, everywhere, drop one named filter, clear everything. Each button removes exactly one constraint and is offered only when that constraint is actually applied, so the row is never a wall of controls that change nothing. Sibling sections with counts are the exit a buyer most wants and the one this package must not build: walking the tree belongs to the categories pair, so it is a host slot rendered above the derived exits.",
+    "A search that found nothing, with a way out of every constraint that could have caused it — clear the filters, four times the radius, everywhere, up a level of the category path, the whole catalogue, drop one named filter. The first is the accent button and the gentlest; each is offered only when the constraint it loosens is actually applied, so the row is never a wall of controls that change nothing. Sibling sections with counts are the exit a buyer most wants and the one this package must not build: walking the tree belongs to the categories pair, so it is a host slot rendered above the derived exits.",
   component: EmptyExits,
   covers: ["parentCategory"],
   tokens: ["surface-raised"],
   variants: {
     "every constraint": {
       description:
-        "Narrowed to a third-level category, centred with a 25 km radius, one facet and one range applied — five separate exits plus 'clear everything', because which one is the culprit is not something this pair can rank.",
+        "Narrowed to a third-level category, centred with a 25 km radius, one facet and one range applied. 'Clear all filters' counts the two filters and leads; each filter can still be dropped on its own at the end.",
       viewport: "phone",
       step: "all-exits",
       render: () => <Exits search={NARROWED} />,

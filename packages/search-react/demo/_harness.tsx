@@ -65,6 +65,10 @@ export function demoResolveImage(ref: string): StapelImage | undefined {
 export const DEMO_BASE = "https://search.demo.stapel.dev/search/api/v1/";
 
 export type DemoResponse = unknown | readonly [number, unknown];
+
+/** A request that never answers: the frame a slow network holds on screen. */
+export const DEMO_PENDING = "demo-pending";
+
 export type DemoHandlers = Readonly<Record<string, DemoResponse>>;
 
 function statusAndBody(value: DemoResponse): [number, unknown] {
@@ -101,6 +105,7 @@ export function mockFetch(handlers: DemoHandlers): typeof globalThis.fetch {
         break;
       }
     }
+    if (matched === DEMO_PENDING) return new Promise<Response>(() => undefined);
     const [status, body] = statusAndBody(matched);
     return Promise.resolve(
       new Response(JSON.stringify(body), {

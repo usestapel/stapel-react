@@ -105,10 +105,10 @@ The load discipline is intact: the first load has nothing to keep and is
 `loading`, and a failure still lands as `failed` rather than leaving stale rows
 pretending to be current.
 
-## The two slot seams
+## The slot seams
 
-L2 pairs do not import each other, so the two things a storefront must supply
-are props, not dependencies (spec §6.2 items 1–2):
+L2 pairs do not import each other, so what a storefront must supply are props,
+not dependencies (spec §6.2 items 1–2):
 
 - **`renderCard`** — `<ListingCard>` from `@stapel/listings-react/default`. The
   generic card here is a working default over a documented set of conventional
@@ -119,6 +119,11 @@ are props, not dependencies (spec §6.2 items 1–2):
   opaque `<type>/<hash>` CDN references, so the card draws them through the
   runtime's `resolveImage` seam — the same seam `@stapel/listings-react`
   states, and the same function a container passes to both.
+- **`renderCardSkeleton`** — that card's placeholder while the first answer is
+  in flight, `<ListingCardSkeleton>` for the card above. The pane supplies the
+  cells, their number and the busy status; the slot fills one cell and is told
+  whether it is a grid column or a list row. Without it the pane draws the
+  generic card's shape.
 - **`categoryFeatures`** — the category's feature schema, from
   `categories-react`. The server sends `{value: count}` and no labels; the
   captions are translation keys in that schema.

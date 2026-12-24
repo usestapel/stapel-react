@@ -162,6 +162,7 @@ export const searchI18nBundleRu: I18nDictionary = {
   "search.empty.widen_radius": "Искать в радиусе {km} км",
   "search.empty.anywhere": "Искать везде",
   "search.empty.drop_filter": "Без «{name}»",
+  "search.empty.check_query": "Проверьте, нет ли опечатки, или сократите запрос",
 
   // One line, out of the same answer the cards came from: section and count.
   "search.other_categories.label": "Поиск в других категориях:",

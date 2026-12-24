@@ -13,25 +13,27 @@
  *
  * ## The exits are derived, never invented
  *
- * Every button here is built out of state this pair already owns, and each
- * one removes exactly one constraint:
+ * Every button is built out of state this pair already owns, and is drawn only
+ * when pressing it changes the search. In order, gentlest first:
  *
+ *  - **clear all filters** — only where there are several, and it counts the
+ *    filters alone, because `clearAll` keeps the text, the place and the
+ *    category. One filter is dropped by its own name instead.
+ *  - **widen the radius** — multiply `geo.radiusKm`. Offered only when a
+ *    radius is actually applied.
+ *  - **search everywhere** — drop the geo constraint entirely.
  *  - **up a level** — drop the last segment of `category=`. The pair holds
  *    the path, so this needs no tree; what it cannot do is NAME the parent,
  *    which is why the label is "the level above" and not a guess.
- *  - **widen the radius** — multiply `geo.radiusKm`. Offered only when a
- *    radius is actually applied, because widening a search that was never
- *    narrowed is a button that changes nothing.
- *  - **search everywhere** — drop the geo constraint entirely. The single
- *    most likely culprit on this board: the SERP applied a default radius
- *    the category page did not, so the same category read 2 from the API and
- *    "0 listings, nothing found" on screen.
- *  - **drop one filter** — one button per applied facet slug and per applied
- *    range, labelled with the filter's own name. "The narrowest filter" is
- *    not a thing this pair can rank, so it does not pretend to: it offers
- *    every constraint separately and lets the person pick.
- *  - **clear everything** — the existing `search.facets.clear_all`, last,
- *    for the person who wants the catalogue back.
+ *  - **the whole catalogue** — drop the category. Not offered where the page
+ *    supplies it (`canClearCategory`): the default would come straight back.
+ *  - **clear the query** — after the rest, because the words are what the
+ *    person came with. Not offered where the page supplies them.
+ *  - **drop one filter** — one button per facet slug and per range, last when
+ *    there are several. "The narrowest filter" is not a thing this pair can
+ *    rank, so it offers each separately and lets the person pick.
+ *
+ * The first one drawn is the accent button; the others are quiet.
  *
  * ## Siblings come from the host
  *
@@ -44,11 +46,11 @@
  *
  * ## Nothing to offer is a valid answer
  *
- * A bare, unfiltered, uncentred search that finds nothing has no exit to
- * offer and this renders the sentence alone. A row of disabled buttons would
+ * A search with no words, filter, place or category has no exit to offer, and
+ * this renders nothing under the sentence. A row of disabled buttons would
  * be worse than the sentence.
  */
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Button, Flex, Typography } from "antd";
 import { useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens";
@@ -78,6 +80,14 @@ export interface EmptyExitsProps {
   readonly renderExtra?: () => ReactNode;
 }
 
+/** A column of advice and buttons, not a line across a wide page. */
+const EXITS: CSSProperties = {
+  maxInlineSize: 480,
+  marginInline: "auto",
+  marginBlockEnd: spacing[6],
+};
+const CENTRED: CSSProperties = { textAlign: "center" };
+
 /** One exit, resolved to its label and the state change it performs. */
 interface Exit {
   readonly id: string;
@@ -95,8 +105,18 @@ export function parentCategory(category: string | undefined): string | undefined
 
 export function EmptyExits(props: EmptyExitsProps): ReactElement | null {
   const t = useT();
-  const { state, setCategory, setGeo, setFilter, setRange, clearAll } =
-    useSearchState();
+  const {
+    state,
+    activeFilters,
+    canClearText,
+    canClearCategory,
+    setCategory,
+    setGeo,
+    setFilter,
+    setRange,
+    clearAll,
+    patch,
+  } = useSearchState();
 
   const bySlug = new Map<string, FeatureDef>();
   for (const feature of props.categoryFeatures ?? []) bySlug.set(feature.slug, feature);
@@ -105,18 +125,36 @@ export function EmptyExits(props: EmptyExitsProps): ReactElement | null {
     return feature === undefined ? slug : t(featureName(feature));
   };
 
-  const exits: Exit[] = [];
-
-  const parent = parentCategory(state.category);
-  if (parent !== undefined) {
-    exits.push({
-      id: "up",
-      label: t(SEARCH_I18N_KEYS.emptyUpALevel),
-      apply: () => {
-        setCategory(parent);
-      },
+  const drops: Exit[] = [];
+  const dropExit = (kind: string, slug: string, apply: () => void): void => {
+    drops.push({
+      id: `${kind}:${slug}`,
+      label: t(SEARCH_I18N_KEYS.emptyDropFilter, { name: nameOf(slug) }),
+      apply,
+    });
+  };
+  for (const slug of Object.keys(state.filters)) {
+    if ((state.filters[slug] ?? []).length === 0) continue;
+    dropExit("filter", slug, () => {
+      setFilter(slug, []);
     });
   }
+  for (const slug of Object.keys(state.ranges)) {
+    dropExit("range", slug, () => {
+      setRange(slug, null);
+    });
+  }
+
+  const several = drops.length > 1;
+  const exits: Exit[] = several
+    ? [
+        {
+          id: "clear",
+          label: t(SEARCH_I18N_KEYS.facetsClearAll, { count: activeFilters }),
+          apply: clearAll,
+        },
+      ]
+    : [...drops];
 
   const geo = state.geo;
   if (geo !== undefined && geo.kind === "center" && geo.radiusKm !== undefined) {
@@ -139,63 +177,71 @@ export function EmptyExits(props: EmptyExitsProps): ReactElement | null {
     });
   }
 
-  for (const slug of Object.keys(state.filters)) {
-    if ((state.filters[slug] ?? []).length === 0) continue;
+  const parent = parentCategory(state.category);
+  if (parent !== undefined) {
     exits.push({
-      id: `filter:${slug}`,
-      label: t(SEARCH_I18N_KEYS.emptyDropFilter, { name: nameOf(slug) }),
+      id: "up",
+      label: t(SEARCH_I18N_KEYS.emptyUpALevel),
       apply: () => {
-        setFilter(slug, []);
+        setCategory(parent);
       },
     });
   }
-  for (const slug of Object.keys(state.ranges)) {
+  if (state.category !== undefined && canClearCategory) {
     exits.push({
-      id: `range:${slug}`,
-      label: t(SEARCH_I18N_KEYS.emptyDropFilter, { name: nameOf(slug) }),
+      id: "catalogue",
+      label: t(SEARCH_I18N_KEYS.categoryClear),
       apply: () => {
-        setRange(slug, null);
+        setCategory(null);
       },
     });
   }
 
-  if (exits.length > 1) {
+  const typed = state.q !== "";
+  if (typed && canClearText) {
     exits.push({
-      id: "clear",
-      label: t(SEARCH_I18N_KEYS.facetsClearAll, { count: exits.length }),
-      apply: clearAll,
+      id: "query",
+      label: t(SEARCH_I18N_KEYS.boxClear),
+      // `patch` and not `setText`: this is a press, not a keystroke, so it
+      // opens a history entry and Back brings the words back.
+      apply: () => {
+        patch({ q: "" });
+      },
     });
   }
+  // Spelling is the advice where only the words are left to blame.
+  const checkQuery = typed && (exits.length === 0 || exits[0]?.id === "query");
+  if (several) exits.push(...drops);
 
   const extra = props.renderExtra?.();
-  if (exits.length === 0 && extra === undefined) return null;
+  if (exits.length === 0 && !typed && extra === undefined) return null;
 
   return (
-    <Flex
-      vertical
-      gap={spacing[3]}
-      data-testid="search-empty-exits"
-      style={{ marginBlockStart: spacing[4] }}
-    >
+    <Flex vertical gap={spacing[4]} data-testid="search-empty-exits" style={EXITS}>
+      {(exits.length > 0 || typed) && (
+        <Typography.Text type="secondary" style={CENTRED}>
+          {t(
+            checkQuery
+              ? SEARCH_I18N_KEYS.emptyCheckQuery
+              : SEARCH_I18N_KEYS.emptyExitsTitle
+          )}
+        </Typography.Text>
+      )}
       {extra}
       {exits.length > 0 && (
-        <Flex vertical gap={spacing[2]}>
-          <Typography.Text type="secondary">
-            {t(SEARCH_I18N_KEYS.emptyExitsTitle)}
-          </Typography.Text>
-          <Flex wrap gap={spacing[2]}>
-            {exits.map((exit) => (
-              <Button
-                key={exit.id}
-                data-testid={`search-empty-exit-${exit.id}`}
-                data-analytics="none"
-                data-analytics-reason="widening a search is a read, not a flow step"
-                onClick={exit.apply}
-              >
-                {exit.label}
-              </Button>
-            ))}
-          </Flex>
+        <Flex wrap justify="center" gap={spacing[2]}>
+          {exits.map((exit, index) => (
+            <Button
+              key={exit.id}
+              type={index === 0 ? "primary" : "default"}
+              data-testid={`search-empty-exit-${exit.id}`}
+              data-analytics="none"
+              data-analytics-reason="widening a search is a read, not a flow step"
+              onClick={exit.apply}
+            >
+              {exit.label}
+            </Button>
+          ))}
         </Flex>
       )}
     </Flex>

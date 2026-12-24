@@ -16,10 +16,11 @@ import type { ReactElement } from "react";
 import { defineDemo } from "@stapel/showcase";
 import { SearchResultsPane } from "../src/default/SearchResultsPane.js";
 import { SortSelect } from "../src/default/SortSelect.js";
-import { SearchSkinHarness } from "./_harness.js";
-import type { DemoSeed } from "./_harness.js";
+import { DEMO_PENDING, SearchSkinHarness } from "./_harness.js";
+import type { DemoHandlers, DemoSeed } from "./_harness.js";
 import {
   DEMO_EMPTY_RESPONSE,
+  DEMO_FEATURES,
   DEMO_RANKING,
   DEMO_SEARCH_RESPONSE,
   DEMO_TYPE,
@@ -35,6 +36,13 @@ const FOUND: DemoSeed = {
   rankingType: DEMO_TYPE,
 };
 const NOTHING: DemoSeed = { page: DEMO_EMPTY_RESPONSE };
+const IN_FLIGHT: DemoHandlers = { "/query": DEMO_PENDING };
+
+/** Each empty search differs in what narrowed it, and so in its way out. */
+const TYPED = `type=${DEMO_TYPE}&q=bosh`;
+const FILTERED = `${SEARCH}&f.brand=bosch&r.power_w=100..500`;
+const LOCATED = `${SEARCH}&lat=55.7558&lon=37.6173&radius_km=25`;
+const IN_CATEGORY = `${SEARCH}&category=141/151`;
 
 /** The offset a storefront's pinned header leaves — `<PublicShell>` publishes
  * exactly this as `--stapel-header-height`. Stated here because the demo frame
@@ -43,17 +51,22 @@ const DEMO_HEADER_HEIGHT = 56;
 
 function Pane(props: {
   phone?: boolean;
-  seed: DemoSeed;
+  /** Absent: the answer never arrives and the pane stays loading. */
+  seed?: DemoSeed;
+  search?: string;
+  layout?: "grid" | "list";
   /** The pinned toolbar — see the `sticky-toolbar` variant. */
   sticky?: boolean;
 }): ReactElement {
   return (
     <SearchSkinHarness
-      search={SEARCH}
-      seed={props.seed}
+      search={props.search ?? SEARCH}
+      {...(props.seed !== undefined ? { seed: props.seed } : { handlers: IN_FLIGHT })}
       {...(props.phone === true ? { phone: true } : {})}
     >
       <SearchResultsPane
+        categoryFeatures={DEMO_FEATURES}
+        {...(props.layout !== undefined ? { layout: props.layout } : {})}
         {...(props.sticky === true
           ? {
               header: "compact" as const,
@@ -96,12 +109,52 @@ export default defineDemo({
       step: "sticky-toolbar",
       render: () => <Pane phone sticky seed={FOUND} />,
     },
+    loading: {
+      description:
+        "The first answer is in flight: placeholders in the cards' own columns, so the photographs land where the boxes stood.",
+      viewport: "desktop",
+      step: "loading",
+      render: () => <Pane />,
+    },
+    "loading-phone": {
+      description: "The same at 390px: one column, one card shape.",
+      viewport: "phone",
+      step: "loading-phone",
+      render: () => <Pane phone />,
+    },
+    "loading-list": {
+      description:
+        "The list arrangement in flight: one wide row per result, the photo beside its lines. On a narrow screen the photo wraps above them.",
+      viewport: "desktop",
+      step: "loading-list",
+      render: () => <Pane layout="list" />,
+    },
     empty: {
       description:
-        "A search that RAN and matched nothing: the designed empty state, and no pager under it — two dead buttons below an empty page is the C-DEADPAGER defect.",
+        "A search that ran and matched nothing, with only words typed: check the spelling, or clear them. No pager under it.",
       viewport: "phone",
       step: "empty",
-      render: () => <Pane phone seed={NOTHING} />,
+      render: () => <Pane phone seed={NOTHING} search={TYPED} />,
+    },
+    "empty-filters": {
+      description:
+        "Words and two filters: resetting the filters keeps the words, so it is the accent button.",
+      viewport: "phone",
+      step: "empty-filters",
+      render: () => <Pane phone seed={NOTHING} search={FILTERED} />,
+    },
+    "empty-place": {
+      description: "Words within 25 km of a place: a wider radius first, then anywhere.",
+      viewport: "phone",
+      step: "empty-place",
+      render: () => <Pane phone seed={NOTHING} search={LOCATED} />,
+    },
+    "empty-category": {
+      description:
+        "Words inside a second-level category: up a level, or the whole catalogue.",
+      viewport: "desktop",
+      step: "empty-category",
+      render: () => <Pane seed={NOTHING} search={IN_CATEGORY} />,
     },
   },
 });

@@ -309,6 +309,9 @@ export const SEARCH_I18N_KEYS = {
   emptyAnywhere: "search.empty.anywhere",
   /** "Without {name}" — one applied filter, named as its own chip names it. */
   emptyDropFilter: "search.empty.drop_filter",
+  /** The advice instead of {@link emptyExitsTitle} when the typed
+   * words are the only thing narrowing the search. */
+  emptyCheckQuery: "search.empty.check_query",
 
   // ── the same query, in another section (one line, from the answer) ───────
   /**
@@ -627,6 +630,7 @@ export const searchI18nBundleEn: Record<string, string> = {
   "search.empty.widen_radius": "Search within {km} km",
   "search.empty.anywhere": "Search anywhere",
   "search.empty.drop_filter": "Without {name}",
+  "search.empty.check_query": "Check the spelling or try fewer words",
 
   "search.other_categories.label": "Search in other categories:",
   "search.other_categories.narrow": "Search in {name}",

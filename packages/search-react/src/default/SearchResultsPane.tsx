@@ -24,7 +24,7 @@
  *    empty state is the fleet's C-DEADPAGER defect; the pager now appears only
  *    when the answer actually has another page in some direction.
  */
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from "react";
 import { Flex, Typography, theme as antdTheme } from "antd";
 import { errorCode, useT, useTPlural } from "@stapel/core";
 import {
@@ -35,15 +35,17 @@ import {
   SkinTheme,
   visuallyHidden,
 } from "@stapel/tokens-antd/skin";
-import { breakpoints, cssVar, spacing } from "@stapel/tokens";
+import { breakpoints, cssVar, fontSize, spacing } from "@stapel/tokens";
 import type { FeatureDef } from "@stapel/attributes-react";
 import type { SearchItem } from "../api/types.js";
 import { SearchResults } from "../headless/SearchResults.js";
 import type { SearchResultsBag } from "../headless/SearchResults.js";
+import { useSearchState } from "../headless/SearchStateProvider.js";
 import { useScorerNames } from "../headless/useScorerNames.js";
 import { SEARCH_WINDOW_EXCEEDED } from "../i18n/errorsMap.js";
 import { SEARCH_I18N_KEYS } from "../i18n/keys.js";
 import { DegradationNotice } from "./DegradationNotice.js";
+import { EmptyArt } from "./EmptyArt.js";
 import { EmptyExits } from "./EmptyExits.js";
 import type { DegradationNoticeVariant } from "./DegradationNotice.js";
 import { OtherCategoriesLine } from "./OtherCategoriesLine.js";
@@ -51,6 +53,7 @@ import type {
   OtherCategoryHrefResolver,
   OtherCategoryNamer,
 } from "./OtherCategoriesLine.js";
+import { RESULTS_SKELETON_MAX, ResultCardSkeleton } from "./ResultCardSkeleton.js";
 import { SearchResultCard } from "./SearchResultCard.js";
 import type { SearchCardRenderer } from "./SearchResultCard.js";
 import type { SearchResultsLayout } from "./ViewSwitch.js";
@@ -385,6 +388,11 @@ const TOOLBAR_HOST_LEAD: CSSProperties = {
   minInlineSize: 0,
 };
 
+/** The empty state's headline: a step over body text, and close to the advice
+ * under it. */
+const EMPTY_TITLE: CSSProperties = { fontSize: fontSize.lg.fontSize };
+const EMPTY_HEAD: CSSProperties = { paddingBlockEnd: spacing[2] };
+
 /** The compact shape's toolbar box — the row the pin acts on. */
 const COMPACT_TOOLBAR: CSSProperties = {
   display: "flex",
@@ -542,6 +550,17 @@ export function resultsColumnsCss(columns: ResultsColumns): string {
   return rules.join("\n");
 }
 
+/**
+ * One result's placeholder while the search is in flight.
+ *
+ * Called once per placeholder; what it returns stands in a cell of the pane's
+ * own arrangement, exactly where `renderCard`'s card will. The pane supplies
+ * the cells, how many of them there are and the busy status around them, so the
+ * node needs no `role`, label or outer margin. `layout` says whether the cell
+ * is a grid column or a full-width row.
+ */
+export type SearchCardSkeletonRenderer = (layout: SearchResultsLayout) => ReactNode;
+
 export interface SearchResultsPaneProps extends ThemeModeProp {
   /**
    * The card slot (spec §6.2 item 1). A storefront passes
@@ -550,6 +569,14 @@ export interface SearchResultsPaneProps extends ThemeModeProp {
    * default honours it.
    */
   readonly renderCard?: SearchCardRenderer;
+  /**
+   * The placeholder for {@link renderCard}'s card, drawn while the first
+   * answer is in flight ({@link SearchCardSkeletonRenderer}). Omitted, the
+   * pane draws the generic card's shape: a photo and three lines, side by side
+   * in a list. Ignored under {@link renderResults}, whose arrangement the pane
+   * does not know; that one loads as plain text bars.
+   */
+  readonly renderCardSkeleton?: SearchCardSkeletonRenderer;
   /**
    * The layout slot: replaces the grid entirely, `renderCard` and all. Use it
    * when the container's arrangement is not "cards in a grid".
@@ -916,7 +943,9 @@ function Pager(props: { bag: SearchResultsBag }): ReactElement | null {
 
 export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
   const t = useT();
-  const { renderCard, renderResults, wrapResults } = props;
+  const { renderCard, renderCardSkeleton, renderResults, wrapResults } = props;
+  const layout = props.layout ?? "grid";
+  const pageSize = useSearchState().state.limit ?? RESULTS_SKELETON_MAX;
   const scorerName = useScorerNames();
   const maxWidth = props.maxWidth === undefined ? RESULTS_MAX_WIDTH : props.maxWidth;
   // A column count is the host's opinion about the GRID; the list arrangement
@@ -976,6 +1005,35 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
           ? { ...RESULTS_GRID, gridTemplateColumns: fixedColumns(props.columns) }
           : RESULTS_GRID_UNSET_COLUMNS;
 
+  /** The one arrangement, loaded or loading: the placeholders stand in the
+   * tracks the cards will take. */
+  const arrange = (
+    cells: ReactNode,
+    attributes: HTMLAttributes<HTMLDivElement> & { readonly "data-testid": string }
+  ): ReactElement => (
+    <div
+      {...attributes}
+      style={gridStyle}
+      data-layout={layout}
+      // The class carries the host's column count; without one it is absent
+      // and the `auto-fill` default is the only rule in play.
+      {...(columnRules !== null
+        ? {
+            className: RESULTS_COLUMNS_CLASS,
+            "data-columns":
+              typeof props.columns === "number" ? String(props.columns) : "responsive",
+          }
+        : {})}
+    >
+      {columnRules !== null ? (
+        <style href={RESULTS_COLUMNS_STYLE_HREF} precedence="default">
+          {columnRules}
+        </style>
+      ) : null}
+      {cells}
+    </div>
+  );
+
   return (
     <SkinTheme
       surface="base"
@@ -1032,7 +1090,15 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                   )}
                   {props.toolbar}
                 </div>
-                <Count bag={bag} />
+                {/* The line the count will take. Here it is a row of its own
+                    above the feed, so a late number would push the cards. */}
+                {bag.state.status === "loading" ? (
+                  <Typography.Text aria-hidden="true" data-testid="search-count-pending">
+                    {"\u00A0"}
+                  </Typography.Text>
+                ) : (
+                  <Count bag={bag} />
+                )}
               </Flex>
             ) : (
               /* D452 — the heading is its OWN row, at the column's full width,
@@ -1118,16 +1184,40 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
               state={bag.state}
               testId="search"
               skeletonRows={6}
+              loading={
+                renderResults !== undefined
+                  ? undefined
+                  : arrange(
+                      Array.from(
+                        { length: Math.min(pageSize, RESULTS_SKELETON_MAX) },
+                        (_, slot) => (
+                          <div key={`slot-${String(slot)}`}>
+                            {renderCardSkeleton !== undefined ? (
+                              renderCardSkeleton(layout)
+                            ) : (
+                              <ResultCardSkeleton layout={layout} />
+                            )}
+                          </div>
+                        )
+                      ),
+                      {
+                        "data-testid": "search-results-skeleton",
+                        "aria-hidden": true,
+                        inert: true,
+                      }
+                    )
+              }
               onRetry={bag.refetch}
               empty={
                 <>
                   <EmptyState
-                    title={t(SEARCH_I18N_KEYS.resultsEmpty)}
+                    icon={<EmptyArt />}
+                    title={
+                      <span style={EMPTY_TITLE}>{t(SEARCH_I18N_KEYS.resultsEmpty)}</span>
+                    }
                     testId="search-empty"
+                    style={EMPTY_HEAD}
                   />
-                  {/* The sentence alone was the terminal state of a whole
-                      catalogue. Every exit here removes exactly one
-                      constraint the person did not necessarily choose. */}
                   <EmptyExits
                     {...(props.categoryFeatures !== undefined
                       ? { categoryFeatures: props.categoryFeatures }
@@ -1162,34 +1252,8 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                   renderResults !== undefined ? (
                     renderResults(items)
                   ) : (
-                    <div
-                      style={gridStyle}
-                      // The class carries the host's column count; without one
-                      // it is absent and the `auto-fill` default is the only
-                      // rule in play.
-                      {...(columnRules !== null
-                        ? { className: RESULTS_COLUMNS_CLASS }
-                        : {})}
-                      data-testid="search-results-grid"
-                      data-layout={props.layout ?? "grid"}
-                      {...(columnRules !== null
-                        ? {
-                            "data-columns":
-                              typeof props.columns === "number"
-                                ? String(props.columns)
-                                : "responsive",
-                          }
-                        : {})}
-                    >
-                      {columnRules !== null ? (
-                        <style
-                          href={RESULTS_COLUMNS_STYLE_HREF}
-                          precedence="default"
-                        >
-                          {columnRules}
-                        </style>
-                      ) : null}
-                      {items.map((item: SearchItem) => (
+                    arrange(
+                      items.map((item: SearchItem) => (
                         <div key={item.key}>
                           {renderCard !== undefined ? (
                             renderCard(item)
@@ -1197,8 +1261,9 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                             <SearchResultCard item={item} />
                           )}
                         </div>
-                      ))}
-                    </div>
+                      )),
+                      { "data-testid": "search-results-grid" }
+                    )
                   );
                 return (
                   <div data-testid="search-results">

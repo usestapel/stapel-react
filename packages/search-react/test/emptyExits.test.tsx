@@ -14,9 +14,11 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { SearchResultsPane, parentCategory } from "../src/default/index.js";
+import type { ReactElement } from "react";
+import { SearchStateProvider } from "../src/index.js";
+import { SearchPage, SearchResultsPane, parentCategory } from "../src/default/index.js";
 import { PHONE_RANGE_FEATURES, searchResponse } from "./fixtures.js";
-import { TestHarness, mockServer } from "./harness.js";
+import { TestHarness, TestProviders, mockServer, useTestParams } from "./harness.js";
 
 afterEach(cleanup);
 
@@ -28,13 +30,14 @@ const EMPTY = searchResponse({
 });
 
 function mount(initialSearch: string) {
-  const seen: { search: string } = { search: "" };
+  const seen: { search: string; history: readonly string[] } = { search: "", history: [] };
   render(
     <TestHarness
       server={mockServer({ "/query": { body: EMPTY } })}
       initialSearch={initialSearch}
       onAdapter={(adapter) => {
         seen.search = adapter.search;
+        seen.history = adapter.history;
       }}
     >
       <SearchResultsPane categoryFeatures={PHONE_RANGE_FEATURES} />
@@ -108,6 +111,124 @@ describe("an empty result offers the exits it can derive", () => {
     expect(new URLSearchParams(seen.search).get("r.weight_for_delivery")).toBe("1..5");
   });
 
+  it("clears the query, as a step Back can undo, and says what to check first", async () => {
+    const seen = mount("type=listing&q=bosh");
+    await waitFor(() => {
+      expect(screen.getByTestId("search-empty-exit-query")).toBeTruthy();
+    });
+    expect(screen.getByTestId("search-empty-exits").textContent).toContain(
+      "Check the spelling"
+    );
+    fireEvent.click(screen.getByTestId("search-empty-exit-query"));
+    await waitFor(() => {
+      expect(new URLSearchParams(seen.search).get("q")).toBeNull();
+    });
+    expect(seen.history).toHaveLength(2);
+  });
+
+  it("advises widening, not spelling, where something besides the words narrows", async () => {
+    mount("type=listing&q=bosch&f.condition=b-u");
+    const exits = await screen.findByTestId("search-empty-exits");
+    expect(exits.textContent).toContain("Try widening the search");
+    expect(exits.textContent).not.toContain("Check the spelling");
+  });
+
+  it("searches the whole catalogue from any category, a root one included", async () => {
+    const seen = mount("type=listing&q=bosch&category=140");
+    await waitFor(() => {
+      expect(screen.getByTestId("search-empty-exit-catalogue")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("search-empty-exit-catalogue"));
+    await waitFor(() => {
+      expect(new URLSearchParams(seen.search).get("category")).toBeNull();
+    });
+    expect(new URLSearchParams(seen.search).get("q")).toBe("bosch");
+  });
+
+  it("offers neither where the page itself supplies the value: clearing would bring it back", async () => {
+    function Pinned(): ReactElement {
+      const adapter = useTestParams("");
+      return (
+        <SearchStateProvider
+          adapter={adapter}
+          defaultType="listing"
+          defaultCategory="140/145"
+          defaultQ="bosch"
+        >
+          <SearchResultsPane />
+        </SearchStateProvider>
+      );
+    }
+    render(
+      <TestProviders server={mockServer({ "/query": { body: EMPTY } })}>
+        <Pinned />
+      </TestProviders>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("search-empty-exit-up")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("search-empty-exit-catalogue")).toBeNull();
+    expect(screen.queryByTestId("search-empty-exit-query")).toBeNull();
+  });
+
+  it("resets every filter at once when there are several, counting the filters alone", async () => {
+    const seen = mount(
+      "type=listing&q=bosch&lat=55.75&lon=37.61&f.condition=b-u&r.weight_for_delivery=1..5"
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("search-empty-exit-clear")).toBeTruthy();
+    });
+    expect(screen.getByTestId("search-empty-exit-clear").textContent).toContain("(2)");
+    fireEvent.click(screen.getByTestId("search-empty-exit-clear"));
+    await waitFor(() => {
+      expect(new URLSearchParams(seen.search).get("f.condition")).toBeNull();
+    });
+    const left = new URLSearchParams(seen.search);
+    expect(left.get("r.weight_for_delivery")).toBeNull();
+    expect(left.get("q")).toBe("bosch");
+    expect(left.get("lat")).toBe("55.75");
+  });
+
+  it("does not offer 'clear all' beside the one filter it would clear", async () => {
+    mount("type=listing&q=bosch&f.condition=b-u");
+    await waitFor(() => {
+      expect(screen.getByTestId("search-empty-exit-filter:condition")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("search-empty-exit-clear")).toBeNull();
+  });
+
+  it("has one accent button, on the exit that keeps the most of the search", async () => {
+    const accents = (): (string | undefined)[] =>
+      [...document.querySelectorAll<HTMLElement>(
+        '[data-testid="search-empty-exits"] .ant-btn-primary'
+      )].map((node) => node.dataset["testid"]);
+    const CASES: readonly (readonly [string, string])[] = [
+      ["q=bosch", "query"],
+      ["q=bosch&category=140", "catalogue"],
+      ["q=bosch&category=140/145", "up"],
+      ["q=bosch&category=140/145&lat=55.75&lon=37.61", "anywhere"],
+      ["q=bosch&lat=55.75&lon=37.61&radius_km=25", "widen"],
+      ["q=bosch&lat=55.75&lon=37.61&f.condition=b-u", "filter:condition"],
+      ["q=bosch&f.condition=b-u&r.weight_for_delivery=1..5", "clear"],
+    ];
+    for (const [search, id] of CASES) {
+      mount(`type=listing&${search}`);
+      await waitFor(() => {
+        expect(accents()).toEqual([`search-empty-exit-${id}`]);
+      });
+      cleanup();
+    }
+  });
+
+  it("draws its own picture, hidden from a screen reader", async () => {
+    mount("type=listing&q=bosch");
+    const empty = await screen.findByTestId("search-empty");
+    const art = empty.querySelector("svg");
+    expect(art?.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(empty.querySelector(".ant-empty-img-simple")).toBeNull();
+    expect(empty.innerHTML).not.toMatch(/ant-empty/);
+  });
+
   it("says nothing at all when there is nothing to widen", async () => {
     // A bare search that finds nothing has no exit to offer, and a row of
     // buttons that change nothing is worse than the sentence alone.
@@ -136,6 +257,26 @@ describe("an empty result offers the exits it can derive", () => {
       expect(screen.getByTestId("host-siblings")).toBeTruthy();
     });
     expect(screen.getByTestId("search-empty-exit-up")).toBeTruthy();
+  });
+
+  it("takes the host's siblings through <SearchPage> as well", async () => {
+    function Page(): ReactElement {
+      return (
+        <SearchPage
+          adapter={useTestParams("type=listing&category=140/145")}
+          defaultType="listing"
+          renderEmptyExits={() => <div data-testid="host-siblings" />}
+        />
+      );
+    }
+    render(
+      <TestProviders server={mockServer({ "/query": { body: EMPTY } })}>
+        <Page />
+      </TestProviders>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("host-siblings")).toBeTruthy();
+    });
   });
 
   it("is not rendered over a result set that has results", async () => {

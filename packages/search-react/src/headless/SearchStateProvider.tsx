@@ -160,6 +160,15 @@ export interface SearchStateBag {
    * every search on a host that offers none.
    */
   readonly geoIsOffer: boolean;
+  /**
+   * Whether an emptied query STAYS empty. `false` where the host supplies
+   * `defaultQ`: the address then carries no `q`, and the default fills it back
+   * in. Read it before drawing a "clear the query" control.
+   */
+  readonly canClearText: boolean;
+  /** The same for {@link setCategory}`(null)` under a `defaultCategory`, which
+   * is every page whose category is the page itself (`/c/:slug`). */
+  readonly canClearCategory: boolean;
 
   setText(q: string): void;
   setSort(sort: string | null): void;
@@ -506,6 +515,8 @@ export function SearchStateProvider(
       // re-answer a question they can already see the answer to.
       geoOffer: state.geo === undefined ? offer : undefined,
       geoIsOffer: sameCenter(state.geo, offer),
+      canClearText: !defaultQ,
+      canClearCategory: defaultCategory === undefined,
 
       // Every history mode below follows DEFAULT_HISTORY_MODE — see that
       // table for the reasoning behind which kind pushes and which replaces.
@@ -548,7 +559,7 @@ export function SearchStateProvider(
         apply(patchSearchState(state, { anchor, direction }), historyOptions("page")),
       patch: (patch) => apply(patchSearchState(state, patch), historyOptions("patch")),
     };
-  }, [parsed, commit, geoOffer]);
+  }, [parsed, commit, geoOffer, defaultQ, defaultCategory]);
 
 
   return (

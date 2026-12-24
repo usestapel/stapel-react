@@ -166,7 +166,7 @@ const PROMOTED_TAG: CSSProperties = {
  * placeholder and the loaded photo cannot drift into two different crops, and
  * so the well is on screen before the network answers.
  */
-const CARD_PHOTO_ASPECT = "4 / 3";
+export const CARD_PHOTO_ASPECT = "4 / 3";
 
 /** The placeholder well: the box the photo would have occupied. */
 const PHOTO_ABSENT: CSSProperties = {

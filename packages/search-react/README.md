@@ -777,14 +777,41 @@ each — `matchList`'s arms are all required, so forgetting one does not compile
 
 | What happened | What the person sees |
 |---|---|
-| in flight | a skeleton |
-| 200, no hits | "nothing matches this search" |
+| in flight | placeholders in the results' own columns |
+| 200, no hits | "nothing matches this search", and the ways out that apply |
 | 5xx / network | "we could not run this search" + retry |
 | 400 `search_window_exceeded` | "narrow the search instead of paging further" |
 
 The last row matters on its own: the window refusal arrives as a 400 with no
 rows, which is exactly the shape that renders as an empty page if nobody
 branches on it.
+
+### While it loads
+
+The first load draws up to twenty placeholders in the same grid or list the
+results will take, one per row of the page size when `limit` is known. The
+built-in placeholder has the generic card's shape. A host with its own card
+passes that card's placeholder, and the pane keeps supplying the cells:
+
+```tsx
+<SearchResultsPane
+  renderCard={(item) => <ListingCard item={item} />}
+  renderCardSkeleton={() => <ListingCardSkeleton />}
+/>
+```
+
+`renderCardSkeleton` is called with `"grid"` or `"list"`. The whole block is
+hidden from assistive technology and inert; the region around it is one busy
+status. A refetch over rows already on screen keeps the rows.
+
+### When it finds nothing
+
+Under the headline come only the exits that would change this search, the
+gentlest first and as the accent button: clear all filters (or drop the only
+one), a wider radius, anywhere, up a level, the whole catalogue, clear the
+query. A value the page itself supplies through `defaultCategory` or `defaultQ`
+gets no "clear" button, because the default would come straight back;
+`useSearchState()` says so in `canClearCategory` and `canClearText`.
 
 ## `promoted` is not optional
 

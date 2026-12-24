@@ -113,6 +113,7 @@ export {
 } from "./SearchResultsPane.js";
 export type {
   ResultsColumns,
+  SearchCardSkeletonRenderer,
   SearchResultsPaneProps,
   SearchResultsRenderer,
   SearchResultsWrapper,
@@ -242,6 +243,7 @@ export { LanguageSelect } from "./LanguageSelect.js";
 export type { LanguageSelectProps } from "./LanguageSelect.js";
 
 // ── parts, exported so a host can compose or wrap one ───────────────────────
+export { RESULTS_SKELETON_MAX, resultSkeletonCss } from "./ResultCardSkeleton.js";
 export { SearchResultCard, GENERIC_CARD_FIELDS } from "./SearchResultCard.js";
 export type { SearchCardProps, SearchCardRenderer } from "./SearchResultCard.js";
 export { DegradationNotice } from "./DegradationNotice.js";

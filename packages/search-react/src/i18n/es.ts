@@ -131,6 +131,7 @@ export const searchI18nBundleEs: I18nDictionary = {
   "search.empty.widen_radius": "Buscar en un radio de {km} km",
   "search.empty.anywhere": "Buscar en todas partes",
   "search.empty.drop_filter": "Sin «{name}»",
+  "search.empty.check_query": "Revisa la ortografía o usa menos palabras",
 
   "search.other_categories.label": "Buscar en otras categorías:",
   "search.other_categories.narrow": "Buscar en {name}",
