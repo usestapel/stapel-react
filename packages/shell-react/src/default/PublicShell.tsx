@@ -209,6 +209,17 @@ export function publicShellStyleHref(
  */
 export const HEADER_HEIGHT_VAR = "--stapel-header-height";
 
+/** The chip row's pin, for one of the two rungs that declare the header's
+ * height. See the row's rules in {@link publicShellCss}. */
+function pinnedChips(scope: string): string {
+  const height = `var(${HEADER_HEIGHT_VAR})`;
+  return (
+    `${scope} .${PUBLIC_CHIPS_ANCHOR_CLASS}[data-sticky="true"]` +
+    `{position:sticky;inset-block-start:0;margin-block:calc(-1*${height}) ${height}}` +
+    `${scope} .${PUBLIC_CHIPS_CLASS}[data-sticky="true"]{inset-block-start:${height}}`
+  );
+}
+
 /**
  * The shell's root sheet: the header height as a custom property, switched by
  * a MEDIA QUERY rather than by a render.
@@ -322,12 +333,17 @@ export function publicShellCss(chromeFrom: number = DEFAULT_CHROME_FROM): string
     // change. The anchor is what pins: a `fixed` row would leave the shell's
     // own box wherever the shell does not start at the window's corner.
     //
+    // Where the header's height is a number, the anchor is pulled up by it
+    // and the row starts that far down again. The sum is the header's bottom
+    // edge, and the row's own inset is then one that holds without the
+    // anchor: under a host's `position: fixed` it is still under the header.
+    //
     // Hidden means HIDDEN. `visibility` (transitioned as a discrete property,
     // so it flips at the end of the fade out and at the start of the reveal)
     // is what keeps a hidden row out of the tab order, off a screen reader,
     // and out of the way of a press on the content under it.
     `${anchor}{position:relative;flex:none;block-size:0}`,
-    `${chips}{position:absolute;inset-block-start:0;inset-inline:0;` +
+    `${chips}{position:absolute;inset-inline:0;` +
       `opacity:0;visibility:hidden;` +
       `transition:opacity 160ms ease-out,visibility 160ms}`,
     `${chips}>*{overflow:hidden}`,
@@ -343,11 +359,9 @@ export function publicShellCss(chromeFrom: number = DEFAULT_CHROME_FROM): string
     // property is undeclared (a phone in `"drawer"`, whose header wraps to a
     // second line and is `height: auto`) the row scrolls with the page rather
     // than pinning at an offset nobody computed.
-    `${shell}:where([data-phone-chrome="dock"]) ${anchor}[data-sticky="true"]` +
-      `{position:sticky;inset-block-start:var(${HEADER_HEIGHT_VAR})}`,
+    pinnedChips(`${shell}:where([data-phone-chrome="dock"])`),
     `@media (min-width:${String(chromeFrom)}px){` +
-      `${shell} ${anchor}[data-sticky="true"]` +
-      `{position:sticky;inset-block-start:var(${HEADER_HEIGHT_VAR})}}`,
+      `${pinnedChips(shell)}}`,
     `@media (prefers-reduced-motion:reduce){${chips}{transition:none}}`,
     `${header}{transition:box-shadow 120ms ease-out}`,
     `${header}::before{content:"";position:absolute;inset-inline:0;` +
@@ -803,7 +817,8 @@ export interface PublicShellProps extends SignInCtaProp {
    * when the slot is filled late, and when a route has none. It fades in
    * 160ms, not at all under `prefers-reduced-motion: reduce`, and a hidden
    * strip is `visibility: hidden`: out of the tab order and off a screen
-   * reader.
+   * reader. While it shows near the top of the page it covers the first lines
+   * of the content, which are readable again at the top, where it hides.
    */
   readonly scrolledChipRow?: ReactNode;
   /**

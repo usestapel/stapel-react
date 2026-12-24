@@ -376,7 +376,9 @@ offset, which no observer reports.)
 header off the same fact, on coarse pointers only. It lies over the page and
 takes no room in it: the content stands where it would with no strip at all,
 whether the strip appears, hides, is filled late, or is absent on a route. There
-is nothing for a host to reserve.
+is nothing for a host to reserve. Near the top of the page the strip covers the
+first lines of the content, which are readable again at the top, where it hides.
+A `z-index` for it belongs on `[data-testid="public-shell-chip-anchor"]`.
 
 ### `scrollRestoration` — where a route lands (both shells, ON by default)
 
@@ -408,9 +410,9 @@ and there is nothing per call site to forget.
 
 A page that comes back shorter than its offset (a feed that fetches comes back
 as a skeleton) is put as far down as it goes and follows its own growth for up
-to 5 seconds. A wheel, a touch, or any other move of the page ends the wait, and
-the page is left where the reader put it. Offsets live in memory, so a reload
-starts at the top.
+to 5 seconds. A wheel, a touch that moves, a key, the focus of a field, or any
+other move of the page ends the wait, and the page is left where it is. Offsets
+live in memory, so a reload starts at the top.
 
 `scrollRestoration={false}` hands the viewport back whole, including
 `history.scrollRestoration` — which the shell otherwise takes for as long as it

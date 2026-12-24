@@ -28,13 +28,13 @@
  * to it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Link, MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
-import { useLayoutEffect } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BrowserRouter, Link, MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
+import { useEffect, useLayoutEffect } from "react";
 import type { ReactElement } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
 import { PublicShell } from "../src/default/PublicShell.js";
-import { RESTORE_WAIT_MS, useRouteScrollReset } from "../src/headless/routeScroll.js";
+import { useRouteScrollReset } from "../src/headless/routeScroll.js";
 import { registerShellI18n } from "../src/i18n/keys.js";
 
 /** The faked viewport: the offset, and every move written to it. */
@@ -224,10 +224,117 @@ describe("the offset a page is left at", () => {
     fireEvent.click(screen.getByText("back"));
     expect(viewport.offset()).toBe(2500);
   });
+
+  it("follows a reader who scrolls while the next page is being prepared", () => {
+    let rendering = false;
+    /** A page slow enough to render that a scroll event gets in before it is
+     * committed. */
+    function Slow(): ReactElement {
+      if (rendering) {
+        rendering = false;
+        const start = performance.now();
+        while (performance.now() <= start);
+        viewport.scrollDown(3200);
+      }
+      return <Listing />;
+    }
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Chrome />}>
+            <Route path="/" element={<Feed />} />
+            <Route path="/l/:id" element={<Slow />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    viewport.scrollDown(2500);
+    rendering = true;
+    fireEvent.click(screen.getByText("card"));
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(3200);
+  });
+
+  it("is not where the browser's own jump to a plain anchor landed", async () => {
+    window.history.replaceState(null, "", "/");
+    render(
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Chrome />}>
+            <Route path="/" element={<Feed />} />
+            <Route path="/l/:id" element={<Listing />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    );
+    fireEvent.click(screen.getByText("card"));
+    viewport.scrollDown(900);
+    // `<a href="#terms">` with no router link: the browser moves the page,
+    // adds an entry with no state and says so with a `popstate`.
+    viewport.jump(1572);
+    window.history.pushState(null, "", "/l/7#terms");
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    });
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => {
+      expect(viewport.offset()).toBe(900);
+    });
+    window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("a page that scrolls itself as it mounts", () => {
+  /** The feed and the listing, each with a mount effect of its own. */
+  function own(feed: () => void, listing: () => void): ReactElement {
+    function OwnFeed(): ReactElement {
+      useEffect(feed, []);
+      return <Feed />;
+    }
+    function OwnListing(): ReactElement {
+      useEffect(listing, []);
+      return <Listing />;
+    }
+    return (
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Chrome />}>
+            <Route path="/" element={<OwnFeed />} />
+            <Route path="/l/:id" element={<OwnListing />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+  const nothing = (): void => undefined;
+
+  it.each([
+    ["to the top", () => window.scrollTo(0, 0)],
+    ["to an item", () => viewport.scrollDown(1572)],
+  ])("does not lose the reader's place: %s", (_, move) => {
+    render(own(move, nothing));
+    viewport.scrollDown(2500);
+    fireEvent.click(screen.getByText("card"));
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(2500);
+  });
+
+  it.each([
+    ["a focused field", () => viewport.jump(861)],
+    ["an item", () => viewport.scrollDown(1572)],
+  ])("is opened by a PUSH at the top: %s", (_, move) => {
+    render(own(nothing, move));
+    viewport.scrollDown(2500);
+    fireEvent.click(screen.getByText("card"));
+    expect(viewport.offset()).toBe(0);
+  });
 });
 
 describe("a page that is not tall enough yet", () => {
   const SCREEN = window.innerHeight;
+  const TAKEOVER = ["wheel", "touchmove", "keydown", "focusin"];
   let height = 0;
 
   /** Left at 2500, and back on a page that can only scroll to 300. */
@@ -282,6 +389,94 @@ describe("a page that is not tall enough yet", () => {
     expect(viewport.offset()).toBe(300);
   });
 
+  it("does not let the page's own mount effect end the wait", () => {
+    function TopFeed(): ReactElement {
+      useEffect(() => window.scrollTo(0, 0), []);
+      return <Feed />;
+    }
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Chrome />}>
+            <Route path="/" element={<TopFeed />} />
+            <Route path="/l/:id" element={<Listing />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    viewport.scrollDown(2500);
+    fireEvent.click(screen.getByText("card"));
+    height = SCREEN + 300;
+    fireEvent.click(screen.getByText("back"));
+    expect(viewport.offset()).toBe(300);
+    grow(6000);
+    expect(viewport.offset()).toBe(2500);
+  });
+
+  it.each([1572, 0])("leaves a move to %i that comes with the growth", (to) => {
+    returnToSkeleton();
+    height = SCREEN + 6000;
+    viewport.scrollDown(to);
+    vi.advanceTimersByTime(50);
+    grow(7000);
+    expect(viewport.offset()).toBe(to);
+  });
+
+  it("takes the clamp of a page that shrinks first for its own", () => {
+    returnToSkeleton();
+    height = SCREEN + 100;
+    viewport.scrollDown(100);
+    vi.advanceTimersByTime(50);
+    grow(6000);
+    expect(viewport.offset()).toBe(2500);
+  });
+
+  it("stops at a key, but not at a shortcut or a lone modifier", () => {
+    returnToSkeleton();
+    fireEvent.keyDown(document.body, { key: "Alt", altKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true });
+    grow(1200);
+    expect(viewport.offset()).toBe(1200);
+    fireEvent.keyDown(document.body, { key: "a" });
+    grow(6000);
+    expect(viewport.offset()).toBe(1200);
+  });
+
+  it("stops at a field that takes focus, but not at a link", () => {
+    returnToSkeleton();
+    screen.getByText("card").focus();
+    grow(1200);
+    expect(viewport.offset()).toBe(1200);
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    grow(6000);
+    field.remove();
+    expect(viewport.offset()).toBe(1200);
+  });
+
+  it("holds scroll anchoring off for the wait and hands it back", () => {
+    const { style } = document.documentElement;
+    style.setProperty("overflow-anchor", "auto");
+    returnToSkeleton();
+    expect(style.getPropertyValue("overflow-anchor")).toBe("none");
+    grow(6000);
+    expect(style.getPropertyValue("overflow-anchor")).toBe("auto");
+    style.removeProperty("overflow-anchor");
+  });
+
+  it("asks once where the page is tall enough and scrolls smoothly", () => {
+    render(app(<Chrome />));
+    viewport.scrollDown(2500);
+    fireEvent.click(screen.getByText("card"));
+    const asked: number[] = [];
+    window.scrollTo = ((x: number, top: number): void => {
+      asked.push(top);
+    }) as typeof window.scrollTo;
+    fireEvent.click(screen.getByText("back"));
+    grow(9000);
+    expect(asked).toEqual([2500]);
+  });
+
   it("stops when the page is moved without a wheel or a touch", () => {
     returnToSkeleton();
     viewport.scrollDown(120);
@@ -292,7 +487,7 @@ describe("a page that is not tall enough yet", () => {
 
   it("gives up when the time runs out", () => {
     returnToSkeleton();
-    vi.advanceTimersByTime(RESTORE_WAIT_MS + 100);
+    vi.advanceTimersByTime(5100);
     grow(6000);
     expect(viewport.offset()).toBe(300);
   });
@@ -327,9 +522,9 @@ describe("a page that is not tall enough yet", () => {
     const view = returnToSkeleton();
     view.unmount();
     const kinds = (calls: readonly (readonly unknown[])[]): unknown[] =>
-      calls.map(([type]) => type).filter((type) => type === "wheel" || type === "touchmove");
-    expect(kinds(add.mock.calls)).toEqual(["wheel", "touchmove"]);
-    expect(kinds(remove.mock.calls)).toEqual(["wheel", "touchmove"]);
+      calls.map(([type]) => type).filter((type) => TAKEOVER.includes(type as string));
+    expect(kinds(add.mock.calls)).toEqual(TAKEOVER);
+    expect(kinds(remove.mock.calls)).toEqual(TAKEOVER);
     add.mockRestore();
     remove.mockRestore();
     const moves = viewport.moves.length;

@@ -61,6 +61,10 @@
  * clamp's event can be dispatched. A passive effect may run a frame later,
  * and would bank the clamp.
  *
+ * PLACING happens in a passive effect. A shell's effects run after those of
+ * the route inside it, so a page that focuses a field or scrolls itself as it
+ * mounts is placed after it has done so, and the rule above holds for it too.
+ *
  * The listener is `passive` and stores one number: no state, no render.
  * Elsewhere in this package a scroll listener is refused in favour of an
  * `IntersectionObserver` (`PublicShell`'s header flag) because the question
@@ -72,8 +76,16 @@
  * A feed that fetches comes back as a skeleton, and a skeleton cannot hold
  * the offset. The page is then put as far down as it goes, and put again each
  * time its height changes, until it holds the offset, {@link RESTORE_WAIT_MS}
- * run out, or somebody else moves it: the reader or the page's own code. After
- * any of these it is left where it is.
+ * run out, or somebody else takes it over: the reader or the page's own code.
+ * After any of these it is left where it is.
+ *
+ * "Moved by somebody else" is read off the offset: it is neither where this
+ * module put it nor the bottom of a page that has shrunk under it. Scroll
+ * anchoring would break that reading, because the browser then moves the page
+ * by itself when content arrives above the fold, and nothing tells that move
+ * from the page's own scroll to an item in the same commit. So anchoring is
+ * off while the wait lasts and handed back with it. The wait loses nothing by
+ * it: it places the page again after every change of height anyway.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router";
@@ -90,11 +102,25 @@ const OFFSETS_KEPT = 64;
 export const RESTORE_WAIT_MS = 5000;
 
 /**
- * Input that means the reader has taken the page over, even where a short page
- * cannot move under it. A key or a dragged scrollbar shows as a move instead,
- * and a press is not a scroll: it may be a link out of the page.
+ * Input that may mean the reader has taken the page over, even where a short
+ * page cannot move under it. A dragged scrollbar shows as a move instead, and
+ * a press is not on the list: it may be a link out of the page.
  */
-const TAKEOVER = ["wheel", "touchmove"] as const;
+const TAKEOVER = ["wheel", "touchmove", "keydown", "focusin"] as const;
+
+/** Is this one of them? Not a browser shortcut (Back is one) or a modifier
+ * on its own, and not the focus of anything that is not typed into. */
+function takesOver(event: Event): boolean {
+  if (event instanceof KeyboardEvent) {
+    return !(event.altKey || event.ctrlKey || event.metaKey);
+  }
+  if (event.type !== "focusin") return true;
+  const { target } = event;
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches("input,textarea,select"))
+  );
+}
 
 /** An offset, and when it was read. */
 interface Reading {
@@ -121,7 +147,8 @@ function readOffset(): Reading {
  * runs when the wait ends on its own.
  */
 function restore(top: number, done: () => void): Pending | null {
-  const height = (): number => document.documentElement.scrollHeight;
+  const root = document.documentElement;
+  const height = (): number => root.scrollHeight;
   let tall = 0;
   let placed = 0;
   const place = (): boolean => {
@@ -135,25 +162,34 @@ function restore(top: number, done: () => void): Pending | null {
   if (place()) return null;
 
   const until = performance.now() + RESTORE_WAIT_MS;
+  const anchoring = root.style.getPropertyValue("overflow-anchor");
+  root.style.setProperty("overflow-anchor", "none");
   let frame = 0;
   const stop = (): void => {
     cancelAnimationFrame(frame);
-    for (const type of TAKEOVER) window.removeEventListener(type, end, true);
+    // An empty value removes the property.
+    root.style.setProperty("overflow-anchor", anchoring);
+    for (const type of TAKEOVER) window.removeEventListener(type, onInput, true);
   };
-  function end(): void {
+  const end = (): void => {
     stop();
     done();
+  };
+  function onInput(event: Event): void {
+    if (takesOver(event)) end();
   }
   const check = (): void => {
-    const grown = height() !== tall;
-    // Moved at an unchanged height: not a clamp, so somebody else's scroll.
-    const moved = !grown && Math.abs(window.scrollY - placed) > 1;
-    if (moved || performance.now() > until || (grown && place())) end();
+    const now = height();
+    const y = window.scrollY;
+    // Below where it was put, or above both that and the bottom of the page:
+    // not the clamp of a page that shrank, so somebody else's scroll.
+    const moved = y > placed + 1 || y < Math.min(placed, now - window.innerHeight) - 1;
+    if (moved || performance.now() > until || (now !== tall && place())) end();
     else frame = requestAnimationFrame(check);
   };
   frame = requestAnimationFrame(check);
   for (const type of TAKEOVER) {
-    window.addEventListener(type, end, { capture: true, passive: true });
+    window.addEventListener(type, onInput, { capture: true, passive: true });
   }
   return { top, stop };
 }
@@ -218,6 +254,8 @@ export function useRouteScrollReset(enabled: boolean): void {
   const seen = useRef<{ key: string; pathname: string } | null>(null);
   /** The restoration still waiting for its page, if there is one. */
   const pending = useRef<Pending | null>(null);
+  /** Puts the page that has just been committed in its place. */
+  const place = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return undefined;
@@ -252,10 +290,14 @@ export function useRouteScrollReset(enabled: boolean): void {
     // A page left while it was still being restored keeps the offset it was
     // being restored to: its reader has not moved it.
     const last = scrolled.current;
+    // A plain `<a href="#id">` the router did not handle: its entry has no key
+    // of its own, and the browser has moved the page before it is rendered.
+    const jumped = location.key === "default" && location.hash !== "";
     bank(
       offsets.current,
       previous.key,
-      pending.current?.top ?? (last.at > leaving.at ? last.y : leaving.y)
+      pending.current?.top ??
+        (jumped || last.at > leaving.at ? last.y : leaving.y)
     );
     const replaced = navigationType === "REPLACE";
     const samePage = location.pathname === previous.pathname;
@@ -267,16 +309,23 @@ export function useRouteScrollReset(enabled: boolean): void {
     // An address corrected under a standing screen: nothing moves.
     if (replaced) return;
 
-    if (navigationType === "POP") {
-      // An entry with no banked offset is one from before a reload: the top.
-      pending.current = restore(offsets.current.get(location.key) ?? 0, () => {
-        pending.current = null;
-      });
-      return;
-    }
-    // PUSH. A hash target wins, and the same page under a different query (a
-    // chip, a tab, `?step=`) does not move.
-    if (toHash(location.hash) || samePage) return;
-    window.scrollTo(0, 0);
+    place.current = (): void => {
+      if (navigationType === "POP") {
+        // An entry with no banked offset is one from before a reload: the top.
+        pending.current = restore(offsets.current.get(location.key) ?? 0, () => {
+          pending.current = null;
+        });
+        return;
+      }
+      // PUSH. A hash target wins, and the same page under a different query (a
+      // chip, a tab, `?step=`) does not move.
+      if (toHash(location.hash) || samePage) return;
+      window.scrollTo(0, 0);
+    };
   }, [enabled, location, navigationType, leaving]);
+
+  useEffect(() => {
+    place.current?.();
+    place.current = null;
+  }, [location]);
 }

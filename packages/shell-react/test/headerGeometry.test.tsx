@@ -813,11 +813,21 @@ describe("scrolledChipRow", () => {
     setViewportWidth(PHONE);
     render(wrap({ scrolledChipRow: chips }));
     expect(screen.getByTestId("public-shell-chip-row").dataset["sticky"]).toBe("true");
+    expect(screen.getByTestId("public-shell-chip-anchor").dataset["sticky"]).toBe("true");
     cleanup();
     // An unpinned header has nothing for the row to pin under, so the sheet's
     // rule is gated on the same fact the header's own seam rules are.
     render(wrap({ scrolledChipRow: chips, headerSticky: false }));
     expect(screen.getByTestId("public-shell-chip-row").dataset["sticky"]).toBe("false");
+    expect(screen.getByTestId("public-shell-chip-anchor").dataset["sticky"]).toBe("false");
+  });
+
+  it("lies one layer under the header and over the content", () => {
+    setViewportWidth(PHONE);
+    render(wrap({ scrolledChipRow: chips }));
+    const header = Number(screen.getByTestId("public-shell-header").style.zIndex);
+    expect(header).toBeGreaterThan(1);
+    expect(screen.getByTestId("public-shell-chip-anchor").style.zIndex).toBe(String(header - 1));
   });
 
   it("takes no room in the page and hides itself from the keyboard while it is shut", () => {
@@ -830,7 +840,7 @@ describe("scrolledChipRow", () => {
     // The box in flow has no height, and the row is out of flow inside it:
     // whatever the row does, the content under it stays where it is.
     expect(css).toContain(`${anchor}{position:relative;flex:none;block-size:0}`);
-    expect(css).toContain(`${row}{position:absolute;inset-block-start:0;inset-inline:0;`);
+    expect(css).toContain(`${row}{position:absolute;inset-inline:0;`);
     // Nothing that has a size is animated.
     expect(css).toContain("transition:opacity 160ms ease-out,visibility 160ms}");
     expect(css).not.toContain("grid-template-rows");
@@ -855,18 +865,25 @@ describe("scrolledChipRow", () => {
 
   it("pins at the published header height, wherever that number exists", () => {
     const css = publicShellCss();
-    const row = `.${PUBLIC_CHIPS_CLASS}-anchor[data-sticky="true"]`;
+    const row = `.${PUBLIC_CHIPS_CLASS}[data-sticky="true"]`;
+    const anchor = `.${PUBLIC_CHIPS_CLASS}-anchor[data-sticky="true"]`;
+    // The anchor pins at the window's edge, one header above its own place,
+    // and the row carries the header's height itself: a host that makes the
+    // row `position: fixed` and says no inset finds it under the header.
+    const rules =
+      `${anchor}{position:sticky;inset-block-start:0;` +
+      `margin-block:calc(-1*var(${HEADER_HEIGHT_VAR})) var(${HEADER_HEIGHT_VAR})}`;
+    const inset = `${row}{inset-block-start:var(${HEADER_HEIGHT_VAR})}`;
     // The same two rungs that DECLARE the height, in the same order — the
     // WIDE one last, so a width above the edge wins over the dock rung exactly
     // the way the height itself does (D449).
     expect(css).toContain(
-      `.${PUBLIC_SHELL_CLASS}:where([data-phone-chrome="dock"]) ${row}` +
-        `{position:sticky;inset-block-start:var(${HEADER_HEIGHT_VAR})}`
+      `.${PUBLIC_SHELL_CLASS}:where([data-phone-chrome="dock"]) ${rules}` +
+        `.${PUBLIC_SHELL_CLASS}:where([data-phone-chrome="dock"]) ${inset}`
     );
     expect(css).toContain(
       `@media (min-width:${String(DEFAULT_CHROME_FROM)}px){` +
-        `.${PUBLIC_SHELL_CLASS} ${row}` +
-        `{position:sticky;inset-block-start:var(${HEADER_HEIGHT_VAR})}}`
+        `.${PUBLIC_SHELL_CLASS} ${rules}.${PUBLIC_SHELL_CLASS} ${inset}}`
     );
   });
 });
