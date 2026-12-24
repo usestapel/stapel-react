@@ -569,7 +569,7 @@
     },
     {
       "package": "@stapel/listings-react",
-      "version": "0.43.3",
+      "version": "0.44.0",
       "entries": [
         {
           "id": "listings.detail",
@@ -1093,7 +1093,7 @@
     },
     {
       "package": "@stapel/search-react",
-      "version": "0.52.4",
+      "version": "0.53.0",
       "entries": [
         {
           "id": "search.results",
