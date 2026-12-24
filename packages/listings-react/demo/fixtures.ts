@@ -84,6 +84,49 @@ export const DEMO_PAGE: PaginatedListingCards = {
   count: 2,
 };
 
+/**
+ * A board's worth of rows that differ the way real ones do: prices from four
+ * digits to nine, titles of one line and of two, a place that is a city and a
+ * place that is a city and a district, one listing with no photo.
+ */
+const BOARD_ROWS: ReadonlyArray<
+  Pick<ListingCard, "title" | "price" | "location_label" | "images"> & { saved?: boolean }
+> = [
+  { title: "Bosch GSB 1200 hammer drill", price: "4500.00", location_label: "Lisbon, Alvalade district", images: ["image/a1", "image/a2", "image/a3"] },
+  { title: "Two-room flat by the river, 64 m², renovated last year", price: "128500000.00", location_label: "Porto, Ribeira", images: ["image/b1", "image/b2"], saved: true },
+  { title: "Road bicycle, size 56", price: "38000.00", location_label: "Braga", images: ["image/c1"] },
+  { title: "Oak dining table with six chairs, minor wear on one leg", price: "61900.00", location_label: "Lisbon, Campo de Ourique", images: ["image/d1", "image/d2", "image/d3", "image/d4"] },
+  { title: "Espresso machine", price: "17400.00", location_label: "Coimbra, Santo António", images: [] },
+  { title: "Estate car, 154 000 km, one owner", price: "1240000.00", location_label: "Faro", images: ["image/f1", "image/f2"] },
+  { title: "Makita HR2470", price: "6900.00", location_label: "Porto, Cedofeita", images: ["image/g1"] },
+  { title: "Electric piano with a stand and a bench", price: "45000.00", location_label: "Aveiro, Glória", images: ["image/h1", "image/h2"] },
+  { title: "Film camera, serviced", price: "22300.00", location_label: "Lisbon, Alfama", images: ["image/i1"] },
+  { title: "Winter tyres 205/55 R16, set of four on steel rims", price: "19800.00", location_label: "Setúbal", images: ["image/j1", "image/j2", "image/j3"] },
+];
+
+/** What a server that speaks the card badge contract writes. */
+const BOARD_SPECS = [
+  { slug: "condition", type: "select" as const, value: ["used"], name: "Condition", label: "Used", presentation: "value" as const, title: true, order: 0 },
+  { slug: "delivery", type: "select" as const, value: ["courier"], name: "Delivery", label: "Courier or pickup", presentation: "value" as const, title: true, order: 1 },
+];
+const BOARD_BADGES = [
+  { slug: "stock", type: "select" as const, value: ["yes"], name: "Stock", label: "In stock", presentation: "value" as const, badge: true, order: 0 },
+  { slug: "warranty", type: "int" as const, value: 12, name: "Warranty", unit: "mo", label: "12", presentation: "value_unit" as const, badge: true, order: 1 },
+];
+
+export const DEMO_BOARD: PaginatedListingCards = {
+  ...DEMO_PAGE,
+  items: BOARD_ROWS.map(({ saved, ...row }, index) => ({
+    ...DEMO_CARD,
+    ...row,
+    id: 20 + index,
+    features_badges: index % 4 === 0 ? BOARD_BADGES : [],
+    features_title: index % 3 === 0 ? BOARD_SPECS : [],
+    is_favorited: saved === true,
+  })),
+  count: BOARD_ROWS.length,
+};
+
 /** The OWNER's card: the public one plus the moderation axis and the draft
  * twins (`MyListingCardSerializer`, stapel-listings 0.7.0). */
 export function demoMyCard(

@@ -25,6 +25,7 @@
  * `aria-describedby` pointed at the scope's single copy. A container drawing a
  * list or a grid of these cards should wrap it in one.
  */
+import { useState } from "react";
 import type { CSSProperties, ReactElement } from "react";
 import { theme as antdTheme } from "antd";
 import { SkinButton as Button } from "@stapel/tokens-antd/skin";
@@ -186,8 +187,12 @@ export function FavoriteHeart(props: FavoriteHeartProps): ReactElement {
   // one the icon is about to draw, so the toast and the fill say the same
   // thing at the same moment — see `announce`.
   const announce = props.announce === true;
+  // `data-pop` marks a heart THIS press filled, so a surface may answer the
+  // gesture (`cardTargetCss`) while a page of already saved cards stands still.
+  const [popped, setPopped] = useState(false);
   const press = (): void => {
     const next = !favorite.favorited;
+    setPopped(next && favorite.gate.available);
     favorite.toggle();
     if (!announce || !favorite.gate.available) return;
     notice(
@@ -219,7 +224,11 @@ export function FavoriteHeart(props: FavoriteHeartProps): ReactElement {
         ...doorPress,
         ...(door?.href !== undefined ? {} : { "aria-pressed": favorite.favorited }),
       }
-    : { "aria-pressed": favorite.favorited, onClick: press };
+    : {
+        "aria-pressed": favorite.favorited,
+        onClick: press,
+        ...(popped && favorite.favorited ? { "data-pop": "" } : {}),
+      };
   // A failed save, stated where the heart is. The rollback already put the
   // icon back; this says why it went back.
   // (see `press` above for the toast that rides the successful half)

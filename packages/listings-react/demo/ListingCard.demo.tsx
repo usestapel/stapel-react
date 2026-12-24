@@ -12,10 +12,10 @@
  */
 import type { ReactElement } from "react";
 import { defineDemo } from "@stapel/showcase";
-import { ListingCard } from "../src/default/index.js";
+import { FeedGrid, ListingCard, ListingCardSkeleton } from "../src/default/index.js";
 import { LISTING_CARD_ROW_MIN } from "../src/default/ListingCard.js";
 import { ListingsDemoHarness } from "./_harness.js";
-import { DEMO_CARD } from "./fixtures.js";
+import { DEMO_BOARD, DEMO_CARD } from "./fixtures.js";
 
 /** Three photos, so the strip peeks and draws its dots — what every card on
  * the live category page carried, and what the desktop card drew one of. */
@@ -32,6 +32,23 @@ function GridCell(): ReactElement {
         <ListingCard listing={THREE_PHOTOS} href="/l/7" signIn={{ href: "/login" }} />
       </ListingsDemoHarness>
     </div>
+  );
+}
+
+/** Two across on a phone, where the photos are square. */
+function PhonePair(props: { loading?: boolean }): ReactElement {
+  return (
+    <ListingsDemoHarness>
+      <FeedGrid>
+        {(DEMO_BOARD.items ?? []).slice(0, 8).map((row) =>
+          props.loading === true ? (
+            <ListingCardSkeleton key={row.id} />
+          ) : (
+            <ListingCard key={row.id} listing={row} href={`/l/${String(row.id)}`} blockedReason="line" />
+          )
+        )}
+      </FeedGrid>
+    </ListingsDemoHarness>
   );
 }
 
@@ -92,7 +109,7 @@ export default defineDemo({
   description:
     "The slot @stapel/search-react fills through the container — the two pairs never import each other. Badges come out of the stored DAO projection, which carries each type's display config beside its value, so a grid of forty cards costs one query and no category read. The heart is never hidden from a visitor: it is blocked, the reason is printed beside it as ordinary text (a disabled button never fires the events a tooltip needs), and the container attaches the sign-in door.",
   component: ListingCard,
-  covers: ["ListingsProvider"],
+  covers: ["ListingsProvider", "ListingCardSkeleton"],
   tokens: ["surface-raised"],
   variants: {
     default: {
@@ -113,6 +130,20 @@ export default defineDemo({
       description:
         "A visitor: the heart is off, the reason is on the page, and the door is beside it.",
       render: () => <VisitorCard />,
+    },
+    "phone pair": {
+      viewport: "phone",
+      step: "member_two_across",
+      description:
+        "Two across on a phone: square photos with the corner on all four sides, the price leading, no outline. The text sits on the page.",
+      render: () => <PhonePair />,
+    },
+    "phone pair loading": {
+      viewport: "phone",
+      step: "loading_two_across",
+      description:
+        "The same grid before its rows arrive: each photo box and each line of type is where the card will put it.",
+      render: () => <PhonePair loading />,
     },
     "grid cell": {
       viewport: "phone",

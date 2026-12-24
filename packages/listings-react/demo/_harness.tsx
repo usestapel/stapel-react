@@ -56,6 +56,9 @@ export type DemoResponse = unknown | readonly [number, unknown];
 export type DemoHandler = DemoResponse | ((url: string) => DemoResponse);
 export type DemoHandlers = Readonly<Record<string, DemoHandler>>;
 
+/** A handler for a request that never answers — the loading arm, held still. */
+export const DEMO_PENDING: unique symbol = Symbol("pending");
+
 function statusAndBody(value: DemoResponse): [number, unknown] {
   if (Array.isArray(value) && value.length === 2 && typeof value[0] === "number") {
     return [value[0], value[1]];
@@ -80,6 +83,7 @@ export function mockFetch(handlers: DemoHandlers): typeof globalThis.fetch {
       typeof handler === "function"
         ? (handler as (u: string) => DemoResponse)(url)
         : handler;
+    if (matched === DEMO_PENDING) return new Promise<Response>(() => undefined);
     const [status, body] = statusAndBody(matched);
     return Promise.resolve(
       new Response(JSON.stringify(body), {

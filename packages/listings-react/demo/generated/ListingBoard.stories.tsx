@@ -12,6 +12,15 @@ Default.parameters = { stapel: {"viewport":"phone","step":"ready_single_page"} }
 export const Paged = (): ReactElement => renderDemoVariant(demo, "paged");
 Paged.storyName = "paged";
 Paged.parameters = { stapel: {"viewport":"desktop","step":"ready_has_next"} };
+export const Grid = (): ReactElement => renderDemoVariant(demo, "grid");
+Grid.storyName = "grid";
+Grid.parameters = { stapel: {"viewport":"desktop","step":"ready_many"} };
+export const Loading = (): ReactElement => renderDemoVariant(demo, "loading");
+Loading.storyName = "loading";
+Loading.parameters = { stapel: {"viewport":"phone","step":"loading"} };
+export const LoadingWide = (): ReactElement => renderDemoVariant(demo, "loading wide");
+LoadingWide.storyName = "loading wide";
+LoadingWide.parameters = { stapel: {"viewport":"desktop","step":"loading_wide"} };
 export const Empty = (): ReactElement => renderDemoVariant(demo, "empty");
 Empty.storyName = "empty";
 Empty.parameters = { stapel: {"viewport":"phone","step":"empty"} };

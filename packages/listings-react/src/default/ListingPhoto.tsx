@@ -55,6 +55,11 @@ export const PHOTO_LINK_CLASS = "stapel-listing-photo-link";
  * three different crops. */
 export const LISTING_PHOTO_ASPECT = "4 / 3";
 
+/** What the boxes below are actually given. A grid tile overrides the shape
+ * for its own width (`--listing-photo-ratio`, `cardTargetCss`); on every other
+ * surface the property is absent and the default stands. */
+export const LISTING_PHOTO_RATIO: string = `var(--listing-photo-ratio,${LISTING_PHOTO_ASPECT})`;
+
 export interface ListingPhotoProps {
   /** The stored reference, or `undefined` for a listing with no photos. */
   readonly imageRef: string | undefined;
@@ -120,7 +125,7 @@ export function ListingPhoto(props: ListingPhotoProps): ReactElement {
           justifyContent: "center",
           gap: spacing[1],
           width: "100%",
-          aspectRatio: LISTING_PHOTO_ASPECT,
+          aspectRatio: LISTING_PHOTO_RATIO,
           background: token.colorFillQuaternary,
           color: token.colorTextQuaternary,
           borderRadius: radii.md,
@@ -145,7 +150,7 @@ export function ListingPhoto(props: ListingPhotoProps): ReactElement {
       data-testid="listings-photo"
       style={{
         width: "100%",
-        aspectRatio: LISTING_PHOTO_ASPECT,
+        aspectRatio: LISTING_PHOTO_RATIO,
         objectFit: "cover",
         borderRadius: radii.md,
         ...props.style,
@@ -282,7 +287,7 @@ export function ListingPhotoStrip(props: {
       </style>
       <SkinCarousel
         label={t(LISTINGS_I18N_KEYS.cardPhotos)}
-        aspectRatio={LISTING_PHOTO_ASPECT}
+        aspectRatio={LISTING_PHOTO_RATIO}
         /* NO PEEK ON A CARD — measured on the stand at 390 and at 1024, and
            confirmed by two reviewers: the strip's port was 267 CSS pixels and
            one slide 245, so the second photograph began at x=253 and fourteen

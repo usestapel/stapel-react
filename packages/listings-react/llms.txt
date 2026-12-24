@@ -133,8 +133,8 @@ const ix = useInteraction();
 
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)
 - listings.actions → <ListingActions> [default|blocked]  demo/ListingActions.demo.tsx
-- listings.board → <ListingBoardPane> [default|paged|empty|failed]  demo/ListingBoard.demo.tsx
-- listings.card → <ListingCard> [default|saved|visitor|grid cell|list row|no-photo]  demo/ListingCard.demo.tsx
+- listings.board → <ListingBoardPane> [default|paged|grid|loading|loading wide|empty|failed]  demo/ListingBoard.demo.tsx
+- listings.card → <ListingCard> [default|saved|visitor|phone pair|phone pair loading|grid cell|list row|no-photo]  demo/ListingCard.demo.tsx
 - listings.composer → <ListingComposerPage> [default|unwired|photos-in-flight|unsupported-type]  demo/ListingComposer.demo.tsx
 - listings.detail → <ListingDetailPane> [default|contact-unwired|owner|phone|not-found]  demo/ListingDetail.demo.tsx
 - listings.engagement-scope → <ListingEngagementScope> [default|unscoped|visitor|failed]  demo/ListingEngagementScope.demo.tsx

@@ -29,7 +29,7 @@ import type { UseListingBoardOptions } from "../headless/ListingBoard.js";
 import { LISTINGS_I18N_KEYS } from "../i18n/keys.js";
 import { ListingCard } from "./ListingCard.js";
 import type { ListingCardOpenProps } from "./ListingCard.js";
-import { FAVORITES_CARD_MIN } from "./FavoritesPane.js";
+import { CARD_GRID_STYLE, ListingGridSkeleton } from "./ListingCardSkeleton.js";
 import type { FavoritesHrefRow, FavoritesPaneOpenProps } from "./FavoritesPane.js";
 import type { ThemeModeProp } from "./types.js";
 
@@ -67,12 +67,10 @@ export function ListingBoardPane(props: ListingBoardPaneProps): ReactElement {
       <Flex vertical gap={spacing[4]} data-testid={testId}>
         {matchList(bag.rows, {
           loading: () => (
-            <div
-              role="status"
-              aria-busy="true"
-              aria-label={t(LISTINGS_I18N_KEYS.boardLoading)}
-              data-testid={`${testId}-loading`}
-              data-stapel-load-state="loading"
+            <ListingGridSkeleton
+              label={t(LISTINGS_I18N_KEYS.boardLoading)}
+              testId={`${testId}-loading`}
+              {...(props.limit !== undefined ? { count: props.limit } : {})}
             />
           ),
           failed: (error) => (
@@ -94,11 +92,7 @@ export function ListingBoardPane(props: ListingBoardPaneProps): ReactElement {
           ready: (rows) => (
             <div
               data-testid={`${testId}-grid`}
-              style={{
-                display: "grid",
-                gridTemplateColumns: `repeat(auto-fill, minmax(${FAVORITES_CARD_MIN}, 1fr))`,
-                gap: spacing[4],
-              }}
+              style={CARD_GRID_STYLE}
             >
               {rows.map((row) => (
                 <ListingCard

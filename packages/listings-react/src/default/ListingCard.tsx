@@ -106,10 +106,11 @@
  */
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Card, Flex, Typography, theme as antdTheme } from "antd";
+import type { CardProps, GlobalToken } from "antd";
 import { SKIN_CAROUSEL_SLIDE_CLASS, SkinTheme } from "@stapel/tokens-antd/skin";
 import { useActionGate, useT } from "@stapel/core";
 import type { LinkComponent, SignInCtaProp } from "@stapel/core";
-import { spacing } from "@stapel/tokens";
+import { cssVar, radii, spacing } from "@stapel/tokens";
 import type { ListingCard as ListingCardData } from "../api/types.js";
 import { asFeatureDaoList } from "../model/features.js";
 import type { FeatureCopySource } from "../model/features.js";
@@ -124,7 +125,7 @@ import {
   LISTING_CARD_ACTION_CLASS,
 } from "./actionRow.js";
 import { LISTINGS_I18N_KEYS } from "../i18n/keys.js";
-import { CardBadges, CardSpecLine } from "./CardBadges.js";
+import { CARD_SPEC_LINE_CLASS, CardBadges, CardSpecLine } from "./CardBadges.js";
 import { SignInLink } from "./SignInLink.js";
 import { PHOTO_LINK_CLASS, ListingPhotoStrip } from "./ListingPhoto.js";
 import { ListingPrice } from "./ListingPrice.js";
@@ -232,10 +233,12 @@ export type ListingCardBlockedReason = "text" | "line" | "popover";
  *    site. A second call site is how the two scales parted in the first
  *    place.
  *
- * The tier is `md` on a narrow card and `lg` once the card is wide enough to
- * be a row — the reference's 16px and 18px, asked of the card rather than of
- * the window. Weight is NOT set here — the price is `<Typography.Text
- * strong>` and the brand's own `fontWeightStrong` decides what strong means.
+ * This shared scale is the results ROW's: `md` on a narrow card and `lg` once
+ * the card is wide enough to be a row, asked of the card rather than of the
+ * window. The grid tile has a hierarchy of its own, see
+ * {@link CARD_TILE_DEFAULTS}. Weight is NOT set here — the price is
+ * `<Typography.Text strong>` and the brand's own `fontWeightStrong` decides
+ * what strong means.
  */
 /**
  * THE SELLER-TRUST PANEL'S COLUMN — a fixed 220px on the card's trailing edge.
@@ -334,6 +337,53 @@ export const CARD_TARGET_STYLE_HREF = "stapel-listings-card-target";
  */
 export const LISTING_CARD_ROW_MIN = 560;
 
+/**
+ * The class on `<ListingCard>`'s own surface, and on its skeleton's.
+ *
+ * Below {@link LISTING_CARD_ROW_MIN} the card is a TILE: no outline and no
+ * fill, the photograph carries the shape and the text sits on the page under
+ * it. Every tile rule hangs off this class inside one `@container` arm, so the
+ * row arm and `<ListingSerpCard>` are out of its reach.
+ */
+export const CARD_TILE_CLASS = "stapel-listing-card-tile";
+
+/** The page's text colour at a few percent: translucent, so it shows on
+ * whatever ground the page has, in either theme. */
+function tint(percent: number): string {
+  return `color-mix(in srgb,${cssVar("text")} ${String(percent)}%,transparent)`;
+}
+/** What a skeleton's photo and bars are painted with. */
+export const CARD_FILL: string = tint(10);
+
+/** On the root of a card that is still loading. */
+export const CARD_SKELETON_CLASS = "stapel-listing-card-skeleton";
+/** On each bar standing in for a line of text. */
+export const CARD_BONE_CLASS = "stapel-listing-card-bone";
+
+/** Below this width of its own a tile's photo is square: two across on a phone
+ * a 4:3 picture is less than half of the card. */
+export const LISTING_CARD_SQUARE_MAX = 240;
+
+/**
+ * What a host may restyle on the tile, with the value used when it does not.
+ *
+ * Each is read as `var(--stapel-listing-card-<name>, <default>)` and declared
+ * nowhere, so setting one on `:root` or on any ancestor is enough: no
+ * selector to outrank and no `!important`.
+ */
+export const CARD_TILE_DEFAULTS = {
+  "price-size": "20px",
+  "title-size": "15px",
+  "meta-size": "13px",
+  "photo-radius": "var(--stapel-radius-xl)",
+  "photo-ratio": "4 / 3",
+  "photo-zoom": "1.04",
+} as const;
+
+function tileVar(name: keyof typeof CARD_TILE_DEFAULTS, fallback?: string): string {
+  return `var(--stapel-listing-card-${name},${fallback ?? CARD_TILE_DEFAULTS[name]})`;
+}
+
 /** The photo's width in the row arm. Wide enough to read the goods, narrow
  * enough that several rows fit a screen — the whole point of a list. */
 export const LISTING_CARD_ROW_MEDIA = 260;
@@ -357,6 +407,11 @@ export function cardTargetCss(): string {
   const main = `.${CARD_MAIN_CLASS}`;
   const bleed = `.${CARD_BLEED_CLASS}`;
   const hover = CARD_HOVER_CLASS;
+  // Doubled, so that it outranks antd's runtime sheet and the hover rule.
+  const tile = `.${CARD_TILE_CLASS}.${CARD_TILE_CLASS}`;
+  const focused = `:has(.${CARD_TARGET_CLASS}:focus-visible)`;
+  const picture = `.${SKIN_CAROUSEL_SLIDE_CLASS}>*`;
+  const pop = `${tile} [data-pop] svg`;
   return [
     // ONE ROLE, ONE SCALE — see CARD_TITLE_CLASS. Custom properties, so the
     // BRAND's ladder applies rather than the default theme's numbers compiled
@@ -463,9 +518,15 @@ export function cardTargetCss(): string {
     // walks: `matchMedia("(hover: hover)")` is false, and an unguarded
     // `:hover` on a touch device is worse than absent — it latches after a
     // tap and leaves one tile lit until something else is touched.
+    //
+    // The tile answers with its photograph: the picture grows inside its own
+    // slide, which clips it. The slide keeps its box, because the hover-scrub
+    // and the swipe measure slides.
     `@media (hover:hover){.${hover}:hover{` +
       `box-shadow:var(--listing-card-hover-shadow);` +
-      `border-color:var(--listing-card-focus)}}`,
+      `border-color:var(--listing-card-focus)}` +
+      `${tile} ${picture}{transition:transform 400ms ease}` +
+      `${tile}:hover ${picture}{transform:var(--listing-photo-zoom,none)}}`,
     // PRESSED, and not the same thing as hovered. The card had a hover state
     // and nothing at all on the way down, so a tap on a phone — where there
     // is no hover to begin with — gave no feedback between the finger landing
@@ -477,7 +538,41 @@ export function cardTargetCss(): string {
     // answers a press on its own — the card behind it may not be under the
     // finger at all.
     `.${PHOTO_LINK_CLASS}:active{opacity:0.88}`,
-    `@media (prefers-reduced-motion:reduce){.${hover}{transition:none}}`,
+    // THE TILE — see CARD_TILE_CLASS. After the hover and pressed rules, which
+    // it ties on specificity and has to win over: a shadow under a card with
+    // no surface is a shadow under nothing.
+    `@container not (min-width:${String(LISTING_CARD_ROW_MIN)}px){` +
+      `${tile}{border:0;background:none;box-shadow:none;` +
+      `--listing-card-top:${String(spacing[2])}px;--listing-card-side:${String(spacing[1] / 2)}px}` +
+      // The ring goes round the whole tile: round the text alone, its top edge
+      // is painted under the photograph.
+      `${tile}${focused}{outline:2px solid var(--listing-card-focus);outline-offset:2px;` +
+      `border-radius:${tileVar("photo-radius")}}` +
+      `${tile}${focused} .${CARD_TARGET_CLASS}{outline:0}` +
+      `${tile} .${CARD_PRICE_CLASS}{font-size:${tileVar("price-size")};line-height:1.2;` +
+      `font-variant-numeric:tabular-nums}` +
+      `${tile} .${CARD_TITLE_CLASS}{font-size:${tileVar("title-size")};line-height:1.35}` +
+      `${tile} .${CARD_SPEC_LINE_CLASS},${tile} .${LOCATION_CLAMP_CLASS}{font-size:${tileVar("meta-size")};line-height:1.4}` +
+      `${tile} ${media}{border-radius:${tileVar("photo-radius")};` +
+      // Gives a listing with no photo, or one still loading, a shape. Faint,
+      // because "No photo" is written on it.
+      `background:${tint(4)};` +
+      `--listing-photo-ratio:${tileVar("photo-ratio")};` +
+      `--listing-photo-zoom:scale(${tileVar("photo-zoom")})}` +
+      `${pop}{animation:stapel-listing-pop 300ms ease}}`,
+    `@container (max-width:${String(LISTING_CARD_SQUARE_MAX - 0.02)}px){` +
+      `${tile} ${media}{--listing-photo-ratio:${tileVar("photo-ratio", "1")}}}`,
+    `@keyframes stapel-listing-pop{50%{transform:scale(1.3)}}`,
+    // The skeleton. A bar is the text element itself with nothing written in
+    // it, so its line is as tall as the line that replaces it; the clip is
+    // what makes it look thinner than that.
+    `.${CARD_BONE_CLASS}{background:${CARD_FILL};` +
+      `clip-path:inset(15% 0 round ${String(radii.sm)}px)}`,
+    `.${CARD_SKELETON_CLASS}{animation:stapel-listing-pulse 1s ease-in-out infinite alternate}`,
+    `@keyframes stapel-listing-pulse{to{opacity:0.6}}`,
+    `@media (prefers-reduced-motion:reduce){.${hover},${tile} ${picture}{transition:none}` +
+      `${tile} ${media}{--listing-photo-zoom:none}` +
+      `${pop},.${CARD_SKELETON_CLASS}{animation:none}}`,
     // Already seen. The photo and everything inside the card's anchor dim
     // together; the heart is outside the anchor and stays as it was — see
     // CARD_VIEWED_CLASS.
@@ -619,6 +714,39 @@ export function CardTarget(
   );
 }
 
+/**
+ * What the card and its skeleton hand antd's `<Card>` alike, so that the two
+ * cannot be two different boxes.
+ *
+ * The body's own padding is zero because the frame fills the card and the
+ * photo runs edge to edge when it is stacked: padding here would be a strip of
+ * card around a picture. {@link CARD_TEXT_STYLE} carries the inset instead, and
+ * the row arm states its own (`--listing-card-inset`).
+ */
+export function cardChrome(token: GlobalToken): Pick<CardProps, "size" | "styles" | "style"> {
+  return {
+    size: "small",
+    styles: { body: { minWidth: 0, padding: 0 } },
+    style: {
+      ["--listing-card-focus" as string]: token.colorPrimary,
+      ["--listing-card-inset" as string]: `${String(token.paddingSM)}px`,
+      // The card's OWN corner, handed to the media well so the picture is cut
+      // to the same curve the row is drawn with.
+      ["--listing-card-radius" as string]: `${String(token.borderRadiusLG)}px`,
+      // The theme's own elevation, so the lift is the same one every raised
+      // surface in the skin uses and it is right in both modes.
+      ["--listing-card-hover-shadow" as string]: token.boxShadowSecondary,
+    },
+  };
+}
+
+/** The reading column's inset: the row's own, or the tile's tighter one. */
+const TEXT_SIDE = "var(--listing-card-side,var(--listing-card-inset))";
+export const CARD_TEXT_STYLE: CSSProperties = {
+  minWidth: 0,
+  padding: `var(--listing-card-top,var(--listing-card-inset)) ${TEXT_SIDE} var(--listing-card-inset)`,
+};
+
 export function ListingCard(props: ListingCardProps): ReactElement {
   const t = useT();
   // The engagement scope's answer laid over the row, when a container opened
@@ -669,7 +797,7 @@ export function ListingCard(props: ListingCardProps): ReactElement {
     <Flex
       vertical
       gap={spacing[1]}
-      style={{ minWidth: 0, padding: token.paddingSM }}
+      style={CARD_TEXT_STYLE}
     >
       {props.badge}
 
@@ -741,38 +869,23 @@ export function ListingCard(props: ListingCardProps): ReactElement {
       <style href={CARD_CLAMP_STYLE_HREF} precedence="default">
         {cardClampCss()}
       </style>
-      <Card
-        size="small"
-        data-testid="listings-card"
-        data-listing-id={listing.id}
-        {...(status !== undefined
-          ? { "data-listing-status": status.status }
-          : {})}
-        // `viewed` only when the server actually said so: absent and `null`
-        // leave the card's dimming exactly as it renders today.
-        className={
-          viewed ? `${CARD_HOVER_CLASS} ${CARD_VIEWED_CLASS}` : CARD_HOVER_CLASS
-        }
-        {...(viewed ? { "data-listing-viewed": "true" } : {})}
-        // The body's own padding is zero because the frame fills the card and
-        // the photo runs edge to edge when it is stacked: padding here would
-        // be a strip of card around a picture. The text block inside the
-        // anchor carries the same padding back, from the same token, and the
-        // row arm states its own inset (`--listing-card-inset`).
-        styles={{ body: { minWidth: 0, padding: 0 } }}
-        style={{
-          ["--listing-card-focus" as string]: token.colorPrimary,
-          ["--listing-card-inset" as string]: `${String(token.paddingSM)}px`,
-          // The card's OWN corner, handed to the media well so the picture is
-          // cut to the same curve the card is drawn with — in whatever theme,
-          // at whatever radius a deployment retuned it to.
-          ["--listing-card-radius" as string]: `${String(token.borderRadiusLG)}px`,
-          // The theme's own elevation, so the lift is the same one every
-          // raised surface in the skin uses and it is right in both modes.
-          ["--listing-card-hover-shadow" as string]: token.boxShadowSecondary,
-        }}
-      >
-        <div className={CARD_QUERY_CLASS}>
+      {/* The size container is OUTSIDE the card, because the card's own
+          surface is one of the things that depends on its width. */}
+      <div className={CARD_QUERY_CLASS}>
+        <Card
+          {...cardChrome(token)}
+          data-testid="listings-card"
+          data-listing-id={listing.id}
+          {...(status !== undefined
+            ? { "data-listing-status": status.status }
+            : {})}
+          // `viewed` only when the server actually said so: absent and `null`
+          // leave the card's dimming exactly as it renders today.
+          className={`${CARD_HOVER_CLASS} ${CARD_TILE_CLASS}${
+            viewed ? ` ${CARD_VIEWED_CLASS}` : ""
+          }`}
+          {...(viewed ? { "data-listing-viewed": "true" } : {})}
+        >
           <div className={`${CARD_FRAME_CLASS} ${CARD_BLEED_CLASS}`}>
             {/* The STRIP is outside the anchor — a swipeable scroller is a
                 control and a link may not contain one — but each SLIDE is
@@ -863,8 +976,7 @@ export function ListingCard(props: ListingCardProps): ReactElement {
               blockedReason !== "text" ? null : (
                 <div
                   style={{
-                    paddingInline: token.paddingSM,
-                    paddingBlockEnd: token.paddingSM,
+                    padding: `0 ${TEXT_SIDE} var(--listing-card-inset)`,
                   }}
                 >
                   {/* The DOOR AS A STANDING LINE, which is this card's own
@@ -884,8 +996,8 @@ export function ListingCard(props: ListingCardProps): ReactElement {
               )}
             </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </SkinTheme>
   );
 }

@@ -787,6 +787,9 @@
       "variants": [
         "default",
         "paged",
+        "grid",
+        "loading",
+        "loading wide",
         "empty",
         "failed"
       ],
@@ -798,7 +801,8 @@
       "description": "The slot @stapel/search-react fills through the container — the two pairs never import each other. Badges come out of the stored DAO projection, which carries each type's display config beside its value, so a grid of forty cards costs one query and no category read. The heart is never hidden from a visitor: it is blocked, the reason is printed beside it as ordinary text (a disabled button never fires the events a tooltip needs), and the container attaches the sign-in door.",
       "component": "ListingCard",
       "covers": [
-        "ListingsProvider"
+        "ListingsProvider",
+        "ListingCardSkeleton"
       ],
       "tokens": [
         "surface-raised"
@@ -807,6 +811,8 @@
         "default",
         "saved",
         "visitor",
+        "phone pair",
+        "phone pair loading",
         "grid cell",
         "list row",
         "no-photo"

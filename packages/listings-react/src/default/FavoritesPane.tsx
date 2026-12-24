@@ -41,6 +41,7 @@ import { useFavorites } from "../headless/Favorites.js";
 import { LISTINGS_I18N_KEYS } from "../i18n/keys.js";
 import { ListingCard } from "./ListingCard.js";
 import type { ListingCardOpenProps } from "./ListingCard.js";
+import { CARD_GRID_STYLE, ListingGridSkeleton } from "./ListingCardSkeleton.js";
 import { SignInLink } from "./SignInLink.js";
 import type { ThemeModeProp } from "./types.js";
 import type { ListingCard as ListingCardRow } from "../api/types.js";
@@ -54,10 +55,7 @@ import type { ListingCard as ListingCardRow } from "../api/types.js";
  */
 export type FavoritesHrefRow = ListingCardRow & { title: string };
 
-/** The narrowest a card may get before the grid drops a column — the same
- * element-relative rule the detail gallery uses. It was `width: 240`, which
- * left two cards floating in a 2560px pane and overflowed a 390px one. */
-export const FAVORITES_CARD_MIN = "15rem";
+export { FAVORITES_CARD_MIN } from "./ListingCardSkeleton.js";
 
 /** How wide the saved grid may get before it stops being a grid and becomes
  * three cards adrift in a 1280px window. A measure, not a breakpoint: the
@@ -153,12 +151,9 @@ export function FavoritesPane(props: FavoritesPaneProps): ReactElement {
           <>
             {matchList(bag.rows, {
               loading: () => (
-                <div
-                  role="status"
-                  aria-busy="true"
-                  aria-label={t(LISTINGS_I18N_KEYS.favoritesLoading)}
-                  data-testid="listings-favorites-loading"
-                  data-stapel-load-state="loading"
+                <ListingGridSkeleton
+                  label={t(LISTINGS_I18N_KEYS.favoritesLoading)}
+                  testId="listings-favorites-loading"
                 />
               ),
               failed: (error) => (
@@ -183,11 +178,7 @@ export function FavoritesPane(props: FavoritesPaneProps): ReactElement {
               ready: (rows) => (
                 <div
                   data-testid="listings-favorites-grid"
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: `repeat(auto-fill, minmax(${FAVORITES_CARD_MIN}, 1fr))`,
-                    gap: spacing[4],
-                  }}
+                  style={CARD_GRID_STYLE}
                 >
                   {rows.map((row) => (
                     <ListingCard

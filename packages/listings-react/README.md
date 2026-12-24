@@ -91,6 +91,29 @@ container is the seam:
 that carries each type's display config beside its value. A grid of forty
 cards therefore costs one query and **no category read**.
 
+### What the grid card looks like, and how to restyle it
+
+In a grid the card is a tile: the photograph with rounded corners, and the text
+on the page under it with no outline around the two. The price leads, then the
+title, then the specs and the place. The photograph is square on a card under
+240px wide (two across on a phone) and 4:3 on a wider one. From 560px the card
+is a list row with a surface of its own, and nothing below applies to it.
+
+Set any of these on `:root` or on any element around the cards:
+
+| Custom property | Default |
+|---|---|
+| `--stapel-listing-card-price-size` | `20px` |
+| `--stapel-listing-card-title-size` | `15px` |
+| `--stapel-listing-card-meta-size` | `13px` |
+| `--stapel-listing-card-photo-radius` | `var(--stapel-radius-xl)` |
+| `--stapel-listing-card-photo-ratio` | `4 / 3`, and `1` under 240px |
+| `--stapel-listing-card-photo-zoom` | `1.04` under a hovering pointer; `1` turns it off |
+
+While a page loads, `<ListingBoardPane>` and `<FavoritesPane>` draw the same grid
+filled with `<ListingCardSkeleton>`s, which are the card's own boxes with nothing
+in them. A container that lays out its own grid can put them there itself.
+
 ### How a card opens: one of three, never two
 
 ```tsx

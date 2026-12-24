@@ -16,6 +16,9 @@
  * These assertions are about that: not "the price is 18px" (a number this
  * package does not own) but "both cards ask for the same role, and the sheet
  * answers it from the brand".
+ *
+ * That shared scale is the results row's. The grid tile's own hierarchy is
+ * asserted in `cardTile.test.tsx`.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -28,7 +31,7 @@ import {
 describe("the card type scale is declared once", () => {
   const css = cardTargetCss();
 
-  it("gives the title and the price the same two rules, from the BRAND's ladder", () => {
+  it("gives the results ROW's title and price the same two rules, from the BRAND's ladder", () => {
     // Custom properties, not numbers: a compiled-in size is the default
     // theme's, and the whole point is that a brand's own ladder applies.
     expect(css).toContain(
