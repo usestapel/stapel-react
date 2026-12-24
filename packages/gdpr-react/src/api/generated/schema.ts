@@ -79,7 +79,7 @@ export interface paths {
         put?: never;
         /**
          * Request erasure of one subject
-         * @description Opens an erasure for a subject the host has already removed from its UI: one receipt slot per data owner that claims this subject type, a purge SLA in `due_at`, and a `gdpr.erasure.requested` action. Authorization is the host's `ERASURE_AUTHORIZER` callable; the default is staff only.
+         * @description Opens an erasure for a subject the host has already removed from its UI: one receipt slot per data owner that claims this subject type, a purge SLA in `due_at`, and a `gdpr.erasure.requested` action. Authorization is the host's `ERASURE_AUTHORIZER` callable; the default is staff only. An `account` whose user row still identifies a person is refused with `error.400.gdpr.unknown_subject_type`: it is erased by closing it (`POST /user/account/close`). One that is already erased, and a guest whose identity fields are all empty, is accepted, and the data owners are asked.
          *
          *     **Permissions:** `IsAuthenticated, AccountNotClosed`
          */
@@ -530,7 +530,7 @@ export interface components {
              */
             fully_erased_by: string;
             /**
-             * @description What the report may say — pending, complete, or incomplete. Never complete while an owner is unanswered or completeness was waived; incomplete also when an account closure completed while the issuer was not confirmed
+             * @description What the report may say — pending, complete, or incomplete. Never complete while an owner is unanswered or completeness was waived; incomplete also when an account closure completed while the issuer was not confirmed, or when a service that is not a declared data owner answered it
              * @example incomplete
              */
             outcome?: string;
@@ -568,6 +568,18 @@ export interface components {
              *     ]
              */
             unanswered_owners?: string[];
+            /**
+             * @description Why copies of the user row kept by other services are not all proven erased, naming the services
+             * @example [
+             *       "identity_mirror: no receipt from chat"
+             *     ]
+             */
+            mirror_problems?: string[];
+            /**
+             * @description Why the user row itself keeps an account erasure from completing, naming the fields and no values; empty when it does not. The outcome is then incomplete
+             * @example user row: username not erased
+             */
+            identity_problem?: string;
         };
         /** @description Response after initiating a data export request. */
         ExportRequestDTO: {
@@ -909,6 +921,14 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
