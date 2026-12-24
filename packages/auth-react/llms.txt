@@ -288,7 +288,7 @@ const ix = useInteraction();
 - auth.admin-staff-roles-skin → <StaffRolesPanel> [default|empty|forbidden]  demo/AdminStaffRolesSkin.demo.tsx
 - auth.admin-users-skin → <AdminUsersPanel> [default]  demo/AdminUsersSkin.demo.tsx
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx
-- auth.auth-panel-skin → <AuthPanel> [default|register|phone|session-revoked]  demo/AuthPanelSkin.demo.tsx
+- auth.auth-panel-skin → <AuthPanel> [default|register|phone|already-signed-in|session-revoked]  demo/AuthPanelSkin.demo.tsx
 - auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|removed|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
 - auth.contact-released-notice-skin → <ContactReleasedNotice> [default]  demo/ContactReleasedNoticeSkin.demo.tsx
 - auth.email-change-skin → <EmailChangePanel> [default|scheduled]  demo/EmailChangePanelSkin.demo.tsx

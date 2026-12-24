@@ -243,6 +243,12 @@
           "step": "phone"
         },
         {
+          "id": "already-signed-in",
+          "description": "A code asked for in a browser that is signed in already: who that is, with Continue and Sign out.",
+          "viewport": "phone",
+          "step": "alreadySignedIn"
+        },
+        {
           "id": "session-revoked",
           "description": "Phone width, arrived at from a session that ended: the reason is stated above the form instead of leaving a person to wonder why they are here.",
           "viewport": "phone",
@@ -251,7 +257,7 @@
       ],
       "source": {
         "file": "demo/AuthPanelSkin.demo.tsx",
-        "line": 135
+        "line": 159
       }
     },
     {

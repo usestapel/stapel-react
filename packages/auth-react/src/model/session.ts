@@ -40,6 +40,11 @@ export interface AuthSessionState {
   readonly contactReleased?: boolean;
 }
 
+/** The account signed in, if this page knows one; a guest is not an account. */
+export function signedInUser(state: AuthSessionState): StapelUser | null {
+  return state.status === "authenticated" && state.user?.is_anonymous !== true ? state.user : null;
+}
+
 type ReleasedNotice = "shown" | "dismissed";
 
 /** What `persist()` writes. */

@@ -5,10 +5,11 @@ import type {
   FirstLoginRequires,
   OtpChannel,
   SignupAttribution,
+  StapelUser,
 } from "../api/types.js";
 import { isFirstLoginChallenge, isTotpChallenge } from "../api/types.js";
 import type { TotpProof } from "./passwordLoginFlow.js";
-import { createFlowMachine } from "@stapel/core";
+import { createFlowMachine, errorCodePredicate } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { AUTH_FLOWS } from "./generated/flows.gen.js";
 import { toFlowError } from "./errors.js";
@@ -29,6 +30,10 @@ import { signInCall, toSignInError } from "./signInCall.js";
  *  - `requestError` → request failed; retry
  *  - `codeError`    → wrong/expired code; human-wait, retry or resend
  *  - `locked`       → 423 lockout with `retry_after_minutes`
+ *  - `alreadySignedIn` → either call was answered 409: the browser is signed
+ *    in to an account. Human-wait: go on as it, or sign out
+ *  - `continued`    → terminal success without a new session: the person goes
+ *    on as the account that is signed in
  *
  * A verify answer is the login union, not always a session: an account with
  * TOTP enabled gets `TOTP_REQUIRED` (step-up, parks in `totpRequired` until
@@ -38,7 +43,11 @@ import { signInCall, toSignInError } from "./signInCall.js";
  * mirror `passwordLoginFlow`.
  */
 export type OtpState =
-  | { readonly step: "idle" }
+  | {
+      readonly step: "idle";
+      /** What was entered before a sign-out, to start from. */
+      readonly value?: string;
+    }
   | { readonly step: "requesting"; readonly channel: OtpChannel; readonly value: string }
   | {
       readonly step: "codeSent";
@@ -73,6 +82,16 @@ export type OtpState =
       readonly value: string;
       readonly error: FlowError;
     }
+  | {
+      readonly step: "alreadySignedIn";
+      readonly channel: OtpChannel;
+      readonly value: string;
+      /** The account, as this page knows it; `null` when it does not. */
+      readonly user: StapelUser | null;
+      /** The action in flight. */
+      readonly pending?: "continue" | "signOut";
+    }
+  | { readonly step: "continued" }
   | {
       readonly step: "totpRequired";
       readonly challengeToken: string;
@@ -109,8 +128,22 @@ export interface OtpFlow {
   submitCode(code: string): Promise<void>;
   /** Answer the TOTP step-up challenge (`totpRequired` / `totpError` only). */
   submitTotp(proof: TotpProof): Promise<void>;
+  /** Go on as the account that is signed in (`alreadySignedIn` only). */
+  continueSignedIn(): Promise<void>;
+  /** Sign out, then back to the form with its value (`alreadySignedIn` only). */
+  signOut(): Promise<void>;
   /** Return to `idle`. */
   reset(): void;
+}
+
+/** The session a sign-in may find in the browser. */
+export interface OtpFlowSession {
+  /** The account signed in here as far as this page knows; a guest is `null`. */
+  readonly user: () => StapelUser | null;
+  /** The person goes on as this account: take the sign-in's success path. */
+  readonly goOn: (user: StapelUser) => void;
+  /** The package's sign-out (`session.logout()`). */
+  readonly signOut: () => Promise<void>;
 }
 
 export interface OtpFlowDeps {
@@ -123,6 +156,11 @@ export interface OtpFlowDeps {
    * by the sign-in. Default: nobody's.
    */
   readonly account?: () => SessionAccount;
+  /**
+   * Enables `alreadySignedIn`. Absent, that answer is an ordinary error of the
+   * step it was given to.
+   */
+  readonly session?: OtpFlowSession;
   /**
    * WHERE THIS SIGN-UP CAME FROM — carried on the verify call, which is the
    * request that registers an account on this channel (the request half only
@@ -142,6 +180,14 @@ export interface OtpFlowDeps {
 
 const LOCKED_STATUS = 423;
 
+/**
+ * A sign-in call over a live session. The server gives it before it looks at
+ * the contact, so it says nothing about whose contact that is.
+ */
+const isAlreadySignedIn: (error: unknown) => boolean = errorCodePredicate(
+  "error.409.already_signed_in"
+);
+
 export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
   const machine = createFlowMachine<OtpState>({
     // Email/phone OTP IS the `auth.passwordless_login` flow in flows.json —
@@ -151,6 +197,11 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     initial: { step: "idle" },
     analytics: deps.analytics ?? null,
   });
+
+  function alreadySignedIn(error: unknown, channel: OtpChannel, value: string): OtpState | null {
+    if (deps.session === undefined || !isAlreadySignedIn(error)) return null;
+    return { step: "alreadySignedIn", channel, value, user: deps.session.user() };
+  }
 
   async function requestCode(
     channel: OtpChannel,
@@ -177,6 +228,8 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           })(),
         }),
         reject: (error): OtpState => {
+          const signedIn = alreadySignedIn(error, channel, value);
+          if (signedIn) return signedIn;
           const flowError = toFlowError(error);
           if (flowError.status === LOCKED_STATUS) {
             return { step: "locked", channel, value, error: flowError };
@@ -246,6 +299,8 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           return { step: "authenticated", result: r };
         },
         reject: (error): OtpState => {
+          const signedIn = alreadySignedIn(error, channel, value);
+          if (signedIn) return signedIn;
           const flowError = toSignInError(error);
           if (flowError.status === LOCKED_STATUS) {
             return { step: "locked", channel, value, error: flowError };
@@ -280,9 +335,60 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     );
   }
 
+  /** The page may not know the account: then the server is asked who it is. */
+  async function continueSignedIn(): Promise<void> {
+    const s = machine.getState();
+    const { session } = deps;
+    if (s.step !== "alreadySignedIn" || s.pending || session === undefined) return;
+    const { channel, value } = s;
+    await machine.run(
+      { ...s, pending: "continue" },
+      async () => session.user() ?? (await deps.api.me()),
+      {
+        resolve: (user): OtpState => {
+          // The session ended meanwhile, so there is nobody to go on as.
+          if (user.is_anonymous) return { step: "idle", value };
+          session.goOn(user);
+          return { step: "continued" };
+        },
+        reject: (error): OtpState => ({
+          step: "requestError",
+          channel,
+          value,
+          error: toFlowError(error),
+        }),
+      }
+    );
+  }
+
+  async function signOut(): Promise<void> {
+    const s = machine.getState();
+    const { session } = deps;
+    if (s.step !== "alreadySignedIn" || s.pending || session === undefined) return;
+    const { channel, value } = s;
+    await machine.run({ ...s, pending: "signOut" }, () => session.signOut(), {
+      resolve: (): OtpState => ({ step: "idle", value }),
+      reject: (error): OtpState => ({
+        step: "requestError",
+        channel,
+        value,
+        error: toFlowError(error),
+      }),
+    });
+  }
+
   function reset(): void {
     machine.to({ step: "idle" });
   }
 
-  return { machine, requestCode, resend, submitCode, submitTotp, reset };
+  return {
+    machine,
+    requestCode,
+    resend,
+    submitCode,
+    submitTotp,
+    continueSignedIn,
+    signOut,
+    reset,
+  };
 }

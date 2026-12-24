@@ -109,7 +109,7 @@ export type {
 export { toFlowError, toPasskeyFlowError, passkeyFailureOf } from "./flows/errors.js";
 
 export { createOtpFlow } from "./flows/otpFlow.js";
-export type { OtpFlow, OtpFlowDeps, OtpState } from "./flows/otpFlow.js";
+export type { OtpFlow, OtpFlowDeps, OtpFlowSession, OtpState } from "./flows/otpFlow.js";
 export { createPasswordLoginFlow } from "./flows/passwordLoginFlow.js";
 export type {
   PasswordLoginFlow,

@@ -263,7 +263,7 @@ function SignIn() {
   const t = useT();
   return (
     <PasswordlessLogin>
-      {({ state, requestCode, submitCode, resend }) => {
+      {({ state, requestCode, submitCode, resend, continueSignedIn, signOut }) => {
         if (state.step === "codeSent" || state.step === "codeError")
           return (
             <CodeForm
@@ -273,7 +273,12 @@ function SignIn() {
               onResend={() => resend()}
             />
           );
-        if (state.step === "authenticated") return <Redirect to="/app" />;
+        if (state.step === "alreadySignedIn")
+          return (
+            <SignedInAs user={state.user} onContinue={continueSignedIn} onSignOut={signOut} />
+          );
+        if (state.step === "authenticated" || state.step === "continued")
+          return <Redirect to="/app" />;
         return <EmailForm onSubmit={(email) => requestCode("email", email)} />;
       }}
     </PasswordlessLogin>
@@ -387,11 +392,19 @@ and offer `signInAgain` while it is there. A refresh that got no answer is an
 ordinary error there, to be tried again.
 
 Signing in to another account is the person's own step: a control that offers it
-calls `session.logout()` first and requests the code after that. While a session
-is valid the server applies the code to it. A sign-in page shown because the
-session ran out needs no sign-out. With `bootstrapProbe: "off"` and the session
+calls `session.logout()` first and requests the code after that. When a code is
+requested or entered over a valid session, stapel-auth 0.58 answers 409
+`error.409.already_signed_in`, whoever the contact belongs to, and the sign-in
+screen offers that step itself: it says who is signed in, with "Continue" (the
+way a sign-in leaves the page) and "Sign out" (back to the form, the contact
+filled in). In your own skin that is the step `alreadySignedIn` of
+`<PasswordlessLogin>` with `continueSignedIn()` and `signOut()`; `state.user` is
+`null` when this page does not know the account, then leave the name out. The
+session may not change on "Continue", so leave the page in the `onContinue` prop
+or on the step `continued`. An older server applies the code to the valid
+session. A sign-in page shown because the session ran out needs no sign-out. With `bootstrapProbe: "off"` and the session
 hint cookie present, a code sign-in over an expired session that can still be
-refreshed continues as the existing account, so there too a host that offers
+refreshed counts as one over a valid session, so there too a host that offers
 switching accounts signs out first.
 
 A sign-in page that shares its `onSessionLost` handler with the rest of the app
@@ -415,7 +428,7 @@ const zones = caps ? computeZones(enabledChannels(caps.login), caps.methods) : u
 
 <PasswordlessLogin>
   {(bag) => {
-    const stage = otpStage(bag.state); // identifier | code | totp | passwordChange | mfaEnroll | authenticated
+    const stage = otpStage(bag.state); // identifier | code | totp | passwordChange | mfaEnroll | alreadySignedIn | authenticated
     // stage.kind === "code": { target, error, submitting, resendAfter }
   }}
 </PasswordlessLogin>;

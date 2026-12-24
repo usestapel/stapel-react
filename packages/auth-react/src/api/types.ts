@@ -66,6 +66,11 @@ export type AuthResponse = Omit<Schemas["AuthResponse"], "status" | "user"> & {
    * unconfirmed. Absent on an older backend.
    */
   readonly contact_released_from_another_account?: boolean;
+  /**
+   * Credentials set before the contact was confirmed that this sign-in removed
+   * (`"password"`, `"passkeys"`, `"totp"`, `"oauth"`). Absent when there were none.
+   */
+  readonly credentials_removed?: readonly string[] | null;
 };
 
 /**

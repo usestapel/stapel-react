@@ -1,11 +1,14 @@
-import { useMemo } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import type { OtpChannel, SignupAttribution } from "../api/types.js";
 import { createOtpFlow } from "../flows/otpFlow.js";
 import type { OtpState } from "../flows/otpFlow.js";
 import type { TotpProof } from "../flows/passwordLoginFlow.js";
 import { useFlow } from "@stapel/core";
 import { useAuthAnalytics, useAuthApi, useAuthSession } from "../model/context.js";
+import { authQueryKeys } from "../model/queryKeys.js";
+import { signedInUser } from "../model/session.js";
 
 /** Render-prop bag for {@link PasswordlessLogin}. */
 export interface PasswordlessLoginBag {
@@ -15,6 +18,10 @@ export interface PasswordlessLoginBag {
   submitCode(code: string): void;
   /** Answer the TOTP step-up when `state.step === "totpRequired"`. */
   submitTotp(proof: TotpProof): void;
+  /** `alreadySignedIn`: go on as the account that is signed in. */
+  continueSignedIn(): void;
+  /** `alreadySignedIn`: sign out, then back to the form with its value. */
+  signOut(): void;
   reset(): void;
 }
 
@@ -30,6 +37,9 @@ export interface PasswordlessLoginBag {
  *       : <EmailForm onSubmit={(e) => requestCode("email", e)} />}
  * </PasswordlessLogin>
  * ```
+ *
+ * Draw `alreadySignedIn` too: the browser is signed in, no code was sent, and
+ * `continueSignedIn` or `signOut` is what comes next.
  */
 export function PasswordlessLogin(props: {
   children: (bag: PasswordlessLoginBag) => ReactNode;
@@ -37,10 +47,21 @@ export function PasswordlessLogin(props: {
    * call — see `OtpFlowDeps.attribution`. Absent, the body is byte-identical
    * to what this flow has always sent. */
   attribution?: SignupAttribution | (() => SignupAttribution | undefined);
+  /**
+   * The person goes on as the account that was signed in already. The session
+   * may be unchanged, so a host that leaves the page when it changes leaves here.
+   */
+  onContinue?: (() => void) | undefined;
 }): ReactNode {
   const api = useAuthApi();
   const analytics = useAuthAnalytics();
   const session = useAuthSession();
+  // Optional: this component needs no query client of its own.
+  const queryClient = useContext(QueryClientContext);
+  const onContinue = useRef(props.onContinue);
+  useEffect(() => {
+    onContinue.current = props.onContinue;
+  });
   const flow = useMemo(
     () =>
       createOtpFlow({
@@ -48,11 +69,32 @@ export function PasswordlessLogin(props: {
         analytics,
         onAuthenticated: (r) => session.adopt(r),
         account: () => session.getAccount?.() ?? "none",
+        session: {
+          user: () => signedInUser(session.getState()),
+          goOn: (user) => {
+            const state = session.getState();
+            if (signedInUser(state) === null) {
+              // The cookies carry this session; a pair is held only if there is one.
+              const tokens = state.tokens ?? { access: "", refresh: "" };
+              session.adopt({ status: "LOGGED_IN", user, tokens });
+            }
+            onContinue.current?.();
+          },
+          signOut: async () => {
+            await session.logout();
+            // The reads of the account that left. The capabilities are the
+            // server's, and this screen is drawn from them.
+            queryClient?.removeQueries({
+              queryKey: authQueryKeys.all,
+              predicate: ({ queryKey }) => queryKey[1] !== authQueryKeys.capabilities()[1],
+            });
+          },
+        },
         ...(props.attribution !== undefined
           ? { attribution: props.attribution }
           : {}),
       }),
-    [api, analytics, session, props.attribution]
+    [api, analytics, session, queryClient, props.attribution]
   );
   const state = useFlow(flow.machine);
   return props.children({
@@ -68,6 +110,12 @@ export function PasswordlessLogin(props: {
     },
     submitTotp: (proof) => {
       void flow.submitTotp(proof);
+    },
+    continueSignedIn: () => {
+      void flow.continueSignedIn();
+    },
+    signOut: () => {
+      void flow.signOut();
     },
     reset: flow.reset,
   });

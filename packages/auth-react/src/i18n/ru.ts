@@ -228,6 +228,8 @@ export const authI18nBundleRu: I18nDictionary = {
     "Ваш {channel} удалён из этого аккаунта. Добавьте его снова, чтобы подтвердить.",
   "auth.contact.removed_closed": "Ваш {channel} удалён из этого аккаунта.",
   "auth.sign_in.failed": "Не удалось войти. Попробуйте ещё раз.",
+  "auth.sign_in.signed_in_as": "Вы вошли как {name}",
+  "auth.sign_in.signed_in": "Вы уже вошли в аккаунт",
   "auth.contact.removed_cta": "Подтвердить {channel}",
   "auth.contact.session_ended": "Сеанс завершён. Войдите ещё раз и добавьте {channel}.",
   "auth.sec.change.value_required": "Укажите новый {channel}.",
@@ -363,6 +365,7 @@ export const authI18nBundleRu: I18nDictionary = {
   "error.400.passkey_invalid": "Не удалось проверить passkey.",
   "error.400.passkey_challenge_expired":
     "Срок запроса passkey истёк. Попробуйте ещё раз.",
+  "error.409.already_signed_in": "Вы уже вошли. Чтобы войти в другой аккаунт, сначала выйдите.",
   "error.409.passkey_already_registered": "Этот passkey уже зарегистрирован.",
   "error.400.last_auth_method": "Нельзя удалить последний способ входа.",
   "error.400.invalid_redirect_url": "Недопустимый адрес перехода.",

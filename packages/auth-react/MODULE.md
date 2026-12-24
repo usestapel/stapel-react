@@ -208,8 +208,22 @@ refreshed; failing that, the sign-in goes out without it (`flows/signInCall.ts`,
 core's `omitToken`), except for a guest whose session is, or may be, still there:
 that is an error to try again.
 
-The package has no control for switching accounts. A host that adds one signs out
-first (`session.logout()`), then requests the code.
+Switching accounts is one rule: sign out first (`session.logout()`), then request
+the code. A host's own control follows it, and so does the sign-in screen: a code
+request or verify answered 409 `error.409.already_signed_in` puts `createOtpFlow`
+in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
+`default/AlreadySignedIn.tsx`.
+
+- The answer is the same for any contact, so the screen never names the one that
+  was entered.
+- `state.user` is the account the session holds. A guest, or no user, is `null`:
+  the screen then says "You are signed in" and reads nothing to find a name.
+- `continueSignedIn()` sends nothing when the account is known. Otherwise it reads
+  `me/` and adopts that user. It ends in `continued` (`otpStage`: `authenticated`)
+  and calls `onContinue`, by which `<AuthPanel>` leaves as after a sign-in.
+- `signOut()` calls `session.logout()`, drops the module's cached reads except the
+  capabilities, and returns to `idle` with the entered value.
+- Without `session` in the deps the answer is an ordinary error of its step.
 
 ## Extension points (fork-free, frontend-standard §7)
 

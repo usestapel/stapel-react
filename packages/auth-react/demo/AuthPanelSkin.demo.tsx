@@ -15,9 +15,14 @@
  */
 import type { ReactElement } from "react";
 import { defineDemo } from "@stapel/showcase";
+import { spacing } from "@stapel/tokens";
+import { SkinTheme } from "@stapel/tokens-antd/skin";
 import { AuthPanel } from "../src/default/index.js";
 import { AuthDemoHarness } from "./_harness.js";
 import type { DemoHandlers } from "./_harness.js";
+import { AlreadySignedIn } from "../src/default/AlreadySignedIn.js";
+import type { StapelUser } from "../src/api/types.js";
+import { ME } from "./fixtures.js";
 
 function method(
   id: string,
@@ -132,6 +137,25 @@ function AuthPanelRegisterDemo(): ReactElement {
   );
 }
 
+const noop = (): void => undefined;
+
+/** The step on its own: in the panel it follows a request, which a static shot never makes. */
+function AlreadySignedInDemo(): ReactElement {
+  return (
+    <AuthDemoHarness handlers={handlers}>
+      <SkinTheme surface="raised" style={{ maxWidth: 420, margin: "0 auto", padding: spacing[6] }}>
+        <AlreadySignedIn
+          user={ME as unknown as StapelUser}
+          pending={undefined}
+          onContinue={noop}
+          onSignOut={noop}
+          data-analytics="flow"
+        />
+      </SkinTheme>
+    </AuthDemoHarness>
+  );
+}
+
 export default defineDemo({
   id: "auth.auth-panel-skin",
   title: "Sign-in screen (default skin)",
@@ -157,6 +181,13 @@ export default defineDemo({
       step: "phone",
       viewport: "phone",
       render: () => <AuthPanelPhoneDemo />,
+    },
+    "already-signed-in": {
+      description:
+        "A code asked for in a browser that is signed in already: who that is, with Continue and Sign out.",
+      step: "alreadySignedIn",
+      viewport: "phone",
+      render: () => <AlreadySignedInDemo />,
     },
     "session-revoked": {
       description:

@@ -53,6 +53,7 @@ import { MagicLink, SsoDiscovery } from "../headless/misc.js";
 import { useAuthApi } from "../model/context.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { isWebauthnSupported } from "../webauthn.js";
+import { AlreadySignedIn } from "./AlreadySignedIn.js";
 import { ForcedPasswordChangeCard, MfaEnrollPanel } from "./FirstLoginPanels.js";
 import { OtpField } from "./OtpField.js";
 import { PhoneField, usePhoneItem } from "./PhoneField.js";
@@ -260,6 +261,8 @@ export function OtpPanel(props: {
   hideChannelLabel?: boolean;
   /** Replace the phone field's flag images, see {@link PhoneFlagOverrides}. */
   phoneFlagOverrides?: PhoneFlagOverrides | undefined;
+  /** The person goes on as the account that was signed in already. */
+  onContinue?: (() => void) | undefined;
 }): ReactElement {
   const t = useT();
   const formName = useFormName("auth-otp");
@@ -281,11 +284,23 @@ export function OtpPanel(props: {
       {...(props.attribution !== undefined
         ? { attribution: props.attribution }
         : {})}
+      onContinue={props.onContinue}
     >
       {(bag) => {
         const stage = otpStage(bag.state);
         if (stage.kind === "authenticated") {
           return <Result status="success" title={t(AUTH_I18N_KEYS.verificationSuccess)} />;
+        }
+        if (stage.kind === "alreadySignedIn") {
+          return (
+            <AlreadySignedIn
+              user={stage.user}
+              pending={stage.pending}
+              onContinue={bag.continueSignedIn}
+              onSignOut={bag.signOut}
+              data-analytics="flow"
+            />
+          );
         }
         if (stage.kind === "passwordChange") {
           return <ForcedPasswordChangeCard challengeToken={stage.challengeToken} />;
@@ -322,6 +337,7 @@ export function OtpPanel(props: {
           <Form
             name={formName}
             layout="vertical"
+            initialValues={{ value: stage.value }}
             onFinish={(v: { value?: string }) =>
               bag.requestCode(channel, v.value ?? "")
             }

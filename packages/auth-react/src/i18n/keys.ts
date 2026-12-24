@@ -255,6 +255,10 @@ export const AUTH_I18N_KEYS = {
   contactRemoved: "auth.contact.removed",
   contactRemovedClosed: "auth.contact.removed_closed",
   signInFailed: "auth.sign_in.failed",
+  // The sign-in screen of a browser that is signed in already. The second one
+  // is for an account this page does not know.
+  signedInAs: "auth.sign_in.signed_in_as",
+  signedIn: "auth.sign_in.signed_in",
   contactRemovedCta: "auth.contact.removed_cta",
   contactSessionEnded: "auth.contact.session_ended",
   secChangeValueRequired: "auth.sec.change.value_required",
@@ -758,6 +762,8 @@ export const authI18nBundleEn: I18nDictionary = {
     "Your {channel} was removed from this account. Add it again to confirm.",
   "auth.contact.removed_closed": "Your {channel} was removed from this account.",
   "auth.sign_in.failed": "Sign-in failed. Try again.",
+  "auth.sign_in.signed_in_as": "You are signed in as {name}",
+  "auth.sign_in.signed_in": "You are signed in",
   "auth.contact.removed_cta": "Confirm {channel}",
   "auth.contact.session_ended": "Your session ended. Sign in again, then add your {channel}.",
   "auth.sec.change.value_required": "Enter the new {channel}.",
@@ -809,6 +815,7 @@ export const authI18nBundleEn: I18nDictionary = {
   "error.429.magic_link_rate": "Too many login-link requests. Try again later.",
   "error.400.passkey_invalid": "Passkey verification failed.",
   "error.400.passkey_challenge_expired": "Passkey request expired. Try again.",
+  "error.409.already_signed_in": "You are already signed in. Sign out to use another account.",
   "error.409.passkey_already_registered": "This passkey is already registered.",
   "error.400.last_auth_method": "You can't remove your last sign-in method.",
   "error.400.invalid_redirect_url": "Invalid redirect.",

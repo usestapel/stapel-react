@@ -4,9 +4,9 @@
  * `<PasswordlessLogin>` owns the flow machine; this module is what a sign-in
  * PAGE needs around it and used to exist only inside the antd skin:
  *
- *  - {@link otpStage} — collapse the machine's thirteen steps into the five
+ *  - {@link otpStage} — collapse the machine's steps into the
  *    screens a page actually draws (identifier, code, TOTP step-up, a
- *    first-login intermediate, done), with the error and busy flag each one
+ *    first-login intermediate, already signed in, done), with the error and busy flag each one
  *    shows;
  *  - {@link useOtpChannel} — what the backend says about a channel: the code
  *    length, whether delivery is mocked, the field's copy keys and input mode;
@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionAvailable, actionBlocked } from "@stapel/core";
 import type { ActionAvailability } from "@stapel/core";
-import type { OtpChannel } from "../api/types.js";
+import type { OtpChannel, StapelUser } from "../api/types.js";
 import type { FlowError } from "../flows/errors.js";
 import type { OtpState } from "../flows/otpFlow.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
@@ -50,6 +50,8 @@ export type OtpStage =
       readonly error: FlowError | undefined;
       /** A code request is in flight. */
       readonly submitting: boolean;
+      /** What was entered so far: a field mounted on this screen starts from it. */
+      readonly value: string | undefined;
     }
   | {
       readonly kind: "code";
@@ -77,6 +79,14 @@ export type OtpStage =
       readonly kind: "mfaEnroll";
       readonly challengeToken: string;
     }
+  | {
+      /** The browser is signed in already: go on as that account, or sign out. */
+      readonly kind: "alreadySignedIn";
+      /** The account; `null` when this page does not know it. */
+      readonly user: StapelUser | null;
+      /** The action in flight. */
+      readonly pending: "continue" | "signOut" | undefined;
+    }
   | { readonly kind: "authenticated" };
 
 /**
@@ -86,7 +96,10 @@ export type OtpStage =
  */
 export function otpStage(state: OtpState): OtpStage {
   switch (state.step) {
+    case "alreadySignedIn":
+      return { kind: "alreadySignedIn", user: state.user, pending: state.pending };
     case "authenticated":
+    case "continued":
       return { kind: "authenticated" };
     case "passwordChangeRequired":
       return { kind: "passwordChange", challengeToken: state.challengeToken };
@@ -112,12 +125,13 @@ export function otpStage(state: OtpState): OtpStage {
       return { kind: "code", target: state.target, error: state.error, submitting: false, resendAfter: undefined };
     case "requestError":
     case "locked":
+      return { kind: "identifier", error: state.error, submitting: false, value: state.value };
     case "totpLocked":
-      return { kind: "identifier", error: state.error, submitting: false };
+      return { kind: "identifier", error: state.error, submitting: false, value: undefined };
     case "requesting":
-      return { kind: "identifier", error: undefined, submitting: true };
+      return { kind: "identifier", error: undefined, submitting: true, value: state.value };
     case "idle":
-      return { kind: "identifier", error: undefined, submitting: false };
+      return { kind: "identifier", error: undefined, submitting: false, value: state.value };
   }
 }
 

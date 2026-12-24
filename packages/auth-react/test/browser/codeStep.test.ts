@@ -62,7 +62,10 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
   afterAll(() => server.close());
   afterEach(() => page.context().close());
 
-  /** Open the page and find the cells. `answers` go before the sign-in's own, by path. */
+  /**
+   * Open the page and find the cells. `answers` go before the sign-in's own, by
+   * path; a `[status, body]` pair is a refusal.
+   */
   async function visit(
     search: string,
     before: () => Promise<void>,
@@ -78,6 +81,7 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
       const body = route.request().postDataJSON() as { code?: string } | null;
       if (body?.code !== undefined) sent.push(body.code);
       const given = answers[new URL(url).pathname.slice("/auth/api".length)];
+      if (Array.isArray(given)) return answer(route, given[0] as number, given[1] as object);
       if (given !== undefined) return answer(route, 200, given as object);
       if (url.includes("/capabilities/")) return answer(route, 200, capabilities());
       if (url.includes("/request/")) return answer(route, 200, { target: "•••", resend_cooldown_seconds: 30 });
@@ -96,12 +100,16 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await expect.poll(focused).toBe(0);
   }
   /** Go to the code step; every code is refused, so the step stays. */
-  const open = (): Promise<void> =>
-    visit("", async () => {
-      const phone = page.getByRole("textbox").first();
-      await phone.fill("9161234567");
-      await phone.press("Enter");
-    });
+  const open = (answers: Readonly<Record<string, unknown>> = {}): Promise<void> =>
+    visit(
+      "",
+      async () => {
+        const phone = page.getByRole("textbox").first();
+        await phone.fill("9161234567");
+        await phone.press("Enter");
+      },
+      answers
+    );
   const press = (name: string): Promise<void> => page.getByRole("button", { name, exact: true }).click();
   async function sendTo(email: string, button: string): Promise<void> {
     await page.getByRole("textbox").fill(email);
@@ -331,6 +339,26 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await pasteText("654 321");
     await press("Confirm");
     await sentOnce("654321");
+  });
+
+  it("signed in already: said instead of the cells, and signed out by keyboard to the filled-in form", async () => {
+    await open({
+      "/phone/verify/": [409, { localizable_error: "error.409.already_signed_in", params: {} }],
+      "/logout/": { status: "ok" },
+    });
+    await page.keyboard.type("123456");
+    await sentOnce("123456");
+    const onButton = (name: string): Promise<boolean> =>
+      page.getByRole("button", { name, exact: true }).evaluate((button) => button === document.activeElement);
+    await page.getByText("You are signed in", { exact: true }).waitFor();
+    expect(await onButton("Continue")).toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await onButton("Sign out")).toBe(true);
+    await page.keyboard.press("Enter");
+    const phone = page.getByRole("textbox");
+    await expect.poll(async () => (await phone.inputValue()).replace(/\D/g, "")).toBe("79161234567");
+    await press("Send code");
+    await atCells();
   });
 
   it("Tab leaves the cells from any of them", async () => {

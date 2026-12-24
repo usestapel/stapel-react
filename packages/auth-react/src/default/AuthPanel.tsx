@@ -204,7 +204,8 @@ export interface AuthPanelProps {
   readonly showGuestEntry?: boolean;
   /**
    * Called once when a sign-in on this panel lands (the session turns
-   * `authenticated` with a non-guest user while the panel is mounted). Hand
+   * `authenticated` with a non-guest user while the panel is mounted), or once a
+   * person who was signed in already chooses to go on as that account. Hand
    * it the router: `onAuthenticated={() => navigate(safeNextPath(next) ?? "/app")}`.
    * A return path from the address always goes through `safeNextPath`.
    *
@@ -340,7 +341,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   // switch moves between them without a second route.
   const [picked, setPicked] = useState<"login" | "register" | null>(null);
   const variant = picked ?? props.variant ?? "login";
-  const after = useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
+  const { view: after, leave } = useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
 
   // ── Passkey: the system prompt IS the first screen ──────────────────────
   //
@@ -406,9 +407,9 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   function channelPanel(id: ChannelId, opts?: { asMainTab?: boolean }): ReactElement | null {
     switch (id) {
       case "email":
-        return <OtpPanel channel="email" {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
+        return <OtpPanel channel="email" onContinue={leave} {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
       case "phone":
-        return <OtpPanel channel="phone" phoneFlagOverrides={props.phoneFlagOverrides} {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
+        return <OtpPanel channel="phone" onContinue={leave} phoneFlagOverrides={props.phoneFlagOverrides} {...attribution} {...(opts?.asMainTab !== undefined ? { hideChannelLabel: opts.asMainTab } : {})} />;
       case "password":
         // By default password is a credential, never a registration anchor,
         // so `enabledRegistrationChannels` does not route it here on the
