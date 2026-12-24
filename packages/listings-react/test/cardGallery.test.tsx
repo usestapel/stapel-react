@@ -188,36 +188,36 @@ describe("the two gates", () => {
     expect(active(box)).toBe("0");
   });
 
-  it("swipes on a finger even where the device also has a pointer", () => {
-    // A touch laptop answers `hover: hover` AND delivers finger events. The
+  it("swipes on a pen even where the device also has a pointer", () => {
+    // A pen device answers `hover: hover` AND delivers pen events. The
     // gates are per-GESTURE, not per-device.
     pointerEnvironment(true);
     render(providers(<ListingCard listing={MANY} href="/l/7" />));
     const box = galleryBox();
-    fireEvent.pointerDown(box, { clientX: 300, clientY: 100, pointerType: "touch" });
-    fireEvent.pointerMove(box, { clientX: 200, clientY: 104, pointerType: "touch" });
+    fireEvent.pointerDown(box, { clientX: 300, clientY: 100, pointerType: "pen" });
+    fireEvent.pointerMove(box, { clientX: 200, clientY: 104, pointerType: "pen" });
     expect(active(box)).toBe("1");
   });
 });
 
-describe("swipe, on a finger", () => {
+describe("a drag that does not scroll the strip", () => {
   it("advances one photo per GESTURE, and rewinds the same way", () => {
     pointerEnvironment(false);
     render(providers(<ListingCard listing={MANY} href="/l/7" />));
     const box = galleryBox();
-    fireEvent.pointerDown(box, { clientX: 300, clientY: 100, pointerType: "touch" });
-    fireEvent.pointerMove(box, { clientX: 200, clientY: 102, pointerType: "touch" });
+    fireEvent.pointerDown(box, { clientX: 300, clientY: 100, pointerType: "pen" });
+    fireEvent.pointerMove(box, { clientX: 200, clientY: 102, pointerType: "pen" });
     expect(active(box)).toBe("1");
     // ONE PER GESTURE. The origin used to travel with each commit, so this
     // second 100px of the SAME drag took a second photograph — and a fling
     // across the card took as many as it crossed. See
     // `gallerySwipeThreshold.test.tsx` for the rule in full.
-    fireEvent.pointerMove(box, { clientX: 100, clientY: 104, pointerType: "touch" });
+    fireEvent.pointerMove(box, { clientX: 100, clientY: 104, pointerType: "pen" });
     expect(active(box)).toBe("1");
     // A second photograph costs a second press.
-    fireEvent.pointerUp(box, { pointerType: "touch" });
-    fireEvent.pointerDown(box, { clientX: 100, clientY: 100, pointerType: "touch" });
-    fireEvent.pointerMove(box, { clientX: 220, clientY: 100, pointerType: "touch" });
+    fireEvent.pointerUp(box, { pointerType: "pen" });
+    fireEvent.pointerDown(box, { clientX: 100, clientY: 100, pointerType: "pen" });
+    fireEvent.pointerMove(box, { clientX: 220, clientY: 100, pointerType: "pen" });
     expect(active(box)).toBe("0");
   });
 
@@ -225,9 +225,9 @@ describe("swipe, on a finger", () => {
     pointerEnvironment(false);
     render(providers(<ListingCard listing={MANY} href="/l/7" />));
     const box = galleryBox();
-    fireEvent.pointerDown(box, { clientX: 200, clientY: 300, pointerType: "touch" });
-    fireEvent.pointerMove(box, { clientX: 190, clientY: 120, pointerType: "touch" });
-    fireEvent.pointerMove(box, { clientX: 180, clientY: 40, pointerType: "touch" });
+    fireEvent.pointerDown(box, { clientX: 200, clientY: 300, pointerType: "pen" });
+    fireEvent.pointerMove(box, { clientX: 190, clientY: 120, pointerType: "pen" });
+    fireEvent.pointerMove(box, { clientX: 180, clientY: 40, pointerType: "pen" });
     expect(active(box)).toBe("0");
   });
 
@@ -235,12 +235,18 @@ describe("swipe, on a finger", () => {
     pointerEnvironment(false);
     render(providers(<ListingCard listing={MANY} href="/l/7" />));
     const box = galleryBox();
-    fireEvent.pointerMove(box, { clientX: 10, clientY: 100, pointerType: "touch" });
+    fireEvent.pointerMove(box, { clientX: 10, clientY: 100, pointerType: "pen" });
     expect(active(box)).toBe("0");
   });
 
-  it("leaves the VERTICAL axis to the browser, in CSS, where no handler can argue", () => {
-    expect(cardGalleryCss()).toContain("touch-action:pan-y");
+  it("leaves a finger to the browser: no photograph is turned and nothing is scrolled", () => {
+    pointerEnvironment(false);
+    render(providers(<ListingCard listing={MANY} href="/l/7" />));
+    const box = galleryBox();
+    fireEvent.pointerDown(box, { clientX: 300, clientY: 100, pointerType: "touch" });
+    fireEvent.pointerMove(box, { clientX: 100, clientY: 100, pointerType: "touch" });
+    fireEvent.pointerUp(box, { pointerType: "touch" });
+    expect(active(box)).toBe("0");
   });
 });
 
@@ -347,8 +353,8 @@ describe("a finger's own scroll is the source of truth (probe p23)", () => {
     // …and the re-render that follows a finger lifting — the 284ms — leaves
     // it alone too. `pointerleave` fires for a touch pointer the moment it is
     // released, and the rewind it used to run is a HOVER rule.
-    fireEvent.pointerUp(box, { pointerType: "touch" });
-    fireEvent.pointerLeave(box, { pointerType: "touch" });
+    fireEvent.pointerUp(box, { pointerType: "pen" });
+    fireEvent.pointerLeave(box, { pointerType: "pen" });
     await frame();
     expect(active(box)).toBe("2");
     expect(scrollTo).not.toHaveBeenCalledWith(
@@ -429,13 +435,13 @@ describe("the photo counter", () => {
     // A swipe, the way a finger makes one: past the threshold and further
     // across than down.
     await act(async () => {
-      fireEvent.pointerDown(box, { clientX: 300, clientY: 10, pointerType: "touch" });
+      fireEvent.pointerDown(box, { clientX: 300, clientY: 10, pointerType: "pen" });
       fireEvent.pointerMove(box, {
         clientX: 300 - SWIPE_MIN_PX - 10,
         clientY: 10,
-        pointerType: "touch",
+        pointerType: "pen",
       });
-      fireEvent.pointerUp(box, { pointerType: "touch" });
+      fireEvent.pointerUp(box, { pointerType: "pen" });
     });
     expect(box.getAttribute("data-gallery-active")).toBe("1");
     expect(counter().textContent).toBe(`2 of ${String(PHOTOS.length)}`);

@@ -569,6 +569,8 @@ export function ListingComposerPage(
         gap={spacing[4]}
         data-testid="listings-composer"
         data-stage={bag.stage}
+        // antd layers its checkbox and input-group internals; they stay in here.
+        style={{ isolation: "isolate" }}
       >
         <Typography.Title level={3}>
           {t(

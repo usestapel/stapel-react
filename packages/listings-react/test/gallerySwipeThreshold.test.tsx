@@ -140,7 +140,8 @@ function mountCard(): Gallery {
 }
 
 /**
- * One drag, as a finger makes it: a press, N moves, a release — with the
+ * One drag of a pointer that does not scroll the strip (a finger's is the
+ * browser's own, see `galleryTouch.test.tsx`): a press, N moves, a release — with the
  * clock moving, because the speed of the thing is half of what decides it.
  */
 function drag(
@@ -158,7 +159,7 @@ function drag(
       new TestPointerEvent(type, {
         clientX: x,
         clientY: 100,
-        pointerType: "touch",
+        pointerType: "pen",
         bubbles: true,
         timeStamp: t,
       })

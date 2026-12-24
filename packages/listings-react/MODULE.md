@@ -280,6 +280,15 @@ the condensed bar, and a labelled button with a follow-up line is not a glyph.
 The owner's buy box holds Edit and Take down, and a buyer verb there would be
 the owner buying from themselves.
 
+### 4.4 Stacking and touch: what a host does not have to write
+
+The skin stays at page level `auto`/0. A host overlay over it needs a positive
+`z-index` (`1` is enough); the only layers above it are the condensed header
+bar (`z-index: 20`) and the portal surfaces (dialogs, popovers, toasts).
+`test/cardStacking.test.tsx` lists the stacking roots and the layered parts.
+Photo strips are scrolled by the browser; `test/galleryTouch.test.tsx` pins
+each `touch-action`.
+
 ## 5. Gates and their reasons
 
 Every write in the pair is behind an `ActionAvailability`. The mandate axis is

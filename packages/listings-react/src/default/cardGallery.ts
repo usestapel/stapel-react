@@ -21,50 +21,33 @@
  *
  * ── Swipe, on a device that does not ─────────────────────────────────────
  *
- * A finger gets the same six photographs by swiping horizontally, one photo
- * per swipe, in either direction.
+ * A finger's swipe is the BROWSER'S. The strip is a native scroll-snap
+ * container, so the photograph follows the finger, a flick throws it on and
+ * it settles on a slide (`scroll-snap-stop: always` stops one fling at the
+ * next one). The strip declares `touch-action: manipulation`: pan in both
+ * axes and pinch-zoom. A thumb going down the page scrolls the page, one
+ * going across moves the photographs, and a strip with nothing left to scroll
+ * hands the sideways pan to whatever scroller holds the card. No handler here
+ * reads a `touch` pointer: two movers on one strip fight each other.
  *
- * The rule that matters is the one about the OTHER axis: a card is a small
- * box inside a long scrolling feed, and a gesture layer that treats every
- * touch as its own turns the page into something that will not scroll. So
- * the strip declares `touch-action: pan-y` — the browser keeps the vertical
- * axis, unconditionally, and can never be argued out of it — and this hook
- * only acts on a drag that has declared horizontal INTENT: past
- * {@link SWIPE_MIN_PX}, and further across than down by
- * {@link SWIPE_AXIS_RATIO}. A diagonal thumb scrolling the feed changes no
- * photograph.
+ * A pointer that drags without scrolling (a pen on a platform that does not
+ * pan with it) is read by this hook, under the rule below.
  *
  * ── HOW FAR IS FAR ENOUGH, and how many photographs that buys ────────────
  *
- * Intent is not a commit. A drag that has declared itself horizontal still
- * has to EARN the photograph, and the price is a fraction of the photograph
- * itself — {@link SWIPE_COMMIT_FRACTION} of the SLIDE's own measured width,
- * never a pixel constant. The constant was the defect, and measurably so: a
- * one-column search card on a 390px phone is a ~351px slide (the well less
- * the carousel's 8% peek), so a fixed 32px priced a photograph at 9% of
- * itself; the same 32px on the two-column home feed is 19% of a ~170px slide.
- * One number, two different gestures, and the cheap one is the one the owner
- * met — "it feels like 10%", and the middle photograph flying past.
- *
- * Two further rules, and both are about a gesture being ONE decision:
- *
- *  - A flick is a choice too. Under the distance, a drag thrown faster than
- *    {@link SWIPE_FLICK_VELOCITY} still advances — the speed says the intent
- *    the distance did not.
- *  - ONE photograph per gesture, and one only. The old handler moved its own
- *    origin on each commit, so a drag across three slide widths advanced
- *    three photographs (and a fling across the card advanced ten). A gesture
- *    now commits at most once, and a second photograph costs a second press.
- *
- * Below the threshold the strip goes back to the picture it was showing —
- * a refused gesture must leave the strip where it found it, not halfway.
+ * A drag has declared itself once it is past {@link SWIPE_MIN_PX} and further
+ * across than down by {@link SWIPE_AXIS_RATIO}. It then has to EARN the
+ * photograph: {@link SWIPE_COMMIT_FRACTION} of the SLIDE's own measured
+ * width, never a pixel constant, or a flick faster than
+ * {@link SWIPE_FLICK_VELOCITY}. One gesture commits at most ONE photograph.
+ * Below the threshold the strip goes back to the picture it was showing.
  *
  * ── What neither gesture touches ─────────────────────────────────────────
  *
  * The keyboard, and the card's single link target. The strip underneath is
  * still `<SkinCarousel>`: a real scroll container, a tab stop, arrow-key
  * scrollable, with the slides in the document and its own dots reporting the
- * position. Both gestures below work by SCROLLING it — they set no state the
+ * position. Both gestures work by SCROLLING it — they set no state the
  * strip does not already publish — so what a keyboard reaches, what a screen
  * reader reads and what the dots say are unchanged, and the card stays one
  * anchor with one accessible name.
@@ -465,7 +448,8 @@ export function useCardGallery(count: number): CardGallery {
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>): void => {
-      if (!many || event.pointerType === "mouse") return;
+      // A finger pans the strip natively — see the file header.
+      if (!many || event.pointerType === "mouse" || event.pointerType === "touch") return;
       const box = ref.current;
       drag.current = {
         x: event.clientX,
@@ -580,12 +564,17 @@ export function cardGalleryCss(): string {
       // A counter whose digits change width makes the pill twitch on every
       // swipe.
       `font-variant-numeric:tabular-nums}`,
-    // THE VERTICAL AXIS IS THE BROWSER'S, and is not negotiable: a card is a
-    // small box in a long feed, and the one unacceptable outcome of a gallery
-    // gesture is a page that will not scroll. `pan-y` says so at the platform
-    // level, where no handler can argue with it, and takes the horizontal
-    // axis for the swipe above.
-    `${box} [data-stapel-carousel-strip]{touch-action:pan-y}`,
+    // BOTH AXES AND THE PINCH ARE THE BROWSER'S: the strip scrolls under the
+    // finger, the page scrolls under a vertical one, and the page zooms.
+    `${box} [data-stapel-carousel-strip]{touch-action:manipulation}`,
+    // A CARD DOES NOT TRAP THE RAIL IT STANDS IN. The carousel keeps an
+    // over-scroll to itself; here the sideways pan passes on to the scroller
+    // around the card when there is nothing to scroll — a strip of one photo,
+    // and, under a finger, the first or last photo of a longer one. A mouse or
+    // trackpad keeps the carousel's containment, so running off the end of a
+    // card is no history swipe.
+    `${box}:is([data-gallery-photos="0"],[data-gallery-photos="1"]) [data-stapel-carousel-strip]{overscroll-behavior-x:auto}`,
+    `@media (pointer: coarse){${box} [data-stapel-carousel-strip]{overscroll-behavior-x:auto}}`,
     // A per-pixel scrub must not animate: the strip's own `scroll-behavior:
     // smooth` is right for a swipe committing one photograph and turns a
     // cursor sweep into a queue of easing curves finishing after the pointer

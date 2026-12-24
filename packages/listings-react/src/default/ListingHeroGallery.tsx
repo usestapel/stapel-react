@@ -321,13 +321,18 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
     };
   }, [box, move, onClose]);
 
-  /* A FINGER. The same rule the card's strip commits on (`swipeStep`): far
+  /* A FINGER. The stage scrolls nothing sideways, so the drag is read here,
+     under `swipeStep`: far
      enough across, and further across than down, so a diagonal thumb scrolling
      the page changes no photograph. The stage's own width is the measure — a
      viewport-derived number would be about the screen and not about the
      picture. */
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     gesture.current = { x: event.clientX, y: event.clientY };
+  };
+  // A pan or a pinch the browser took over is not a swipe.
+  const onPointerCancel = (): void => {
+    gesture.current = null;
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>): void => {
     const start = gesture.current;
@@ -384,6 +389,7 @@ function ListingLightbox(props: ListingLightboxProps): ReactElement {
           data-analytics-reason="a look, not an outcome — swiping photographs navigates nowhere and changes no record"
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
         >
           <ListingPhoto
             key={images[index]}

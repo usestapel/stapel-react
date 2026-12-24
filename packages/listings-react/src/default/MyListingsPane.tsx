@@ -501,7 +501,14 @@ export function MyListingsPane(props: MyListingsPaneProps): ReactElement {
       }}
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
     >
-      <Flex vertical gap={spacing[4]} data-testid="listings-mine">
+      {/* Isolated: antd layers the tab strip's and the list's spinner's
+          internals, and they stay in here. */}
+      <Flex
+        vertical
+        gap={spacing[4]}
+        data-testid="listings-mine"
+        style={{ isolation: "isolate" }}
+      >
         <Typography.Title level={3}>
           {t(LISTINGS_I18N_KEYS.mineTitle)}
         </Typography.Title>

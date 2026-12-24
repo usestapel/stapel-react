@@ -259,33 +259,18 @@ export function useGalleryPosition(enabled: boolean): GalleryPosition {
     },
     [enabled]
   );
-  /* THE FINGER, AND WHY THE CSS COULD NOT DO THIS.
-   *
-   * The owner's rule is: a photograph changes at 30% of a slide OR on a
-   * flick, and ONE gesture moves exactly ONE photograph however far it
-   * travels. This strip answered with native scroll-snap, and native
-   * scroll-snap cannot express either half:
-   *
-   *  - there is no threshold to set. The browser snaps to the NEAREST point,
-   *    which is 50% by construction — measured on the stand as "no commit at
-   *    45% of the hero's width, commit at 48%".
-   *  - `scroll-snap-stop: always` governs a fling's momentum, not a finger
-   *    the scroller is following. A long continuous drag crosses as many
-   *    slides as the finger does and snaps at the end — measured as one drag
-   *    advancing TWO photographs.
-   *
-   * So the rule is applied here, with `swipeStep` — the same function the
-   * card's strip and the desktop lightbox already commit on, which returns
-   * -1 | 0 | 1 and is therefore one photograph by construction. The CSS half
-   * is `touch-action: pan-y` on the strip: the browser stops panning it
-   * sideways, so there is exactly one thing moving the strip and the two
-   * cannot disagree. Vertical panning is untouched, so the page still
-   * scrolls under a diagonal thumb.
+  /* A DRAG THAT DOES NOT SCROLL. A finger pans the strip natively
+   * (`touch-action: manipulation` in the sheet below) and is not read here: two
+   * movers on one strip fight each other. A mouse drag or a pen that does not
+   * pan moves nothing by itself, so it commits here, through `swipeStep` —
+   * the function the desktop lightbox commits on — one photograph per
+   * gesture.
    */
   const gestureStart = useRef<{ x: number; y: number; at: number } | null>(null);
   const gesture = useMemo(
     () => ({
       onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
+        if (event.pointerType === "touch") return;
         gestureStart.current = {
           x: event.clientX,
           y: event.clientY,
@@ -340,23 +325,22 @@ export function detailGalleryCss(): string {
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  /* ONE THING MOVES THIS STRIP. The browser stops panning it sideways so the
-     gesture layer in useGalleryPosition is the only thing that does — see the
-     note there for why native snap cannot express the owner's rule.
-     pan-y and not none: a diagonal thumb must still scroll the page. */
-  touch-action: pan-y;
+  /* THE BROWSER SCROLLS THIS STRIP: the photograph follows the finger, a
+     vertical thumb scrolls the page and two fingers zoom it. A flick past the
+     last photograph stays in the strip (no history swipe behind it). */
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: manipulation;
 }
 .${LISTINGS_GALLERY_CLASS}[data-gallery-layout="strip"] > * {
   flex: 0 0 ${LISTINGS_GALLERY_STRIP_BASIS};
   scroll-snap-align: start;
   /* EVERY PHOTOGRAPH IS A DESTINATION, not a waypoint. A mandatory snap type
      alone only promises the strip will COME TO REST on a snap point — a fling
-     with any momentum behind it still crosses two or three photographs on its
-     way there, which is the owner's "the middle photo flies past" in its
-     native form. "always" makes the scroller stop at the first snap point it
-     reaches, so one gesture is one photograph here for the same reason the
-     card's gesture layer clamps its own step to one. The same declaration
-     SkinCarousel already carries on its slides. */
+     with momentum crosses two or three photographs on its way there. "always"
+     stops it at the first one it reaches. SkinCarousel carries the same
+     declaration on a card's slides. */
   scroll-snap-stop: always;
 }
 /* A lone photograph has nothing to peek at: it takes the whole strip rather
@@ -423,9 +407,9 @@ export function detailGalleryCss(): string {
 .${LISTINGS_LIGHTBOX_STAGE_CLASS} {
   flex: 1 1 auto;
   min-inline-size: 0;
-  /* The horizontal gesture is this component's; the vertical one is the
-     page's. Without this a swipe on a touch screen scrolls instead. */
-  touch-action: pan-y;
+  /* Nothing here scrolls sideways: the horizontal drag is read by this
+     component, so the browser keeps only the vertical pan and the pinch. */
+  touch-action: pan-y pinch-zoom;
 }
 /* The counter and the overlaid actions are layered inside the gallery, never
    against the host's page. */

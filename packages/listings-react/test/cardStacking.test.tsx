@@ -1,6 +1,8 @@
 /**
  * The skin does not compete in the page's stacking order: a root that layers
- * its own parts is a stacking context, so a host's bar stays over it. jsdom
+ * its own parts is a stacking context at level 0, so a host overlay with any
+ * positive `z-index` stays over it. A level of 0 (`auto`) is not enough for the
+ * host: positioned blocks later in the document paint over it. jsdom
  * paints nothing; "the host's bar takes the press" is a browser fact.
  */
 import { readFileSync, readdirSync } from "node:fs";
@@ -19,6 +21,10 @@ import {
   LISTINGS_GALLERY_FRAME_CLASS,
   detailGalleryCss,
 } from "../src/default/detailGallery.js";
+import { ListingComposerPage, MyListingsPane } from "../src/default/index.js";
+import { render, screen, waitFor } from "@testing-library/react";
+import { TestProviders, mockServer } from "./harness.js";
+import { COUNTERS, MY_PAGE } from "./fixtures.js";
 
 /** Every declaration block whose selector list names `selector` exactly. */
 function declarations(css: string, selector: string): string {
@@ -48,6 +54,50 @@ describe("stacking", () => {
     for (const selector of [`.${LISTINGS_GALLERY_CLASS}`, `.${LISTINGS_GALLERY_FRAME_CLASS}`]) {
       expect(declarations(css, selector)).toMatch(/isolation:\s*isolate/);
     }
+  });
+
+  it("isolates the composer, where antd layers checkbox and input-group internals", () => {
+    render(
+      <TestProviders server={mockServer({})}>
+        <ListingComposerPage features={[]} />
+      </TestProviders>
+    );
+    expect(screen.getByTestId("listings-composer").style.isolation).toBe("isolate");
+  });
+
+  it("isolates the seller's list, where antd layers the tab strip and the spinner", async () => {
+    render(
+      <TestProviders
+        server={mockServer({
+          "/listings/my/counters/": { body: COUNTERS },
+          "/listings/my/listings/": { body: MY_PAGE },
+        })}
+      >
+        <MyListingsPane />
+      </TestProviders>
+    );
+    const pane = await waitFor(() => screen.getByTestId("listings-mine"));
+    expect(pane.style.isolation).toBe("isolate");
+  });
+
+  it("has these stacking roots and no other", () => {
+    // What a host's `z-index: 1` is measured against: every place the skin
+    // opens a stacking context of its own, all of them at page level 0.
+    const dir = `${process.cwd()}/src/default`;
+    const roots = readdirSync(dir).flatMap((file) => {
+      const code = readFileSync(`${dir}/${file}`, "utf8").replace(
+        /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,
+        ""
+      );
+      return [...code.matchAll(/isolation:\s*"?isolate/g)].map(() => file);
+    });
+    expect(roots.sort()).toEqual([
+      "ListingCard.tsx",
+      "ListingComposerPage.tsx",
+      "ListingRelated.tsx",
+      "MyListingsPane.tsx",
+      "detailGallery.ts",
+    ]);
   });
 
   it("layers nothing that has not been looked at", () => {

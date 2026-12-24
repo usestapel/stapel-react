@@ -429,10 +429,29 @@ expected to have:
   screen, and the pointer leaving puts the first one back. Gated on
   `(hover: hover) and (pointer: fine)` **and** on a `mouse` pointer type — a
   touch laptop answers the media query and still delivers finger events.
-- **swipe.** A horizontal drag past 32px, and further across than down,
-  advances or rewinds one photograph. The strip declares `touch-action:
-  pan-y`, so the page's vertical scroll belongs to the browser and no handler
-  can take it; a diagonal thumb scrolling a feed changes no photograph.
+- **swipe.** A finger scrolls the strip natively: the photograph follows it,
+  a flick moves on one (`scroll-snap-stop: always`) and a slow drag settles on
+  the nearer slide. The strip declares `touch-action: manipulation`, so a
+  vertical thumb scrolls the page and two fingers zoom it. A card with nothing
+  left to scroll passes the sideways pan to the rail around it. A pointer that
+  drags without scrolling (a pen on a platform that does not pan with it)
+  turns one photograph past 30% of a slide, or on a flick.
+
+The listing page's `galleryLayout="strip"` behaves the same way, and a mouse
+drag turns one photograph on it. The desktop lightbox's stage scrolls nothing
+sideways, so it reads the swipe itself and declares `touch-action: pan-y
+pinch-zoom`. A host needs no gesture code and no `touch-action` override.
+
+## A host overlay over the skin needs a positive `z-index`
+
+The default skin never raises a layer above page level: every part that
+layers its own children is isolated in a stacking context of its own, so
+`z-index: 1` on a host's sticky or fixed overlay is enough. `z-index: auto` is
+not: the skin's positioned blocks come later in the document and paint over
+it. The exceptions are page-level surfaces: the listing page's condensed
+header bar (`position: fixed; z-index: 20`, class
+`stapel-listings-condensed-bar`), and dialogs, popovers and toasts, which sit
+at the theme's popup levels.
 
 Neither gesture replaces the strip: both work by scrolling the same
 `<SkinCarousel>`, so it stays a focusable scroll container the arrow keys
