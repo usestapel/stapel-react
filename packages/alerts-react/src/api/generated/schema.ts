@@ -95,6 +95,12 @@ export interface paths {
          *     A staff session is also accepted, which is what makes the endpoint
          *     testable and lets an operator replay an event by hand.
          *
+         *     Never inside ``ATOMIC_REQUESTS``: each event is stored in a transaction
+         *     of its own (``services.record``), so a batch never holds the locks of
+         *     several issues at once and one event's failure is not the batch's.
+         *
+         *     202: every event was stored, grouped, ignored or found to be a duplicate. 207: the same body, and some events carry an addressed outcome: `refused_events` (reason `invalid`: the event fails the library's own validation, which no host setting changes; drop exactly these when `schema` is the reporter's own and another event was `accepted`) and `retry_events` (reason `store_failed`: not stored now; reason `rejected`: this receiver's host serializer does not accept it; send both again). A 4xx refuses the request as a whole and addresses no event.
+         *
          *     **Permissions:** `AllowAny`
          */
         post: operations["alerts_api_v1_report_create"];
@@ -271,6 +277,21 @@ export interface components {
             /** Format: date-time */
             muted_until?: string | null;
         };
+        /**
+         * @description * `invalid` - invalid
+         *     * `store_failed` - store_failed
+         *     * `rejected` - rejected
+         * @enum {string}
+         */
+        ReasonEnum: "invalid" | "store_failed" | "rejected";
+        /** @description One event the receiver names in its answer. */
+        RefusedEvent: {
+            /** Format: uuid */
+            event_id: string;
+            reason: components["schemas"]["ReasonEnum"];
+            /** @description The fields that failed validation (reason invalid). */
+            fields?: string[];
+        };
         Report: {
             events: components["schemas"]["ReportEvent"][];
         };
@@ -310,6 +331,11 @@ export interface components {
             occurred_at?: string | null;
             /** @default  */
             exc_class: string;
+            /**
+             * Format: uuid
+             * @description Minted by the reporter at capture. The store keeps one event per (reporting service, event_id): a re-delivery is a duplicate, stored and counted once. Absent or null: stored without the duplicate check.
+             */
+            event_id?: string | null;
         };
         /** @description What ``POST /report`` answers with: how the batch was disposed of. */
         ReportResult: {
@@ -319,6 +345,16 @@ export interface components {
             ignored: number;
             /** @description Events that could not be stored; logged locally, never a 500. */
             unstorable: number;
+            /** @description Events whose event_id this store already holds for the reporting service: not stored again, not counted again. Delivered, from the reporter's point of view. */
+            duplicates: number;
+            /** @description len(refused_events). */
+            refused: number;
+            /** @description The wire schema this receiver validates events by (WIRE_SCHEMA). A reporter drops an event refused invalid only when it is its own. */
+            schema: number;
+            /** @description Events refused for good, by event_id. Drop exactly these; everything else in the batch was disposed of. */
+            refused_events: components["schemas"]["RefusedEvent"][];
+            /** @description Events not stored now, by event_id: reason store_failed (the store could not write it) or rejected (this receiver's host serializer does not accept it). Keep and send them again; the duplicate check makes that safe. */
+            retry_events: components["schemas"]["RefusedEvent"][];
         };
     };
     responses: never;
@@ -453,6 +489,14 @@ export interface operations {
         };
         responses: {
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResult"];
+                };
+            };
+            207: {
                 headers: {
                     [name: string]: unknown;
                 };
