@@ -69,7 +69,7 @@
       "limit": "4.85 KB"
     },
     {
-      "name": "default — the antd + react-router chrome must stay out of the main bundle. Measured 13.27 KB (the fit of the header row is 1 KB of it).",
+      "name": "default — the antd + react-router chrome must stay out of the main bundle. Measured 13.38 KB (the fit of the header row is 1.1 KB of it).",
       "path": "dist/default/index.js",
       "limit": "13.47 KB"
     },

@@ -12,7 +12,8 @@
 import { useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
 
-/** The narrowest the search field gets before something else gives way. */
+/** The narrowest the search slot, with everything a host draws in it, gets
+ * before something else gives way. */
 export const HEADER_SEARCH_MIN_VAR = "--stapel-header-search-min";
 /** The least a row that does not fit keeps of a longer brand. */
 export const HEADER_BRAND_MAX_VAR = "--stapel-header-brand-max";
@@ -34,6 +35,9 @@ const HEIGHT_PROBE = 999;
 
 /** What `data-crowded` says on the header, for a host's own sheet. */
 const CROWDED = "data-crowded";
+/** On the header while it is measured: the shell's sheet gives transitions no
+ * time under it, so a host's `[data-crowded]` rule is read at its end value. */
+export const HEADER_MEASURING = "data-measuring";
 
 /**
  *  - `row`: everything fits.
@@ -111,6 +115,7 @@ function measure(account: HTMLElement, header: HTMLElement, wide: boolean): Head
     return sum;
   };
 
+  header.setAttribute(HEADER_MEASURING, "");
   const was = header.getAttribute(CROWDED);
   header.removeAttribute(CROWDED);
   const roomy = need("none");
@@ -123,6 +128,10 @@ function measure(account: HTMLElement, header: HTMLElement, wide: boolean): Head
   header.style.height = `${String(HEIGHT_PROBE)}px`;
   const ownHeight = header.offsetHeight === HEIGHT_PROBE;
   header.style.height = height;
+  // Everything is back in a computed style before transitions are, or they
+  // would run from what was tried on.
+  void header.offsetHeight;
+  header.removeAttribute(HEADER_MEASURING);
   if (scrollLeft !== 0) account.scrollLeft = scrollLeft;
 
   return headerFit({
@@ -207,13 +216,31 @@ export function useHeaderFit(
     const row = node?.parentElement;
     const header = node?.closest<HTMLElement>(`.${headerClass}`);
     if (!node || !row || !header || typeof ResizeObserver === "undefined") return undefined;
+    // An answer resizes the observed boxes from inside their own delivery,
+    // which a browser reports as an observer loop. So the observer lets go and
+    // takes hold again in the next frame. Every hold starts with a delivery:
+    // nothing that happens in between is missed, and that one ends the round.
+    let frame = 0;
+    let first = true;
     const observer = new ResizeObserver(() => {
-      store.set(measure(node, header, wide));
+      const changed = store.set(measure(node, header, wide));
       reach.current = holdTrailingEnd(node, reach.current);
+      if (first && !changed) {
+        first = false;
+        return;
+      }
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(hold);
     });
-    observer.observe(row);
-    for (const box of row.children) observer.observe(box);
+    const hold = (): void => {
+      first = true;
+      observer.observe(row);
+      for (const box of row.children) observer.observe(box);
+    };
+    hold();
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [account, headerClass, store, wide, boxes]);

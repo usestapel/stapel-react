@@ -376,10 +376,16 @@ and things give way in this order:
 
 | Property | Default | What it sets |
 |---|---|---|
-| `--stapel-header-search-min` | `180px`, `120px` below `chromeFrom` | the width under which the search field stops giving way |
+| `--stapel-header-search-min` | `180px`, `120px` below `chromeFrom` | the width under which the search slot stops giving way |
 | `--stapel-header-brand-max` | `240px`, at most half the window | the least a crowded row keeps of a longer brand, which ends in an ellipsis |
 
-Set them on the header or anywhere above it.
+Set them on the header or anywhere above it. The minimum is of the whole
+`searchSlot`, not of the text input in it: a button, a clear mark or a category
+menu you draw there counts. For 240px to type in beside a 106px button, ask for
+`346px`.
+
+A `[data-crowded]` rule may change widths through a transition: the row is
+measured with the transitions of what is in the header at their end.
 
 **`headerScrollFlag`** puts `data-scrolled="true" | "false"` on the header once
 the page has moved, and nothing else — a hairline, a shadow or a blur is a

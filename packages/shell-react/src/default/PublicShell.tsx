@@ -65,7 +65,13 @@ import { pageOrigin, safeReturnPath } from "@stapel/core/url";
 import type { ShellSlotId, SignInCta as SignInDoor, SignInCtaProp } from "@stapel/core";
 import { cssVar, spacing } from "@stapel/tokens-antd";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
-import { BRAND_CAP, PUBLIC_BRAND_CLASS, PUBLIC_SEARCH_CLASS, useHeaderFit } from "./headerFit.js";
+import {
+  BRAND_CAP,
+  HEADER_MEASURING,
+  PUBLIC_BRAND_CLASS,
+  PUBLIC_SEARCH_CLASS,
+  useHeaderFit,
+} from "./headerFit.js";
 import { NavMenu } from "./navMenu.js";
 import type { SubmenuTrigger } from "./navMenu.js";
 import { NavDock, DOCK_CLEARANCE, dockRenders } from "./NavDock.js";
@@ -367,6 +373,9 @@ export function publicShellCss(chromeFrom: number = DEFAULT_CHROME_FROM): string
     // A brand held to its cap ends in its own ellipsis instead of running on
     // under the box beside it.
     `.${PUBLIC_HEADER_CLASS}[data-crowded="true"] .${PUBLIC_BRAND_CLASS}>*{min-inline-size:0}`,
+    // Widths are read at their end values — see `headerFit.ts`.
+    `.${PUBLIC_HEADER_CLASS}[${HEADER_MEASURING}],.${PUBLIC_HEADER_CLASS}[${HEADER_MEASURING}] *` +
+      `{transition-duration:0s!important;transition-delay:0s!important}`,
     `${header}{transition:box-shadow 120ms ease-out}`,
     `${header}::before{content:"";position:absolute;inset-inline:0;` +
       `inset-block-start:-1px;block-size:1px;background:inherit;` +
