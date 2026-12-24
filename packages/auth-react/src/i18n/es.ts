@@ -380,7 +380,6 @@ export const authI18nBundleEs: I18nDictionary = {
   "error.400.passkey_invalid": "No se pudo verificar la passkey.",
   "error.400.passkey_challenge_expired":
     "La solicitud de passkey ha caducado. Inténtalo de nuevo.",
-  "error.409.already_signed_in": "Ya has iniciado sesión. Cierra la sesión para usar otra cuenta.",
   "error.409.passkey_already_registered": "Esta passkey ya está registrada.",
   "error.400.last_auth_method":
     "No puedes quitar tu último método de inicio de sesión.",

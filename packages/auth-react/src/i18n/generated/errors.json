@@ -289,6 +289,13 @@
     "en": "Magic link is invalid or has expired."
   },
   {
+    "code": "error.400.new_value_proof_required",
+    "status": 400,
+    "params": [],
+    "remediation": "fix_input",
+    "en": "Confirm the new phone number or email with the code we sent to it."
+  },
+  {
     "code": "error.400.no_current_value",
     "status": 400,
     "params": [],
@@ -558,6 +565,13 @@
     "en": "Token has been revoked"
   },
   {
+    "code": "error.401.sign_in_required",
+    "status": 401,
+    "params": [],
+    "remediation": "reauthenticate",
+    "en": "Sign in to continue."
+  },
+  {
     "code": "error.401.token_invalid",
     "status": 401,
     "params": [],
@@ -598,6 +612,13 @@
     "params": [],
     "remediation": "verify",
     "en": "Changing a verified email or phone needs a code sent to the current one. Start the change flow instead."
+  },
+  {
+    "code": "error.403.delayed_change_disabled",
+    "status": 403,
+    "params": [],
+    "remediation": "retry",
+    "en": "Changing a phone number or email without access to the current one is not available here."
   },
   {
     "code": "error.403.delegation_scope",
@@ -836,6 +857,13 @@
     "params": [],
     "remediation": "retry",
     "en": "Request timeout"
+  },
+  {
+    "code": "error.409.already_signed_in",
+    "status": 409,
+    "params": [],
+    "remediation": "reauthenticate",
+    "en": "You are already signed in. Sign out to use another account."
   },
   {
     "code": "error.409.conflict",
@@ -1078,6 +1106,6 @@
     "status": 503,
     "params": [],
     "remediation": "wait_and_retry",
-    "en": "We could not check your sign-in right now. Please try again in a moment."
+    "en": "We could not complete the check right now. Please try again in a moment."
   }
 ]

@@ -368,7 +368,6 @@ export const authI18nBundleRu: I18nDictionary = {
   "error.400.passkey_invalid": "Не удалось проверить passkey.",
   "error.400.passkey_challenge_expired":
     "Срок запроса passkey истёк. Попробуйте ещё раз.",
-  "error.409.already_signed_in": "Вы уже вошли. Чтобы войти в другой аккаунт, сначала выйдите.",
   "error.409.passkey_already_registered": "Этот passkey уже зарегистрирован.",
   "error.400.last_auth_method": "Нельзя удалить последний способ входа.",
   "error.400.invalid_redirect_url": "Недопустимый адрес перехода.",

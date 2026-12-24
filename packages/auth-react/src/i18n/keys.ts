@@ -820,7 +820,6 @@ export const authI18nBundleEn: I18nDictionary = {
   "error.429.magic_link_rate": "Too many login-link requests. Try again later.",
   "error.400.passkey_invalid": "Passkey verification failed.",
   "error.400.passkey_challenge_expired": "Passkey request expired. Try again.",
-  "error.409.already_signed_in": "You are already signed in. Sign out to use another account.",
   "error.409.passkey_already_registered": "This passkey is already registered.",
   "error.400.last_auth_method": "You can't remove your last sign-in method.",
   "error.400.invalid_redirect_url": "Invalid redirect.",

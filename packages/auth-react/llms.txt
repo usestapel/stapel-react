@@ -1,6 +1,6 @@
 # @stapel/auth-react 0.35.0
 
-Headless React flow pair for stapel-auth (contract >=0.57 <0.58) — business + state, zero visual opinion.
+Headless React flow pair for stapel-auth (contract >=0.57 <0.59) — business + state, zero visual opinion.
 Built on @stapel/core: typed client + StapelApiError envelope, auth token refresh,
 verification-403 interception, i18n engine, analytics facade, TanStack Query layer.
 
@@ -59,6 +59,7 @@ Paths are relative to `/auth/api/v1/`.
 - auth_api_v1_dsar_retrieve: GET /dsar/{dsar_id}
 - auth_api_v1_email_change_delayed_cancel_create: POST /email/change/delayed/cancel/
 - auth_api_v1_email_change_delayed_initiate_create: POST /email/change/delayed/initiate/
+- auth_api_v1_email_change_delayed_request_new_create: POST /email/change/delayed/request-new/
 - auth_api_v1_email_change_delayed_status_retrieve: GET /email/change/delayed/status/
 - auth_api_v1_email_change_instant_request_new_create: POST /email/change/instant/request-new/
 - auth_api_v1_email_change_instant_request_old_create: POST /email/change/instant/request-old/
@@ -106,6 +107,7 @@ Paths are relative to `/auth/api/v1/`.
 - auth_api_v1_password_reset_phone_verify_create: POST /password/reset/phone/verify/
 - auth_api_v1_phone_change_delayed_cancel_create: POST /phone/change/delayed/cancel/
 - auth_api_v1_phone_change_delayed_initiate_create: POST /phone/change/delayed/initiate/
+- auth_api_v1_phone_change_delayed_request_new_create: POST /phone/change/delayed/request-new/
 - auth_api_v1_phone_change_delayed_status_retrieve: GET /phone/change/delayed/status/
 - auth_api_v1_phone_change_instant_request_new_create: POST /phone/change/instant/request-new/
 - auth_api_v1_phone_change_instant_request_old_create: POST /phone/change/instant/request-old/
@@ -238,7 +240,7 @@ Paths are relative to `/auth/api/v1/`.
 - useResendCooldown(seconds?: number) → ResendCooldown
 
 ## Errors (render t(code, params); UX from remediation)
-148 keys (full catalog: manifest.json §errors). By remediation: fix_input 64 · retry 38 · reauthenticate 18 · contact_support 9 · verify 9 · wait_and_retry 9 · bug 1.
+152 keys (full catalog: manifest.json §errors). By remediation: fix_input 65 · retry 39 · reauthenticate 20 · contact_support 9 · verify 9 · wait_and_retry 9 · bug 1.
 Param-bearing keys (interpolation slots matter):
 - error.400.attribution_invalid [400] → fix_input {captured_at}
 - error.400.field.blank [400] → fix_input {field}

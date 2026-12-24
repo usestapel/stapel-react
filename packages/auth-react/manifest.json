@@ -4,7 +4,7 @@
   "version": "0.35.0",
   "backend": {
     "module": "stapel-auth",
-    "contract": ">=0.57 <0.58"
+    "contract": ">=0.57 <0.59"
   },
   "layers": [
     "api",
@@ -312,6 +312,13 @@
       "tag": "Email Change",
       "request": "DelayedChangeInitiate",
       "response": "DelayedInitiateResponse"
+    },
+    "auth_api_v1_email_change_delayed_request_new_create": {
+      "method": "POST",
+      "path": "/auth/api/v1/email/change/delayed/request-new/",
+      "tag": "Email Change",
+      "request": "DelayedChangeRequestNew",
+      "response": "InstantRequestNewResponse"
     },
     "auth_api_v1_email_change_delayed_status_retrieve": {
       "method": "GET",
@@ -641,6 +648,13 @@
       "tag": "Phone Change",
       "request": "DelayedChangeInitiate",
       "response": "DelayedInitiateResponse"
+    },
+    "auth_api_v1_phone_change_delayed_request_new_create": {
+      "method": "POST",
+      "path": "/auth/api/v1/phone/change/delayed/request-new/",
+      "tag": "Phone Change",
+      "request": "DelayedChangeRequestNew",
+      "response": "InstantRequestNewResponse"
     },
     "auth_api_v1_phone_change_delayed_status_retrieve": {
       "method": "GET",
@@ -1777,6 +1791,11 @@
       "params": [],
       "remediation": "retry"
     },
+    "error.400.new_value_proof_required": {
+      "status": 400,
+      "params": [],
+      "remediation": "fix_input"
+    },
     "error.400.no_current_value": {
       "status": 400,
       "params": [],
@@ -1970,6 +1989,11 @@
       "params": [],
       "remediation": "reauthenticate"
     },
+    "error.401.sign_in_required": {
+      "status": 401,
+      "params": [],
+      "remediation": "reauthenticate"
+    },
     "error.401.token_invalid": {
       "status": 401,
       "params": [],
@@ -1999,6 +2023,11 @@
       "status": 403,
       "params": [],
       "remediation": "verify"
+    },
+    "error.403.delayed_change_disabled": {
+      "status": 403,
+      "params": [],
+      "remediation": "retry"
     },
     "error.403.delegation_scope": {
       "status": 403,
@@ -2169,6 +2198,11 @@
       "status": 408,
       "params": [],
       "remediation": "retry"
+    },
+    "error.409.already_signed_in": {
+      "status": 409,
+      "params": [],
+      "remediation": "reauthenticate"
     },
     "error.409.conflict": {
       "status": 409,
@@ -3133,6 +3167,7 @@
     "error.400.invalid_redirect_url",
     "error.400.last_auth_method",
     "error.400.magic_link_invalid",
+    "error.400.new_value_proof_required",
     "error.400.no_current_value",
     "error.400.no_password",
     "error.400.no_verified_contact",
@@ -3171,12 +3206,14 @@
     "error.401.refresh_invalid",
     "error.401.refresh_not_provided",
     "error.401.refresh_revoked",
+    "error.401.sign_in_required",
     "error.401.token_invalid",
     "error.401.token_revoked",
     "error.401.unauthorized",
     "error.401.user_not_found",
     "error.402.payment_required",
     "error.403.change_requires_current",
+    "error.403.delayed_change_disabled",
     "error.403.delegation_scope",
     "error.403.first_party_session_required",
     "error.403.forbidden",
@@ -3211,6 +3248,7 @@
     "error.405.method_not_allowed",
     "error.406.not_acceptable",
     "error.408.request_timeout",
+    "error.409.already_signed_in",
     "error.409.conflict",
     "error.409.email_reserved",
     "error.409.email_taken",

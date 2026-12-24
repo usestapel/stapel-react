@@ -41,10 +41,10 @@ type Schemas = components["schemas"];
 export type AuthStatus = Schemas["AuthResponseStatusEnum"];
 
 /** The authenticated principal. */
-export type StapelUser = Schemas["User"] & {
+export type StapelUser = Omit<Schemas["User"], "contacts_to_confirm"> & {
   /**
    * Contacts removed from this account that it has to confirm again. Absent on
-   * an older backend. Read it through `contactsToConfirm`.
+   * stapel-auth 0.57. Read it through `contactsToConfirm`.
    */
   readonly contacts_to_confirm?: readonly OtpChannel[];
 };
@@ -410,9 +410,10 @@ export type PostureInfo = Schemas["PostureInfo"];
  * {@link PostureInfo}.
  *
  * `password`/`step_up`/`admin`/`openid` (stapel-auth ≥0.55.1) and `oauth_server`
- * (≥0.57) are required on
+ * (≥0.57) and `contact_change`/`contact_proof` (≥0.58) are required on
  * the wire, but the door reads in `../model/doors.ts` treat a missing key as
- * "open": a body from an older server is still accepted at runtime.
+ * "open" (the delayed contact change: as closed): a body from an older server is
+ * still accepted at runtime.
  */
 export type Capabilities = Omit<
   Schemas["AuthCapabilities"],

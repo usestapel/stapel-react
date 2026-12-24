@@ -12,7 +12,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Create a user account without OTP, bypassing normal registration flow. Requires service API key or admin (staff) credentials.
+         * @description Create a user account without OTP, bypassing normal registration flow. Requires service API key or admin (staff) credentials. `mark_verified` (default true) is the operator's assertion that the person holds the given email and phone; nothing checks it. An email or phone another account holds answers 409.
          *
          *     **Permissions:** `IsStaffOrServiceAPIKey, DenyEnrollOnly`
          */
@@ -248,11 +248,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description ViewSet for authenticator (phone/email) change flows.
+         * @description Schedule the change of the account's email in 14 days. `code` is the one `change/delayed/request-new/` sent to the new email; without it the answer is 400 `error.400.new_value_proof_required` and nothing is created. The current email is notified and the request can be cancelled until it is applied. If the new email belongs to another account by then, the change is not applied.
          *
          *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser`
          */
         post: operations["auth_api_v1_email_change_delayed_initiate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/v1/email/change/delayed/request-new/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Send a code to the NEW email. Pass it as `code` to `change/delayed/initiate/`. Creates no change request.
+         *
+         *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser`
+         */
+        post: operations["auth_api_v1_email_change_delayed_request_new_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -421,7 +442,7 @@ export interface paths {
          *     - `REGISTERED` - New account created or anonymous completed registration
          *     - `LOGGED_IN` - Existing user logged in
          *     - `MERGED` - Anonymous user merged into existing account
-         *     - `MODIFIED` - Authenticated user set an email, or re-verified the one already on the account
+         *     - `MODIFIED` - Authenticated user set an email with `for_current_account: true`, or re-verified the one already on the account
          *     - `TOTP_REQUIRED` - LOGGED_IN or MERGED into an account with TOTP enabled (`OTP_LOGIN_STEP_UP`, default on): no session yet — pass `challenge_token` to `POST /totp/challenge/verify/`
          *
          *     **Wrong codes — 400, then 422 or 423.** Two independent limits guard this
@@ -1417,11 +1438,32 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description ViewSet for authenticator (phone/email) change flows.
+         * @description Schedule the change of the account's phone in 14 days. `code` is the one `change/delayed/request-new/` sent to the new phone; without it the answer is 400 `error.400.new_value_proof_required` and nothing is created. The current phone is notified and the request can be cancelled until it is applied. If the new phone belongs to another account by then, the change is not applied.
          *
          *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser`
          */
         post: operations["auth_api_v1_phone_change_delayed_initiate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/api/v1/phone/change/delayed/request-new/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Send a code to the NEW phone. Pass it as `code` to `change/delayed/initiate/`. Creates no change request.
+         *
+         *     **Permissions:** `IsAuthenticated, DenyEnrollOnly, IsNotAnonymousUser`
+         */
+        post: operations["auth_api_v1_phone_change_delayed_request_new_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1590,7 +1632,7 @@ export interface paths {
          *     - `REGISTERED` - New account created or anonymous completed registration
          *     - `LOGGED_IN` - Existing user logged in
          *     - `MERGED` - Anonymous user merged into existing account
-         *     - `MODIFIED` - Authenticated user set a phone, or re-verified the one already on the account
+         *     - `MODIFIED` - Authenticated user set a phone with `for_current_account: true`, or re-verified the one already on the account
          *     - `TOTP_REQUIRED` - LOGGED_IN or MERGED into an account with TOTP enabled (`OTP_LOGIN_STEP_UP`, default on): no session yet — pass `challenge_token` to `POST /totp/challenge/verify/`
          *
          *     **Wrong codes — 400, then 422 or 423.** Two independent limits guard this
@@ -1717,7 +1759,7 @@ export interface paths {
          *     **Statuses:**
          *     - `pending` — waiting for scan/confirm.
          *     - `fulfilled` — action completed; for `login_request`, tokens are included so the polling device can authenticate, AND the same session is set as httponly JWT cookies on this response (plus the non-httponly `stapel_auth_hint`), so a cookie-mode front end is signed in without touching the body.
-         *     - `expired` — key was not found (TTL elapsed).
+         *     - `expired` — key was not found (TTL elapsed), or no session could be created for the polling device: the session that approved it was signed out before the tokens were collected, or the write failed. Start again with a new key.
          *     - `rejected` — scanner or confirmer rejected the request; show error UI.
          *
          *
@@ -2760,6 +2802,10 @@ export interface components {
             openid: components["schemas"]["OpenIDCapabilities"];
             /** @description Whether this deployment serves third-party applications as an OAuth authorization server (OAuthServerCapabilities) */
             oauth_server: components["schemas"]["OAuthServerCapabilities"];
+            /** @description Which ways of replacing a phone or e-mail are offered (ContactChangeCapabilities) */
+            contact_change: components["schemas"]["ContactChangeCapabilities"];
+            /** @description What the contact request and verify routes understand (ContactProofCapabilities) */
+            contact_proof: components["schemas"]["ContactProofCapabilities"];
         };
         /**
          * @description Per-method display descriptor for the sign-in panel (owner directive:
@@ -2812,7 +2858,8 @@ export interface components {
              *       "created_at": "2026-06-19T12:00:00Z",
              *       "last_login": "2026-06-19T12:00:00Z",
              *       "onboarding_completed": false,
-             *       "profile_completed": false
+             *       "profile_completed": false,
+             *       "contacts_to_confirm": []
              *     }
              */
             readonly user: components["schemas"]["User"];
@@ -2835,6 +2882,13 @@ export interface components {
              *     }
              */
             tokens: components["schemas"]["TokenPairResponse"];
+            /**
+             * @description The e-mail or phone just proved had been entered on another account without confirmation, and was removed from it. If that account is the caller's, it still opens the way it did before; they sign in there and add the contact again
+             * @example false
+             */
+            contact_released_from_another_account?: boolean;
+            /** @description Present only when this sign-in removed credentials somebody had set on the account before its contact was proved (password, passkeys, totp, oauth). They no longer open it, and its earlier sessions ended. Tell the person and offer to set a new password */
+            credentials_removed?: string[] | null;
         };
         /**
          * @description * `REJECTED` - Invalid code, expired code, or validation error
@@ -3102,6 +3156,22 @@ export interface components {
              */
             description: string;
         };
+        /** @description How a signed-in account may replace its phone or e-mail here. */
+        ContactChangeCapabilities: {
+            /**
+             * @description True when the delayed (14-day) change is offered, for an account that cannot receive a code at its current contact (AUTH_DELAYED_CONTACT_CHANGE); starting it needs the code sent to the new value. A client that finds no such key treats it as false
+             * @example false
+             */
+            delayed: boolean;
+        };
+        /** @description How the contact request and verify routes tell whose account they serve. */
+        ContactProofCapabilities: {
+            /**
+             * @description The routes read for_current_account. Always true here; an older server has no such key and ignores the field
+             * @example true
+             */
+            current_account?: boolean;
+        };
         /** @description Whether a declared data owner is answering probes. */
         DataOwnerHealthDTO: {
             /**
@@ -3158,6 +3228,15 @@ export interface components {
         };
         /** @description Initiate a delayed (14-day) authenticator change. */
         DelayedChangeInitiate: {
+            phone?: string;
+            /** Format: email */
+            email?: string;
+            /** @description The code sent to the new value by change/delayed/request-new/. Without it: 400 error.400.new_value_proof_required, nothing is created. */
+            code: string;
+            device_id?: string;
+        };
+        /** @description Request the code that proves the new value of a delayed change. */
+        DelayedChangeRequestNew: {
             phone?: string;
             /** Format: email */
             email?: string;
@@ -3296,6 +3375,8 @@ export interface components {
         };
         /** @description Serializer for email authentication request (OTP) */
         EmailAuthRequest: {
+            /** @description `true`: confirm the contact for the account that is signed in, never sign in to another one. Without a signed-in account (a guest is not one) the answer is 401 `error.401.sign_in_required`. Set it on every confirmation started from a settings screen. `false`: this is a sign-in. Without `true`, an account that is signed in gets 409 `error.409.already_signed_in` and nothing is added to it. Absent: a caller whose access has expired and whose refresh cookie is of a live session gets 401 `error.401.unauthorized`: refresh and retry. Neither refusal sends or uses a code. */
+            for_current_account?: boolean;
             /** Format: email */
             email: string;
             device_id?: string;
@@ -3303,6 +3384,8 @@ export interface components {
         };
         /** @description Serializer for email verification (OTP) */
         EmailAuthVerify: {
+            /** @description `true`: confirm the contact for the account that is signed in, never sign in to another one. Without a signed-in account (a guest is not one) the answer is 401 `error.401.sign_in_required`. Set it on every confirmation started from a settings screen. `false`: this is a sign-in. Without `true`, an account that is signed in gets 409 `error.409.already_signed_in` and nothing is added to it. Absent: a caller whose access has expired and whose refresh cookie is of a live session gets 401 `error.401.unauthorized`: refresh and retry. Neither refusal sends or uses a code. */
+            for_current_account?: boolean;
             /** Format: email */
             email: string;
             code: string;
@@ -4244,12 +4327,16 @@ export interface components {
         };
         /** @description Serializer for phone authentication request */
         PhoneAuthRequest: {
+            /** @description `true`: confirm the contact for the account that is signed in, never sign in to another one. Without a signed-in account (a guest is not one) the answer is 401 `error.401.sign_in_required`. Set it on every confirmation started from a settings screen. `false`: this is a sign-in. Without `true`, an account that is signed in gets 409 `error.409.already_signed_in` and nothing is added to it. Absent: a caller whose access has expired and whose refresh cookie is of a live session gets 401 `error.401.unauthorized`: refresh and retry. Neither refusal sends or uses a code. */
+            for_current_account?: boolean;
             phone: string;
             device_id?: string;
             captcha_token?: string;
         };
         /** @description Serializer for phone verification */
         PhoneAuthVerify: {
+            /** @description `true`: confirm the contact for the account that is signed in, never sign in to another one. Without a signed-in account (a guest is not one) the answer is 401 `error.401.sign_in_required`. Set it on every confirmation started from a settings screen. `false`: this is a sign-in. Without `true`, an account that is signed in gets 409 `error.409.already_signed_in` and nothing is added to it. Absent: a caller whose access has expired and whose refresh cookie is of a live session gets 401 `error.401.unauthorized`: refresh and retry. Neither refusal sends or uses a code. */
+            for_current_account?: boolean;
             phone: string;
             code: string;
             /** @description Optional advertising attribution captured by the client on the landing page: {click_id?, click_id_type?: gclid|gbraid|wbraid|yclid|fbclid|ttclid, captured_at, utm?, landing_ref?}. The click identifier may be omitted when utm.source or landing_ref names the channel (an email or aggregator landing carries no click id); an identifier without its type, and a record carrying none of the three, are malformed. Stored against the account only when this call registers it; ignored on a login. Unknown keys are ignored; a malformed object is dropped (logged server-side) and never refuses the request, and an invalid landing_ref is dropped on its own. */
@@ -4939,7 +5026,8 @@ export interface components {
              *       "created_at": "2026-06-19T12:00:00Z",
              *       "last_login": "2026-06-19T12:00:00Z",
              *       "onboarding_completed": false,
-             *       "profile_completed": false
+             *       "profile_completed": false,
+             *       "contacts_to_confirm": []
              *     }
              */
             user: components["schemas"]["User"];
@@ -4980,6 +5068,8 @@ export interface components {
             readonly last_login: string | null;
             onboarding_completed?: boolean;
             profile_completed?: boolean;
+            /** @description Contacts removed from this account because somebody else confirmed them and this account never had. A kind leaves the list once the account has a contact of that kind again. Offer to add it, not to confirm it: one proved elsewhere answers 409. */
+            readonly contacts_to_confirm: components["schemas"]["PasswordOtpMethodEnum"][];
         };
         /** @description Step-up verification challenge as seen by its owner. */
         VerificationChallengeInfoResponse: {
@@ -5241,6 +5331,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
             };
         };
     };
@@ -5638,7 +5736,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["DelayedChangeInitiate"];
                 "application/x-www-form-urlencoded": components["schemas"]["DelayedChangeInitiate"];
@@ -5654,7 +5752,112 @@ export interface operations {
                     "application/json": components["schemas"]["DelayedInitiateResponse"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    auth_api_v1_email_change_delayed_request_new_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DelayedChangeRequestNew"];
+                "application/x-www-form-urlencoded": components["schemas"]["DelayedChangeRequestNew"];
+                "multipart/form-data": components["schemas"]["DelayedChangeRequestNew"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstantRequestNewResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5829,6 +6032,14 @@ export interface operations {
                     "application/json": components["schemas"]["StapelError"];
                 };
             };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5895,6 +6106,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6974,6 +7193,14 @@ export interface operations {
                     "application/json": components["schemas"]["StapelError"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
         };
     };
     auth_api_v1_password_reset_email_request_create: {
@@ -7196,7 +7423,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["DelayedChangeInitiate"];
                 "application/x-www-form-urlencoded": components["schemas"]["DelayedChangeInitiate"];
@@ -7212,7 +7439,112 @@ export interface operations {
                     "application/json": components["schemas"]["DelayedInitiateResponse"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+        };
+    };
+    auth_api_v1_phone_change_delayed_request_new_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DelayedChangeRequestNew"];
+                "application/x-www-form-urlencoded": components["schemas"]["DelayedChangeRequestNew"];
+                "multipart/form-data": components["schemas"]["DelayedChangeRequestNew"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstantRequestNewResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7387,6 +7719,14 @@ export interface operations {
                     "application/json": components["schemas"]["StapelError"];
                 };
             };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7453,6 +7793,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
