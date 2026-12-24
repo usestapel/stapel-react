@@ -308,11 +308,13 @@ function renderLocaleBundle(entries, locale, catalog, core = {}) {
     );
   const carried = entries.filter((e) => catalog[e.code] !== undefined);
   for (const e of carried) {
+    // Every slot the English sentence interpolates, and nothing undeclared: a
+    // code may declare a param its sentences do not print.
     const got = paramsOf(catalog[e.code]).sort();
-    const want = [...e.params].sort();
-    if (JSON.stringify(got) !== JSON.stringify(want))
+    const need = paramsOf(e.en).sort();
+    if (need.some((p) => !got.includes(p)) || got.some((p) => !e.params.includes(p)))
       throw new Error(
-        `errors.${locale}.json ${e.code}: placeholders [${got}] ≠ canon [${want}]`
+        `errors.${locale}.json ${e.code}: placeholders [${got}] ≠ canon [${need}] (declared [${e.params}])`
       );
   }
   const suffix = locale[0].toUpperCase() + locale.slice(1).toLowerCase();

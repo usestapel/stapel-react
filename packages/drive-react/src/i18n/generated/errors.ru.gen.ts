@@ -63,6 +63,8 @@ export const driveErrorBundleRu: Record<DriveErrorCode, string> = {
   "error.401.docs_share_auth_required": "Войдите, чтобы открыть документ по ссылке",
   "error.401.unauthorized": "Требуется аутентификация",
   "error.402.payment_required": "Требуется оплата",
+  "error.403.delegation_scope": "Делегированный доступ не распространяется на этот запрос",
+  "error.403.docs_delegated_content": "Делегированный доступ открывает только текстовые документы; содержимое этого документа не текст",
   "error.403.docs_forbidden": "У вас нет доступа к этому документу",
   "error.403.docs_upload_owner": "Завершить загрузку может только пользователь, который её начал",
   "error.403.forbidden": "У вас нет прав для выполнения этого действия",

@@ -10,8 +10,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description List live documents of a workspace (pending uploads excluded), or
-         *     create one (unknown type -> 400; absent body -> the type's empty body).
+         * @description Live documents, newest first. With `limit` the answer is stapel-core's anchor envelope instead of the array: `{items, next_anchor, prev_anchor, has_next, has_prev, count}`; pass `next_anchor` back as `anchor` for the next page.
          *
          *     **Permissions:** `IsNotAnonymousUser`
          */
@@ -490,7 +489,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description List live folders of a workspace, or create one.
+         * @description Live folders by name. With `limit` the answer is stapel-core's anchor envelope instead of the array: `{items, next_anchor, prev_anchor, has_next, has_prev, count}`; pass `next_anchor` back as `anchor` for the next page.
          *
          *     **Permissions:** `IsNotAnonymousUser`
          */
@@ -1226,7 +1225,13 @@ export interface operations {
     docs_api_v1_documents_list: {
         parameters: {
             query: {
+                /** @description Opaque `next_anchor`/`prev_anchor` of a previous page (exclusive), percent-encoded in the query string (a timestamp anchor holds `+`, which reads as a space unencoded). Requires `limit`; a malformed anchor is a 400. */
+                anchor?: string;
+                /** @description Page after (`next`, default) or before (`prev`) the anchor. Requires `limit`. */
+                direction?: "next" | "prev";
                 folder_id?: string;
+                /** @description Page size, 1-200. Present = the paged envelope (see the operation description); absent = the array. */
+                limit?: number;
                 /** @description Case-insensitive title substring. */
                 q?: string;
                 type?: string;
@@ -1240,6 +1245,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description On the unpaged array only: `true` when rows past the first 200 exist and were left out. */
+                    "X-Docs-Has-More"?: "false" | "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1878,6 +1885,12 @@ export interface operations {
     docs_api_v1_folders_list: {
         parameters: {
             query: {
+                /** @description Opaque `next_anchor`/`prev_anchor` of a previous page (exclusive), percent-encoded in the query string (a timestamp anchor holds `+`, which reads as a space unencoded). Requires `limit`; a malformed anchor is a 400. */
+                anchor?: string;
+                /** @description Page after (`next`, default) or before (`prev`) the anchor. Requires `limit`. */
+                direction?: "next" | "prev";
+                /** @description Page size, 1-200. Present = the paged envelope (see the operation description); absent = the array. */
+                limit?: number;
                 /** @description Restrict to children of this folder; pass empty for workspace roots. Absent = the whole tree. */
                 parent_id?: string;
                 workspace_id: string;
@@ -1890,6 +1903,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description On the unpaged array only: `true` when rows past the first 200 exist and were left out. */
+                    "X-Docs-Has-More"?: "false" | "true";
                     [name: string]: unknown;
                 };
                 content: {
