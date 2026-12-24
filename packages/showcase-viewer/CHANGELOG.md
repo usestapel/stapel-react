@@ -1,5 +1,13 @@
 # @stapel/showcase-viewer
 
+## 0.0.71
+
+### Patch Changes
+
+- Updated dependencies [e1a7b56]
+- Updated dependencies [0045644]
+  - @stapel/auth-react@0.37.0
+
 ## 0.0.70
 
 ### Patch Changes
