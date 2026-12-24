@@ -72,6 +72,7 @@ import { passkeyFailureOf } from "../flows/errors.js";
 import { isWebauthnSupported } from "../webauthn.js";
 import { useCapabilities } from "../model/queries.js";
 import { useAfterSignIn } from "./afterSignIn.js";
+import { SignedInStepShown } from "./AlreadySignedIn.js";
 import { ContactReleasedNotice } from "./ContactReleasedNotice.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthI18nKey } from "../i18n/keys.js";
@@ -342,6 +343,9 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   const onPhone = useDialogSurface() === "sheet";
   const [openChannel, setOpenChannel] = useState<ChannelId | null>(null);
   const [active, setActive] = useState<ChannelId | null>(null);
+  // The channel whose panel says that the browser is signed in already. It is
+  // the only thing to answer then, so every other way to sign in is left out.
+  const [signedIn, setSignedIn] = useState<ChannelId | null>(null);
   // The surface the person is on RIGHT NOW. `props.variant` seeds it (a host
   // routing `/register` still lands on the register surface) and the footer
   // switch moves between them without a second route.
@@ -451,7 +455,8 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   }
 
   // Active tab: the user's pick if it is a main tab, else the first main one.
-  const mainActive = active && zones.main.includes(active) ? active : zones.main[0];
+  const picks = signedIn ?? active;
+  const mainActive = picks && zones.main.includes(picks) ? picks : zones.main[0];
 
   // A lone main channel renders as a bare form (no `<Tabs>` strip at all —
   // see the render below), so its own field label is the ONLY label in
@@ -512,10 +517,12 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   // other side actually has something on it: no registration channel means no
   // "Create an account" link that leads to an empty screen.
   const showSwitch =
+    !signedIn &&
     (props.showVariantSwitch ?? true) && (variant === "register" || canRegister);
   // Guest entry: the backend's capability AND the host's willingness to
   // offer it as a manual choice. See `showGuestEntry`.
   const showGuestEntry =
+    !signedIn &&
     (props.showGuestEntry ?? true) &&
     variant === "login" &&
     (caps.data?.registration.anonymous ?? false);
@@ -578,14 +585,20 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
             <Flex justify="center" role="status" aria-busy="true">
               <Spin />
             </Flex>
-          ) : tabs.length <= 1 ? (
-            tabs[0]?.children
-          ) : (
-            <Tabs
-              {...(mainActive ? { activeKey: mainActive } : {})}
-              onChange={(k) => setActive(k as ChannelId)}
-              items={tabs}
-            />
+          ) : tabs.length === 0 ? null : (
+            // Kept mounted under the dialog that is on that step.
+            <div hidden={signedIn !== null && signedIn === openChannel}>
+              {tabs.length === 1 ? (
+                tabs[0]?.children
+              ) : (
+                <Tabs
+                  {...(mainActive ? { activeKey: mainActive } : {})}
+                  onChange={(k) => setActive(k as ChannelId)}
+                  items={tabs}
+                  {...(signedIn ? { tabBarStyle: { display: "none" } } : {})}
+                />
+              )}
+            </div>
           )}
 
           {/* Zone C — the alternative methods and the overflow menu. Each one
@@ -593,7 +606,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
               it: they used to be narrow centred pills inside an otherwise
               strictly full-width, left-aligned form, which read as a caption
               rather than as peer actions (visual pass C8). */}
-          {(zones.bottom.length > 0 || overflowItems.length > 0) && (
+          {!signedIn && (zones.bottom.length > 0 || overflowItems.length > 0) && (
             <Flex vertical gap="small" style={{ width: "100%" }}>
               <Divider plain>{t(AUTH_I18N_KEYS.uiOr)}</Divider>
               {zones.bottom.length > 0 && (
@@ -717,7 +730,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
           phone gets a bottom sheet and everything else a centred modal,
           stated once in `@stapel/tokens-antd/skin`. */}
       <SkinDialog
-        open={openChannel !== null}
+        open={openChannel !== null && (!signedIn || signedIn === openChannel)}
         onClose={() => setOpenChannel(null)}
         dismissLabel={t(AUTH_I18N_KEYS.uiClose)}
         data-testid="auth-channel-dialog"
@@ -733,7 +746,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
           the action that outcome deserves, and the door back to the other
           methods. */}
       <SkinDialog
-        open={passkeyFallback}
+        open={passkeyFallback && !signedIn}
         onClose={closePasskeyFallback}
         title={t(AUTH_I18N_KEYS.uiPasskeyFailedTitle)}
         dismissLabel={t(AUTH_I18N_KEYS.uiClose)}
@@ -765,8 +778,10 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
         {...(props.mode !== undefined ? { mode: props.mode } : {})}
         surface="bare"
       >
-        {zoneContent}
-        {dialogs}
+        <SignedInStepShown.Provider value={setSignedIn}>
+          {zoneContent}
+          {dialogs}
+        </SignedInStepShown.Provider>
       </SkinTheme>
     );
   }
@@ -787,9 +802,9 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
           real measurement every control inside can inherit. A host that
           already HAS a card of its own opts out with `chrome="bare"` above. */}
       <SkinTheme surface="raised" style={onPhone ? PHONE_CARD_STYLE : CARD_STYLE}>
-        {zoneContent}
+        <SignedInStepShown.Provider value={setSignedIn}>{zoneContent}</SignedInStepShown.Provider>
       </SkinTheme>
-      {dialogs}
+      <SignedInStepShown.Provider value={setSignedIn}>{dialogs}</SignedInStepShown.Provider>
     </SkinTheme>
   );
 }

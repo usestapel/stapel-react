@@ -40,9 +40,10 @@ export interface AccountMenuProps {
   readonly mode?: "light" | "dark";
 }
 
-/** The handle a person recognises their account by. */
+/** The handle a person recognises their account by. The server may send an empty
+ * contact for none. */
 export function accountIdentity(user: StapelUser): string {
-  return user.email ?? user.phone ?? user.username;
+  return user.email || user.phone || user.username;
 }
 
 export function AccountMenu(props: AccountMenuProps): ReactElement | null {

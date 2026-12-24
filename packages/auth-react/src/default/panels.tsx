@@ -294,6 +294,7 @@ export function OtpPanel(props: {
         if (stage.kind === "alreadySignedIn") {
           return (
             <AlreadySignedIn
+              channel={channel}
               user={stage.user}
               pending={stage.pending}
               onContinue={bag.continueSignedIn}

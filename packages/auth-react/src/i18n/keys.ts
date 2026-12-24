@@ -238,6 +238,7 @@ export const AUTH_I18N_KEYS = {
   // key bundle serves both panels.
   secChangeCurrentValue: "auth.sec.change.current_value",
   secChangeCta: "auth.sec.change.cta",
+  secChangeAddCta: "auth.sec.change.add_cta",
   secChangeInstantHint: "auth.sec.change.instant_hint",
   secChangeNoAccessCta: "auth.sec.change.no_access_cta",
   secChangeOldCodeHint: "auth.sec.change.old_code_hint",
@@ -743,6 +744,7 @@ export const authI18nBundleEn: I18nDictionary = {
 
   "auth.sec.change.current_value": "Current {channel}: {value}",
   "auth.sec.change.cta": "Change {channel}",
+  "auth.sec.change.add_cta": "Add {channel}",
   "auth.sec.change.instant_hint":
     "We'll send a code to your current {channel} to verify it's you, then a code to the new one.",
   "auth.sec.change.no_access_cta": "No access to your old {channel}?",

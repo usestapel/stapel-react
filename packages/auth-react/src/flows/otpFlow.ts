@@ -31,7 +31,8 @@ import { signInCall, toSignInError } from "./signInCall.js";
  *  - `codeError`    → wrong/expired code; human-wait, retry or resend
  *  - `locked`       → 423 lockout with `retry_after_minutes`
  *  - `alreadySignedIn` → either call was answered 409: the browser is signed
- *    in to an account. Human-wait: go on as it, or sign out
+ *    in to an account. Human-wait: go on as it, or sign out. An account the
+ *    page does not know is read from `me/`, for its name only
  *  - `continued`    → terminal success without a new session: the person goes
  *    on as the account that is signed in
  *
@@ -86,7 +87,7 @@ export type OtpState =
       readonly step: "alreadySignedIn";
       readonly channel: OtpChannel;
       readonly value: string;
-      /** The account, as this page knows it; `null` when it does not. */
+      /** The account: the session's, else `me/`'s; `null` without either. */
       readonly user: StapelUser | null;
       /** The action in flight. */
       readonly pending?: "continue" | "signOut";
@@ -203,6 +204,15 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     return { step: "alreadySignedIn", channel, value, user: deps.session.user() };
   }
 
+  /** The refusal names nobody, so an unknown account is read for its name. */
+  async function nameAccount(): Promise<void> {
+    const shown = machine.getState();
+    if (shown.step !== "alreadySignedIn" || shown.user !== null) return;
+    const user = await deps.api.me().catch(() => null);
+    // An action taken meanwhile goes on with its own state.
+    if (user && !user.is_anonymous && machine.getState() === shown) machine.to({ ...shown, user });
+  }
+
   async function requestCode(
     channel: OtpChannel,
     value: string,
@@ -238,6 +248,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
         },
       }
     );
+    await nameAccount();
   }
 
   function currentIdentifier(): { channel: OtpChannel; value: string } | null {
@@ -309,6 +320,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
         },
       }
     );
+    await nameAccount();
   }
 
   async function submitTotp(proof: TotpProof): Promise<void> {
@@ -335,7 +347,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     );
   }
 
-  /** The page may not know the account: then the server is asked who it is. */
+  /** The session may not know the account: then the server is asked who it is. */
   async function continueSignedIn(): Promise<void> {
     const s = machine.getState();
     const { session } = deps;
@@ -348,6 +360,8 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
         resolve: (user): OtpState => {
           // The session ended meanwhile, so there is nobody to go on as.
           if (user.is_anonymous) return { step: "idle", value };
+          // Not the account on screen: that one is shown first.
+          if (s.user && s.user.id !== user.id) return { ...s, user };
           session.goOn(user);
           return { step: "continued" };
         },

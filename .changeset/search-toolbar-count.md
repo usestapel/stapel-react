@@ -2,6 +2,8 @@
 "@stapel/search-react": patch
 ---
 
+**Upgrade.** `toolbarSticky={false}` keeps the results toolbar in the flow also when `stickyToolbar` is set.
+
 The results toolbar never cuts the result count. When the count and the controls
 do not fit on one line, the controls take the next one, 8px below. The row holds
 the room of a five-digit count while the results load, so the number landing

@@ -82,7 +82,7 @@ export type OtpStage =
   | {
       /** The browser is signed in already: go on as that account, or sign out. */
       readonly kind: "alreadySignedIn";
-      /** The account; `null` when this page does not know it. */
+      /** The account; `null` when it is not known, or not yet. */
       readonly user: StapelUser | null;
       /** The action in flight. */
       readonly pending: "continue" | "signOut" | undefined;

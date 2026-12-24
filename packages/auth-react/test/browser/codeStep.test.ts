@@ -11,6 +11,7 @@ import { chromium, devices } from "playwright-core";
 import type { Browser, CDPSession, Locator, Page, Route } from "playwright-core";
 import { createServer } from "vite";
 import type { ViteDevServer } from "vite";
+import type { components } from "../../src/api/generated/schema.js";
 import pkg from "../../package.json";
 import { capabilitiesDoc, testUser } from "../helpers.js";
 
@@ -45,6 +46,8 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
   let keyboard: CDPSession;
   let cells: Locator;
   let sent: string[];
+  /** The code calls, `request/` and `verify/`, in order. */
+  let codeCalls: { readonly path: string; readonly body: unknown }[];
 
   beforeAll(async () => {
     server = await createServer({
@@ -75,12 +78,15 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     page = await context.newPage();
     sent = [];
+    codeCalls = [];
     const answer = (route: Route, status: number, json: object): Promise<void> => route.fulfill({ status, json });
     await page.route("**/auth/api/**", (route) => {
       const url = route.request().url();
       const body = route.request().postDataJSON() as { code?: string } | null;
       if (body?.code !== undefined) sent.push(body.code);
-      const given = answers[new URL(url).pathname.slice("/auth/api".length)];
+      const path = new URL(url).pathname.slice("/auth/api".length);
+      if (/^\/(email|phone)\/(request|verify)\/$/.test(path)) codeCalls.push({ path, body });
+      const given = answers[path];
       if (Array.isArray(given)) return answer(route, given[0] as number, given[1] as object);
       if (given !== undefined) return answer(route, 200, given as object);
       if (url.includes("/capabilities/")) return answer(route, 200, capabilities());
@@ -379,8 +385,49 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await sentOnce("654321");
   });
 
-  it("signed in already: said instead of the cells, and signed out by keyboard to the filled-in form", async () => {
+  it("a first phone: added with a code, and changed from then on", async () => {
+    const account = testUser({ email: "ada@app.example", phone: null });
+    const withPhone = testUser({ email: "ada@app.example", phone: "+79161234567", is_phone_verified: true });
+    const answers: Record<string, unknown> = {
+      "/capabilities/": capabilitiesDoc({ passkey: false, sso: false, phone: true, currentAccountProof: true }),
+      "/me/": account,
+      "/phone/change/delayed/status/": { has_pending_change: false },
+      "/phone/request/": sentAnswer,
+      "/phone/verify/": { status: "MODIFIED", user: withPhone, tokens: { access: "a", refresh: "r" } },
+    };
+    await visit(
+      "?contact=phone",
+      async () => {
+        await page.getByRole("button", { name: "Add phone", exact: true }).waitFor();
+        expect(await page.getByRole("button").allTextContents()).toEqual(["Add phone"]);
+        await press("Add phone");
+        await sendTo("9161234567", "Send code");
+      },
+      answers
+    );
+    answers["/me/"] = withPhone;
+    await page.keyboard.type("123456");
+    await sentOnce("123456");
+    await page.getByRole("button", { name: "Change phone", exact: true }).waitFor();
+    expect(await page.getByRole("button").allTextContents()).toEqual(["Change phone"]);
+    const request: components["schemas"]["PhoneAuthRequest"] = { phone: "+79161234567", for_current_account: true };
+    const verify: components["schemas"]["PhoneAuthVerify"] = { ...request, code: "123456" };
+    expect(codeCalls).toEqual([
+      { path: "/phone/request/", body: request },
+      { path: "/phone/verify/", body: verify },
+    ]);
+  });
+
+  it("signed in already: the account and two buttons only, and signed out by keyboard to the filled-in form", async () => {
+    const own = capabilities() as { login: object; methods: object[] };
+    const other = (id: string): object => ({ ...own.methods[0], id, placement: "bottom", interaction: "modal" });
     await open({
+      "/capabilities/": {
+        ...own,
+        login: { ...own.login, qr: true, passkey: true },
+        methods: [...own.methods, other("qr"), other("passkey")],
+      },
+      "/me/": testUser({ email: "ada@app.example" }),
       "/phone/verify/": [409, { localizable_error: "error.409.already_signed_in", params: {} }],
       "/logout/": { status: "ok" },
     });
@@ -388,13 +435,16 @@ describe.each(["antd-floor", "antd-latest"] as const)("the code step in Chrome, 
     await sentOnce("123456");
     const onButton = (name: string): Promise<boolean> =>
       page.getByRole("button", { name, exact: true }).evaluate((button) => button === document.activeElement);
-    await page.getByText("You are signed in", { exact: true }).waitFor();
+    await page.getByText("You are signed in as ada@app.example", { exact: true }).waitFor();
+    expect(await page.getByRole("button").allTextContents()).toEqual(["Continue", "Sign out"]);
     expect(await onButton("Continue")).toBe(true);
     await page.keyboard.press("Tab");
     expect(await onButton("Sign out")).toBe(true);
     await page.keyboard.press("Enter");
     const phone = page.getByRole("textbox");
     await expect.poll(async () => (await phone.inputValue()).replace(/\D/g, "")).toBe("79161234567");
+    await page.getByRole("button", { name: "QR code", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Passkey", exact: true }).waitFor();
     await press("Send code");
     await atCells();
   });

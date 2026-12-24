@@ -145,6 +145,7 @@ function AlreadySignedInDemo(): ReactElement {
     <AuthDemoHarness handlers={handlers}>
       <SkinTheme surface="raised" style={{ maxWidth: 420, margin: "0 auto", padding: spacing[6] }}>
         <AlreadySignedIn
+          channel="email"
           user={ME as unknown as StapelUser}
           pending={undefined}
           onContinue={noop}

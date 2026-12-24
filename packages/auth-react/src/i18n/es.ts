@@ -210,6 +210,7 @@ export const authI18nBundleEs: I18nDictionary = {
 
   "auth.sec.change.current_value": "{channel} actual: {value}",
   "auth.sec.change.cta": "Cambiar {channel}",
+  "auth.sec.change.add_cta": "Añadir {channel}",
   "auth.sec.change.instant_hint":
     "Enviaremos un código a tu {channel} actual para verificar que eres tú y luego otro al nuevo.",
   "auth.sec.change.no_access_cta": "¿No tienes acceso a tu {channel} anterior?",

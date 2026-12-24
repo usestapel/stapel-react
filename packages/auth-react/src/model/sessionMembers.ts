@@ -52,7 +52,9 @@ export function dismissNotice(session: AuthSession, member: Dismissal): void {
   const here = closed.get(session) ?? new Map<Dismissal, unknown>();
   closed.set(session, here.set(member, reportIn(session.getState(), member)));
   // A notice seen cleared is a new one when it is set again.
-  const stop = session.subscribe(() => {
+  // A host's `subscribe` may call back before it returns.
+  let stop = (): void => undefined;
+  stop = session.subscribe(() => {
     if (reportIn(session.getState(), member) !== undefined) return;
     here.delete(member);
     stop();

@@ -376,7 +376,8 @@ changed. The fields are absent on an older backend, and then nothing is shown.
   default sign-in panel shows it before it leaves its page: `onAuthenticated`
   (or the panel's own redirect) runs once the person has dismissed it.
 - A contact was removed from this account (`user.contacts_to_confirm`). The
-  contact panels say so per kind and offer to add it again with a code. Your own
+  contact panels say so per kind and offer to add it again with a code, as they
+  do for an account that never had one ("Add phone"). Your own
   skin reads `useContactsToConfirm(signedIn)` or `contactsToConfirm(user)`.
 - The sign-in confirmed a contact for the first time and removed credentials set
   before that (`AuthResponse.credentials_removed`, e.g. `["password"]`, or the
@@ -401,7 +402,9 @@ itself, holds its redirect while `useContactReleasedNotice().visible` or
 renders the notice on the page people land on, with a `storage` configured so
 that a full page load keeps it.
 
-Confirming a contact from settings keeps the current account. Use
+Adding a first contact, or confirming one, from settings keeps the current
+account. The change routes need a current value to prove, so offer the change only
+where there is one. For the rest use
 `useContactConfirm(channel)` for the form, not `<PasswordlessLogin>`, which signs
 in to whichever account the contact belongs to. When the session is over, or
 another account is signed in by then, it ends in the step `sessionEnded`: say so
@@ -416,7 +419,9 @@ screen offers that step itself: it says who is signed in, with "Continue" (the
 way a sign-in leaves the page) and "Sign out" (back to the form, the contact
 filled in). In your own skin that is the step `alreadySignedIn` of
 `<PasswordlessLogin>` with `continueSignedIn()` and `signOut()`; `state.user` is
-`null` when this page does not know the account, then leave the name out. The
+the account, read from `me/` when the session does not hold it. It is `null` until
+then and without an answer: leave the name out. Draw no other way to sign in
+beside that step. The
 session may not change on "Continue", so leave the page in the `onContinue` prop
 or on the step `continued`. An older server applies the code to the valid
 session. A sign-in page shown because the session ran out needs no sign-out. With `bootstrapProbe: "off"` and the session

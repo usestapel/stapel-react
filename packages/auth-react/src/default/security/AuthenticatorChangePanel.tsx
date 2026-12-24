@@ -44,6 +44,7 @@ import {
   useContactsToConfirm,
   useKnownContactsToConfirm,
 } from "../../model/contactNotices.js";
+import { useAuthSessionState } from "../../model/context.js";
 import { useOtpChannel, useOtpCodeEntry } from "../../model/otpSignIn.js";
 import { useCapabilities, useMe } from "../../model/queries.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
@@ -503,7 +504,9 @@ function ChangeJourney(props: {
   );
 }
 
-/** Full email/phone change screen: masked current value + a "Change"
+/** Full email/phone change screen. An account without a value is offered to add
+ * one: the change routes prove the current value first, so they answer
+ * `error.400.no_current_value` there. Otherwise the masked current value + a "Change"
  * trigger that opens the instant flow (default) or, via a secondary link,
  * the delayed one — OR, if a delayed change is already pending, the pending
  * banner in place of all of the above. Renders nothing where the channel's
@@ -564,7 +567,8 @@ function ClosedContact(props: { channel: OtpChannel }): ReactElement | null {
   );
 }
 
-/** Adds the contact to the current account: its value, then the code. */
+/** Adds the contact to the current account, a first one or one it had: its
+ * value, then the code. */
 function ConfirmContactForm(props: { channel: OtpChannel; confirm: ContactConfirm }): ReactElement {
   const t = useT();
   const formatError = useFormatFlowError();
@@ -664,7 +668,13 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
   const sessionEnded = confirming && confirmStep === "sessionEnded";
   // A call on its way decides first how the form ends.
   const settling = confirmStep === "requestingCode" || confirmStep === "verifying";
-  if (confirming && !removed && !settling && !sessionEnded) setConfirming(false);
+  // `me/`, or the session's user while that has no answer.
+  const { user: sessionUser } = useAuthSessionState();
+  const user = me.data ?? sessionUser;
+  const currentValue = user?.[channel];
+  // A guest has no account to add to: the server asks it to sign in.
+  const addable = user !== null && !currentValue && !user.is_anonymous;
+  if (confirming && !removed && !addable && !settling && !sessionEnded) setConfirming(false);
   // Said here only by the panel that proved the contact, and once per page.
   const placed = useContext(ContactReleasedNoticePlaced);
   const released = useContactReleasedNotice().visible;
@@ -675,8 +685,11 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
     setProvedHere(released && (open || confirming));
   }
   const channelLabel = t(CHANNEL_INLINE_LABEL[channel]);
-  const currentValue = channel === "email" ? me.data?.email : me.data?.phone;
   const testId = channel === "email" ? "email-change-panel" : "phone-change-panel";
+  const startConfirm = (): void => {
+    confirm.restart();
+    setConfirming(true);
+  };
 
   if (sessionEnded) {
     return (
@@ -695,12 +708,7 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
             channel={channel}
             {...(confirming
               ? {}
-              : {
-                  onConfirm: () => {
-                    confirm.restart();
-                    setConfirming(true);
-                  },
-                })}
+              : { onConfirm: startConfirm })}
           />
         )}
         {confirming && confirmStep !== "confirmed" && (
@@ -709,6 +717,7 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
         {delayed.refused && (
           <Alert type="info" showIcon title={t(AUTH_I18N_KEYS.secChangeDelayedUnavailable)} />
         )}
+        {me.error && <ErrorAlert variant="inline" error={errorDisplay(me.error)} />}
         {delayed.error && <ErrorAlert variant="inline" error={errorDisplay(delayed.error)} />}
         {delayed.pending && (
           <PendingBanner channel={channel} status={delayed.pending} schedule={delayed.schedule} />
@@ -741,13 +750,17 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
                 value: currentValue ? maskValue(channel, currentValue) : "—",
               })}
             </Typography.Text>
-            <Button
-              onClick={() => setOpen(true)}
-              data-analytics="none"
-              data-analytics-reason="local-ui-open-change-flow"
-            >
-              {t(AUTH_I18N_KEYS.secChangeCta, { channel: channelLabel })}
-            </Button>
+            {(currentValue || addable) && (
+              <Button
+                onClick={currentValue ? () => setOpen(true) : startConfirm}
+                data-analytics="none"
+                data-analytics-reason="local-ui-open-contact-form"
+              >
+                {t(currentValue ? AUTH_I18N_KEYS.secChangeCta : AUTH_I18N_KEYS.secChangeAddCta, {
+                  channel: channelLabel,
+                })}
+              </Button>
+            )}
           </Flex>
         )}
       </Flex>

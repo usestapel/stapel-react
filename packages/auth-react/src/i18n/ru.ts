@@ -207,6 +207,7 @@ export const authI18nBundleRu: I18nDictionary = {
 
   "auth.sec.change.current_value": "Текущий {channel}: {value}",
   "auth.sec.change.cta": "Изменить {channel}",
+  "auth.sec.change.add_cta": "Добавить {channel}",
   "auth.sec.change.instant_hint":
     "Мы отправим код на ваш текущий {channel}, чтобы подтвердить, что это вы, а затем код на новый.",
   "auth.sec.change.no_access_cta": "Нет доступа к старому {channel}?",

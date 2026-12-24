@@ -1,7 +1,7 @@
 /**
  * The sign-in panel as a host mounts it, with `?form` the code field in a form,
- * where a full row stays, or with `?contact` the email card of the settings for
- * the account the backend names. `&antd` draws the cells with antd's own field.
+ * where a full row stays, or with `?contact` the email card of the settings
+ * (`?contact=phone`: the phone card) for the account the backend names. `&antd` draws the cells with antd's own field.
  * The backend is the test's.
  */
 import { useState } from "react";
@@ -42,7 +42,7 @@ async function screen(): Promise<ReactElement> {
   if (!query.has("contact")) return <AuthPanel mode="light" />;
   const user = (await (await fetch("/auth/api/me/")).json()) as StapelUser;
   runtime.session.adopt({ status: "LOGGED_IN", user, tokens: { access: "a", refresh: "r" } });
-  return <AuthenticatorChangePanel channel="email" />;
+  return <AuthenticatorChangePanel channel={query.get("contact") === "phone" ? "phone" : "email"} />;
 }
 
 document.documentElement.dataset["antd"] = version;

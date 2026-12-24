@@ -232,22 +232,65 @@ describe.each(STEPS)("%s, refused at the %s step", (channel, step) => {
 });
 
 describe("an account this page does not know", () => {
-  it.each([
+  const said = async (): Promise<string | null | undefined> =>
+    (await screen.findByTestId(TITLE)).firstElementChild?.textContent;
+
+  it.each<[string, StapelUser | null]>([
     ["nobody", null],
     ["a guest", testUser({ id: "g", username: "guest_1", email: null, is_anonymous: true })],
-  ])("%s here: nobody is named or asked for; Continue asks who it is and leaves once", async (_name, user) => {
+  ])("%s here: named from me/, and nothing is adopted before Continue", async (_name, user) => {
     const backend = serve("email", "request");
     const { runtime, onAuthenticated } = mount(user);
     await reach("email", "request");
-    const said = await screen.findByTestId(TITLE);
-    expect(said.firstElementChild?.textContent).toBe("You are signed in");
-    expect(backend.calls).toEqual(["email/request"]);
+    await waitFor(async () => expect(await said()).toBe("You are signed in as ada@app.example"));
+    expect(backend.calls).toEqual(["email/request", "me"]);
+    expect(runtime.session.getState().user).toEqual(user);
+    expect(onAuthenticated).not.toHaveBeenCalled();
     press("Continue");
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
     await screen.findByText("Verified");
     expect(onAuthenticated).toHaveBeenCalledTimes(1);
-    expect(backend.calls).toEqual(["email/request", "me"]);
+    expect(backend.calls).toEqual(["email/request", "me", "me"]);
     expect(runtime.session.getState().user).toEqual(ADA);
+  });
+
+  it.each<[string, Partial<StapelUser>, string]>([
+    ["the phone", { email: null, phone: "+12025550199" }, "You are signed in as +12025550199"],
+    ["the phone beside an empty email", { email: "", phone: "+12025550199" }, "You are signed in as +12025550199"],
+    ["the username", { email: "", phone: null, username: "ada" }, "You are signed in as ada"],
+    ["nothing, when every field is empty", { email: "", phone: "", username: "" }, "You are signed in"],
+  ])("is named by %s", async (_name, fields, text) => {
+    const backend = serve("email", "request", { me: () => HttpResponse.json(testUser(fields)) });
+    mount(null);
+    await reach("email", "request");
+    await screen.findByTestId(TITLE);
+    await waitFor(() => expect(backend.calls).toContain("me"));
+    await waitFor(async () => expect(await said()).toBe(text));
+  });
+
+  it("is not named when me/ gives no answer", async () => {
+    const backend = serve("email", "request", { me: () => refuse("error.500.internal", 500) });
+    mount(null);
+    await reach("email", "request");
+    await waitFor(() => expect(backend.calls).toContain("me"));
+    expect(await said()).toBe("You are signed in");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeDefined();
+  });
+
+  it("another account by the time of Continue is named first", async () => {
+    let user = ADA;
+    serve("email", "request", { me: () => HttpResponse.json(user) });
+    const { runtime, onAuthenticated } = mount(null);
+    await reach("email", "request");
+    await waitFor(async () => expect(await said()).toBe("You are signed in as ada@app.example"));
+    user = testUser({ id: "u_2", email: "bob@app.example" });
+    press("Continue");
+    await waitFor(async () => expect(await said()).toBe("You are signed in as bob@app.example"));
+    expect(onAuthenticated).not.toHaveBeenCalled();
+    expect(runtime.session.getState().user).toBeNull();
+    press("Continue");
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
   });
 
   it("signed out elsewhere meanwhile: back to the form", async () => {
@@ -260,7 +303,7 @@ describe("an account this page does not know", () => {
     expect(onAuthenticated).not.toHaveBeenCalled();
   });
 
-  it("no answer: the form says so and keeps what was entered", async () => {
+  it("no answer to Continue: the form says so and keeps what was entered", async () => {
     serve("email", "request", { me: () => refuse("error.500.internal", 500) });
     const { onAuthenticated } = mount(null);
     await reach("email", "request");
@@ -320,7 +363,8 @@ describe("without the default skin", () => {
     fireEvent.click(screen.getByText("continue"));
     await screen.findByText("continued");
     expect(onContinue).toHaveBeenCalledTimes(1);
-    expect(backend.calls).toEqual(["email/request", "logout", "email/request", "me"]);
+    // The second request finds nobody in the session, so `me/` names the account and Continue asks again.
+    expect(backend.calls).toEqual(["email/request", "logout", "email/request", "me", "me"]);
   });
 
   it("a flow made without `session` reports it as an ordinary error", async () => {

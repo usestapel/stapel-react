@@ -2936,6 +2936,7 @@
     "auth.sec.audit.load_more",
     "auth.sec.audit.suspicious_label",
     "auth.sec.audit.title",
+    "auth.sec.change.add_cta",
     "auth.sec.change.cancel_confirm_title",
     "auth.sec.change.confirm_cta",
     "auth.sec.change.cta",

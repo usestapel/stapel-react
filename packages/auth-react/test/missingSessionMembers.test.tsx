@@ -23,6 +23,7 @@ import {
 } from "../src/index.js";
 import type { AuthApi, AuthRuntime, AuthSession, PasswordChangeBag, PasswordlessLoginBag } from "../src/index.js";
 import { ContactReleasedNotice } from "../src/default/index.js";
+import { dismissNotice } from "../src/model/sessionMembers.js";
 import { authResponse, testUser } from "./helpers.js";
 
 const BASE = "https://auth.stapel.example/auth/api/v1";
@@ -196,6 +197,40 @@ describe.each(["development", "production"])("in a %s build", (build) => {
     fireEvent.click(screen.getByTestId("one"));
     set({ ...report, credentialsRemoved: ["password"] });
     expect(text()).toBe("false:password");
+  });
+
+  it.each([
+    ["nothing reported", false],
+    ["a report", true],
+  ])("a session whose subscribe calls back at once, %s: closing goes through", (_name, hasReport) => {
+    vi.stubEnv("NODE_ENV", build);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const base = without("dismissContactReleased", "dismissCredentialsRemoved");
+    const signedIn = { user: testUser(), tokens: null, status: "authenticated" as const };
+    const report = { ...signedIn, contactReleased: true, credentialsRemoved: ["password"] };
+    const listeners = new Set<() => void>();
+    let state: ReturnType<AuthSession["getState"]> = hasReport ? report : signedIn;
+    const session: AuthSession = {
+      ...base.session,
+      getState: () => state,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        listener();
+        return () => void listeners.delete(listener);
+      },
+    };
+    expect(() => {
+      dismissNotice(session, "dismissContactReleased");
+      dismissNotice(session, "dismissCredentialsRemoved");
+    }).not.toThrow();
+    state = signedIn;
+    for (const listener of [...listeners]) listener();
+    expect(listeners.size).toBe(0);
+    state = report;
+    render(wrap({ ...base, session }, <Both id="one" />));
+    expect(screen.getByTestId("one").textContent).toBe("true:password");
+    fireEvent.click(screen.getByTestId("one"));
+    expect(screen.getByTestId("one").textContent).toBe("false:");
   });
 
   it("the default skin's notice closes", () => {

@@ -191,14 +191,19 @@ given to `adopt()`; a QR sign-in answers with tokens only and carries neither.
 `knownCredentials` (`api/urls.ts`) admits the documented kinds from the address,
 `adopt()` and storage. `model/sessionMembers.ts` covers a host session or api
 object that lacks a member: closing a notice hides the report on screen, and
-a later report is shown.
+a later report is shown. While a released contact is reported, the session state
+carries a symbol-keyed counter of the reports, an extra key for a host test that
+compares the state with a strict deep-equality matcher.
 `<ContactReleasedNotice/>` draws both, the second for the value `"password"` only.
 `useAfterSignIn` holds the leave from the sign-in panel until what is drawn is
 dismissed. `user.contacts_to_confirm` is read
 through `contactsToConfirm`/`useContactsToConfirm`.
 
 Confirming a contact from settings (`flows/contactConfirmFlow.ts`) keeps the
-current account. It uses the code calls of the sign-in with
+current account. It also adds a first email or phone: the change routes prove the
+current value first and answer `error.400.no_current_value` without one, so
+`default/security/AuthenticatorChangePanel.tsx` offers "Add" there, "Change" only
+over a value, and neither to a guest. It uses the code calls of the sign-in with
 `{ forCurrentAccount: true }` (body field `for_current_account`), which makes the
 server refuse a caller that is not signed in; the client's usual 401 → refresh →
 retry applies. The flow also reads `me/` before each call and compares the
@@ -225,10 +230,15 @@ in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
 
 - The answer is the same for any contact, so the screen never names the one that
   was entered.
-- `state.user` is the account the session holds. A guest, or no user, is `null`:
-  the screen then says "You are signed in" and reads nothing to find a name.
-- `continueSignedIn()` sends nothing when the account is known. Otherwise it reads
-  `me/` and adopts that user. It ends in `continued` (`otpStage`: `authenticated`)
+- `state.user` is the account the session holds. For a guest, or no user, it is
+  `null` until `me/` is read once, for the name only: nothing is adopted. Without
+  an answer it stays `null`, and the screen says "You are signed in". The 409
+  itself names nobody.
+- While the step is shown, `<AuthPanel>` draws none of its other ways to sign in,
+  the guest entry and the switch to registration included (`SignedInStepShown`).
+- `continueSignedIn()` sends nothing when the session holds the account. Otherwise
+  it reads `me/` and adopts that user; one that is not the account on screen is
+  shown first instead. It ends in `continued` (`otpStage`: `authenticated`)
   and calls `onContinue`, by which `<AuthPanel>` leaves as after a sign-in.
 - `signOut()` calls `session.logout()`, drops the module's cached reads except the
   capabilities, and returns to `idle` with the entered value.
