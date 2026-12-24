@@ -704,6 +704,12 @@ The one visible consequence is that the gap between heading, toolbar and count
 is the column's rather than the stack's — and the wide shape now takes the same
 gap between its heading row and its toolbar.
 
+**The wide row keeps one line where it can.** When the count, the controls and
+`toolbarLead` do not fit on one line with the view switch's names, the switch
+draws its glyphs (each name stays as the option's `aria-label`). A row too wide
+even then wraps, with the count in full. A view declared without an `icon`
+keeps its name.
+
 Two things the pin does NOT do, both deliberate:
 
 - **it adds no padding.** A pinned bar that grows room to breathe over the

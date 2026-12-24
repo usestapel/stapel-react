@@ -24,10 +24,12 @@
  * offers `defaultView`/`onViewChange` so a host that wants it remembered can
  * persist it wherever it keeps preferences.
  */
+import { useContext } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Segmented } from "antd";
 import { useT } from "@stapel/core";
 import { SEARCH_I18N_KEYS } from "../i18n/keys.js";
+import { CrampedToolbarContext } from "./toolbarFit.js";
 import type { SearchResultsRenderer } from "./SearchResultsPane.js";
 
 /** How the pane's own arrangements lay a page of results out. */
@@ -166,8 +168,10 @@ function ViewOptionLabel(props: {
  */
 export function ViewSwitch(props: ViewSwitchProps): ReactElement | null {
   const t = useT();
+  // A toolbar row without room for the names asks for the glyphs itself.
+  const cramped = useContext(CrampedToolbarContext);
   if (props.views.length < 2) return null;
-  const compact = props.compact === true;
+  const compact = props.compact === true || cramped;
   return (
     <Segmented<string>
       aria-label={t(SEARCH_I18N_KEYS.viewLabel)}

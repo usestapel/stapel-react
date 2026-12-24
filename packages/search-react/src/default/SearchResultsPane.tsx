@@ -56,6 +56,7 @@ import type {
 } from "./OtherCategoriesLine.js";
 import { RESULTS_SKELETON_MAX, ResultCardSkeleton } from "./ResultCardSkeleton.js";
 import { SearchResultCard } from "./SearchResultCard.js";
+import { CrampedToolbarContext, useToolbarFit } from "./toolbarFit.js";
 import type { SearchCardRenderer } from "./SearchResultCard.js";
 import type { SearchResultsLayout } from "./ViewSwitch.js";
 import type { ThemeModeProp } from "./types.js";
@@ -253,7 +254,8 @@ function toolbarTopLength(top: number | string | undefined): string {
  * ran off the right edge of the screen mid-word, with nothing on screen to say
  * there was anything to the right of it.
  *
- * So the row wraps, and the height is a constant anyway: the leading half
+ * So the row wraps — after the view switch has given up its names, see
+ * `toolbarFit.ts` — and the height is a constant anyway: the leading half
  * holds the width of an ordinary count from the first frame
  * ({@link TOOLBAR_LEAD}), so the line is broken, or not, before the number
  * arrives.
@@ -1058,6 +1060,7 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
       : {}),
     ...toolbarPin,
   };
+  const toolbarFit = useToolbarFit();
   /* Hoisted and deduped by `href` (React 19), and not mounted at all when
      nothing carries the class — a sheet whose only selector is a class no
      node has is dead weight in the document. */
@@ -1214,6 +1217,7 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                   </Typography.Title>
                 </div>
                 <Flex
+                  ref={toolbarFit.ref}
                   align="center"
                   gap={spacing[3]}
                   className={toolbarClass}
@@ -1246,7 +1250,9 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                     style={TOOLBAR_END}
                     data-testid="search-results-toolbar-end"
                   >
-                    {props.toolbar}
+                    <CrampedToolbarContext.Provider value={toolbarFit.cramped}>
+                      {props.toolbar}
+                    </CrampedToolbarContext.Provider>
                   </Flex>
                 </Flex>
               </>
