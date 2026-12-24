@@ -11,5 +11,9 @@ more than below. The `<ol>` inside the `<nav>` is the element that scrolls. The
 loading placeholder is as tall as the trail, and the faded edge does not depend
 on the token sheet.
 
-Known limits: measured in Chrome only. Safari, Firefox and real phones are not
-verified. The `lh` unit needs Chrome 109, Safari 16.4 or Firefox 120.
+Known limits: measured in Chrome only. Safari, Firefox, server
+rendering and real phones are not verified. The `lh` unit needs Chrome 109,
+Safari 16.4 or Firefox 120; without it the bar is as tall as a target (44px).
+The strip above the bar takes taps along its whole width, beside the crumbs too:
+a control closer than 12px above it (default sizes, a 24px line) loses taps on
+its bottom edge. Leave that gap or set `--stapel-categories-crumbs-row`.
