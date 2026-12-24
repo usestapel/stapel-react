@@ -270,8 +270,9 @@ export {
   contactsToConfirm,
   useContactReleasedNotice,
   useContactsToConfirm,
+  useCredentialsRemoved,
 } from "./model/contactNotices.js";
-export type { ContactReleasedNotice } from "./model/contactNotices.js";
+export type { ContactReleasedNotice, CredentialsRemoved } from "./model/contactNotices.js";
 export {
   useCapabilities,
   useMe,

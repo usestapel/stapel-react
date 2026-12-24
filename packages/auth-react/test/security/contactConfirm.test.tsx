@@ -851,6 +851,9 @@ describe("a session of the host's own", () => {
     dismissContactReleased(): void {
       this.#inner.dismissContactReleased();
     }
+    dismissCredentialsRemoved(): void {
+      this.#inner.dismissCredentialsRemoved();
+    }
     setTokens(tokens: Parameters<AuthSession["setTokens"]>[0]): ReturnType<AuthSession["setTokens"]> {
       return this.#inner.setTokens(tokens);
     }

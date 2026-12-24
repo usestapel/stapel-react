@@ -252,6 +252,8 @@ export const AUTH_I18N_KEYS = {
   secChangeDelayedStarted: "auth.sec.change.delayed_started",
   contactReleased: "auth.contact.released",
   contactReleasedDismiss: "auth.contact.released_dismiss",
+  passwordReset: "auth.credentials.password_reset",
+  setPassword: "auth.credentials.set_password",
   contactRemoved: "auth.contact.removed",
   contactRemovedClosed: "auth.contact.removed_closed",
   signInFailed: "auth.sign_in.failed",
@@ -758,6 +760,9 @@ export const authI18nBundleEn: I18nDictionary = {
   "auth.contact.released":
     "This email or phone was listed in another account without confirmation. If that account is yours, sign in there the way you used before and add the contact again.",
   "auth.contact.released_dismiss": "Got it",
+  "auth.credentials.password_reset":
+    "The password of this account has been reset: this sign-in confirmed an email or phone that had not been confirmed before. Set a new password in settings.",
+  "auth.credentials.set_password": "Set a password",
   "auth.contact.removed":
     "Your {channel} was removed from this account. Add it again to confirm.",
   "auth.contact.removed_closed": "Your {channel} was removed from this account.",

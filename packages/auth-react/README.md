@@ -362,8 +362,8 @@ const sso = useAuthDoor("sso"); // "pending" | "open" | "closed"
 
 ### Contact notices
 
-The server says two things about an account's email and phone. Both fields are
-absent on an older backend, and then nothing is shown.
+The server says three things about an account's contacts and what confirming one
+changed. The fields are absent on an older backend, and then nothing is shown.
 
 - The contact just proven was listed in another account, unconfirmed, and was
   removed from it (`AuthResponse.contact_released_from_another_account`, or the
@@ -378,9 +378,23 @@ absent on an older backend, and then nothing is shown.
 - A contact was removed from this account (`user.contacts_to_confirm`). The
   contact panels say so per kind and offer to add it again with a code. Your own
   skin reads `useContactsToConfirm(signedIn)` or `contactsToConfirm(user)`.
+- The sign-in confirmed a contact for the first time and removed credentials set
+  before that (`AuthResponse.credentials_removed`, e.g. `["password"]`, or the
+  query parameter of the same name, comma-separated, after an OAuth, SSO or link
+  sign-in). The server says it once. The session takes and keeps it exactly as
+  the first notice. `<ContactReleasedNotice/>` draws it too, so a host that has
+  that component on the page people land on, or uses the default sign-in panel or
+  security page, mounts nothing more. The text is for `"password"` only: other
+  values draw nothing, and `useCredentialsRemoved()` gives your own skin the
+  whole list with its `dismiss()`. Pass `onSetPassword` to
+  `<ContactReleasedNotice/>` and `<AuthPanel/>` to add "Set a password": it
+  dismisses the notice and calls you to open the place where a password is set
+  (on the panel, instead of `onAuthenticated`). Without it the notice can only be
+  dismissed. It also goes once `<PasswordChange>` has set a password.
 
 A sign-in page in your own skin, or a route guard that leaves the sign-in page by
-itself, holds its redirect while `useContactReleasedNotice().visible`; or it
+itself, holds its redirect while `useContactReleasedNotice().visible` or
+`useCredentialsRemoved().credentials` has something your skin says; or it
 renders the notice on the page people land on, with a `storage` configured so
 that a full page load keeps it.
 

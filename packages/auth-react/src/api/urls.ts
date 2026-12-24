@@ -130,29 +130,44 @@ export interface AuthUrls {
   ssoSamlMetadata(orgSlug: string): string;
 }
 
-/** What the OAuth redirect adds when `AuthResponse` would carry the same flag. */
+/** What the redirect of a sign-in adds when `AuthResponse` would carry the same fields. */
 const CONTACT_RELEASED_PARAM = "contact_released_from_another_account";
+const CREDENTIALS_REMOVED_PARAM = "credentials_removed";
+const REPORT_PARAMS = new RegExp(
+  `([?&])(?:(?:${CONTACT_RELEASED_PARAM}|${CREDENTIALS_REMOVED_PARAM})=[^&#]*&?)+`,
+  "g"
+);
 
 /** The outcome of an earlier round trip must not ride into the next one. */
-function withoutReleasedParam(redirectUri: string): string {
-  return redirectUri.includes(CONTACT_RELEASED_PARAM)
-    ? redirectUri
-        .replace(new RegExp(`([?&])${CONTACT_RELEASED_PARAM}=[^&#]*&?`, "g"), "$1")
-        .replace(/[?&](?=#|$)/, "")
-    : redirectUri;
+function withoutReport(redirectUri: string): string {
+  const stripped = redirectUri.replace(REPORT_PARAMS, "$1");
+  return stripped === redirectUri ? stripped : stripped.replace(/[?&](?=#|$)/, "");
+}
+
+/** What a sign-in reports besides the session, once. */
+export interface SignInReport {
+  /** The contact just proven was removed from another account. */
+  readonly released: boolean;
+  /** Credentials the sign-in removed from this account. */
+  readonly credentials: readonly string[];
 }
 
 /**
- * Did the OAuth redirect to the current address report a released contact? The
- * parameter is taken off the address, so a reload does not report it again.
+ * What the redirect to the current address reported, if anything. Its parameters
+ * are taken off the address, so a reload does not report it again.
  */
-export function takeContactReleasedFromUrl(): boolean {
-  if (typeof window === "undefined") return false;
+export function takeReportFromUrl(): SignInReport | undefined {
+  if (typeof window === "undefined") return undefined;
   const { href, search } = window.location;
-  const value = new URLSearchParams(search).get(CONTACT_RELEASED_PARAM);
-  if (value === null) return false;
-  window.history.replaceState(window.history.state, "", withoutReleasedParam(href));
-  return value === "true";
+  const params = new URLSearchParams(search);
+  const released = params.get(CONTACT_RELEASED_PARAM);
+  const credentials = params.get(CREDENTIALS_REMOVED_PARAM);
+  if (released === null && credentials === null) return undefined;
+  window.history.replaceState(window.history.state, "", withoutReport(href));
+  return {
+    released: released === "true",
+    credentials: (credentials ?? "").split(",").filter((name) => name !== ""),
+  };
 }
 
 /** Build the browser-redirect URLs against a client base URL (e.g. `/auth/api`). */
@@ -160,7 +175,7 @@ export function authUrls(baseUrl: string): AuthUrls {
   const base = trimBase(baseUrl);
   return {
     oauthAuthorize: (provider, target) => {
-      const redirectUri = withoutReleasedParam(
+      const redirectUri = withoutReport(
         typeof target === "string" ? target : target.redirect_uri
       );
       // `redirect_uri` stays FIRST and stays this module's: the extra tags are

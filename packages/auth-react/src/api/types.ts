@@ -69,6 +69,7 @@ export type AuthResponse = Omit<Schemas["AuthResponse"], "status" | "user"> & {
   /**
    * Credentials set before the contact was confirmed that this sign-in removed
    * (`"password"`, `"passkeys"`, `"totp"`, `"oauth"`). Absent when there were none.
+   * Sent once; the session keeps it (`useCredentialsRemoved`).
    */
   readonly credentials_removed?: readonly string[] | null;
 };

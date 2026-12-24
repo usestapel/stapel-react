@@ -7,7 +7,8 @@ import type {
   SessionStatus,
 } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
-import { takeContactReleasedFromUrl } from "../api/urls.js";
+import { takeReportFromUrl } from "../api/urls.js";
+import type { SignInReport } from "../api/urls.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
 /**
@@ -38,6 +39,11 @@ export interface AuthSessionState {
    * just proven as removed from another account, until it is dismissed.
    */
   readonly contactReleased?: boolean;
+  /**
+   * `credentials_removed` of the response (or redirect) that carried it, as the
+   * server sent it, until it is dismissed. Never empty.
+   */
+  readonly credentialsRemoved?: readonly string[];
 }
 
 /** The account signed in, if this page knows one; a guest is not an account. */
@@ -52,6 +58,8 @@ interface PersistedSession {
   readonly user: StapelUser | null;
   readonly tokens: AuthTokens | null;
   readonly releasedNotice?: ReleasedNotice;
+  /** Empty: dismissed. */
+  readonly removedCredentials?: readonly string[];
 }
 
 /**
@@ -73,6 +81,8 @@ export interface AuthSession {
   adopt(response: AuthResponse): void;
   /** The released-contact notice was read: clears `contactReleased` for good. */
   dismissContactReleased(): void;
+  /** The removed credentials were read: clears `credentialsRemoved` for good. */
+  dismissCredentialsRemoved(): void;
   /**
    * Store a bare token pair (e.g. QR `login_request` fulfilment). Tokens
    * alone never carry a user (`AuthTokens`/`TokenPairResponse` is
@@ -312,9 +322,13 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   let unanswered = false;
   //: The released-contact notice, persisted with the session.
   let releasedNotice: ReleasedNotice | undefined;
-  //: The page was opened by an OAuth redirect that reported it; raised once
+  //: What the sign-in removed, persisted with the session; empty: dismissed.
+  let removedCredentials: readonly string[] | undefined;
+  //: The page was opened by a redirect that reported either; raised once
   //: `restore()` finds the session.
-  let releasedInUrl = false;
+  let reportInUrl: SignInReport | undefined;
+  //: Dismissals are stored one after another: each rewrites the stored session.
+  let storing: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   function notify(): void {
@@ -342,22 +356,31 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
 
   function setState(
     next: { user: StapelUser | null; tokens: AuthTokens | null },
-    released = false
+    reported?: SignInReport
   ): void {
     if (next.user !== null) unanswered = false;
-    // The notice belongs to one account.
-    if (state.user !== null && state.user.id !== next.user?.id) releasedNotice = undefined;
+    // The notices belong to one account.
+    if (state.user !== null && state.user.id !== next.user?.id) {
+      releasedNotice = undefined;
+      removedCredentials = undefined;
+    }
     const status = computeStatus(next.user, next.tokens);
-    // A newly reported release is said again, whatever was dismissed before.
-    if ((released || releasedInUrl) && status === "authenticated") {
-      releasedInUrl = false;
-      releasedNotice = "shown";
+    // What is newly reported is said again, whatever was dismissed before.
+    if (status === "authenticated") {
+      for (const report of [reportInUrl, reported]) {
+        if (report?.released) releasedNotice = "shown";
+        if (report?.credentials.length) removedCredentials = report.credentials;
+      }
+      reportInUrl = undefined;
     }
     state = {
       user: next.user,
       tokens: next.tokens,
       status,
       ...(releasedNotice === "shown" && status === "authenticated" ? { contactReleased: true } : {}),
+      ...(removedCredentials?.length && status === "authenticated"
+        ? { credentialsRemoved: removedCredentials }
+        : {}),
     };
     notify();
   }
@@ -376,6 +399,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         user: state.user,
         tokens: cookieMode ? null : state.tokens,
         ...(releasedNotice !== undefined ? { releasedNotice } : {}),
+        ...(removedCredentials !== undefined ? { removedCredentials } : {}),
       });
     }
   }
@@ -550,7 +574,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   function adopt(response: AuthResponse): void {
     setState(
       { user: response.user, tokens: response.tokens },
-      response.contact_released_from_another_account === true
+      {
+        released: response.contact_released_from_another_account === true,
+        credentials: response.credentials_removed ?? [],
+      }
     );
     persist();
     if (response.user.is_anonymous) {
@@ -564,16 +591,26 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     if (releasedNotice !== "shown") return;
     releasedNotice = "dismissed";
     setState(state);
-    void storeDismissal();
+    storeDismissal({ releasedNotice });
+  }
+
+  function dismissCredentialsRemoved(): void {
+    if (!removedCredentials?.length) return;
+    removedCredentials = [];
+    setState(state);
+    storeDismissal({ removedCredentials });
   }
 
   /** Only the dismissal: another tab may have stored a newer session by now. */
-  async function storeDismissal(): Promise<void> {
+  function storeDismissal(dismissal: Partial<PersistedSession>): void {
     const storage = options.storage;
     const dismissedBy = state.user?.id;
-    const stored = (await storage?.get(persistKey)) as PersistedSession | undefined;
-    if (stored?.user == null || stored.user.id !== dismissedBy) return;
-    await storage?.set(persistKey, { ...stored, releasedNotice: "dismissed" });
+    const store = async (): Promise<void> => {
+      const stored = (await storage?.get(persistKey)) as PersistedSession | undefined;
+      if (stored?.user == null || stored.user.id !== dismissedBy) return;
+      await storage?.set(persistKey, { ...stored, ...dismissal });
+    };
+    storing = storing.then(store, store);
   }
 
   /**
@@ -784,11 +821,11 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   }
 
   async function restore(): Promise<void> {
-    releasedInUrl = takeContactReleasedFromUrl() || releasedInUrl;
+    reportInUrl = takeReportFromUrl() ?? reportInUrl;
     try {
       await restoreSession();
     } finally {
-      releasedInUrl = false;
+      reportInUrl = undefined;
     }
   }
 
@@ -807,9 +844,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       // tears the session down via the refresh seam.
       const authenticated = computeStatus(stored.user, stored.tokens) === "authenticated";
       releasedNotice = stored.releasedNotice ?? releasedNotice;
-      const raised = releasedNotice;
+      removedCredentials = stored.removedCredentials ?? removedCredentials;
+      const raised = [releasedNotice, removedCredentials];
       setState({ user: stored.user, tokens: stored.tokens });
-      if (releasedNotice !== raised) persist();
+      if (releasedNotice !== raised[0] || removedCredentials !== raised[1]) persist();
       if (authenticated) {
         if (stored.user?.is_anonymous) {
           sessionManager.markAnonymous();
@@ -838,6 +876,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     onAuthRefresh,
     adopt,
     dismissContactReleased,
+    dismissCredentialsRemoved,
     setTokens,
     logout,
     restore,

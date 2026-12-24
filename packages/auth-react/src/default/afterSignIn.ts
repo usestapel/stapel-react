@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { safeNextPath } from "../api/urls.js";
-import { useContactReleasedNotice } from "../model/contactNotices.js";
+import { useSignInNotices } from "./ContactReleasedNotice.js";
 import { useAuthSessionState } from "../model/context.js";
 import { signedInUser } from "../model/session.js";
 
 export interface AfterSignIn {
   /**
-   * What to draw instead of the form: `"notice"` until the released-contact
-   * notice is dismissed, `"left"` after; `null` for every other sign-in.
+   * What to draw instead of the form: `"notice"` until the notices of the
+   * sign-in are dismissed, `"left"` after; `null` for every other sign-in.
    */
   readonly view: "notice" | "left" | null;
   /** Leave the same way for a person who goes on as the account signed in here. */
   leave(): void;
+  /** The person goes elsewhere: the leave that is due does not follow. */
+  stay(): void;
 }
 
 /**
@@ -21,15 +23,15 @@ export interface AfterSignIn {
  * mount: a signed-in person who opens `/login` on purpose is not bounced,
  * and a guest session (`is_anonymous`) is not a sign-in.
  *
- * A sign-in that comes with the released-contact notice leaves only once the
- * notice is dismissed.
+ * A sign-in that comes with a notice `<ContactReleasedNotice/>` draws leaves only
+ * once it is dismissed.
  */
 export function useAfterSignIn(
   onAuthenticated: (() => void) | undefined,
   afterSignInHref: string | undefined
 ): AfterSignIn {
   const signedIn = signedInUser(useAuthSessionState()) !== null;
-  const held = useContactReleasedNotice().visible;
+  const { visible: held } = useSignInNotices();
   const before = useRef(signedIn);
   const due = useRef(false);
   const [asked, setAsked] = useState(0);
@@ -37,6 +39,9 @@ export function useAfterSignIn(
   const leave = useCallback(() => {
     due.current = true;
     setAsked((n) => n + 1);
+  }, []);
+  const stay = useCallback(() => {
+    due.current = false;
   }, []);
   useEffect(() => {
     const was = before.current;
@@ -58,6 +63,6 @@ export function useAfterSignIn(
   if (!signedIn && !arrived) setArrived(true);
   if (!signedIn && waited) setWaited(false);
   if (signedIn && arrived && held && !waited) setWaited(true);
-  if (!signedIn || !waited) return { view: null, leave };
-  return { view: held ? "notice" : "left", leave };
+  if (!signedIn || !waited) return { view: null, leave, stay };
+  return { view: held ? "notice" : "left", leave, stay };
 }

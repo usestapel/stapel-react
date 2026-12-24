@@ -218,6 +218,12 @@ export interface AuthPanelProps {
    * Default `"/"`. */
   readonly afterSignInHref?: string;
   /**
+   * Opens the place where a password is set. With it, the notice that the
+   * sign-in reset the password offers "Set a password", which leaves this page
+   * by this call instead of {@link onAuthenticated}.
+   */
+  readonly onSetPassword?: () => void;
+  /**
    * Who owns the frame (owner ruling 2026-09-02: pair visuals must never
    * force themselves on a host).
    *
@@ -341,7 +347,8 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   // switch moves between them without a second route.
   const [picked, setPicked] = useState<"login" | "register" | null>(null);
   const variant = picked ?? props.variant ?? "login";
-  const { view: after, leave } = useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
+  const { view: after, leave, stay } = useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
+  const { onSetPassword } = props;
 
   // ── Passkey: the system prompt IS the first screen ──────────────────────
   //
@@ -524,7 +531,17 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
         <Flex vertical gap="large" style={{ width: "100%" }} data-testid="auth-panel">
           {props.brand}
           {after === "notice" ? (
-            <ContactReleasedNotice continues />
+            <ContactReleasedNotice
+              continues
+              {...(onSetPassword !== undefined
+                ? {
+                    onSetPassword: () => {
+                      stay();
+                      onSetPassword();
+                    },
+                  }
+                : {})}
+            />
           ) : (
             <Result status="success" title={t(AUTH_I18N_KEYS.verificationSuccess)} />
           )}

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { OtpChannel } from "../api/types.js";
 import { createPasswordChangeFlow } from "../flows/passwordChangeFlow.js";
@@ -36,6 +36,11 @@ export function PasswordChange(props: {
     [api, analytics, session]
   );
   const state = useFlow(flow.machine);
+  const changed = state.step === "changed";
+  useEffect(() => {
+    // The password is set: nothing is left to ask for.
+    if (changed && session.getState().credentialsRemoved) session.dismissCredentialsRemoved();
+  }, [changed, session]);
   return props.children({
     state,
     changeWithPassword: (oldPassword, newPassword) => {

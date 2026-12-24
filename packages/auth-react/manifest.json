@@ -2506,10 +2506,11 @@
     {
       "id": "auth.contact-released-notice-skin",
       "title": "Contact released notice (default skin)",
-      "description": "Says once, until dismissed, that the contact just proven was listed in another account without confirmation, and what to do if that account is yours too.",
+      "description": "Says once, until dismissed, that the contact just proven was listed in another account without confirmation, and what to do if that account is yours too. Says the same way that the sign-in reset the password.",
       "component": "ContactReleasedNotice",
       "variants": [
-        "default"
+        "default",
+        "passwordReset"
       ],
       "source": "demo/ContactReleasedNoticeSkin.demo.tsx"
     },
@@ -2840,6 +2841,8 @@
     "auth.contact.removed_closed",
     "auth.contact.removed_cta",
     "auth.contact.session_ended",
+    "auth.credentials.password_reset",
+    "auth.credentials.set_password",
     "auth.error.unknown",
     "auth.forcedChange.confirm_label",
     "auth.forcedChange.hint",
@@ -3378,6 +3381,7 @@
       "useContactConfirm",
       "useContactReleasedNotice",
       "useContactsToConfirm",
+      "useCredentialsRemoved",
       "useDelayedChangeStatus",
       "useDelayedContactChange",
       "useDelayedContactChangeRequest",
@@ -3460,6 +3464,7 @@
       "ContactConfirmState",
       "ContactReleasedNotice",
       "CreateAuthRuntimeOptions",
+      "CredentialsRemoved",
       "DelayedChangeInitiatedResponse",
       "DelayedChangeStatus",
       "DelayedContactChange",

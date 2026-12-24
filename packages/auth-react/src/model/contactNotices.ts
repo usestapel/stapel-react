@@ -1,13 +1,16 @@
 /**
- * Two things the server tells an account about its email and phone:
+ * What the server tells an account about its email and phone, and about a
+ * sign-in that proved one:
  *
  *  - the contact just proven was listed in ANOTHER account, unconfirmed, and
  *    was removed from it: said once, by the response that proved it (or by the
  *    OAuth redirect). The session keeps it until it is dismissed;
  *  - a contact was removed from THIS account and has to be confirmed again:
- *    part of the user, gone once the account has a contact of that kind.
+ *    part of the user, gone once the account has a contact of that kind;
+ *  - the sign-in removed credentials of this account: said and kept like the
+ *    first.
  *
- * Both are absent on an older backend, which reads as "nothing to say".
+ * All are absent on an older backend, which reads as "nothing to say".
  */
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -66,4 +69,22 @@ export function useContactReleasedNotice(): ContactReleasedNotice {
   const visible = useAuthSessionState().contactReleased === true;
   const dismiss = useCallback(() => session.dismissContactReleased(), [session]);
   return { visible, dismiss };
+}
+
+/** What {@link useCredentialsRemoved} hands back. */
+export interface CredentialsRemoved {
+  /** As the server sent it (`"password"`, …); empty when there is nothing to say. */
+  readonly credentials: readonly string[];
+  /** Said and read; not shown again. */
+  dismiss(): void;
+}
+
+const NONE: readonly string[] = [];
+
+/** The credentials the sign-in removed, for any place the person lands on after it. */
+export function useCredentialsRemoved(): CredentialsRemoved {
+  const session = useAuthSession();
+  const credentials = useAuthSessionState().credentialsRemoved ?? NONE;
+  const dismiss = useCallback(() => session.dismissCredentialsRemoved(), [session]);
+  return { credentials, dismiss };
 }

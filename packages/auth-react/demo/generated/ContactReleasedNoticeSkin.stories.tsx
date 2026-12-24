@@ -9,3 +9,6 @@ export default { title: "auth-react / Contact released notice (default skin)" };
 export const Default = (): ReactElement => renderDemoVariant(demo, "default");
 Default.storyName = "default";
 Default.parameters = { stapel: {"viewport":"phone","step":"visible"} };
+export const PasswordReset = (): ReactElement => renderDemoVariant(demo, "passwordReset");
+PasswordReset.storyName = "passwordReset";
+PasswordReset.parameters = { stapel: {"viewport":"phone","step":"visible"} };

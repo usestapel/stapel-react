@@ -295,7 +295,7 @@
     {
       "id": "auth.contact-released-notice-skin",
       "title": "Contact released notice (default skin)",
-      "description": "Says once, until dismissed, that the contact just proven was listed in another account without confirmation, and what to do if that account is yours too.",
+      "description": "Says once, until dismissed, that the contact just proven was listed in another account without confirmation, and what to do if that account is yours too. Says the same way that the sign-in reset the password.",
       "component": "ContactReleasedNotice",
       "covers": [],
       "tokens": [],
@@ -305,11 +305,17 @@
           "description": "Right after the sign-in that proved the contact.",
           "viewport": "phone",
           "step": "visible"
+        },
+        {
+          "id": "passwordReset",
+          "description": "Right after the sign-in that reset the password, in a host that opens its settings from it.",
+          "viewport": "phone",
+          "step": "visible"
         }
       ],
       "source": {
         "file": "demo/ContactReleasedNoticeSkin.demo.tsx",
-        "line": 14
+        "line": 15
       }
     },
     {

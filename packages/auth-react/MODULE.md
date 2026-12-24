@@ -184,8 +184,13 @@ Contact notices (`model/contactNotices.ts`): `adopt()` raises `contactReleased`
 from `contact_released_from_another_account`, `restore()` from the OAuth
 redirect's parameter of that name, which it takes off the address
 (`history.replaceState`, everything else kept). It is persisted with the session,
-dismissal included, and goes with the account. `useAfterSignIn` holds the leave
-from the sign-in panel until it is dismissed. `user.contacts_to_confirm` is read
+dismissal included, and goes with the account. `credentials_removed` goes the same
+way (`credentialsRemoved`, `useCredentialsRemoved`; stored as
+`removedCredentials`, empty once dismissed), for every sign-in whose answer is
+given to `adopt()`; a QR sign-in answers with tokens only and carries neither.
+`<ContactReleasedNotice/>` draws both, the second for the value `"password"` only.
+`useAfterSignIn` holds the leave from the sign-in panel until what is drawn is
+dismissed. `user.contacts_to_confirm` is read
 through `contactsToConfirm`/`useContactsToConfirm`.
 
 Confirming a contact from settings (`flows/contactConfirmFlow.ts`) keeps the

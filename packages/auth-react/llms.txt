@@ -226,6 +226,7 @@ Paths are relative to `/auth/api/v1/`.
 - useAuthSessionState() → AuthSessionState
 - useContactReleasedNotice() → ContactReleasedNotice
 - useContactsToConfirm(enabled?: unknown) → readonly OtpChannel[]
+- useCredentialsRemoved() → CredentialsRemoved
 - usePhoneCountryDefault(options?: UsePhoneCountryDefaultOptions — 5 optional) → PhoneCountryDefault
 - useContactConfirm(channel: OtpChannel) → ContactConfirm
 - useDelayedContactChangeRequest(channel: OtpChannel, options?: DelayedContactChangeRequestOptions — 2 optional) → DelayedContactChangeRequest
@@ -290,7 +291,7 @@ const ix = useInteraction();
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx
 - auth.auth-panel-skin → <AuthPanel> [default|register|phone|already-signed-in|session-revoked]  demo/AuthPanelSkin.demo.tsx
 - auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|removed|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
-- auth.contact-released-notice-skin → <ContactReleasedNotice> [default]  demo/ContactReleasedNoticeSkin.demo.tsx
+- auth.contact-released-notice-skin → <ContactReleasedNotice> [default|passwordReset]  demo/ContactReleasedNoticeSkin.demo.tsx
 - auth.email-change-skin → <EmailChangePanel> [default|scheduled]  demo/EmailChangePanelSkin.demo.tsx
 - auth.forced-password-change-skin → <ForcedPasswordChangeCard> [default]  demo/ForcedPasswordChangeSkin.demo.tsx
 - auth.mfa-enroll-skin → <MfaEnrollPanel> [default|totp-only]  demo/MfaEnrollPanelSkin.demo.tsx

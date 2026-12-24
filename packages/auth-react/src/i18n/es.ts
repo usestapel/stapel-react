@@ -228,6 +228,9 @@ export const authI18nBundleEs: I18nDictionary = {
   "auth.contact.released":
     "Este correo o teléfono figuraba en otra cuenta sin confirmar. Si esa cuenta es tuya, entra en ella como lo hacías antes y añade el contacto de nuevo.",
   "auth.contact.released_dismiss": "Entendido",
+  "auth.credentials.password_reset":
+    "La contraseña de esta cuenta se ha restablecido: este inicio de sesión ha confirmado un correo o teléfono que antes no estaba confirmado. Crea una contraseña nueva en los ajustes.",
+  "auth.credentials.set_password": "Crear contraseña",
   "auth.contact.removed":
     "Tu {channel} se ha quitado de esta cuenta. Añádelo de nuevo para confirmarlo.",
   "auth.contact.removed_closed": "Tu {channel} se ha quitado de esta cuenta.",

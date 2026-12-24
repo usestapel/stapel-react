@@ -105,9 +105,11 @@ export function AuthDemoHarness(props: {
   phoneCountry?: string;
   /** That sign-in removed the contact from another account. */
   contactReleased?: boolean;
+  /** That sign-in removed the password of the account. */
+  passwordReset?: boolean;
   children: ReactNode;
 }): ReactElement {
-  const { handlers, signedInAs, phoneCountry, contactReleased = false } = props;
+  const { handlers, signedInAs, phoneCountry, contactReleased = false, passwordReset = false } = props;
   const { runtime, queryClient, i18n } = useMemo(() => {
     const rt = createAuthRuntime({
       baseUrl: DEMO_BASE,
@@ -120,6 +122,7 @@ export function AuthDemoHarness(props: {
         user: signedInAs,
         tokens: { access: "demo-access", refresh: "demo-refresh" },
         contact_released_from_another_account: contactReleased,
+        ...(passwordReset ? { credentials_removed: ["password"] } : {}),
       });
     }
     const engine = createI18n({ locale: "en" });
@@ -132,7 +135,7 @@ export function AuthDemoHarness(props: {
       }),
       i18n: engine,
     };
-  }, [handlers, signedInAs, phoneCountry, contactReleased]);
+  }, [handlers, signedInAs, phoneCountry, contactReleased, passwordReset]);
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>
