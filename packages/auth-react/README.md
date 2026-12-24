@@ -420,10 +420,12 @@ way a sign-in leaves the page) and "Sign out" (back to the form, the contact
 filled in). In your own skin that is the step `alreadySignedIn` of
 `<PasswordlessLogin>` with `continueSignedIn()` and `signOut()`; `state.user` is
 the account, read from `me/` when the session does not hold it. It is `null` until
-then and without an answer: leave the name out. Draw no other way to sign in
-beside that step. The
-session may not change on "Continue", so leave the page in the `onContinue` prop
-or on the step `continued`. An older server applies the code to the valid
+then and without an answer: leave the name out. "Continue" reads `me/` each time
+and needs its answer: without one the form comes back with the error. An account
+that `state.user` did not name is put there and the step stays, so draw the name
+again; the next "Continue" goes on as it. Draw no other way to sign in beside
+that step. The session may not change on "Continue", so leave the page in the
+`onContinue` prop or on the step `continued`. An older server applies the code to the valid
 session. A sign-in page shown because the session ran out needs no sign-out. With `bootstrapProbe: "off"` and the session
 hint cookie present, a code sign-in over an expired session that can still be
 refreshed counts as one over a valid session, so there too a host that offers

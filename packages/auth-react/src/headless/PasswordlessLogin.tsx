@@ -19,7 +19,11 @@ export interface PasswordlessLoginBag {
   submitCode(code: string): void;
   /** Answer the TOTP step-up when `state.step === "totpRequired"`. */
   submitTotp(proof: TotpProof): void;
-  /** `alreadySignedIn`: go on as the account that is signed in. */
+  /**
+   * `alreadySignedIn`: go on as the account that is signed in. When that is not
+   * the one in `state.user`, or `state.user` is `null`, the step stays with the
+   * account in it, and the next call goes on.
+   */
   continueSignedIn(): void;
   /** `alreadySignedIn`: sign out, then back to the form with its value. */
   signOut(): void;
@@ -82,8 +86,9 @@ export function PasswordlessLogin(props: {
           const state = session.getState();
           const held = signedInUser(state);
           if (held?.id !== user.id) {
-            // The cookies carry this session; a pair is held only if there is one.
-            const tokens = state.tokens ?? { access: "", refresh: "" };
+            // A pair held for an account, a guest's too, is not this one's: the
+            // cookies carry this session. A pair of nobody known is kept.
+            const tokens = (state.user === null ? state.tokens : null) ?? { access: "", refresh: "" };
             session.adopt({ status: "LOGGED_IN", user, tokens });
             if (held) forget();
           }

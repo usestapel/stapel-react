@@ -238,9 +238,17 @@ in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
   the guest entry and the switch to registration included (`SignedInStepShown`).
 - `continueSignedIn()` reads `me/`, also when the session holds an account: with
   shared cookies another tab may have signed in as somebody else. One that is not
-  the account on screen is shown first; otherwise the session keeps its account or
-  adopts that user. It ends in `continued` (`otpStage`: `authenticated`)
-  and calls `onContinue`, by which `<AuthPanel>` leaves as after a sign-in.
+  the account on screen, or any account while none is named there, is put in
+  `state.user` and the step stays: the next call goes on. The session then keeps
+  its account or adopts that user. It ends in `continued` (`otpStage`:
+  `authenticated`) and calls `onContinue`, by which `<AuthPanel>` leaves as after
+  a sign-in. Without an answer from `me/` the form comes back with the error.
+- Adopting a user in place of the session's own, a guest's too, drops the token
+  pair of the one that left. The cookies carry the session: with
+  `cookieMode: false` no `Authorization` is sent until a refresh, answered from
+  the refresh cookie, brings a pair of the new account. A host without cookies
+  does not get there: `me/` answers for the token it sends. The logout hooks do
+  not run, so what other modules keep for the account that left stays.
 - `signOut()` calls `session.logout()`, drops the module's cached reads except the
   capabilities, and returns to `idle` with the entered value.
 - Without `session` in the deps the answer is an ordinary error of its step.

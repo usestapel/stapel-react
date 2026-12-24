@@ -129,7 +129,10 @@ export interface OtpFlow {
   submitCode(code: string): Promise<void>;
   /** Answer the TOTP step-up challenge (`totpRequired` / `totpError` only). */
   submitTotp(proof: TotpProof): Promise<void>;
-  /** Go on as the account that is signed in (`alreadySignedIn` only). */
+  /**
+   * Go on as the account that is signed in (`alreadySignedIn` only). One that
+   * `state.user` does not name yet is put there instead, to be confirmed.
+   */
   continueSignedIn(): Promise<void>;
   /** Sign out, then back to the form with its value (`alreadySignedIn` only). */
   signOut(): Promise<void>;
@@ -363,8 +366,8 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
         resolve: (user): OtpState => {
           // The session ended meanwhile, so there is nobody to go on as.
           if (user.is_anonymous) return { step: "idle", value };
-          // Not the account on screen: that one is shown first.
-          if (s.user && s.user.id !== user.id) return { ...s, user };
+          // Not the account on screen, or none was named there: shown first.
+          if (!s.user || s.user.id !== user.id) return { ...s, user };
           session.goOn(user);
           return { step: "continued" };
         },
