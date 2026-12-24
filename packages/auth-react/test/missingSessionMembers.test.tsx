@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
+import type { PersistStorage } from "@stapel/core";
 import {
   AuthProvider,
   PasswordChange,
@@ -44,7 +45,15 @@ const reported = {
 
 /** A runtime whose session object is the package's, less `members`. */
 function without(...members: (keyof AuthSession)[]): AuthRuntime {
-  const runtime = createAuthRuntime({ baseUrl: BASE });
+  // Storage, so that `restore()` finds the session again.
+  const stored = new Map<string, unknown>();
+  const storage = {
+    get: (key: string) => Promise.resolve(stored.get(key)),
+    set: (key: string, value: unknown) => Promise.resolve(void stored.set(key, value)),
+    del: (key: string) => Promise.resolve(void stored.delete(key)),
+    keys: () => Promise.resolve([...stored.keys()]),
+  } as PersistStorage;
+  const runtime = createAuthRuntime({ baseUrl: BASE, storage });
   const kept = Object.entries(runtime.session).filter(([name]) => !members.includes(name as keyof AuthSession));
   return { ...runtime, session: Object.fromEntries(kept) as unknown as AuthSession };
 }
@@ -104,6 +113,90 @@ describe.each(["development", "production"])("in a %s build", (build) => {
       expect(warnings(warn, `AuthSession.${member}`)).toBe(once);
     }
   );
+
+  describe.each<[string, (keyof AuthSession)[]]>([
+    ["without the dismiss members", ["dismissContactReleased", "dismissCredentialsRemoved"]],
+    ["with every member", []],
+  ])("a later report on a session %s", (_name, members) => {
+    const answer = (credentials_removed: string[]) => ({ ...reported, credentials_removed });
+    const shown = (): (string | null)[] => ["one", "two"].map((id) => screen.getByTestId(id).textContent);
+    const both = (text: string): string[] => [text, text];
+    const close = (): void => void fireEvent.click(screen.getByTestId("one"));
+
+    function open(): AuthRuntime {
+      vi.stubEnv("NODE_ENV", build);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const runtime = without(...members);
+      render(wrap(runtime, <><Both id="one" /><Both id="two" /></>));
+      act(() => runtime.session.adopt(answer(["password"])));
+      return runtime;
+    }
+
+    it("is shown again, and closed again", async () => {
+      const { session } = open();
+      close();
+      expect(shown()).toEqual(both("false:"));
+      // Neither a token rotation nor an answer with nothing to report.
+      await act(async () => void (await session.setTokens({ access: "a2", refresh: "r2" })));
+      act(() => session.adopt(authResponse("LOGGED_IN")));
+      expect(shown()).toEqual(both("false:"));
+      for (const kinds of [["totp"], ["totp"]]) {
+        act(() => session.adopt(answer(kinds)));
+        expect(shown()).toEqual(both("true:totp"));
+        close();
+        expect(shown()).toEqual(both("false:"));
+      }
+    });
+
+    it("is shown when the address reports it", async () => {
+      const { session } = open();
+      close();
+      // A dismissal is stored after the click returns.
+      await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+      await act(async () => void (await session.restore()));
+      expect(shown()).toEqual(both("false:"));
+      window.history.replaceState(
+        null,
+        "",
+        "/?contact_released_from_another_account=true&credentials_removed=password"
+      );
+      await act(async () => void (await session.restore()));
+      expect(shown()).toEqual(both("true:password"));
+      window.history.replaceState(null, "", "/");
+    });
+  });
+
+  it("a session with its own state: a notice cleared and set again is shown", () => {
+    vi.stubEnv("NODE_ENV", build);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const base = without("dismissContactReleased", "dismissCredentialsRemoved");
+    const signedIn = { user: testUser(), tokens: null, status: "authenticated" as const };
+    const listeners = new Set<() => void>();
+    let state: ReturnType<AuthSession["getState"]> = signedIn;
+    const set = (next: typeof state): void =>
+      act(() => {
+        state = next;
+        for (const listener of listeners) listener();
+      });
+    const session: AuthSession = {
+      ...base.session,
+      getState: () => state,
+      subscribe: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
+    };
+    render(wrap({ ...base, session }, <Both id="one" />));
+    const text = (): string | null => screen.getByTestId("one").textContent;
+    const report = { ...signedIn, contactReleased: true, credentialsRemoved: ["password"] };
+    set(report);
+    fireEvent.click(screen.getByTestId("one"));
+    set({ ...report });
+    expect(text()).toBe("false:");
+    set(signedIn);
+    set(report);
+    expect(text()).toBe("true:password");
+    fireEvent.click(screen.getByTestId("one"));
+    set({ ...report, credentialsRemoved: ["password"] });
+    expect(text()).toBe("false:password");
+  });
 
   it("the default skin's notice closes", () => {
     vi.stubEnv("NODE_ENV", build);

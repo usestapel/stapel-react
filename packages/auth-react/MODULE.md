@@ -190,7 +190,8 @@ way (`credentialsRemoved`, `useCredentialsRemoved`; stored as
 given to `adopt()`; a QR sign-in answers with tokens only and carries neither.
 `knownCredentials` (`api/urls.ts`) admits the documented kinds from the address,
 `adopt()` and storage. `model/sessionMembers.ts` covers a host session or api
-object that lacks a member: closing a notice hides it for that session object.
+object that lacks a member: closing a notice hides the report on screen, and
+a later report is shown.
 `<ContactReleasedNotice/>` draws both, the second for the value `"password"` only.
 `useAfterSignIn` holds the leave from the sign-in panel until what is drawn is
 dismissed. `user.contacts_to_confirm` is read

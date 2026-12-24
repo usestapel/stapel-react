@@ -9,6 +9,7 @@ import type {
 import type { AuthApi } from "../api/authApi.js";
 import { knownCredentials, takeReportFromUrl } from "../api/urls.js";
 import type { SignInReport } from "../api/urls.js";
+import { RELEASE_REPORT } from "./sessionMembers.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
 /**
@@ -322,6 +323,8 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   let unanswered = false;
   //: The released-contact notice, persisted with the session.
   let releasedNotice: ReleasedNotice | undefined;
+  //: How many answers or redirects have reported one.
+  let releaseReports = 0;
   //: What the sign-in removed, persisted with the session; empty: dismissed.
   let removedCredentials: readonly string[] | undefined;
   //: The page was opened by a redirect that reported either; raised once
@@ -368,7 +371,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     // What is newly reported is said again, whatever was dismissed before.
     if (status === "authenticated") {
       for (const report of [reportInUrl, reported]) {
-        if (report?.released) releasedNotice = "shown";
+        if (report?.released) {
+          releasedNotice = "shown";
+          releaseReports += 1;
+        }
         if (report?.credentials.length) removedCredentials = report.credentials;
       }
       reportInUrl = undefined;
@@ -377,7 +383,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       user: next.user,
       tokens: next.tokens,
       status,
-      ...(releasedNotice === "shown" && status === "authenticated" ? { contactReleased: true } : {}),
+      ...(releasedNotice === "shown" && status === "authenticated"
+        ? { contactReleased: true, [RELEASE_REPORT]: releaseReports }
+        : {}),
       ...(removedCredentials?.length && status === "authenticated"
         ? { credentialsRemoved: removedCredentials }
         : {}),
@@ -847,7 +855,12 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       const kept: unknown = stored.removedCredentials;
       const known = knownCredentials(kept);
       // Empty as stored: dismissed. Nothing documented in it: as if absent.
-      if (known.length > 0 || (Array.isArray(kept) && kept.length === 0)) removedCredentials = known;
+      // The same kinds read again are the same report: the list is kept.
+      if (
+        (known.length > 0 || (Array.isArray(kept) && kept.length === 0)) &&
+        String(known) !== String(removedCredentials)
+      )
+        removedCredentials = known;
       const raised = [releasedNotice, removedCredentials];
       setState({ user: stored.user, tokens: stored.tokens });
       if (releasedNotice !== raised[0] || removedCredentials !== raised[1]) persist();
