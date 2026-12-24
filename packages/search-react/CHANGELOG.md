@@ -1,5 +1,17 @@
 # @stapel/search-react
 
+## 0.53.1
+
+### Patch Changes
+
+- 4ce15c4: `@stapel/listings-react`: when the "find more" rail arrow that holds focus
+  reaches the edge and leaves, focus moves to the opposite arrow, or to the rail
+  itself when neither arrow has anywhere to go. The rail is a `group` named by its
+  heading, focusable by script (`tabIndex={-1}`).
+
+  README examples in both packages are complete modules that
+  `check:doc-snippets` can lint.
+
 ## 0.53.0
 
 ### Minor Changes
