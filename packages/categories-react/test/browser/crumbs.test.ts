@@ -102,15 +102,40 @@ describe.each([390, 360])("a deep trail at %ipx", (width) => {
 
       // A finger drags the trail back to its start.
       const cdp = await page.context().newCDPSession(page);
-      for (let swipe = 0; swipe < 4; swipe += 1) {
-        await cdp.send("Input.synthesizeScrollGesture", {
-          x: 40,
-          y: Math.round(end.top + end.row / 2),
-          xDistance: width - 80,
-          yDistance: 0,
-          gestureSourceType: "touch",
-          speed: 2000,
-        });
+      // Raw touch events: Chrome on Linux sends no touchmove for
+      // `Input.synthesizeScrollGesture`, so that gesture scrolls nothing there.
+      const y = Math.round(end.top + end.row / 2);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
+        cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+      const from = 20;
+      const steps = 16;
+      // The trail's position once a swipe's momentum has run out.
+      const atRest = () =>
+        page.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const list = document.querySelector('nav[data-testid="categories-breadcrumbs"] ol') as HTMLElement;
+              let last = list.scrollLeft;
+              let still = 0;
+              const frame = () => {
+                still = list.scrollLeft === last ? still + 1 : 0;
+                last = list.scrollLeft;
+                if (still < 10) requestAnimationFrame(frame);
+                else resolve(last);
+              };
+              requestAnimationFrame(frame);
+            }),
+        );
+      // No swipe once at the start: Chrome on Linux takes one there as "back".
+      let position = end.scrolled;
+      for (let swipe = 0; swipe < 4 && position > 0.5; swipe += 1) {
+        await touch("touchStart", from);
+        for (let step = 1; step <= steps; step += 1) {
+          await touch("touchMove", from + ((width - 40) * step) / steps);
+        }
+        await touch("touchEnd");
+        await expect.poll(async () => (await read(page)).scrolled).toBeLessThan(position);
+        position = await atRest();
       }
       await expect.poll(async () => (await read(page)).scrolled).toBeLessThanOrEqual(0.5);
       await expect.poll(async () => (await read(page)).fadeLeft).toBe(false);
