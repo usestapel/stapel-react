@@ -27,8 +27,11 @@ const X = testUser({ id: "x", email: "x@app.example" });
 const Y = testUser({ id: "y", email: "y@app.example" });
 const Z = testUser({ id: "z", email: "z@app.example" });
 const GUEST = testUser({ id: "g", username: "guest", email: null, is_anonymous: true });
-const PAIR_X: AuthTokens = { access: "access-x", refresh: "refresh-x" };
-const PAIR_Y: AuthTokens = { access: "access-y", refresh: "refresh-y" };
+/** An access token as stapel-auth issues it: a JWT, unpadded, with the id in `user_id`. */
+const jwt = (claims: object, mark: string): string =>
+  ["header", btoa(JSON.stringify(claims)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), mark].join(".");
+const PAIR_X: AuthTokens = { access: jwt({ user_id: "x" }, "sig-x"), refresh: "refresh-x" };
+const PAIR_Y: AuthTokens = { access: jwt({ user_id: "y" }, "sig-y"), refresh: "refresh-y" };
 const BLANK: AuthTokens = { access: "", refresh: "" };
 
 const refuse = (status: number, code = `error.${status}.x`): Response =>
@@ -98,8 +101,9 @@ function open(answers: readonly Me[], { user, tokens = PAIR_X, cookieMode = true
   const i18n = createI18n({ locale: "en" });
   registerAuthI18n(i18n);
   const onAuthenticated = vi.fn();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>
         <AuthProvider runtime={runtime}>
           <AuthPanel mode="light" onAuthenticated={onAuthenticated} />
@@ -107,7 +111,7 @@ function open(answers: readonly Me[], { user, tokens = PAIR_X, cookieMode = true
       </I18nProvider>
     </QueryClientProvider>
   );
-  return { sent, stored, runtime, onAuthenticated, reads: () => reads };
+  return { sent, stored, runtime, queryClient, onAuthenticated, reads: () => reads };
 }
 
 const said = (): string | null | undefined => screen.queryByTestId(STEP)?.firstElementChild?.textContent;
@@ -213,23 +217,76 @@ describe.each([true, false])("the token pair, cookieMode %s", (cookieMode) => {
   });
 });
 
-it("a pair whose account was never read is kept: it may be what me/ answered", async () => {
-  const t = open([() => refuse(503), says(Y)], { cookieMode: false });
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  await t.runtime.session.setTokens(PAIR_Y);
-  vi.restoreAllMocks();
-  expect(t.runtime.session.getState()).toMatchObject({ user: null, tokens: PAIR_Y });
-  await reach();
-  await waitFor(() => expect(said()).toBe("You are signed in as y@app.example"));
-  await goesOn(t, Y);
-  expect(t.runtime.session.getState().tokens).toEqual(PAIR_Y);
+describe("a pair whose account was never read", () => {
+  /** The pair is stored while `me/` is down; then `me/` answers by `me`. */
+  async function hold(tokens: AuthTokens, me: Me): Promise<ReturnType<typeof open>> {
+    const t = open([() => refuse(503), me], { cookieMode: false });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await t.runtime.session.setTokens(tokens);
+    vi.restoreAllMocks();
+    expect(t.runtime.session.getState()).toMatchObject({ user: null, tokens });
+    await reach();
+    return t;
+  }
+
+  it.each<[string, AuthTokens]>([
+    ["names another account", PAIR_X],
+    ["is opaque", { access: "opaque-x", refresh: "refresh-x" }],
+    ["has a payload that is no JSON", { access: "a.b-x.c-x", refresh: "refresh-x" }],
+    ["has a payload that is null", { access: `a.${btoa("null")}.c-x`, refresh: "refresh-x" }],
+    ["names nobody", { access: jwt({}, "sig-x"), refresh: "refresh-x" }],
+  ])("is dropped when its token %s", async (_name, tokens) => {
+    const t = await hold(tokens, says(Y));
+    await waitFor(() => expect(said()).toBe("You are signed in as y@app.example"));
+    await goesOn(t, Y);
+    expect(t.runtime.session.getState().tokens).toEqual(BLANK);
+    expect(JSON.stringify([...t.stored.values()])).not.toContain("-x");
+    const from = t.sent.length;
+    await t.runtime.client.get("/sessions/");
+    const after = t.sent.slice(from);
+    expect(after.map(({ path }) => path)).toEqual(["sessions", "refresh", "sessions"]);
+    expect(after.map(({ auth }) => auth)).toEqual([null, null, `Bearer ${PAIR_Y.access}`]);
+    expect(after[1]?.body).toBe(JSON.stringify({ refresh: "" }));
+  });
+
+  it.each<[string, AuthTokens]>([
+    ["", PAIR_Y],
+    [", padded and with letters beyond ASCII", {
+      access: `h.${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ user_id: "y", name: "Zoë" }))))}.s`,
+      refresh: "refresh-y",
+    }],
+  ])("is kept when its token names the account%s", async (_name, tokens) => {
+    const t = await hold(tokens, says(Y));
+    await waitFor(() => expect(said()).toBe("You are signed in as y@app.example"));
+    await goesOn(t, Y);
+    expect(t.runtime.session.getState().tokens).toEqual(tokens);
+  });
+
+  it("a host without cookies keeps its session: me/ answers for the token", async () => {
+    const t = await hold(PAIR_X, byToken);
+    await waitFor(() => expect(said()).toBe("You are signed in as x@app.example"));
+    await goesOn(t, X);
+    expect(t.runtime.session.getState().tokens).toEqual(PAIR_X);
+  });
 });
 
-it("without cookies me/ answers for the token sent, so the account does not change", async () => {
-  const byToken: Me = (request) =>
-    request.headers.get("authorization") === `Bearer ${PAIR_X.access}` ? says(X)() : refuse(401);
+/** No cookies: the token sent is all there is. */
+function byToken(request: Request): Response {
+  return request.headers.get("authorization") === `Bearer ${PAIR_X.access}` ? says(X)() : refuse(401);
+}
+
+it("without cookies the account does not change, and its pair is kept", async () => {
   const t = open([byToken], { user: X, cookieMode: false });
   await reach();
   await goesOn(t, X);
   expect(t.runtime.session.getState().tokens).toEqual(PAIR_X);
+});
+
+it("what was read for a guest goes with the guest", async () => {
+  const t = open([says(Y)], { user: GUEST });
+  t.queryClient.setQueryData(["auth", "me"], GUEST);
+  await reach();
+  await waitFor(() => expect(said()).toContain("y@app.example"));
+  await goesOn(t, Y);
+  expect(t.queryClient.getQueryData(["auth", "me"])).not.toEqual(GUEST);
 });

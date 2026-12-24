@@ -243,11 +243,13 @@ in `alreadySignedIn` (deps `session`; wired by `<PasswordlessLogin>`), drawn by
   its account or adopts that user. It ends in `continued` (`otpStage`:
   `authenticated`) and calls `onContinue`, by which `<AuthPanel>` leaves as after
   a sign-in. Without an answer from `me/` the form comes back with the error.
-- Adopting a user in place of the session's own, a guest's too, drops the token
-  pair of the one that left. The cookies carry the session: with
-  `cookieMode: false` no `Authorization` is sent until a refresh, answered from
-  the refresh cookie, brings a pair of the new account. A host without cookies
-  does not get there: `me/` answers for the token it sends. The logout hooks do
+- Adopting a user the session did not hold keeps a held token pair only when the
+  `user_id` claim of its access token is that user's id (`model/tokenOwner.ts`: a
+  consistency check, not authentication). Any other pair is dropped: another
+  account's, a guest's, one whose token is no readable JWT. The cookies then
+  carry the session: with `cookieMode: false` no `Authorization` is sent until a
+  refresh, answered from the refresh cookie, brings a pair of the new account. A
+  host without cookies keeps its pair: `me/` answers for the token it sends. The logout hooks do
   not run, so what other modules keep for the account that left stays.
 - `signOut()` calls `session.logout()`, drops the module's cached reads except the
   capabilities, and returns to `idle` with the entered value.

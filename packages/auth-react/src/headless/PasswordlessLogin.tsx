@@ -10,6 +10,7 @@ import { useAuthAnalytics, useAuthApi, useAuthSession } from "../model/context.j
 import { authQueryKeys } from "../model/queryKeys.js";
 import { signedInUser } from "../model/session.js";
 import { sessionAccount } from "../model/sessionMembers.js";
+import { pairBelongsTo } from "../model/tokenOwner.js";
 
 /** Render-prop bag for {@link PasswordlessLogin}. */
 export interface PasswordlessLoginBag {
@@ -84,13 +85,13 @@ export function PasswordlessLogin(props: {
         user: () => signedInUser(session.getState()),
         goOn: (user) => {
           const state = session.getState();
-          const held = signedInUser(state);
-          if (held?.id !== user.id) {
-            // A pair held for an account, a guest's too, is not this one's: the
-            // cookies carry this session. A pair of nobody known is kept.
-            const tokens = (state.user === null ? state.tokens : null) ?? { access: "", refresh: "" };
+          if (signedInUser(state)?.id !== user.id) {
+            // `me/` may have answered for the cookies: a pair not shown to be
+            // this account's is dropped, and the cookies carry the session.
+            const held = state.tokens;
+            const tokens = held && pairBelongsTo(held, user.id) ? held : { access: "", refresh: "" };
             session.adopt({ status: "LOGGED_IN", user, tokens });
-            if (held) forget();
+            if (state.user) forget();
           }
           onContinue.current?.();
         },
