@@ -13,13 +13,15 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import {
   SWIPE_AXIS_RATIO,
   SWIPE_MIN_PX,
-  SWIPE_VELOCITY_WINDOW_MS,
   isRtl,
   measureSlideWidth,
+  prefersReducedMotion,
   segmentIndex,
   showSlide,
   swipeStep,
 } from "./rules.js";
+import { sample, stampOf, velocityOf } from "./velocity.js";
+import type { Sample } from "./velocity.js";
 import { useFinePointer } from "./useFinePointer.js";
 import { clampIndex, useIndexReport } from "./useIndexReport.js";
 
@@ -39,7 +41,16 @@ export interface ImagePagerOptions {
    * `false` counts from the left in either direction.
    */
   readonly mirrorRtl?: boolean;
+  /**
+   * Report an animated move once, at its target, and make it a jump under
+   * `prefers-reduced-motion`. Default `false`: the photographs passed on the
+   * way are reported too, and every move is a smooth scroll.
+   */
+  readonly settledMoves?: boolean;
 }
+
+/** The longest an animated move holds back the strip's reports. */
+const MOVE_MAX_MS = 1000;
 
 /** The handlers and the box reference a pager hands its box. */
 export interface ImagePagerBag {
@@ -61,19 +72,13 @@ export interface ImagePagerBag {
   readonly onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
-/** One position of the pointer, in time. */
-interface Sample {
-  readonly x: number;
-  readonly t: number;
-}
-
 /** The drag in progress. */
 interface Drag {
   readonly x: number;
   readonly y: number;
   /** One slide's width, measured once at the press. */
   readonly width: number;
-  /** The recent trail, newest last; see {@link SWIPE_VELOCITY_WINDOW_MS}. */
+  /** The recent trail, newest last; see `SWIPE_VELOCITY_WINDOW_MS`. */
   samples: Sample[];
   /** Has this gesture spent its one photograph. */
   committed: boolean;
@@ -82,44 +87,12 @@ interface Drag {
   crossed: boolean;
 }
 
-/** When this event happened. The fallback is for a synthesised event. */
-function stampOf(event: { timeStamp: number }): number {
-  const stamp = event.timeStamp;
-  if (Number.isFinite(stamp) && stamp > 0) return stamp;
-  return typeof performance === "object" && typeof performance.now === "function"
-    ? performance.now()
-    : Date.now();
-}
-
-/** Record a position, and forget the ones the speed window has passed. */
-function sample(drag: Drag, x: number, t: number): void {
-  drag.samples.push({ x, t });
-  // Drop the oldest only while the NEXT one is inside the window, so the trail
-  // always spans at least one interval to divide by.
-  while (drag.samples.length > 2) {
-    const second = drag.samples[1];
-    if (second === undefined || t - second.t <= SWIPE_VELOCITY_WINDOW_MS) break;
-    drag.samples.shift();
-  }
-}
-
-/** The speed over the trail, in CSS pixels per millisecond. `0` without a
- * usable clock: an unknown speed is not a flick. */
-function velocityOf(drag: Drag): number {
-  const first = drag.samples[0];
-  const last = drag.samples[drag.samples.length - 1];
-  if (first === undefined || last === undefined) return 0;
-  const elapsed = last.t - first.t;
-  if (elapsed <= 0) return 0;
-  return Math.abs(last.x - first.x) / elapsed;
-}
-
 /**
  * The pager gestures for a box holding `count` photographs. With one
  * photograph every handler returns immediately.
  */
 export function useImagePager(count: number, options: ImagePagerOptions = {}): ImagePagerBag {
-  const { hoverScrub = true, index, onIndexChange, mirrorRtl = true } = options;
+  const { hoverScrub = true, index, onIndexChange, mirrorRtl = true, settledMoves = false } = options;
   const ref = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
@@ -152,9 +125,34 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
     });
   }, []);
 
-  const onSlideChange = useCallback((next: number): void => {
-    setActive(next);
+  /** The animated move under way, and the last place the strip reported in it. */
+  const move = useRef<{ target: number; at: number | null; timer: number } | null>(null);
+  const endMove = useCallback((): void => {
+    const current = move.current;
+    if (current === null) return;
+    move.current = null;
+    window.clearTimeout(current.timer);
+    if (current.at !== null && current.at !== current.target) setActive(current.at);
   }, []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(move.current?.timer);
+      move.current = null;
+    },
+    []
+  );
+
+  const onSlideChange = useCallback(
+    (next: number): void => {
+      if (move.current === null) {
+        setActive(next);
+        return;
+      }
+      move.current.at = next;
+      if (next === move.current.target) endMove();
+    },
+    [endMove]
+  );
 
   useIndexReport(active, onIndexChange);
 
@@ -180,10 +178,18 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
     if (box === null || !many) return;
     if (requested.current !== active) return;
     requested.current = null;
-    const behavior = jump.current ? "instant" : scrubbing ? "auto" : "smooth";
+    const still = jump.current || (settledMoves && prefersReducedMotion());
+    const behavior = still ? "instant" : scrubbing ? "auto" : "smooth";
     jump.current = false;
+    if (settledMoves) {
+      window.clearTimeout(move.current?.timer);
+      move.current =
+        behavior === "smooth"
+          ? { target: active, at: null, timer: window.setTimeout(endMove, MOVE_MAX_MS) }
+          : null;
+    }
     showSlide(box, active, behavior, mirrored());
-  }, [active, scrubbing, many, mirrored]);
+  }, [active, scrubbing, many, mirrored, settledMoves, endMove]);
 
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -200,7 +206,7 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
       }
       const current = drag.current;
       if (current === null) return;
-      sample(current, event.clientX, stampOf(event));
+      sample(current.samples, event.clientX, stampOf(event));
       // One photograph per gesture.
       if (current.committed) return;
       const dx = event.clientX - current.x;
@@ -208,7 +214,7 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
       if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy) * SWIPE_AXIS_RATIO) {
         current.crossed = true;
       }
-      const step = swipeStep(dx, dy, current.width, velocityOf(current));
+      const step = swipeStep(dx, dy, current.width, Math.abs(velocityOf(current.samples)));
       if (step === 0) return;
       current.committed = true;
       setScrubbing(false);
@@ -220,6 +226,8 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>): void => {
+      // A press takes the strip over from an animated move.
+      endMove();
       if (!many || event.pointerType === "mouse" || event.pointerType === "touch") return;
       const box = ref.current;
       drag.current = {
@@ -231,7 +239,7 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
         crossed: false,
       };
     },
-    [many]
+    [endMove, many]
   );
 
   /**

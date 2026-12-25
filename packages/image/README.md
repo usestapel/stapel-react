@@ -126,9 +126,12 @@ import { ImageCarousel, ImagePager } from "@stapel/image/gallery";
   the first one back. Only under `(hover: hover) and (pointer: fine)` and only
   for a `mouse` pointer; `hoverScrub={false}` turns it off.
 - **`<ImageCarousel>`**: `peek` (default `"14%"`, any CSS length, or `false`) is
-  what the neighbour keeps. A mouse drag turns ONE picture at its release, past
-  30% of a slide or on a flick, and the strip settles on it. The click that ends
-  a drag does not reach a link in the slide. `mouseDrag={false}` turns it off.
+  what the neighbour keeps. A pressed mouse drags the strip one to one, up to
+  its ends, and a release outside the box counts. The strip then settles on the
+  nearest picture, or on the next one in the direction of a flick; the settling
+  is a smooth scroll, or a jump under `prefers-reduced-motion`. A press that
+  moved less than 5px is a click and opens a link in the slide; the click that
+  ends a drag does not. `mouseDrag={false}` turns the drag off.
 
 | Prop | Default | |
 |---|---|---|
@@ -146,9 +149,10 @@ renders nothing. The slides' corner is `--stapel-image-gallery-radius` (default
 the right goes forward.
 
 `@stapel/image/gallery/core` is the same behaviour without antd, for a host with
-its own markup: the rules (`swipeStep`, `segmentIndex`, `nearestPhotoIndex` and
+its own markup: the rules (`swipeStep`, `settleIndex`, `segmentIndex`, `nearestPhotoIndex` and
 the `SWIPE_*` numbers) and the hooks (`useImagePager`, `useImageCarousel`,
-`useStripPosition`, `useDragStep`). `@stapel/tokens-antd` and `antd` are optional
+`useStripPosition`, `useDragStep`). `useDragStep` is the drag of a strip that does
+not follow the mouse: one picture at the release. `@stapel/tokens-antd` and `antd` are optional
 peers, needed only by `@stapel/image/gallery` and `@stapel/image/editor`.
 
 ## The image editor (`@stapel/image/editor`)

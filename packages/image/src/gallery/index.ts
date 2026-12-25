@@ -4,6 +4,7 @@
  * own markup builds on.
  */
 export {
+  DRAG_SLOP_PX,
   SCRUB_MEDIA,
   SWIPE_AXIS_RATIO,
   SWIPE_COMMIT_FRACTION,
@@ -14,6 +15,7 @@ export {
   measureSlideWidth,
   nearestPhotoIndex,
   segmentIndex,
+  settleIndex,
   swipeStep,
 } from "./rules.js";
 export { useFinePointer } from "./useFinePointer.js";
@@ -24,4 +26,4 @@ export type { StripPosition } from "./useStripPosition.js";
 export { useDragStep } from "./useDragStep.js";
 export type { DragStep } from "./useDragStep.js";
 export { useImageCarousel } from "./useImageCarousel.js";
-export type { ImageCarouselBag, ImageCarouselOptions } from "./useImageCarousel.js";
+export type { ImageCarouselBag, ImageCarouselGesture, ImageCarouselOptions } from "./useImageCarousel.js";

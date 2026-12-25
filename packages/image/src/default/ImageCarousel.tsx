@@ -22,14 +22,14 @@ export interface ImageCarouselProps extends ImageGalleryProps {
    * percentage; `false` for none. Default {@link IMAGE_CAROUSEL_PEEK}. One
    * photograph always takes the whole strip. */
   readonly peek?: string | false;
-  /** Turn a photograph by dragging with a mouse. Default `true`. */
+  /** Drag the strip with a mouse. Default `true`. */
   readonly mouseDrag?: boolean;
 }
 
 /**
  * A strip of photographs with the edge of the next one showing. The browser
- * scrolls it under a finger and settles it on a photograph; a mouse drag turns
- * one photograph at its release.
+ * scrolls it under a finger and settles it on a photograph; a pressed mouse drags
+ * it one to one, and it settles the same way at the release.
  *
  * ```tsx
  * <ImageCarousel images={post.photos} alt={({ number }) => t(KEYS.photo, { number })}

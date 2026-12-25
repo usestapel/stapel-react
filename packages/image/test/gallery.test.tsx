@@ -12,7 +12,9 @@ import {
   SWIPE_COMMIT_FRACTION,
   SWIPE_FLICK_VELOCITY,
   SWIPE_MIN_PX,
+  DRAG_SLOP_PX,
   segmentIndex,
+  settleIndex,
   swipeStep,
 } from "../src/default/gallery.js";
 import type { ImageCarouselProps, ImagePagerProps } from "../src/default/gallery.js";
@@ -23,10 +25,12 @@ const BOX = 400;
 /** jsdom has no `PointerEvent`; the clock is an input, because speed is. */
 class TestPointerEvent extends MouseEvent {
   public readonly pointerType: string;
+  public readonly pointerId: number;
   readonly #stamp: number | undefined;
   public constructor(type: string, init: PointerEventInit & { timeStamp?: number } = {}) {
     super(type, init);
     this.pointerType = init.pointerType ?? "";
+    this.pointerId = init.pointerId ?? 1;
     this.#stamp = init.timeStamp;
   }
   public override get timeStamp(): number {
@@ -36,7 +40,7 @@ class TestPointerEvent extends MouseEvent {
 
 function finePointer(fine: boolean): void {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: fine,
+    matches: fine && query.includes("hover: hover"),
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -103,16 +107,22 @@ function layOut(slide: number, rtl = false): ReturnType<typeof vi.fn> {
     ({ left, width, right: left + width, top: 0, bottom: 300, height: 300 }) as DOMRect;
   vi.spyOn(box, "getBoundingClientRect").mockReturnValue(rect(0, BOX));
   vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(rect(0, BOX));
-  Object.defineProperty(strip, "scrollLeft", { get: () => scrolled, configurable: true });
+  const end = strip.children.length * slide - BOX;
+  Object.defineProperty(strip, "scrollWidth", { value: end + BOX, configurable: true });
+  Object.defineProperty(strip, "clientWidth", { value: BOX, configurable: true });
+  const go = (left: number): void => {
+    scrolled = rtl ? Math.max(-end, Math.min(0, left)) : Math.min(end, Math.max(0, left));
+    fireEvent.scroll(strip);
+    nextFrame();
+  };
+  Object.defineProperty(strip, "scrollLeft", { get: () => scrolled, set: go, configurable: true });
   [...strip.children].forEach((child, i) => {
     vi.spyOn(child, "getBoundingClientRect").mockImplementation(() =>
       rect((rtl ? BOX - slide - i * slide : i * slide) - scrolled, slide)
     );
   });
   const scrollTo = vi.fn((to: ScrollToOptions) => {
-    scrolled = to.left ?? 0;
-    fireEvent.scroll(strip);
-    nextFrame();
+    go(to.left ?? 0);
   });
   Object.defineProperty(strip, "scrollTo", { value: scrollTo, configurable: true });
   return scrollTo;
@@ -162,6 +172,34 @@ describe("<ImagePager>", () => {
     fireEvent.pointerOut(box, { pointerType: "mouse", relatedTarget: document.body });
     expect(active()).toBe("0");
     expect(seen).toEqual([2, 0]);
+  });
+
+  it("reports a rewind once, not the photographs it passes", () => {
+    const seen: number[] = [];
+    const box = pager({ onIndexChange: (i) => seen.push(i), counter: true });
+    hover(390);
+    const strip = screen.getByTestId("g-strip").querySelector("ul") as HTMLElement;
+    // A smooth scroll: nothing moves at the call, the strip passes 2 and 1.
+    Object.defineProperty(strip, "scrollTo", { value: () => undefined, configurable: true });
+    fireEvent.pointerOut(box, { pointerType: "mouse", relatedTarget: document.body });
+    for (const left of [2 * BOX, BOX]) strip.scrollLeft = left;
+    expect(screen.getByTestId("g-counter").textContent).toBe("1 / 4");
+    strip.scrollLeft = 0;
+    expect(seen).toEqual([3, 0]);
+    // The hold ends with the move.
+    strip.scrollLeft = BOX;
+    expect(seen).toEqual([3, 0, 1]);
+  });
+
+  it("says where the strip stopped when an animated move is taken over", () => {
+    const box = pager();
+    hover(390);
+    const strip = screen.getByTestId("g-strip").querySelector("ul") as HTMLElement;
+    Object.defineProperty(strip, "scrollTo", { value: () => undefined, configurable: true });
+    fireEvent.pointerOut(box, { pointerType: "mouse", relatedTarget: document.body });
+    strip.scrollLeft = 2 * BOX;
+    fireEvent.pointerDown(box, { pointerType: "touch" });
+    expect(active()).toBe("2");
   });
 
   it("does not scrub for a finger", () => {
@@ -274,12 +312,66 @@ describe("<ImagePager>", () => {
   });
 });
 
+describe("settleIndex", () => {
+  const rests = [0, 344, 688, 976];
+  const at = (offset: number, velocity = 0, travel = offset): number =>
+    settleIndex(rests, offset, velocity, travel);
+
+  it("goes to the nearest rest without a flick", () => {
+    expect([0, 137, 171, 173, 206, 560, 900].map((offset) => at(offset))).toEqual([
+      0, 0, 0, 1, 1, 2, 3,
+    ]);
+  });
+
+  it("goes to the next rest in a flick's own direction", () => {
+    expect(at(40, 0.5)).toBe(1);
+    expect(at(40, 0.49)).toBe(0);
+    expect(at(600, 1)).toBe(2);
+    expect(at(300, -1)).toBe(0);
+    expect(at(360, -1)).toBe(1);
+  });
+
+  it("makes a flick worth one photograph from where the drag began", () => {
+    expect(settleIndex(rests, 200, 1, 40, 1)).toBe(2);
+    expect(settleIndex(rests, 500, -1, -40, 1)).toBe(0);
+    expect(settleIndex(rests, 976, 1, 40, 3)).toBe(3);
+  });
+
+  it("asks a flick for 32px of travel, and does not wrap", () => {
+    expect(at(31, 2)).toBe(0);
+    expect(at(976, 2)).toBe(3);
+    expect(at(0, -2, 50)).toBe(0);
+  });
+});
+
 describe("<ImageCarousel>", () => {
-  const drag = (dx: number, pointerType = "mouse"): void => {
-    const box = screen.getByTestId("g");
-    fireEvent.pointerDown(box, { clientX: 300, clientY: 50, pointerType });
-    fireEvent.pointerUp(box, { clientX: 300 + dx, clientY: 50, pointerType });
+  const SLIDE = 344;
+  /** Press, move in two steps, and hold still so that no flick is left. */
+  let clock = 1000;
+  const at = (x: number, more: object = {}): object => ({
+    clientX: x, clientY: 50, pointerId: 1, pointerType: "mouse", buttons: 1, timeStamp: clock, ...more,
+  });
+  const press = (x = 300, more: object = {}): void => {
+    clock += 1000;
+    fireEvent.pointerDown(screen.getByTestId("g"), at(x, more));
   };
+  const move = (x: number, ms = 200, target: Element = screen.getByTestId("g")): void => {
+    clock += ms;
+    fireEvent.pointerMove(target, at(x));
+  };
+  const lift = (x: number, ms = 200, target: Element = screen.getByTestId("g")): void => {
+    clock += ms;
+    fireEvent.pointerUp(target, at(x, { buttons: 0 }));
+    nextFrame();
+  };
+  const drag = (dx: number): void => {
+    press();
+    move(300 + dx / 2);
+    move(300 + dx);
+    lift(300 + dx);
+  };
+  const strip = (): HTMLElement =>
+    screen.getByTestId("g-strip").querySelector("ul") as HTMLElement;
 
   it("leaves 14% to the neighbour, without dots", () => {
     carousel();
@@ -297,61 +389,150 @@ describe("<ImageCarousel>", () => {
     expect(screen.getByTestId("g-strip").getAttribute("data-stapel-carousel-peek")).toBe("48px");
   });
 
-  it("turns one photograph for a mouse drag and settles there, both ways", () => {
+  it("follows the mouse one to one, with the snap off, and clamps at the ends", () => {
+    carousel();
+    press();
+    move(300 - 50);
+    expect(strip().scrollLeft).toBe(50);
+    expect(strip().style.scrollSnapType).toBe("none");
+    move(300 - 210);
+    expect(strip().scrollLeft).toBe(210);
+    move(300 + 80);
+    expect(strip().scrollLeft).toBe(0);
+    lift(380);
+    expect(strip().style.scrollSnapType).toBe("");
+    expect(active()).toBe("0");
+  });
+
+  it("settles on the nearest photograph: 20% and 40% go back, 60% goes on", () => {
     const seen: number[] = [];
     carousel({ onIndexChange: (i) => seen.push(i) });
-    drag(-900);
-    expect(active()).toBe("1");
-    drag(-200);
-    expect(active()).toBe("2");
-    drag(200);
-    expect(active()).toBe("1");
-    expect(seen).toEqual([1, 2, 1]);
+    drag(-0.2 * SLIDE);
+    expect(strip().scrollLeft).toBe(0);
+    drag(-0.4 * SLIDE);
+    expect(strip().scrollLeft).toBe(0);
+    drag(-0.6 * SLIDE);
+    expect(strip().scrollLeft).toBe(SLIDE);
+    drag(0.6 * SLIDE);
+    expect(strip().scrollLeft).toBe(0);
+    expect(seen).toEqual([1, 0]);
   });
 
-  it("does not wrap at the ends", () => {
+  it("turns a photograph for a short quick flick, either way", () => {
     carousel();
-    drag(200);
+    press();
+    move(280, 16);
+    move(260, 16);
+    lift(255, 8);
+    expect(active()).toBe("1");
+    press();
+    move(320, 16);
+    lift(345, 16);
     expect(active()).toBe("0");
   });
 
-  it("refuses a slow drag short of 30% of a slide, and takes the same one flicked", () => {
-    let clock = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => clock);
-    const box = carousel();
-    const pull = (ms: number): void => {
-      fireEvent.pointerDown(box, { clientX: 300, clientY: 50, pointerType: "mouse" });
-      clock += ms;
-      fireEvent.pointerUp(box, { clientX: 240, clientY: 50, pointerType: "mouse" });
+  it("counts a flick made during the settling from the photograph it is bound for", () => {
+    carousel();
+    const box = strip();
+    // A smooth scroll that has gone 100px of its 344 when the mouse comes back.
+    const slow = (to: ScrollToOptions): void => {
+      box.scrollLeft += Math.sign((to.left ?? 0) - box.scrollLeft) * 100;
     };
-    pull(1000);
-    expect(active()).toBe("0");
-    pull(100);
+    Object.defineProperty(box, "scrollTo", { value: slow, configurable: true });
+    const flick = (dx: number): void => {
+      press();
+      move(300 + dx / 2, 16);
+      clock += 16;
+      fireEvent.pointerUp(box, at(300 + dx, { buttons: 0 }));
+    };
+    flick(-40);
     expect(active()).toBe("1");
+    flick(-40);
+    expect(active()).toBe("2");
+    // The strip has not reached photograph 1 yet: back is where 0 rests.
+    flick(40);
+    expect(active()).toBe("0");
   });
 
-  it("does not move itself under a finger", () => {
+  it("settles smoothly, and at once under reduced motion", () => {
     carousel();
-    drag(-200, "touch");
+    const smooth = vi.spyOn(strip(), "scrollTo");
+    drag(-250);
+    expect(smooth).toHaveBeenLastCalledWith({ left: SLIDE, behavior: "smooth" });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
+    drag(250);
+    expect(smooth).toHaveBeenLastCalledWith({ left: 0, behavior: "instant" });
+  });
+
+  it("captures the pointer once it is a drag, and hears a release outside the box", () => {
+    const box = carousel();
+    const capture = vi.fn();
+    Object.defineProperty(box, "setPointerCapture", { value: capture });
+    press();
+    move(300 - DRAG_SLOP_PX + 1);
+    expect(capture).not.toHaveBeenCalled();
+    move(60, 200, document.body);
+    expect(capture).toHaveBeenCalledWith(1);
+    lift(60, 200, document.body);
+    expect(active()).toBe("1");
+    move(300);
+    expect(strip().scrollLeft).toBe(SLIDE);
+  });
+
+  it("ends a drag whose release nobody reported at the next move", () => {
+    carousel();
+    press();
+    move(60);
+    clock += 200;
+    fireEvent.pointerMove(document.body, at(60, { buttons: 0 }));
+    nextFrame();
+    expect(active()).toBe("1");
+    expect(strip().style.scrollSnapType).toBe("");
+  });
+
+  it("goes back to the photograph it started on when the pointer is cancelled", () => {
+    carousel();
+    press();
+    move(60);
+    expect(active()).toBe("1");
+    fireEvent.pointerCancel(document.body, at(60));
+    nextFrame();
     expect(active()).toBe("0");
+    expect(strip().scrollLeft).toBe(0);
+  });
+
+  it("reads neither a finger, a pen nor another button", () => {
+    carousel();
+    for (const more of [{ pointerType: "touch" }, { pointerType: "pen" }, { button: 2 }]) {
+      press(300, more);
+      move(60);
+      expect(strip().scrollLeft).toBe(0);
+    }
   });
 
   it("leaves the mouse alone when the host turns the drag off", () => {
     carousel({ mouseDrag: false });
-    drag(-200);
-    expect(active()).toBe("0");
+    drag(-250);
+    expect(strip().scrollLeft).toBe(0);
   });
 
-  it("goes forward for a drag to the right in a right-to-left strip", () => {
+  it("follows the mouse in a right-to-left strip, where forward is to the right", () => {
     render(<ImageCarousel images={FOUR} alt={alt} label="Photos" data-testid="g" />);
-    layOut(344, true);
-    drag(200);
+    layOut(SLIDE, true);
+    press();
+    move(400);
+    expect(strip().scrollLeft).toBe(-100);
+    move(550);
+    lift(550);
+    expect(strip().scrollLeft).toBe(-SLIDE);
     expect(active()).toBe("1");
-    drag(-200);
+    press();
+    move(275, 16);
+    lift(250, 16);
     expect(active()).toBe("0");
   });
 
-  it("does not open a slide's link with the click that ends a drag", () => {
+  it("opens a slide's link for a press under the slop, and not after a drag", () => {
     const opened = vi.fn((event: { preventDefault: () => void }) => {
       event.preventDefault();
     });
@@ -363,14 +544,27 @@ describe("<ImageCarousel>", () => {
       ),
     });
     const link = screen.getByTestId("link-1");
-    drag(-200);
+    drag(-(DRAG_SLOP_PX - 1));
     fireEvent.click(link, { detail: 1 });
-    expect(opened).not.toHaveBeenCalled();
+    expect(opened).toHaveBeenCalledTimes(1);
+    drag(-DRAG_SLOP_PX);
     fireEvent.click(link, { detail: 1 });
     expect(opened).toHaveBeenCalledTimes(1);
     drag(-200);
     fireEvent.click(link, { detail: 0 });
     expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts no native drag and no text selection", () => {
+    const box = carousel();
+    expect(fireEvent.dragStart(box)).toBe(false);
+    const select = (): boolean =>
+      document.dispatchEvent(new Event("selectstart", { cancelable: true, bubbles: true }));
+    expect(select()).toBe(true);
+    press();
+    expect(select()).toBe(false);
+    lift(300);
+    expect(select()).toBe(true);
   });
 
   it("opens on `index` without an animation", () => {

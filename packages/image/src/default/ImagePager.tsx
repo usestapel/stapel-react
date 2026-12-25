@@ -35,6 +35,7 @@ export function ImagePager(props: ImagePagerProps): ReactElement | null {
     hoverScrub: props.hoverScrub ?? true,
     index: props.index,
     onIndexChange: props.onIndexChange,
+    settledMoves: true,
   });
   if (total === 0) return null;
   return (

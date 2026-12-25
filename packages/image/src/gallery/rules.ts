@@ -47,6 +47,12 @@ export const SWIPE_VELOCITY_WINDOW_MS = 100;
 export const SWIPE_AXIS_RATIO = 1.2;
 
 /**
+ * How far a pressed mouse moves sideways before the carousel's strip follows
+ * it, in CSS pixels. Under this the press is a click and a slide's link opens.
+ */
+export const DRAG_SLOP_PX = 5;
+
+/**
  * Which of `count` equal zones the pointer is over, counted from the left.
  *
  * Clamped at both ends: `offsetX` can be reported one pixel past the box's own
@@ -81,6 +87,50 @@ export function swipeStep(
   const far = slideWidth > 0 ? across >= slideWidth * SWIPE_COMMIT_FRACTION : true;
   if (!far && velocity < SWIPE_FLICK_VELOCITY) return 0;
   return dx < 0 ? 1 : -1;
+}
+
+/**
+ * Where a released carousel strip settles.
+ *
+ * A flick, {@link SWIPE_MIN_PX} of travel leaving at {@link SWIPE_FLICK_VELOCITY}
+ * or faster, goes to the next resting place in its own direction, and at least
+ * one photograph on from `from` when the whole drag went that way: a second
+ * flick, made while the first one settles, is worth a photograph too. Any other
+ * release goes to the nearest one.
+ *
+ * @param rests    The scroll offset each slide rests at, ascending.
+ * @param offset   The strip's offset at the release, on the same axis.
+ * @param velocity The strip's speed at the release in CSS pixels per
+ *   millisecond, positive towards the later slides.
+ * @param travel   The strip's way since the press, positive towards the later
+ *   slides.
+ * @param from     The photograph the drag began on.
+ */
+export function settleIndex(
+  rests: readonly number[],
+  offset: number,
+  velocity: number,
+  travel: number,
+  from = 0
+): number {
+  let nearest = 0;
+  rests.forEach((rest, i) => {
+    if (Math.abs(rest - offset) < Math.abs((rests[nearest] ?? 0) - offset)) nearest = i;
+  });
+  if (Math.abs(travel) < SWIPE_MIN_PX || Math.abs(velocity) < SWIPE_FLICK_VELOCITY) {
+    return nearest;
+  }
+  const last = Math.max(0, rests.length - 1);
+  const onward = travel * velocity > 0;
+  // One pixel of play: an offset is rounded to the device's own pixels.
+  if (velocity > 0) {
+    const next = rests.findIndex((rest) => rest > offset + 1);
+    const found = next < 0 ? nearest : next;
+    return onward ? Math.min(last, Math.max(found, from + 1)) : found;
+  }
+  const before = rests.filter((rest) => rest < offset - 1).length;
+  const found = before === 0 ? nearest : before - 1;
+  return onward ? Math.max(0, Math.min(found, from - 1)) : found;
 }
 
 /**
@@ -147,6 +197,12 @@ export function showSlide(
 /** Is this element laid out right to left? */
 export function isRtl(node: Element): boolean {
   return getComputedStyle(node).direction === "rtl";
+}
+
+/** Does the person ask for less motion? */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** Does this environment have a real pointer? `false` where there is no

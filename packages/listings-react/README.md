@@ -458,7 +458,8 @@ pinch-zoom`. A host needs no gesture code and no `touch-action` override.
 
 The rules and hooks behind both come from `@stapel/image/gallery/core`; the names
 exported here (`swipeStep`, `useCardGallery`, `useGalleryPosition`, …) are the
-same functions. For photographs outside a listing (a post, a banner) use the
+same functions. The page's strip turns one photograph at the release of a mouse
+drag; `<ImageCarousel>` follows the mouse. For photographs outside a listing (a post, a banner) use the
 ready components:
 
 ```tsx
