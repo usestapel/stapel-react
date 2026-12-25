@@ -156,8 +156,8 @@ function ViewOptionLabel(props: {
   readonly icon: ReactNode;
 }): ReactElement {
   return (
-    // The hint only repeats the name for a mouse: a glyph is otherwise wordless
-    // to a sighted person, and `aria-label` stays the accessible name.
+    // The name is for assistive technology only: a sighted person sees the glyph
+    // alone, with no tooltip.
     <span role="img" aria-label={props.name} data-testid="search-view-option-icon">
       {props.icon}
     </span>
