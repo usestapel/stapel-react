@@ -1,14 +1,16 @@
 /**
- * A toolbar row without room for the view switch's names takes its glyphs
- * before it takes a second line. jsdom lays nothing out, so the widths are
- * handed to it; the decision over them is what is under test.
+ * What a results toolbar gives up to take fewer lines: first the sort caption,
+ * then the view names, and neither unless the row gets lower. jsdom lays
+ * nothing out, so the sizes are handed to it; the decision over them is what
+ * is under test.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Button } from "antd";
 import type { ReactElement } from "react";
-import { SearchPage } from "../src/default/index.js";
-import { fitToolbar } from "../src/default/toolbarFit.js";
+import { SEARCH_BUILTIN_VIEWS, SearchPage } from "../src/default/index.js";
+import type { SearchView } from "../src/default/index.js";
+import { chooseLevel } from "../src/default/toolbarFit.js";
 import { searchResponse } from "./fixtures.js";
 import {
   DESKTOP_WIDTH,
@@ -18,39 +20,35 @@ import {
   useTestParams,
 } from "./harness.js";
 
-const NAMED = 230;
-const GLYPHS = 88;
-/** Everything on the row but the switch. */
-const REST = 551;
+const CAPTION = 80;
+/** Everything on the row but the switch and the caption. */
+const REST = 400;
 
-describe("fitToolbar", () => {
-  const named = { switchWidth: NAMED, compact: false, need: REST + NAMED };
-  const glyphs = { switchWidth: GLYPHS, compact: true, need: REST + GLYPHS };
+describe("chooseLevel", () => {
+  const heights = (full: number, bare: number, glyphs: number | null) =>
+    chooseLevel({ line: 40, full, bare, glyphs });
 
-  it("keeps the names while the row holds them, to the sub-pixel", () => {
-    expect(fitToolbar({ ...named, available: 781 }, null).compact).toBe(false);
-    expect(fitToolbar({ ...named, available: 780.6 }, null).compact).toBe(false);
+  it("gives up nothing on one line, to the sub-pixel", () => {
+    expect(heights(40.4, 40, 40)).toBe(0);
   });
 
-  it("takes the glyphs when it does not, and remembers the named width", () => {
-    expect(fitToolbar({ ...named, available: 704 }, null)).toEqual({
-      compact: true,
-      namedWidth: NAMED,
-    });
+  it("gives up the caption before the names", () => {
+    expect(heights(68, 40, 40)).toBe(1);
   });
 
-  it("judges the named row while drawing glyphs, so the answer holds", () => {
-    expect(fitToolbar({ ...glyphs, available: 704 }, NAMED).compact).toBe(true);
-    expect(fitToolbar({ ...glyphs, available: 800 }, NAMED).compact).toBe(false);
+  it("tries the glyphs once, to learn their width", () => {
+    expect(heights(68, 68, null)).toBe(2);
+    expect(heights(68, 40, null)).toBe(1);
   });
 
-  it("leaves a glyph switch it never saw named to whoever asked for it", () => {
-    expect(fitToolbar({ ...glyphs, available: 704 }, null).compact).toBe(false);
+  it("takes a step that turns three lines into two", () => {
+    expect(heights(112, 112, 68)).toBe(2);
+    expect(heights(112, 68, 68)).toBe(1);
   });
 
-  it("does not read a zero width as a measurement", () => {
-    expect(fitToolbar({ ...named, available: 0 }, NAMED).compact).toBe(false);
-    expect(fitToolbar({ ...glyphs, available: 0 }, NAMED).compact).toBe(true);
+  it("keeps the words where the row stands as high without them", () => {
+    expect(heights(68, 68, 68)).toBe(0);
+    expect(heights(112, 112, 112)).toBe(0);
   });
 });
 
@@ -61,57 +59,139 @@ describe("the results toolbar", () => {
     setViewport(DESKTOP_WIDTH);
   });
 
+  /** The names drawn or announced, in order. */
+  function names(view: Element): string[] {
+    return [...view.querySelectorAll("label")].map(
+      (option) =>
+        option.querySelector("[aria-label]")?.getAttribute("aria-label") ??
+        option.textContent ??
+        ""
+    );
+  }
+
+  /** A named option is as wide as its word, a glyph 30. */
+  function viewWidth(view: Element): number {
+    const drawn = names(view);
+    return view.getAttribute("data-view-switch") === "compact"
+      ? 30 * drawn.length
+      : 10 * drawn.join("").length;
+  }
+
+  /** A row holds `available` on one line and `SECOND` more on a second. */
+  const SECOND = 110;
+
   function widths(available: number): void {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement): DOMRect {
-        const form = (node: Element | null): number =>
-          node?.getAttribute("data-view-switch") === "compact" ? GLYPHS : NAMED;
         let width = 0;
-        if (this.hasAttribute("data-view-switch")) width = form(this);
+        let height = 0;
+        if (this.hasAttribute("data-view-switch")) width = viewWidth(this);
         else if (this.dataset["testid"] === "search-results-toolbar") {
-          width =
-            this.style.width === "max-content"
-              ? REST + form(this.querySelector("[data-view-switch]"))
-              : available;
+          const view = this.querySelector<HTMLElement>("[data-view-switch]");
+          const caption = this.querySelector<HTMLElement>("[data-sort-caption]");
+          const need =
+            REST +
+            (view === null ? 0 : parseFloat(view.style.width) || viewWidth(view)) +
+            (caption === null || caption.style.display === "none" ? 0 : CAPTION);
+          width = available;
+          const oneLine = this.style.width === "max-content" || need <= available;
+          height = oneLine ? 40 : need <= available + SECOND ? 68 : 112;
         }
-        return { width } as DOMRect;
+        return { width, height } as DOMRect;
       }
     );
   }
 
-  function Page(): ReactElement {
+  const server = mockServer({ "/query": { body: searchResponse() } });
+
+  function Page(props: { views?: readonly SearchView[] }): ReactElement {
     return (
       <SearchPage
         adapter={useTestParams("type=listing")}
         defaultType="listing"
         resultsAction={<Button type="link">Notify me</Button>}
+        {...(props.views !== undefined ? { views: props.views } : {})}
       />
     );
   }
 
-  async function switchForm(available: number): Promise<string | undefined> {
-    widths(available);
-    setViewport(1280);
-    render(
-      <TestProviders server={mockServer({ "/query": { body: searchResponse() } })}>
-        <Page />
+  function tree(locale: string, views?: readonly SearchView[]): ReactElement {
+    return (
+      <TestProviders server={server} locale={locale}>
+        <Page {...(views !== undefined ? { views } : {})} />
       </TestProviders>
     );
+  }
+
+  async function mount(
+    available: number,
+    locale = "en",
+    views?: readonly SearchView[]
+  ): Promise<ReturnType<typeof render>> {
+    widths(available);
+    setViewport(1280);
+    const result = render(tree(locale, views));
     await waitFor(() => {
       expect(screen.getByTestId("search-count")).toBeTruthy();
     });
-    const row = screen.getByTestId("search-results-toolbar");
-    expect(row.style.width).toBe("");
-    return screen.getByTestId("search-view-switch").dataset["viewSwitch"];
+    expect(screen.getByTestId("search-results-toolbar").style.width).toBe("");
+    return result;
   }
 
-  it("draws the glyphs where the names would take a second line", async () => {
-    expect(await switchForm(704)).toBe("compact");
-    // The names are still what a screen reader hears.
-    expect(screen.getAllByRole("img", { name: /list|grid/i }).length).toBe(2);
+  const form = (): string | undefined =>
+    screen.getByTestId("search-view-switch").dataset["viewSwitch"];
+  const captionShown = (): boolean =>
+    document.querySelector<HTMLElement>("[data-sort-caption]")?.style.display !== "none";
+
+  // en names: "List" + "Grid" = 80 named, 60 as glyphs.
+  it("draws everything where it fits", async () => {
+    await mount(REST + CAPTION + 80);
+    expect([form(), captionShown()]).toEqual(["named", true]);
   });
 
-  it("draws the names where they fit", async () => {
-    expect(await switchForm(820)).toBe("named");
+  it("gives up the sort caption first and keeps the names", async () => {
+    await mount(REST + 80);
+    expect([form(), captionShown()]).toEqual(["named", false]);
+    expect(screen.getByRole("combobox", { name: "Sort" })).toBeTruthy();
+  });
+
+  it("draws glyphs, named to a screen reader, where that keeps the line", async () => {
+    await mount(REST + 60);
+    expect([form(), captionShown()]).toEqual(["compact", false]);
+    const options = screen.getAllByTestId("search-view-option-icon");
+    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["List", "Grid"]);
+  });
+
+  it("draws glyphs where they turn three lines into two", async () => {
+    await mount(REST - 40);
+    expect([form(), captionShown()]).toEqual(["compact", false]);
+  });
+
+  it("keeps names and caption where giving them up saves no line", async () => {
+    await mount(REST + 50);
+    expect([form(), captionShown()]).toEqual(["named", true]);
+  });
+
+  it("measures again when the language changes", async () => {
+    // ru: 140 named; en: 80.
+    const page = await mount(REST + 80, "ru");
+    expect(form()).toBe("compact");
+    page.rerender(tree("en"));
+    await waitFor(() => {
+      expect(form()).toBe("named");
+    });
+  });
+
+  it("measures again when the set of views changes", async () => {
+    const [list] = SEARCH_BUILTIN_VIEWS;
+    if (list === undefined) throw new Error("no built-in view");
+    const extra = { ...list, id: "rows" };
+    // Three views: 120 named, 90 as glyphs; two: 80 named.
+    const page = await mount(REST + 90, "en", [...SEARCH_BUILTIN_VIEWS, extra]);
+    expect(form()).toBe("compact");
+    page.rerender(tree("en", SEARCH_BUILTIN_VIEWS));
+    await waitFor(() => {
+      expect(form()).toBe("named");
+    });
   });
 });

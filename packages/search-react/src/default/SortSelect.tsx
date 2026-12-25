@@ -15,6 +15,7 @@
  * That is the whole defect this file used to carry: the one sort a person
  * would most want on a phone was greyed out with its explanation in a hover.
  */
+import { useContext } from "react";
 import type { CSSProperties, ReactElement } from "react";
 import { Flex, Select, Typography } from "antd";
 import { actionAvailable, actionBlocked, useT } from "@stapel/core";
@@ -25,6 +26,7 @@ import { SEARCH_SORTS } from "../api/types.js";
 import { useAppliedSort } from "../headless/useAppliedSort.js";
 import { useSearchState } from "../headless/SearchStateProvider.js";
 import { SEARCH_I18N_KEYS } from "../i18n/keys.js";
+import { ToolbarLevelContext } from "./toolbarFit.js";
 import { sortLabelKey } from "./sortLabels.js";
 
 /**
@@ -135,6 +137,8 @@ export interface SortSelectProps {
 export function SortSelect(props: SortSelectProps): ReactElement {
   const t = useT();
   const { state, setSort } = useSearchState();
+  // A toolbar row short of room draws the select without its caption.
+  const captionHidden = useContext(ToolbarLevelContext) > 0;
   // What the control SAYS must be what the results are ordered by. With no
   // `sort` in the URL the select used to fall through to its placeholder and
   // show nothing at all, while the server had already sorted the page and
@@ -230,7 +234,12 @@ export function SortSelect(props: SortSelectProps): ReactElement {
     <GatedControl gate={distance} whenBlocked="annotate" testId="search-sort-gate">
       {(bind) => (
         <Flex gap={spacing[2]} align="center">
-          <Typography.Text type="secondary" aria-hidden="true">
+          <Typography.Text
+            type="secondary"
+            aria-hidden="true"
+            data-sort-caption=""
+            {...(captionHidden ? { style: { display: "none" } } : {})}
+          >
             {t(SEARCH_I18N_KEYS.sortLabel)}
           </Typography.Text>
           <Select<string>

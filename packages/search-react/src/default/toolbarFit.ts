@@ -1,94 +1,141 @@
 /**
- * DOES THE TOOLBAR HOLD THE VIEW SWITCH WITH ITS NAMES ON ONE LINE?
+ * WHAT A RESULTS TOOLBAR GIVES UP TO TAKE FEWER LINES.
  *
- * A row that cannot takes the switch's glyph form (the names stay as each
- * option's `aria-label`) before it takes a second line. A row too wide even
- * then wraps.
+ * In order: the sort caption (the select shows the sort by name and keeps the
+ * word as its accessible name), then the view names (each glyph keeps its name
+ * as `aria-label`). A step is taken only when it makes the row lower; a row
+ * that stands as high without it keeps the words.
  *
- * The row's need is read from the browser: its own `max-content` width, which
- * carries the host's fonts, paddings, borders and gaps, and the count's
- * reserved room. Nothing in it depends on whether the count has arrived.
+ * Each form is laid out by the browser and its height read back, so the answer
+ * carries the host's fonts, paddings, borders, gaps and the count's reserved
+ * room, and does not depend on the form on screen.
  */
 import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Context } from "react";
 
-/** `true` inside a toolbar row that has no room for the switch's names. */
-export const CrampedToolbarContext: Context<boolean> = createContext(false);
+/** 0 — everything drawn; 1 — no sort caption; 2 — and glyphs for view names. */
+export type ToolbarLevel = 0 | 1 | 2;
 
-/** Rounding slack between two fractional widths. */
+export const ToolbarLevelContext: Context<ToolbarLevel> = createContext<ToolbarLevel>(0);
+
+/** Rounding slack between two fractional lengths. */
 const SLACK = 0.5;
 
-export interface ToolbarMeasure {
-  /** The row's width. */
-  readonly available: number;
-  /** The row's one-line width as drawn now. */
-  readonly need: number;
-  /** The switch's width as drawn now. */
-  readonly switchWidth: number;
-  /** Whether it is drawn as glyphs. */
-  readonly compact: boolean;
-}
-
-export interface ToolbarFit {
-  readonly compact: boolean;
-  /** The switch's width with its names, as last seen. */
-  readonly namedWidth: number | null;
+/** The row's height in each form. */
+export interface ToolbarHeights {
+  /** Everything drawn, on one line. */
+  readonly line: number;
+  /** Everything drawn, in the row's own width. */
+  readonly full: number;
+  /** Without the sort caption. */
+  readonly bare: number;
+  /** Without the caption, with glyphs; `null` until a glyph width is seen. */
+  readonly glyphs: number | null;
 }
 
 /**
- * The form the switch takes. The named row is judged in both forms — from
- * `namedWidth` while the glyphs are drawn — so the answer does not flip with
- * its own effect. A zero width is not a measurement.
+ * The first level that stands lowest. An unseen glyph width is learnt by
+ * drawing the glyphs once, before paint.
  */
-export function fitToolbar(
-  measure: ToolbarMeasure,
-  namedWidth: number | null
-): ToolbarFit {
-  const { available, need, switchWidth, compact } = measure;
-  if (available <= 0 || switchWidth <= 0) return { compact, namedWidth };
-  const named = compact ? namedWidth : switchWidth;
-  if (named === null) return { compact: false, namedWidth: null };
-  return {
-    compact: need - switchWidth + named > available + SLACK,
-    namedWidth: named,
-  };
+export function chooseLevel(heights: ToolbarHeights): ToolbarLevel {
+  const { line, full, bare, glyphs } = heights;
+  if (full <= line + SLACK) return 0;
+  if (glyphs === null) return bare <= line + SLACK ? 1 : 2;
+  const lowest = Math.min(full, bare, glyphs) + SLACK;
+  if (full <= lowest) return 0;
+  return bare <= lowest ? 1 : 2;
 }
 
-function oneLineWidth(row: HTMLElement): number {
-  const value = row.style.getPropertyValue("width");
+/** The switch's two widths, as last seen. */
+interface ToolbarWidths {
+  readonly named: number | null;
+  readonly glyphs: number | null;
+}
+
+/**
+ * Lay `row` out in each form and read its height. The other form of the switch
+ * is stood in for by its width; styles are restored before returning.
+ */
+function measureHeights(
+  row: HTMLElement,
+  view: HTMLElement | null,
+  widths: ToolbarWidths
+): ToolbarHeights {
+  const caption = row.querySelector<HTMLElement>("[data-sort-caption]");
+  const rowWidth = row.style.getPropertyValue("width");
   const priority = row.style.getPropertyPriority("width");
+  const captionStyle = caption?.style.cssText ?? "";
+  const viewStyle = view?.style.cssText ?? "";
+  // The switch animates its own width, which would be read mid-way.
+  if (view !== null) view.style.transition = "none";
+  const height = (switchWidth: number | null, captionShown: boolean): number => {
+    if (caption !== null) caption.style.display = captionShown ? "" : "none";
+    if (view !== null && switchWidth !== null) {
+      view.style.width = `${String(switchWidth)}px`;
+      view.style.overflow = "hidden";
+    }
+    return row.getBoundingClientRect().height;
+  };
+  const full = height(widths.named, true);
+  const bare = height(widths.named, false);
+  // A row with no switch has no names to give up.
+  const glyphs =
+    view === null ? bare : widths.glyphs === null ? null : height(widths.glyphs, false);
   // `important`, so a host rule on the row's width does not answer instead.
   row.style.setProperty("width", "max-content", "important");
-  const width = row.getBoundingClientRect().width;
-  row.style.setProperty("width", value, priority);
-  return width;
+  const line = height(widths.named, true);
+  row.style.setProperty("width", rowWidth, priority);
+  if (caption !== null) caption.style.cssText = captionStyle;
+  if (view !== null) {
+    // The width goes back while the animation is still off.
+    view.style.cssText = `${viewStyle};transition:none`;
+    row.getBoundingClientRect();
+    view.style.cssText = viewStyle;
+  }
+  return { line, full, bare, glyphs };
 }
 
-/** Measure the row handed to `ref`; `cramped` goes to the context. */
+const UNSEEN: ToolbarWidths = { named: null, glyphs: null };
+
+/** Measure the row handed to `ref`; `level` goes to the context. */
 export function useToolbarFit(): {
   readonly ref: (row: HTMLElement | null) => void;
-  readonly cramped: boolean;
+  readonly level: ToolbarLevel;
 } {
   const [row, setRow] = useState<HTMLElement | null>(null);
-  const [cramped, setCramped] = useState(false);
-  const namedWidth = useRef<number | null>(null);
+  const [level, setLevel] = useState<ToolbarLevel>(0);
+  const drawn = useRef<ToolbarLevel>(0);
+  drawn.current = level;
+  const widths = useRef(UNSEEN);
+  /** The words the remembered widths were measured with. */
+  const words = useRef<string | null>(null);
 
   const measure = useCallback(() => {
-    const view = row?.querySelector<HTMLElement>("[data-view-switch]");
-    if (row === null || view === null || view === undefined) return;
+    if (row === null) return;
     const available = row.getBoundingClientRect().width;
     if (available <= 0) return;
-    const fit = fitToolbar(
-      {
-        available,
-        need: oneLineWidth(row),
-        switchWidth: view.getBoundingClientRect().width,
-        compact: view.dataset["viewSwitch"] === "compact",
-      },
-      namedWidth.current
-    );
-    namedWidth.current = fit.namedWidth;
-    setCramped(fit.compact);
+    const view = row.querySelector<HTMLElement>("[data-view-switch]");
+    const said = view?.dataset["viewNames"] ?? "";
+    if (words.current !== said) {
+      // Another language or set of views: the widths are for other words.
+      const stale = words.current !== null;
+      words.current = said;
+      widths.current = UNSEEN;
+      if (stale && drawn.current !== 0) {
+        setLevel(0);
+        return;
+      }
+    }
+    const width = view?.getBoundingClientRect().width ?? 0;
+    if (view !== null && width > 0) {
+      widths.current =
+        view.dataset["viewSwitch"] === "compact"
+          ? { ...widths.current, glyphs: width }
+          : { ...widths.current, named: width };
+    }
+    const heights = measureHeights(row, view, widths.current);
+    // Zero is not a measurement.
+    if (heights.full > 0) setLevel(chooseLevel(heights));
   }, [row]);
 
   // After every render: the count, the sort label and the surface's action
@@ -101,11 +148,13 @@ export function useToolbarFit(): {
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(row);
     for (const child of row.children) observer?.observe(child);
-    // A web font changes the names' width, so the remembered one is dropped.
+    // A web font changes the words' widths, so the remembered ones are dropped.
     const onFonts = (): void => {
-      namedWidth.current = null;
-      setCramped(false);
-      measure();
+      widths.current = UNSEEN;
+      words.current = null;
+      // Glyphs on screen are redrawn first; the measurement follows the render.
+      if (drawn.current === 0) measure();
+      else setLevel(0);
     };
     const fonts = (document as { readonly fonts?: FontFaceSet }).fonts;
     fonts?.addEventListener("loadingdone", onFonts);
@@ -115,5 +164,5 @@ export function useToolbarFit(): {
     };
   }, [row, measure]);
 
-  return { ref: setRow, cramped };
+  return { ref: setRow, level };
 }

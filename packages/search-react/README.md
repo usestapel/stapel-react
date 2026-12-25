@@ -704,11 +704,17 @@ The one visible consequence is that the gap between heading, toolbar and count
 is the column's rather than the stack's — and the wide shape now takes the same
 gap between its heading row and its toolbar.
 
-**The wide row keeps one line where it can.** When the count, the controls and
-`toolbarLead` do not fit on one line with the view switch's names, the switch
-draws its glyphs (each name stays as the option's `aria-label`). A row too wide
-even then wraps, with the count in full. A view declared without an `icon`
-keeps its name.
+**The wide row keeps its lines few.** When the count, the controls and
+`toolbarLead` do not fit on one line, the row gives up, in this order and only
+where that makes it lower:
+
+1. the sort caption — the select shows the sort by name, and the word stays its
+   accessible name;
+2. the view names — each view draws its `icon`, with the name as the option's
+   `aria-label`. A view declared without an `icon` keeps its name.
+
+Neither form has a hover hint: the default skins draw no tooltips. A row that
+stands as high without them keeps the caption and the names.
 
 Two things the pin does NOT do, both deliberate:
 

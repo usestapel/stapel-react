@@ -56,7 +56,7 @@ import type {
 } from "./OtherCategoriesLine.js";
 import { RESULTS_SKELETON_MAX, ResultCardSkeleton } from "./ResultCardSkeleton.js";
 import { SearchResultCard } from "./SearchResultCard.js";
-import { CrampedToolbarContext, useToolbarFit } from "./toolbarFit.js";
+import { ToolbarLevelContext, useToolbarFit } from "./toolbarFit.js";
 import type { SearchCardRenderer } from "./SearchResultCard.js";
 import type { SearchResultsLayout } from "./ViewSwitch.js";
 import type { ThemeModeProp } from "./types.js";
@@ -254,8 +254,8 @@ function toolbarTopLength(top: number | string | undefined): string {
  * ran off the right edge of the screen mid-word, with nothing on screen to say
  * there was anything to the right of it.
  *
- * So the row wraps — after the view switch has given up its names, see
- * `toolbarFit.ts` — and the height is a constant anyway: the leading half
+ * So the row wraps — giving up the sort caption or the view names where that
+ * saves a line, see `toolbarFit.ts` — and the height is a constant anyway: the leading half
  * holds the width of an ordinary count from the first frame
  * ({@link TOOLBAR_LEAD}), so the line is broken, or not, before the number
  * arrives.
@@ -1250,9 +1250,9 @@ export function SearchResultsPane(props: SearchResultsPaneProps): ReactElement {
                     style={TOOLBAR_END}
                     data-testid="search-results-toolbar-end"
                   >
-                    <CrampedToolbarContext.Provider value={toolbarFit.cramped}>
+                    <ToolbarLevelContext.Provider value={toolbarFit.level}>
                       {props.toolbar}
-                    </CrampedToolbarContext.Provider>
+                    </ToolbarLevelContext.Provider>
                   </Flex>
                 </Flex>
               </>

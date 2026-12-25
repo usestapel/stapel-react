@@ -29,7 +29,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Segmented } from "antd";
 import { useT } from "@stapel/core";
 import { SEARCH_I18N_KEYS } from "../i18n/keys.js";
-import { CrampedToolbarContext } from "./toolbarFit.js";
+import { ToolbarLevelContext } from "./toolbarFit.js";
 import type { SearchResultsRenderer } from "./SearchResultsPane.js";
 
 /** How the pane's own arrangements lay a page of results out. */
@@ -156,6 +156,8 @@ function ViewOptionLabel(props: {
   readonly icon: ReactNode;
 }): ReactElement {
   return (
+    // The hint only repeats the name for a mouse: a glyph is otherwise wordless
+    // to a sighted person, and `aria-label` stays the accessible name.
     <span role="img" aria-label={props.name} data-testid="search-view-option-icon">
       {props.icon}
     </span>
@@ -168,16 +170,17 @@ function ViewOptionLabel(props: {
  */
 export function ViewSwitch(props: ViewSwitchProps): ReactElement | null {
   const t = useT();
-  // A toolbar row without room for the names asks for the glyphs itself.
-  const cramped = useContext(CrampedToolbarContext);
+  // A toolbar row that keeps one line only without the names asks for glyphs.
+  const level = useContext(ToolbarLevelContext);
   if (props.views.length < 2) return null;
-  const compact = props.compact === true || cramped;
+  const compact = props.compact === true || level === 2;
   return (
     <Segmented<string>
       aria-label={t(SEARCH_I18N_KEYS.viewLabel)}
       value={props.value}
       data-testid="search-view-switch"
       data-view-switch={compact ? "compact" : "named"}
+      data-view-names={props.views.map((view) => t(view.labelKey)).join("|")}
       onChange={props.onChange}
       // It keeps the width its glyphs need and no more: the group it sits in
       // wraps as a unit when the line is short, and a switch that shrank
