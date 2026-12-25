@@ -1,5 +1,11 @@
 # @stapel/search-react
 
+## 0.55.1
+
+### Patch Changes
+
+- d2902e7: The size note in `package.json` and a comment in `ViewSwitch` describe the results toolbar as it is, without hover hints; no behaviour changes.
+
 ## 0.55.0
 
 ### Minor Changes

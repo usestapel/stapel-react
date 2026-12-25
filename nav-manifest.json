@@ -1093,7 +1093,7 @@
     },
     {
       "package": "@stapel/search-react",
-      "version": "0.55.0",
+      "version": "0.55.1",
       "entries": [
         {
           "id": "search.results",
