@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-demos.mjs — do not edit; drift-gated (pnpm gen:demos:check)",
   "package": "@stapel/image",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "demos": [
     {
       "id": "image.editor",
