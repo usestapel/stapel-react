@@ -37,7 +37,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 // so the log carries only what a test is asserting on.
 beforeEach(() =>
   server.use(
-    http.get(`${BASE}/token/refresh/`, () =>
+    http.post(`${BASE}/token/refresh/`, () =>
       HttpResponse.json({ localizable_error: "error.401.unauthorized" }, { status: 401 })
     )
   )

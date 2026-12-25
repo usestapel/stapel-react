@@ -191,7 +191,7 @@ describe("a sign-in with the released-contact notice", () => {
 
   it("after an OAuth redirect the page waits too", async () => {
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" })),
+      http.post(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" })),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser())),
       http.get(`${BASE}/capabilities/`, () => HttpResponse.json(CAPABILITIES))
     );

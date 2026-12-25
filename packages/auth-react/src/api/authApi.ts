@@ -1,3 +1,4 @@
+import { isStapelApiError } from "@stapel/core";
 import type { StapelClient, StapelRequestOptions } from "@stapel/core";
 import type { paths } from "./generated/schema.js";
 import type {
@@ -243,6 +244,7 @@ export interface AuthApi {
   revokeOtherSessions(): Promise<StatusResponse>;
 
   // Token refresh (auth-sa.md §13)
+  /** POST. Without `refresh` the refresh cookie is used; GET only for a server that answers 405. */
   tokenRefresh(refresh?: string): Promise<RefreshResponse>;
 
   // QR (auth-sa.md §8)
@@ -360,6 +362,8 @@ function whomFor(options: OtpRequestOptions | undefined): Record<string, boolean
  * mutations carry the CSRF header.
  */
 export function createAuthApi(client: StapelClient): AuthApi {
+  // The server answered 405 to a POST of the cookie refresh: this api asks by GET from then on.
+  let cookieRefreshByGet = false;
   return {
     client,
 
@@ -512,10 +516,20 @@ export function createAuthApi(client: StapelClient): AuthApi {
     revokeSession: (id) => client.delete(`/sessions/${segment(id)}/`, mutating()),
     revokeOtherSessions: () => client.delete("/sessions/", mutating()),
 
-    tokenRefresh: (refresh) =>
-      refresh === undefined
-        ? client.get("/token/refresh/")
-        : client.post("/token/refresh/", { refresh }, mutating()),
+    tokenRefresh: async (refresh) => {
+      if (refresh !== undefined) {
+        return client.post("/token/refresh/", { refresh }, mutating());
+      }
+      if (!cookieRefreshByGet) {
+        try {
+          return await client.post("/token/refresh/", undefined, mutating());
+        } catch (error) {
+          if (!isStapelApiError(error) || error.status !== 405) throw error;
+          cookieRefreshByGet = true;
+        }
+      }
+      return client.get("/token/refresh/");
+    },
 
     qrGenerate: (type, redirectUrl, allowUnauthenticatedScanner) =>
       client.post(

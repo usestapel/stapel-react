@@ -91,7 +91,7 @@ function serve(session = false): void {
       })
     ),
     http.get(`${BASE}/me/`, () => HttpResponse.json(testUser())),
-    http.get(`${BASE}/token/refresh/`, () =>
+    http.post(`${BASE}/token/refresh/`, () =>
       session
         ? HttpResponse.json({ access: "a", refresh: "r" })
         : HttpResponse.json({ localizable_error: "error.401.refresh_revoked" }, { status: 401 })

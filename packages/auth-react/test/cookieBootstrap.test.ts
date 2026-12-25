@@ -67,8 +67,8 @@ describe("cookie-mode bootstrap (owner incident, 2026-07-17)", () => {
         if (meCalls > 1) return HttpResponse.json(testUser());
         return HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 });
       }),
-      // Cookie mode calls GET (see model/session.ts's doc) with no body.
-      http.get(`${BASE}/token/refresh/`, () =>
+      // Cookie mode sends a POST with no body (see model/session.ts's doc).
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ access: "acc_from_cookie", refresh: "ref_from_cookie" })
       )
     );
@@ -96,7 +96,7 @@ describe("cookie-mode bootstrap (owner incident, 2026-07-17)", () => {
   it("restore() with nothing persisted locally bootstraps via the cookie-backed refresh, resolves the user (LAYER B), and reaches 'authenticated'", async () => {
     setHintCookie(); // the QR mint left it beside the httponly pair
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ access: "acc_from_cookie", refresh: "ref_from_cookie" })
       ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser()))
@@ -116,7 +116,7 @@ describe("cookie-mode bootstrap (owner incident, 2026-07-17)", () => {
   it("restore() with nothing persisted AND no valid cookies settles quietly to 'unauthenticated' — no onSessionLost, no onTeardown", async () => {
     setHintCookie(); // a hint whose httponly pair has since died
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "error.401.refresh_revoked" }, { status: 401 })
       )
     );
@@ -151,7 +151,7 @@ describe("cookie-mode bootstrap (owner incident, 2026-07-17)", () => {
       http.get(`${BASE}/me/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       ),
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "error.401.refresh_revoked" }, { status: 401 })
       )
     );
@@ -173,7 +173,7 @@ describe("cookie-mode bootstrap (owner incident, 2026-07-17)", () => {
       http.get(`${BASE}/me/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       ),
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "error.401.refresh_revoked" }, { status: 401 })
       )
     );

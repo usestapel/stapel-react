@@ -52,7 +52,7 @@ describe("the authenticated-without-user invariant", () => {
   it("bootstrap probe (bearer mode, QR/hint-cookie cold load) never yields authenticated+user==null at any transition, and settles authenticated WITH a user — reproduces the original bug and proves it's fixed", async () => {
     setHintCookie();
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ access: "acc_1", refresh: "ref_1" })
       ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser()))
@@ -81,7 +81,7 @@ describe("the authenticated-without-user invariant", () => {
     setHintCookie();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ access: "acc_orphan", refresh: "ref_orphan" })
       ),
       http.get(`${BASE}/me/`, () =>
@@ -145,7 +145,7 @@ describe("the authenticated-without-user invariant", () => {
     let refreshCalls = 0;
     let meCalls = 0;
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => {
+      http.post(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_qr_cold", refresh: "ref_qr_cold" });
       }),
@@ -179,7 +179,7 @@ describe("the authenticated-without-user invariant", () => {
       resolveRefresh = resolve;
     });
     server.use(
-      http.get(`${BASE}/token/refresh/`, async () => {
+      http.post(`${BASE}/token/refresh/`, async () => {
         await refreshGate; // held open until the test releases it
         return HttpResponse.json({ access: "acc_gate", refresh: "ref_gate" });
       }),

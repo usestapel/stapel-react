@@ -196,7 +196,7 @@ describe("an unreachable backend is not an authentication verdict", () => {
 
   for (const [label, respond] of cases) {
     it(`keeps the session on ${label}`, async () => {
-      server.use(http.get(`${BASE}/token/refresh/`, respond));
+      server.use(http.post(`${BASE}/token/refresh/`, respond));
       const teardown = vi.fn();
       const sessionLost = vi.fn();
       const session = createAuthSession({
@@ -220,7 +220,7 @@ describe("an unreachable backend is not an authentication verdict", () => {
 
   it("still tears down on a real 401 — the server DID answer", async () => {
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       )
     );
@@ -241,7 +241,7 @@ describe("an unreachable backend is not an authentication verdict", () => {
 
   it("still tears down (revoked) on a replayed refresh token", async () => {
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json(
           { localizable_error: "error.401.refresh_revoked" },
           { status: 401 }
@@ -266,7 +266,7 @@ describe("an unreachable backend is not an authentication verdict", () => {
     // The LAYER B path: bare tokens with no known user. Clearing them because
     // me() got a 502 would end a live session over a transient outage.
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ access: "acc_9", refresh: "ref_9" })
       ),
       http.get(`${BASE}/me/`, () => new HttpResponse(null, { status: 502 }))
@@ -288,7 +288,7 @@ describe("an unreachable backend is not an authentication verdict", () => {
 
   it("a cold start against a dead backend settles (never hangs whenReady) without a teardown", async () => {
     setHintCookie(); // a probe has to actually happen for a dead backend to be met
-    server.use(http.get(`${BASE}/token/refresh/`, () => HttpResponse.error()));
+    server.use(http.post(`${BASE}/token/refresh/`, () => HttpResponse.error()));
     const teardown = vi.fn();
     const sessionLost = vi.fn();
     const session = createAuthSession({
@@ -314,7 +314,7 @@ describe("an unreachable backend is not an authentication verdict", () => {
 // before it settled.
 //
 // The server was internally inconsistent (GET /me answered 200 off a live
-// access cookie while GET /token/refresh/ answered 401 off a dead refresh
+// access cookie while POST /token/refresh/ answered 401 off a dead refresh
 // cookie), which is a legitimate state a client has to survive. What turned
 // it into a redirect storm was here: the logout hook started an async wipe of
 // the persisted user and returned `undefined`, so `runLogoutHooks` — which
@@ -371,7 +371,7 @@ describe("the persisted user is really gone before teardown reports done", () =>
     });
     session.adopt(authResponse("LOGGED_IN"));
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       )
     );
@@ -389,7 +389,7 @@ describe("the persisted user is really gone before teardown reports done", () =>
     const first = createAuthSession({ api: () => makeApi(), storage, cookieMode: true });
     first.adopt(authResponse("LOGGED_IN"));
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       )
     );
@@ -437,7 +437,7 @@ describe("a negative bootstrap probe is not a session loss", () => {
   it("does not tear down a session another caller established mid-probe", async () => {
     setHintCookie(); // there IS a probe to run — that is the premise
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       )
     );
@@ -464,7 +464,7 @@ describe("a negative bootstrap probe is not a session loss", () => {
   it("still settles a cold start quietly when nothing else claimed a session", async () => {
     setHintCookie();
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       )
     );
@@ -487,7 +487,7 @@ describe("a negative bootstrap probe is not a session loss", () => {
     // The distinction has to survive: an expired credential on a real
     // request is a loss, and must still redirect.
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       )
     );

@@ -133,7 +133,7 @@ function serve(overrides: Partial<Backend> = {}): Backend {
       backend.calls.push("me");
       return backend.access ? HttpResponse.json(user()) : refusal("error.401.unauthorized", 401);
     }),
-    http.get(`${BASE}/token/refresh/`, () => {
+    http.post(`${BASE}/token/refresh/`, () => {
       backend.calls.push("refresh");
       if (backend.refreshDown) return HttpResponse.json({}, { status: 503 });
       if (!backend.refresh) return refusal("error.401.refresh_invalid", 401);
@@ -686,7 +686,7 @@ describe("a sign-in before the session is known", () => {
       go = resolve;
     });
     server.use(
-      http.get(`${BASE}/token/refresh/`, async () => {
+      http.post(`${BASE}/token/refresh/`, async () => {
         await held;
         if (!backend.refresh) return refusal("error.401.refresh_invalid", 401);
         return HttpResponse.json({ access: "a", refresh: "r" });

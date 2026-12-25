@@ -194,7 +194,7 @@ export type PasswordOtpRequestBody = Schemas["PasswordOtpRequest"];
 /** Body of POST /password/change/otp/verify/. */
 export type PasswordOtpVerifyBody = Schemas["PasswordOtpVerify"];
 
-/** `{ access, refresh }` from POST/GET /token/refresh/. */
+/** `{ access, refresh }` from POST /token/refresh/. */
 export type RefreshResponse = Schemas["TokenPairResponse"];
 
 /** Which identifier channel an OTP flow uses. */

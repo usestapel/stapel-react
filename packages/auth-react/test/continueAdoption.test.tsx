@@ -79,7 +79,6 @@ function open(answers: readonly Me[], { user, tokens = PAIR_X, cookieMode = true
       await note("me", request);
       return (answers[Math.min(reads++, answers.length - 1)] as Me)(request);
     }),
-    http.get(`${BASE}/token/refresh/`, refresh),
     http.post(`${BASE}/token/refresh/`, refresh),
     // The first read finds the access token run out.
     http.get(`${BASE}/sessions/`, async ({ request }) => {

@@ -31,7 +31,7 @@ import { BASE } from "./helpers.js";
 // The session's own cold-start bootstrap probe fires on mount; answer it
 // once here (initial handlers survive `resetHandlers`) so it is not noise.
 const server = setupServer(
-  http.get(`${BASE}/token/refresh/`, () =>
+  http.post(`${BASE}/token/refresh/`, () =>
     HttpResponse.json({ localizable_error: "error.401.unauthorized" }, { status: 401 })
   )
 );

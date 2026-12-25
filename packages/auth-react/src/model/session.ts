@@ -139,7 +139,7 @@ export interface AuthSessionOptions {
   readonly persistKey?: string;
   /**
    * Cookie mode: the backend sets httponly JWT cookies, so no bearer token is
-   * attached and refresh uses `GET /token/refresh/` (cookie, `credentials:
+   * attached and refresh uses `POST /token/refresh/` without a body (cookie, `credentials:
    * "include"` on the client — see `createAuthRuntime`). `getAccessToken`
    * returns null.
    *

@@ -136,7 +136,7 @@ function serve(overrides: Partial<Account> = {}): Account {
       account.meReads += 1;
       return HttpResponse.json(user(account));
     }),
-    http.get(`${BASE}/token/refresh/`, () =>
+    http.post(`${BASE}/token/refresh/`, () =>
       HttpResponse.json({ localizable_error: "error.401.refresh_revoked" }, { status: 401 })
     ),
     http.get(`${BASE}/:channel/change/delayed/status/`, () =>
@@ -268,7 +268,7 @@ describe("the OAuth redirect", () => {
   /** The redirect set the cookies: the refresh finds the session. */
   function signedIn(): void {
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" }))
+      http.post(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" }))
     );
   }
 
@@ -469,7 +469,7 @@ describe("contacts to confirm again", () => {
     const account = serve({ lists: [channel], [channel]: null });
     const bodies: unknown[] = [];
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" })),
+      http.post(`${BASE}/token/refresh/`, () => HttpResponse.json({ access: "a", refresh: "r" })),
       http.post(`${BASE}/${channel}/request/`, async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ message: "sent", target: "a***" });

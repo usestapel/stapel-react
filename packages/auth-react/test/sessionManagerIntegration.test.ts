@@ -166,7 +166,7 @@ describe("SessionManager delegation — logout vs. a racing 401 (owner-diagnosed
   // `sessionLost('expired'/'revoked')` teardown in ahead of the explicit
   // logout — rendering a "session expired" banner on a logout the user
   // asked for themselves. Cookie mode (the default the incident occurred
-  // in — `GET /token/refresh/` rides the cookie jar, no local token
+  // in — `POST /token/refresh/` rides the cookie jar, no local token
   // required) so the racing refresh always hits the network regardless of
   // how far the logout's own (concurrent) local-state cleanup has
   // progressed. This test stalls BOTH the logout's own teardown (via a
@@ -191,7 +191,7 @@ describe("SessionManager delegation — logout vs. a racing 401 (owner-diagnosed
       http.get(`${BASE}/me/`, () =>
         HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
       ),
-      http.get(`${BASE}/token/refresh/`, async () => {
+      http.post(`${BASE}/token/refresh/`, async () => {
         refreshReceived();
         await refreshGate;
         // The server has ALREADY revoked the token by the time this

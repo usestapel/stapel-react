@@ -49,7 +49,7 @@ let refusedAt = "";
 /** Everything is refused except what a case answers itself. */
 beforeEach(() => {
   server.use(
-    http.get(`${BASE}/token/refresh/`, refused),
+    http.post(`${BASE}/token/refresh/`, refused),
     http.post(`${BASE}/*`, ({ request }) => {
       refusedAt = request.url.slice(BASE.length);
       return refused();

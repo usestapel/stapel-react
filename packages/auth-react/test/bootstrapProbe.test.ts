@@ -40,7 +40,7 @@ describe("bootstrapProbe (bearer mode gating)", () => {
     setHintCookie();
     let refreshCalls = 0;
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => {
+      http.post(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_1", refresh: "ref_1" });
       }),
@@ -86,7 +86,7 @@ describe("bootstrapProbe (bearer mode gating)", () => {
   it('"always" probes bearer mode even with no hint cookie', async () => {
     let refreshCalls = 0;
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => {
+      http.post(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_2", refresh: "ref_2" });
       }),
@@ -140,7 +140,7 @@ describe("bootstrapProbe (bearer mode gating)", () => {
     setHintCookie();
     let refreshCalls = 0;
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => {
+      http.post(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_3", refresh: "ref_3" });
       }),
@@ -183,7 +183,7 @@ describe("bootstrapProbe (bearer mode gating)", () => {
   it('"always" still probes cookie mode with no hint cookie — for a backend that sets none', async () => {
     let refreshCalls = 0;
     server.use(
-      http.get(`${BASE}/token/refresh/`, () => {
+      http.post(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_4", refresh: "ref_4" });
       }),
@@ -207,7 +207,7 @@ describe("bootstrapProbe (bearer mode gating)", () => {
         if (meCalls > 1) return HttpResponse.json(testUser());
         return HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 });
       }),
-      http.get(`${BASE}/token/refresh/`, () => {
+      http.post(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_5", refresh: "ref_5" });
       })
@@ -221,7 +221,7 @@ describe("bootstrapProbe (bearer mode gating)", () => {
   it("a failed probe (401/no session) settles anonymous quietly — no throw, no onTeardown", async () => {
     setHintCookie();
     server.use(
-      http.get(`${BASE}/token/refresh/`, () =>
+      http.post(`${BASE}/token/refresh/`, () =>
         HttpResponse.json({ localizable_error: "error.401.refresh_revoked" }, { status: 401 })
       )
     );

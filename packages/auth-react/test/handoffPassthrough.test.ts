@@ -70,8 +70,7 @@ describe("readSessionHint reaches core's manager", () => {
   it("is consulted after the handoff wait, and its answer skips the refresh", async () => {
     let refreshCalls = 0;
     server.use(
-      // Cookie mode refreshes with a GET (no body to send); `all` keeps this
-      // suite about the handoff rather than about the verb.
+      // `all`: this suite is about the handoff, not about the verb.
       http.all(`${BASE}/token/refresh/`, () => {
         refreshCalls += 1;
         return HttpResponse.json({ access: "acc_1", refresh: "ref_1" });
