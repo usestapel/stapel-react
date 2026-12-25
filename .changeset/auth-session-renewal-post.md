@@ -8,7 +8,4 @@ An app whose API is on another origin: the renewal now has a CORS preflight, lik
 
 **In cookie mode the session is renewed with `POST token/refresh/`.** It was a `GET`. The request has no body and carries `X-Requested-With: XMLHttpRequest`, as sign-out already did. With `cookieMode: false` a refresh token held by the page goes in the body of a `POST`, as before.
 
-- A server that answers 405 to the `POST` is asked by `GET`, and by `GET` from then on until the page is reloaded.
-- Any other answer is final, as before: 401 and 403 sign the user out after one request; no answer, 429 and 5xx keep the session.
-
-Size cap of the main entry: 31.65 -> 31.75 KB (measured 31.71).
+What an answer means is as before: 401 and 403 sign the user out after one request; no answer, 429 and 5xx keep the session.

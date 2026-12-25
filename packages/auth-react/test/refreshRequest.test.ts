@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { createAuthRuntime } from "../src/model/runtime.js";
-import { BASE, authResponse, makeApi } from "./helpers.js";
+import { BASE, authResponse } from "./helpers.js";
 
 /** The requests that renew and end a session, as they leave the page. */
 interface Seen {
@@ -23,10 +23,10 @@ const refusal = (status: number, code: string) =>
   HttpResponse.json({ localizable_error: code }, { status });
 
 /**
- * The refresh route answering `respond(method)`, `/logout/`, and a `/items/`
+ * The refresh route answering `respond()`, `/logout/`, and a `/items/`
  * that answers 200 once a refresh has succeeded. Records refreshes and logouts.
  */
-function serve(respond: (method: string) => Response): { seen: Seen[]; items: () => number } {
+function serve(respond: () => Response): { seen: Seen[]; items: () => number } {
   const seen: Seen[] = [];
   let items = 0;
   let renewed = false;
@@ -47,7 +47,7 @@ function serve(respond: (method: string) => Response): { seen: Seen[]; items: ()
     }),
     http.all(`${BASE}/token/refresh/`, async ({ request }) => {
       await record(request);
-      const response = respond(request.method);
+      const response = respond();
       renewed ||= response.ok;
       return response;
     }),
@@ -128,39 +128,12 @@ describe("the session renewal request", () => {
   });
 });
 
-describe("a server that answers 405 to the POST", () => {
-  const getOnly = (method: string) =>
-    method === "GET" ? pair() : refusal(405, "error.405.method_not_allowed");
-
-  it("is asked by GET, and by GET alone from then on", async () => {
-    const { seen } = serve(getOnly);
-    const runtime = createAuthRuntime({ baseUrl: BASE });
-    runtime.session.adopt(authResponse("LOGGED_IN"));
-
-    await expect(runtime.client.get("/items/")).resolves.toEqual([]);
-    expect(seen.map((r) => r.method)).toEqual(["POST", "GET"]);
-    expect(runtime.session.getState().status).toBe("authenticated");
-
-    await expect(runtime.session.onAuthRefresh()).resolves.toBe("");
-    expect(seen.map((r) => r.method)).toEqual(["POST", "GET", "GET"]);
-  });
-
-  it("still gets a refresh token held by the page in a POST body", async () => {
-    const { seen } = serve(getOnly);
-    const api = makeApi();
-    await api.tokenRefresh();
-    await expect(api.tokenRefresh("ref_1")).rejects.toMatchObject({ status: 405 });
-
-    expect(seen.map((r) => r.method)).toEqual(["POST", "GET", "POST"]);
-    expect(seen[2]?.body).toBe(JSON.stringify({ refresh: "ref_1" }));
-  });
-});
-
 describe("a refused renewal", () => {
   it.each([
     [401, "error.401.refresh_invalid", "expired"],
     [401, "error.401.refresh_revoked", "revoked"],
     [403, "stapel.http.403", "expired"],
+    [405, "stapel.http.405", "expired"],
   ] as const)("%i %s: signed out after one request", async (status, code, reason) => {
     const { seen, items } = serve(() => refusal(status, code));
     const onTeardown = vi.fn();
@@ -177,11 +150,5 @@ describe("a refused renewal", () => {
     expect(runtime.session.getSessionManager().getStatus()).toBe("unauthenticated");
     expect(onTeardown.mock.calls).toEqual([[reason]]);
     expect(onSessionLost).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([400, 404, 429, 500, 502])("%i is not followed by a GET", async (status) => {
-    const { seen } = serve(() => refusal(status, `stapel.http.${String(status)}`));
-    await expect(makeApi().tokenRefresh()).rejects.toMatchObject({ status });
-    expect(seen.map((r) => r.method)).toEqual(["POST"]);
   });
 });

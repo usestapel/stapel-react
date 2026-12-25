@@ -176,8 +176,7 @@ the refresh token on 401. `error.401.refresh_revoked` → `onTeardown("revoked")
 (hard logout); any other refresh failure → `"expired"`; explicit
 `logout()` → `"logout"`. A recursion guard ensures the refresh request's own
 401 does not re-enter refresh. Renewal and sign-out are `POST` requests with
-`X-Requested-With: XMLHttpRequest`; in cookie mode without a body. A server that
-answers 405 to the cookie renewal is asked by `GET`, for the life of the page.
+`X-Requested-With: XMLHttpRequest`; in cookie mode without a body.
 Session persists `{ user, tokens }` to core's
 `PersistStorage` (IndexedDB→localStorage) under `stapel-auth:session`; query
 cache persistence is per-user via core's `setPersistUser` — call
