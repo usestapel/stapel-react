@@ -79,7 +79,7 @@
     "@stapel/attributes-react": ">=0.16.4",
     "@stapel/core": ">=0.27.0 <1.0.0",
     "@stapel/currencies-react": ">=0.2.0",
-    "@stapel/image": ">=0.2.0",
+    "@stapel/image": ">=0.7.0",
     "@stapel/tokens-antd": ">=0.15.0",
     "@tanstack/react-query": "^5.0.0",
     "antd": ">=5.20.0 <7",

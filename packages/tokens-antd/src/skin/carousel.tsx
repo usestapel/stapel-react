@@ -27,6 +27,11 @@
  * Tab lands on a control inside slide 4, and a screen reader's normal reading
  * order — because the slides are simply IN the document, not swapped by state.
  *
+ * A mouse drag is the one move no browser makes on a scroll container.
+ * `@stapel/image/gallery` reads it (and a pager's hover zones) AROUND this strip
+ * and answers by scrolling it, so there is one mover per pointer type and
+ * nothing in this file.
+ *
  * ## `peek` is an affordance, not a decoration
  *
  * A full-width slide with nothing beside it says "this is a picture". The

@@ -54,6 +54,25 @@
         "no-ladder"
       ],
       "source": "demo/Image.demo.tsx"
+    },
+    {
+      "id": "image.gallery",
+      "title": "Pager and carousel",
+      "description": "Several pictures in one box. The pager shows one at a time: a mouse turns them by crossing the box, a finger swipes. The carousel leaves the edge of the next picture showing: a finger scrolls it, a mouse drag turns one picture and settles. Dots and counter are optional in both.",
+      "component": "ImagePager",
+      "tokens": [
+        "surface",
+        "surface-raised",
+        "border",
+        "text-muted"
+      ],
+      "variants": [
+        "pager",
+        "pager-counter",
+        "carousel",
+        "single"
+      ],
+      "source": "demo/ImageGallery.demo.tsx"
     }
   ],
   "i18nKeys": [

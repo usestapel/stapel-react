@@ -25,6 +25,14 @@
       "types": "./dist/editor/index.d.ts",
       "default": "./dist/editor/index.js"
     },
+    "./gallery": {
+      "types": "./dist/default/gallery.d.ts",
+      "default": "./dist/default/gallery.js"
+    },
+    "./gallery/core": {
+      "types": "./dist/gallery/index.d.ts",
+      "default": "./dist/gallery/index.js"
+    },
     "./i18n/ru": {
       "types": "./dist/i18n/ru.d.ts",
       "default": "./dist/i18n/ru.js"
@@ -62,6 +70,16 @@
       "name": "editor — <ImageEditor> (antd skin) plus the headless core",
       "path": "dist/default/editor.js",
       "limit": "14 KB"
+    },
+    {
+      "name": "gallery/core — the gesture rules and the hooks of the pager and the carousel. Measured 2.19 KB",
+      "path": "dist/gallery/index.js",
+      "limit": "2.5 KB"
+    },
+    {
+      "name": "gallery — <ImagePager> and <ImageCarousel> over the skin's strip, plus the headless core and <Image>. Measured 6.09 KB",
+      "path": "dist/default/gallery.js",
+      "limit": "6.5 KB"
     },
     {
       "name": "i18n/ru",
@@ -104,7 +122,8 @@
   },
   "stapel": {
     "skinEntries": [
-      "./editor"
+      "./editor",
+      "./gallery"
     ]
   },
   "peerDependenciesMeta": {

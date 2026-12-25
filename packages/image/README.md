@@ -94,6 +94,63 @@ there and could not be fetched.
 A failed UPGRADE is not an error state: the tier already on screen stays, and
 the next successful pick clears the placeholder.
 
+## Several pictures in one box (`@stapel/image/gallery`)
+
+Two variations over `<Image>`. Both take a list of `StapelImage`; both are a
+native scroll-snap strip (`SkinCarousel` of `@stapel/tokens-antd/skin`), so a
+finger scrolls them with the platform's own momentum and the arrow keys move
+the focused strip.
+
+```tsx
+import { ImageCarousel, ImagePager } from "@stapel/image/gallery";
+
+// A card: one picture fills the box, dots over its bottom edge.
+<ImagePager
+  images={post.photos}
+  alt={({ number, total }) => t("post.photo", { number, total })}
+  label={t("post.photos")}
+/>;
+
+// A post or a detail page: the edge of the next picture shows.
+<ImageCarousel
+  images={post.photos}
+  alt={({ number, total }) => t("post.photo", { number, total })}
+  label={t("post.photos")}
+  counter={({ number, total }) => t("post.photo_of", { number, total })}
+  onIndexChange={(index) => setShown(index)}
+/>;
+```
+
+- **`<ImagePager>`**: the box is divided into as many equal zones as there are
+  pictures, and a mouse shows the picture of the zone it is over; leaving puts
+  the first one back. Only under `(hover: hover) and (pointer: fine)` and only
+  for a `mouse` pointer; `hoverScrub={false}` turns it off.
+- **`<ImageCarousel>`**: `peek` (default `"14%"`, any CSS length, or `false`) is
+  what the neighbour keeps. A mouse drag turns ONE picture at its release, past
+  30% of a slide or on a flick, and the strip settles on it. The click that ends
+  a drag does not reach a link in the slide. `mouseDrag={false}` turns it off.
+
+| Prop | Default | |
+|---|---|---|
+| `images`, `alt`, `label` | required | `alt` is a function of `{ number, total }`; `label` names the strip for a screen reader |
+| `selector` | pager `true`, carousel `false` | the dots: an indicator, hidden from a screen reader |
+| `counter` | `false` | `true` writes `3 / 16`; a function writes your words |
+| `aspectRatio` | `"4 / 3"` | of the box |
+| `fit`, `renderError` | `"cover"`, the placeholder | as on `<Image>` |
+| `renderSlide` | the picture | `(picture, { image, alt, number, total })`: wrap the ready picture in a link, or draw your own slide |
+| `index`, `onIndexChange` | uncontrolled | a CHANGE of `index` moves the strip (0-based); the person can move it on, and `onIndexChange` says where to |
+
+One picture gets no dots, no counter, no neighbour and no gesture; an empty list
+renders nothing. The slides' corner is `--stapel-image-gallery-radius` (default
+`12px`). In a right-to-left box the first zone is the right one and a drag to
+the right goes forward.
+
+`@stapel/image/gallery/core` is the same behaviour without antd, for a host with
+its own markup: the rules (`swipeStep`, `segmentIndex`, `nearestPhotoIndex` and
+the `SWIPE_*` numbers) and the hooks (`useImagePager`, `useImageCarousel`,
+`useStripPosition`, `useDragStep`). `@stapel/tokens-antd` and `antd` are optional
+peers, needed only by `@stapel/image/gallery` and `@stapel/image/editor`.
+
 ## The image editor (`@stapel/image/editor`)
 
 Crop, quarter turns, flips and markup (pencil, arrow, line, frame, text) over
@@ -129,4 +186,4 @@ import { ImageEditor, encodeImageEdit } from "@stapel/image/editor";
   `AnalyticsContext` of `@stapel/core`; silent without a provider.
 - Keyboard: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Escape cancels.
 
-The `index` entry does not import the editor: its size is unchanged.
+The `index` entry imports neither the editor nor the gallery.

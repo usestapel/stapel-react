@@ -111,6 +111,49 @@
         "file": "demo/Image.demo.tsx",
         "line": 410
       }
+    },
+    {
+      "id": "image.gallery",
+      "title": "Pager and carousel",
+      "description": "Several pictures in one box. The pager shows one at a time: a mouse turns them by crossing the box, a finger swipes. The carousel leaves the edge of the next picture showing: a finger scrolls it, a mouse drag turns one picture and settles. Dots and counter are optional in both.",
+      "component": "ImagePager",
+      "covers": [],
+      "tokens": [
+        "surface",
+        "surface-raised",
+        "border",
+        "text-muted"
+      ],
+      "variants": [
+        {
+          "id": "pager",
+          "description": "A card's photographs: dots by default, one zone of the box per picture.",
+          "viewport": "desktop",
+          "step": "pager"
+        },
+        {
+          "id": "pager-counter",
+          "description": "The counter in place of the dots, for a set too long to count by eye.",
+          "viewport": "phone",
+          "step": "pager-counter"
+        },
+        {
+          "id": "carousel",
+          "description": "A post's photographs: 14% of the strip belongs to the next one.",
+          "viewport": "phone",
+          "step": "carousel"
+        },
+        {
+          "id": "single",
+          "description": "One photograph takes the whole strip: no neighbour, no counter, no gesture.",
+          "viewport": "phone",
+          "step": "single"
+        }
+      ],
+      "source": {
+        "file": "demo/ImageGallery.demo.tsx",
+        "line": 60
+      }
     }
   ]
 }

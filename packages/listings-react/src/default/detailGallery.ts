@@ -50,17 +50,18 @@
  *
  * {@link useGalleryPosition} is the answer, and it is the strip's own
  * `scroll` event throttled to one measurement per animation frame — the same
- * shape `SkinCarousel` already uses for the card's dots, written here because
- * the detail gallery is this package's own element and mounts no carousel.
+ * shape `SkinCarousel` uses for the card's dots, taken from
+ * `@stapel/image/gallery/core` because the detail gallery is this package's
+ * own element and mounts no carousel.
  * `scrollend` is deliberately NOT the trigger: Safari has no such event, and
  * an indicator that only settles is an indicator that lies for the length of
  * a fling. The index is read from live rectangles rather than from
  * `scrollLeft / slideWidth`, for the reason `nearestSlideIndex` gives: the
  * arithmetic version has to know the gap, the peek and the writing direction.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { swipeStep } from "./cardGallery.js";
+import { useDragStep, useStripPosition } from "@stapel/image/gallery/core";
 import { cssVar, fontSize, radii, spacing } from "@stapel/tokens";
 
 /**
@@ -184,27 +185,7 @@ export const LIGHTBOX_MAX_HEIGHT = "min(78dvh, 100dvh - 244px)";
  */
 export const LISTINGS_GALLERY_STRIP_BASIS = "86%";
 
-/**
- * The index of the child whose leading edge is nearest the box's.
- *
- * Exported because it is the whole claim of {@link useGalleryPosition} and a
- * test can put rectangles in front of it without a layout engine.
- */
-export function nearestPhotoIndex(box: HTMLElement): number {
-  const origin = box.getBoundingClientRect().left;
-  let best = 0;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < box.children.length; i += 1) {
-    const child = box.children.item(i);
-    if (child === null) continue;
-    const distance = Math.abs(child.getBoundingClientRect().left - origin);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = i;
-    }
-  }
-  return best;
-}
+export { nearestPhotoIndex } from "@stapel/image/gallery/core";
 
 /** What the gallery box is handed back — see {@link useGalleryPosition}. */
 export interface GalleryPosition {
@@ -223,103 +204,31 @@ export interface GalleryPosition {
   };
 }
 
+/** The first child's width: the strip's children are its slides. */
+function firstSlideWidth(node: HTMLElement): number {
+  const slide = node.firstElementChild;
+  return slide instanceof HTMLElement ? slide.getBoundingClientRect().width : 0;
+}
+
 /**
- * WHICH PHOTOGRAPH THE STRIP IS SHOWING — read off the strip itself.
+ * WHICH PHOTOGRAPH THE STRIP IS SHOWING, read off the strip itself, and the
+ * drag of a pointer that scrolls nothing: the position and the drag of
+ * `@stapel/image/gallery/core` on this page's own element.
  *
- * `enabled` is false for the grid arm and for a single photograph: a grid does
- * not scroll horizontally and a lone picture has no position, so neither pays
- * for a listener. The ref then attaches nothing at all.
- *
- * The measurement is throttled to one per animation frame, because a momentum
- * scroll fires dozens of `scroll` events per frame and each measurement is a
- * layout flush. The state write is guarded on a CHANGE, so a scroll across one
- * photograph costs one render rather than sixty.
+ * `enabled` is false for the grid arm and for a single photograph: neither has
+ * a position, so neither pays for a listener.
  */
 export function useGalleryPosition(enabled: boolean): GalleryPosition {
-  const [active, setActive] = useState(0);
-  const frame = useRef<number | null>(null);
-  // Reset when the arm goes away, so a host toggling `galleryLayout` does not
-  // keep a stale index for a grid nobody can scroll back.
-  useEffect(() => {
-    if (!enabled) setActive(0);
-  }, [enabled]);
-  const ref = useCallback(
-    (node: HTMLElement | null): (() => void) | undefined => {
-      if (node === null || !enabled) return undefined;
-      const read = (): void => {
-        frame.current = null;
-        setActive(nearestPhotoIndex(node));
-      };
-      const onScroll = (): void => {
-        if (frame.current !== null) return;
-        // No rAF (an old jsdom, a server-side shim): measure straight away.
-        // A throttle that cannot be scheduled is not a reason to stop
-        // reporting where the strip is.
-        if (typeof requestAnimationFrame !== "function") {
-          read();
-          return;
-        }
-        frame.current = requestAnimationFrame(read);
-      };
-      // A strip can mount already scrolled (a restored position), so the
-      // indicator opens truthful rather than at 1.
-      read();
-      node.addEventListener("scroll", onScroll, { passive: true });
-      return () => {
-        node.removeEventListener("scroll", onScroll);
-        if (frame.current !== null && typeof cancelAnimationFrame === "function") {
-          cancelAnimationFrame(frame.current);
-        }
-        frame.current = null;
-      };
+  const { active, ref } = useStripPosition(enabled);
+  const onStep = useCallback(
+    (step: -1 | 1, node: HTMLElement, slideWidth: number): void => {
+      const target = Math.min(node.children.length - 1, Math.max(0, active + step));
+      node.scrollTo({ left: target * slideWidth, behavior: "smooth" });
     },
-    [enabled]
-  );
-  /* A DRAG THAT DOES NOT SCROLL. A finger pans the strip natively
-   * (`touch-action: manipulation` in the sheet below) and is not read here: two
-   * movers on one strip fight each other. A mouse drag or a pen that does not
-   * pan moves nothing by itself, so it commits here, through `swipeStep` —
-   * the function the desktop lightbox commits on — one photograph per
-   * gesture.
-   */
-  const gestureStart = useRef<{ x: number; y: number; at: number } | null>(null);
-  const gesture = useMemo(
-    () => ({
-      onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
-        if (event.pointerType === "touch") return;
-        gestureStart.current = {
-          x: event.clientX,
-          y: event.clientY,
-          at: typeof performance === "object" ? performance.now() : Date.now(),
-        };
-      },
-      onPointerCancel: (): void => {
-        gestureStart.current = null;
-      },
-      onPointerUp: (event: ReactPointerEvent<HTMLElement>): void => {
-        const start = gestureStart.current;
-        gestureStart.current = null;
-        if (start === null) return;
-        const node = event.currentTarget;
-        const slide = node.firstElementChild;
-        // The SLIDE's width, never the well's and never the viewport's
-        // (§83). A strip is full-bleed on a phone and a column elsewhere.
-        const slideWidth =
-          slide instanceof HTMLElement ? slide.getBoundingClientRect().width : 0;
-        const now = typeof performance === "object" ? performance.now() : Date.now();
-        const elapsed = Math.max(1, now - start.at);
-        const dx = event.clientX - start.x;
-        const velocity = Math.abs(dx) / elapsed;
-        const step = swipeStep(dx, event.clientY - start.y, slideWidth, velocity);
-        if (step === 0 || slideWidth <= 0) return;
-        const count = node.children.length;
-        const target = Math.min(count - 1, Math.max(0, active + step));
-        node.scrollTo({ left: target * slideWidth, behavior: "smooth" });
-      },
-    }),
     [active]
   );
-  return { active, ref, gesture };
+  const { onPointerDown, onPointerUp, onPointerCancel } = useDragStep(firstSlideWidth, onStep);
+  return { active, ref, gesture: { onPointerDown, onPointerUp, onPointerCancel } };
 }
 
 /**

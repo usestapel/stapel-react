@@ -456,6 +456,15 @@ drag turns one photograph on it. The desktop lightbox's stage scrolls nothing
 sideways, so it reads the swipe itself and declares `touch-action: pan-y
 pinch-zoom`. A host needs no gesture code and no `touch-action` override.
 
+The rules and hooks behind both come from `@stapel/image/gallery/core`; the names
+exported here (`swipeStep`, `useCardGallery`, `useGalleryPosition`, …) are the
+same functions. For photographs outside a listing (a post, a banner) use the
+ready components:
+
+```tsx
+import { ImageCarousel, ImagePager } from "@stapel/image/gallery";
+```
+
 ## A host overlay over the skin needs a positive `z-index`
 
 The default skin never raises a layer above page level: every part that

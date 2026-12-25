@@ -287,7 +287,9 @@ The skin stays at page level `auto`/0. A host overlay over it needs a positive
 bar (`z-index: 20`) and the portal surfaces (dialogs, popovers, toasts).
 `test/cardStacking.test.tsx` lists the stacking roots and the layered parts.
 Photo strips are scrolled by the browser; `test/galleryTouch.test.tsx` pins
-each `touch-action`.
+each `touch-action`. The gesture rules and hooks are
+`@stapel/image/gallery/core`'s; the markup, classes and sheets are this
+package's.
 
 ## 5. Gates and their reasons
 
