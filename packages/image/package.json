@@ -72,12 +72,12 @@
       "limit": "14 KB"
     },
     {
-      "name": "gallery/core — the gesture rules and the hooks of the pager and the carousel. Measured 3.15 KB",
+      "name": "gallery/core — the gesture rules and the hooks of the pager and the carousel. Measured 3.19 KB",
       "path": "dist/gallery/index.js",
       "limit": "3.5 KB"
     },
     {
-      "name": "gallery — <ImagePager> and <ImageCarousel> over the skin's strip, plus the headless core and <Image>. Measured 7.04 KB",
+      "name": "gallery — <ImagePager> and <ImageCarousel> over the skin's strip, plus the headless core and <Image>. Measured 7.05 KB",
       "path": "dist/default/gallery.js",
       "limit": "7.4 KB"
     },

@@ -3,6 +3,11 @@
  * one to one, and at the release the strip settles on a photograph
  * ({@link settleIndex}). A finger and a pen are the browser's: it scrolls the
  * strip under them and the strip's own snap settles it.
+ *
+ * What is reported: an animated move, once, with its target as it starts; a
+ * drag from rest, every photograph that becomes the nearest; a drag that takes
+ * over an animated move, nothing until it ends, and then the target it settles
+ * on. So the strip lagging behind quick flicks is never reported as a step back.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -28,7 +33,9 @@ export interface ImageCarouselOptions {
   readonly mouseDrag?: boolean;
   /** The slide to show; see `ImagePagerOptions.index`. */
   readonly index?: number | undefined;
-  /** Called with the 0-based index when the photograph on screen changes. */
+  /** Called with the 0-based index when the photograph on screen changes, or
+   * with the target of an animated move as it starts. A drag that takes over
+   * such a move reports nothing until its release. */
   readonly onIndexChange?: ((index: number) => void) | undefined;
 }
 
@@ -85,6 +92,9 @@ export function useImageCarousel(
   const release = useRef<(() => void) | null>(null);
   const dragging = useRef(false);
   const dragged = useRef(false);
+  /** Set during a drag that took over an animated move: `active` stays at that
+   * move's target, which the strip has not reached. */
+  const held = useRef(false);
   const many = count > 1;
 
   const show = useCallback((next: number): void => {
@@ -93,8 +103,9 @@ export function useImageCarousel(
   }, []);
   const onSlideChange = useCallback(
     (next: number): void => {
-      // An animated move is reported once, at its target.
-      if (settling.current === null) show(next);
+      // An animated move is reported once, at its target, and the target stands
+      // until a drag that took the move over is released.
+      if (settling.current === null && !held.current) show(next);
     },
     [show]
   );
@@ -175,7 +186,7 @@ export function useImageCarousel(
 
         const forget = (): void => {
           release.current = null;
-          dragging.current = false;
+          dragging.current = held.current = false;
           page.removeEventListener("pointermove", onMove);
           page.removeEventListener("pointerup", onUp);
           page.removeEventListener("pointercancel", onCancel);
@@ -194,6 +205,7 @@ export function useImageCarousel(
             } catch {
               // A pointer that is gone already: the page listeners carry on.
             }
+            held.current = settling.current !== null;
             settling.current?.();
             strip.style.scrollSnapType = "none";
             strip.style.scrollBehavior = "auto";
@@ -248,10 +260,13 @@ export function useImageCarousel(
         page.addEventListener("pointercancel", onCancel);
         page.addEventListener("selectstart", onSelect);
         release.current = (): void => {
+          const late = held.current;
           forget();
           if (origin === null) return;
           strip.style.scrollSnapType = "";
           strip.style.scrollBehavior = "";
+          // No settle follows that would say where the strip is.
+          if (late) show(nearestPhotoIndex(strip));
         };
       },
       onClickCapture: (event): void => {
@@ -265,7 +280,7 @@ export function useImageCarousel(
         event.preventDefault();
       },
     }),
-    [moveTo]
+    [moveTo, show]
   );
 
   return { ref, active, onSlideChange, gesture: many && mouseDrag ? gesture : {} };

@@ -131,7 +131,10 @@ import { ImageCarousel, ImagePager } from "@stapel/image/gallery";
   nearest picture, or on the next one in the direction of a flick; the settling
   is a smooth scroll, or a jump under `prefers-reduced-motion`. A press that
   moved less than 5px is a click and opens a link in the slide; the click that
-  ends a drag does not. `mouseDrag={false}` turns the drag off.
+  ends a drag does not. `mouseDrag={false}` turns the drag off. `onIndexChange`
+  and the counter follow a drag live; a settling is reported once, with the
+  picture it goes to, and a drag that catches the strip while it settles reports
+  only where it settles in turn. Three quick flicks report 1, 2, 3.
 
 | Prop | Default | |
 |---|---|---|

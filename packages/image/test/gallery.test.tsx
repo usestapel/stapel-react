@@ -454,6 +454,105 @@ describe("<ImageCarousel>", () => {
     expect(active()).toBe("0");
   });
 
+  describe("reports while a drag takes over a settle", () => {
+    const seen: number[] = [];
+    /** A smooth scroll that goes 30px and is then caught by the next press. */
+    const slowCarousel = (): HTMLElement => {
+      seen.length = 0;
+      carousel({ onIndexChange: (i) => seen.push(i) });
+      const box = strip();
+      const slow = (to: ScrollToOptions): void => {
+        box.scrollLeft += Math.sign((to.left ?? 0) - box.scrollLeft) * 30;
+      };
+      Object.defineProperty(box, "scrollTo", { value: slow, configurable: true });
+      return box;
+    };
+    const flick = (dx: number): void => {
+      press();
+      move(300 + dx * 0.9, 16);
+      lift(300 + dx, 16);
+    };
+
+    it("counts up for quick flicks forward, though the strip lags behind", () => {
+      const box = slowCarousel();
+      flick(-40);
+      flick(-40);
+      expect(box.scrollLeft).toBe(140);
+      // This drag carries the strip over the border between 0 and 1.
+      flick(-40);
+      expect(box.scrollLeft).toBe(210);
+      expect(seen).toEqual([1, 2, 3]);
+      expect(active()).toBe("3");
+    });
+
+    it("counts down for quick flicks back", () => {
+      const box = slowCarousel();
+      box.scrollLeft = 3 * SLIDE;
+      expect(seen).toEqual([3]);
+      flick(40);
+      flick(40);
+      flick(40);
+      expect(seen).toEqual([3, 2, 1, 0]);
+    });
+
+    it("keeps the target until the release, and then says where the strip settles", () => {
+      const box = slowCarousel();
+      flick(-40);
+      press();
+      move(300 + 50);
+      expect(box.scrollLeft).toBe(20);
+      expect(seen).toEqual([1]);
+      lift(350);
+      expect(seen).toEqual([1, 0]);
+      expect(active()).toBe("0");
+    });
+
+    it("does not report the photographs such a drag passes", () => {
+      const box = slowCarousel();
+      flick(-40);
+      press();
+      move(300 - 500);
+      expect(box.scrollLeft).toBe(570);
+      move(300 - 280);
+      lift(300 - 280);
+      expect(seen).toEqual([1]);
+      expect(active()).toBe("1");
+    });
+
+    it("reports nothing for a cancel: the strip goes on to the target", () => {
+      slowCarousel();
+      flick(-40);
+      press();
+      move(300 - 500);
+      fireEvent.pointerCancel(document.body, at(-200));
+      nextFrame();
+      expect(seen).toEqual([1]);
+      expect(active()).toBe("1");
+    });
+
+    it("says where the strip is when another press ends the drag without a release", () => {
+      slowCarousel();
+      flick(-40);
+      press();
+      move(300 - 500);
+      expect(seen).toEqual([1]);
+      press(300, { pointerType: "touch", pointerId: 2 });
+      expect(seen).toEqual([1, 2]);
+    });
+
+    it("follows the strip again in a drag that starts at rest", () => {
+      const box = slowCarousel();
+      flick(-40);
+      box.scrollLeft = SLIDE;
+      nextFrame();
+      press();
+      move(300 - 200);
+      expect(seen).toEqual([1, 2]);
+      move(300);
+      expect(seen).toEqual([1, 2, 1]);
+    });
+  });
+
   it("settles smoothly, and at once under reduced motion", () => {
     carousel();
     const smooth = vi.spyOn(strip(), "scrollTo");
