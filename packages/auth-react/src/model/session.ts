@@ -16,7 +16,8 @@ import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
  * Why a session teardown fired (auth-sa.md §13, §19.3):
  *  - `revoked`  — refresh token replayed/blacklisted (`error.401.refresh_revoked`);
  *    a stolen-token signal, hard logout.
- *  - `expired`  — refresh failed for any other reason (TTL, network).
+ *  - `expired`  — the refresh was answered with any other 401 or a 403, or
+ *    `me/` refused the new pair.
  *  - `logout`   — explicit user logout.
  */
 export type TeardownReason = "revoked" | "expired" | "logout";
@@ -231,6 +232,18 @@ const REFRESH_REVOKED = "error.401.refresh_revoked";
 const HINT_COOKIE_NAME = "stapel_auth_hint";
 
 /**
+ * Is this answer to the renewal request a verdict about the session? Only 401
+ * and 403 are. Any other status, or no answer, keeps the session (see
+ * `REFRESH_UNAVAILABLE`).
+ */
+function isRenewalVerdict(error: unknown): boolean {
+  return error instanceof StapelApiError && (error.status === 401 || error.status === 403);
+}
+
+/**
+ * The same question about `me/`, asked who a new token pair belongs to: there
+ * every 4xx except 408 and 429 is a verdict.
+ *
  * Did this failure actually tell us the credential is dead? (owner-reported
  * live incident, 2026-07-26: the stand was mid-redeploy, the browser got a
  * 502 out of nginx, and the app threw a signed-in user onto the sign-in page
@@ -249,7 +262,6 @@ const HINT_COOKIE_NAME = "stapel_auth_hint";
 function isAuthVerdict(error: unknown): boolean {
   if (!(error instanceof StapelApiError)) return false; // transport failure
   const { status } = error;
-  if (status === 401 || status === 403) return true;
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
@@ -501,12 +513,12 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         // never reached the server is not a verdict either.
         return await setTokens({ access: r.access, refresh: r.refresh });
       } catch (error) {
-        if (!isAuthVerdict(error)) {
+        if (!isRenewalVerdict(error)) {
           // The backend never rendered a verdict — it was unreachable, or it
-          // answered 5xx/timeout/429. The credential may well still be good,
-          // so the session is left exactly as it is: no teardown, no
-          // `onTeardown`, no host redirect to /sign-in (see `isAuthVerdict`
-          // and core's `REFRESH_UNAVAILABLE`).
+          // answered something other than 401/403. The credential may well
+          // still be good, so the session is left exactly as it is: no
+          // teardown, no `onTeardown`, no host redirect to /sign-in (see
+          // `isRenewalVerdict` and core's `REFRESH_UNAVAILABLE`).
           //
           // The one case that still has to settle is a COLD start: the
           // bootstrap probe below is what resolves `"initializing"`, and
@@ -515,7 +527,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
           // (`markUnauthenticated()`, no banner) — the app renders signed-out
           // and a reload once the backend is back finds the cookie session.
           console.warn(
-            "stapel-auth: session refresh could not reach a verdict (backend unreachable or 5xx) — keeping the session",
+            "stapel-auth: session refresh got no verdict (neither 401 nor 403) — keeping the session",
             error
           );
           if (sessionManager.getStatus() === "initializing") {

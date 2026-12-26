@@ -133,7 +133,6 @@ describe("a refused renewal", () => {
     [401, "error.401.refresh_invalid", "expired"],
     [401, "error.401.refresh_revoked", "revoked"],
     [403, "stapel.http.403", "expired"],
-    [405, "stapel.http.405", "expired"],
   ] as const)("%i %s: signed out after one request", async (status, code, reason) => {
     const { seen, items } = serve(() => refusal(status, code));
     const onTeardown = vi.fn();
@@ -150,5 +149,141 @@ describe("a refused renewal", () => {
     expect(runtime.session.getSessionManager().getStatus()).toBe("unauthenticated");
     expect(onTeardown.mock.calls).toEqual([[reason]]);
     expect(onSessionLost).toHaveBeenCalledTimes(1);
+  });
+});
+
+type Answer = () => Response;
+
+/** Every answer to the renewal that says nothing about the session. */
+const NO_VERDICT: ReadonlyArray<readonly [string, Answer]> = [
+  ...[400, 404, 405, 408, 409, 410, 413, 422, 429, 500, 502, 503, 504].map(
+    (status): [string, Answer] => [String(status), () => refusal(status, `error.${status}.any`)]
+  ),
+  ["a network failure", () => HttpResponse.error()],
+];
+
+describe.each([
+  ["cookie", true],
+  ["bearer", false],
+] as const)("a renewal answered without a verdict, %s mode", (_mode, cookieMode) => {
+  function signedIn(answer: Answer) {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const served = serve(answer);
+    const onTeardown = vi.fn();
+    const onSessionLost = vi.fn();
+    const onUnavailable = vi.fn();
+    const runtime = createAuthRuntime({ baseUrl: BASE, cookieMode, onTeardown, onSessionLost });
+    runtime.session.getSessionManager().on("session:refresh-unavailable", onUnavailable);
+    runtime.session.adopt(authResponse("LOGGED_IN"));
+    return { ...served, runtime, onTeardown, onSessionLost, onUnavailable };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(NO_VERDICT)("%s: the session is kept, each waiting request rejects once", async (_name, answer) => {
+    const page = signedIn(answer);
+    const before = page.runtime.session.getState();
+
+    const reads = await Promise.allSettled(
+      [1, 2, 3].map(() => page.runtime.client.get("/items/"))
+    );
+
+    for (const read of reads) {
+      expect(read).toMatchObject({
+        status: "rejected",
+        reason: { status: 401, code: "auth.token.expired" },
+      });
+    }
+    expect(page.seen.map((r) => r.method)).toEqual(["POST"]);
+    expect(page.items()).toBe(3);
+    expect(page.onUnavailable).toHaveBeenCalledTimes(1);
+    expect(page.runtime.session.getState()).toEqual(before);
+    expect(page.runtime.session.getSessionManager().getStatus()).toBe("authenticated");
+    expect(page.onTeardown).not.toHaveBeenCalled();
+    expect(page.onSessionLost).not.toHaveBeenCalled();
+  });
+
+  it("the next call renews again, and goes through once the renewal succeeds", async () => {
+    let answer: Answer = () => refusal(404, "stapel.http.404");
+    const page = signedIn(() => answer());
+
+    await expect(page.runtime.client.get("/items/")).rejects.toMatchObject({ status: 401 });
+    answer = pair;
+    await expect(page.runtime.client.get("/items/")).resolves.toEqual([]);
+
+    expect(page.seen.map((r) => r.method)).toEqual(["POST", "POST"]);
+    expect(page.runtime.session.getState().status).toBe("authenticated");
+  });
+
+  it("one renewal per call while the answer stays the same", async () => {
+    const page = signedIn(() => refusal(404, "stapel.http.404"));
+
+    for (let call = 0; call < 5; call += 1) {
+      await expect(page.runtime.client.get("/items/")).rejects.toMatchObject({ status: 401 });
+    }
+
+    expect(page.seen.map((r) => r.method)).toEqual(Array(5).fill("POST"));
+    expect(page.items()).toBe(5);
+    expect(page.runtime.session.getState().status).toBe("authenticated");
+  });
+});
+
+describe("answers to the other session requests", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // The renewal succeeded; what is refused is the question whose pair it is.
+  it.each([400, 401, 403, 404])("me/ answering %i for a new pair clears it", async (status) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    serve(pair);
+    server.use(http.get(`${BASE}/me/`, () => refusal(status, `error.${status}.any`)));
+    const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe: "always" });
+
+    await runtime.session.restore();
+
+    expect(runtime.session.getState()).toMatchObject({ user: null, tokens: null });
+    expect(runtime.session.getAccount()).toBe("none");
+  });
+
+  it.each([400, 404, 500])("sign-out answered %i still signs out", async (status) => {
+    server.use(http.post(`${BASE}/logout/`, () => refusal(status, `error.${status}.any`)));
+    const onTeardown = vi.fn();
+    const runtime = createAuthRuntime({ baseUrl: BASE, onTeardown });
+    runtime.session.adopt(authResponse("LOGGED_IN"));
+
+    await runtime.session.logout();
+
+    expect(runtime.session.getState().status).toBe("anonymous");
+    expect(onTeardown.mock.calls).toEqual([["logout"]]);
+  });
+
+  it("a sign-in after a kept session replaces it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    serve(() => refusal(404, "stapel.http.404"));
+    const runtime = createAuthRuntime({ baseUrl: BASE });
+    runtime.session.adopt(authResponse("LOGGED_IN"));
+    await expect(runtime.client.get("/items/")).rejects.toMatchObject({ status: 401 });
+
+    const next = authResponse("LOGGED_IN");
+    runtime.session.adopt({ ...next, user: { ...next.user, id: "u_2" } });
+
+    expect(runtime.session.getState()).toMatchObject({ status: "authenticated", user: { id: "u_2" } });
+  });
+
+  it.each([
+    [401, "none"],
+    [403, "none"],
+    [404, "unknown"],
+    [503, "unknown"],
+  ] as const)("a cold start whose renewal answers %i: account %s, no teardown", async (status, account) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { seen } = serve(() => refusal(status, `error.${status}.any`));
+    const onTeardown = vi.fn();
+    const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe: "always", onTeardown });
+
+    await runtime.session.restore();
+
+    expect(seen.map((r) => r.method)).toEqual(["POST"]);
+    expect(runtime.session.getSessionManager().getStatus()).toBe("unauthenticated");
+    expect(runtime.session.getAccount()).toBe(account);
+    expect(onTeardown).not.toHaveBeenCalled();
   });
 });

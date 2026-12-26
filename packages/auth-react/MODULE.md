@@ -173,8 +173,10 @@ Queries: `useCapabilities`, `useMe`, `useSecurityStatus`, `usePasswordMethods`,
 `AuthSession` (via `createAuthRuntime`) holds `{ user, tokens, status }`,
 exposes `getAccessToken` / `onAuthRefresh` wired into the client, and rotates
 the refresh token on 401. `error.401.refresh_revoked` → `onTeardown("revoked")`
-(hard logout); any other refresh failure → `"expired"`; explicit
-`logout()` → `"logout"`. A recursion guard ensures the refresh request's own
+(hard logout); any other 401 or a 403 → `"expired"`; explicit
+`logout()` → `"logout"`. Only 401 and 403 answer for the session: after any other
+status, or none, it is kept, the waiting requests reject with their own 401,
+`session:refresh-unavailable` is emitted and the next 401 renews again. A recursion guard ensures the refresh request's own
 401 does not re-enter refresh. Renewal and sign-out are `POST` requests with
 `X-Requested-With: XMLHttpRequest`; in cookie mode without a body.
 Session persists `{ user, tokens }` to core's
