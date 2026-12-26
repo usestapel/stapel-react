@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import type { PersistStorage } from "@stapel/core";
 import { createAuthRuntime } from "../src/model/runtime.js";
 import { BASE, authResponse } from "./helpers.js";
 
@@ -24,9 +25,10 @@ const refusal = (status: number, code: string) =>
 
 /**
  * The refresh route answering `respond()`, `/logout/`, and a `/items/`
- * that answers 200 once a refresh has succeeded. Records refreshes and logouts.
+ * that answers 200 once a refresh has succeeded; with `bearer`, only to the
+ * access token of `pair`. Records refreshes and logouts.
  */
-function serve(respond: () => Response): { seen: Seen[]; items: () => number } {
+function serve(respond: () => Response, bearer = false): { seen: Seen[]; items: () => number } {
   const seen: Seen[] = [];
   let items = 0;
   let renewed = false;
@@ -41,9 +43,10 @@ function serve(respond: () => Response): { seen: Seen[]; items: () => number } {
     });
   };
   server.use(
-    http.get(`${BASE}/items/`, () => {
+    http.get(`${BASE}/items/`, ({ request }) => {
       items += 1;
-      return renewed ? HttpResponse.json([]) : refusal(401, "auth.token.expired");
+      const admitted = bearer ? request.headers.get("authorization") === "Bearer acc_2" : renewed;
+      return admitted ? HttpResponse.json([]) : refusal(401, "auth.token.expired");
     }),
     http.all(`${BASE}/token/refresh/`, async ({ request }) => {
       await record(request);
@@ -224,6 +227,94 @@ describe.each([
     expect(page.seen.map((r) => r.method)).toEqual(Array(5).fill("POST"));
     expect(page.items()).toBe(5);
     expect(page.runtime.session.getState().status).toBe("authenticated");
+  });
+});
+
+/** 2xx answers whose body holds no token pair. */
+const NO_PAIR: ReadonlyArray<readonly [string, Answer]> = [
+  ["an HTML body", () => new HttpResponse("<html></html>", { headers: { "content-type": "text/html" } })],
+  ["broken JSON", () => new HttpResponse("{", { headers: { "content-type": "application/json" } })],
+  ["an empty object", () => HttpResponse.json({})],
+  ["no refresh token", () => HttpResponse.json({ access: "acc_2" })],
+  ["no access token", () => HttpResponse.json({ refresh: "ref_2" })],
+  ["empty tokens", () => HttpResponse.json({ access: "", refresh: "" })],
+  ["tokens that are not strings", () => HttpResponse.json({ access: 1, refresh: {} })],
+];
+
+describe("a renewal answered 200 without a token pair", () => {
+  const KEY = "stapel-auth:session";
+  function signedIn(cookieMode: boolean, answer: Answer) {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const served = serve(answer, !cookieMode);
+    const stored = new Map<string, unknown>();
+    const storage: PersistStorage = {
+      get: (key) => Promise.resolve(stored.get(key)),
+      set: (key, value) => Promise.resolve(void stored.set(key, value)),
+      del: (key) => Promise.resolve(void stored.delete(key)),
+      keys: () => Promise.resolve([...stored.keys()]),
+    };
+    const onTeardown = vi.fn();
+    const onSessionLost = vi.fn();
+    const onUnavailable = vi.fn();
+    const runtime = createAuthRuntime({ baseUrl: BASE, cookieMode, storage, onTeardown, onSessionLost });
+    runtime.session.getSessionManager().on("session:refresh-unavailable", onUnavailable);
+    runtime.session.adopt(authResponse("LOGGED_IN"));
+    return { ...served, stored, runtime, onTeardown, onSessionLost, onUnavailable };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([...NO_PAIR, ["an empty body", () => new HttpResponse(null)] as const])(
+    "bearer mode, %s: not renewed, the stored pair is kept, the next call renews with it",
+    async (_name, body) => {
+      let answer: Answer = body;
+      const page = signedIn(false, () => answer());
+      const before = page.runtime.session.getState();
+      const storedBefore = page.stored.get(KEY);
+
+      const reads = await Promise.allSettled(
+        [1, 2].map(() => page.runtime.client.get("/items/"))
+      );
+
+      for (const read of reads) {
+        expect(read).toMatchObject({
+          status: "rejected",
+          reason: { status: 401, code: "auth.token.expired" },
+        });
+      }
+      expect(page.seen.map((r) => r.method)).toEqual(["POST"]);
+      expect(page.items()).toBe(2); // no request is repeated
+      expect(page.onUnavailable).toHaveBeenCalledTimes(1);
+      expect(page.runtime.session.getState()).toEqual(before);
+      expect(page.stored.get(KEY)).toEqual(storedBefore);
+      expect(page.onTeardown).not.toHaveBeenCalled();
+      expect(page.onSessionLost).not.toHaveBeenCalled();
+
+      answer = pair;
+      await expect(page.runtime.client.get("/items/")).resolves.toEqual([]);
+      expect(page.seen.map((r) => r.body)).toEqual(Array(2).fill(JSON.stringify({ refresh: "ref_1" })));
+      expect(page.runtime.session.getState().tokens).toEqual({ access: "acc_2", refresh: "ref_2" });
+    }
+  );
+
+  it.each(NO_PAIR)("cookie mode, %s: renewed, the cookies are the result", async (_name, body) => {
+    const page = signedIn(true, body);
+
+    await expect(page.runtime.client.get("/items/")).resolves.toEqual([]);
+
+    expect(page.seen.map((r) => r.method)).toEqual(["POST"]);
+    expect(page.items()).toBe(2);
+    expect(page.onUnavailable).not.toHaveBeenCalled();
+    expect(page.runtime.session.getState().status).toBe("authenticated");
+  });
+
+  it("cookie mode, an empty body: the session is kept, not renewed", async () => {
+    const page = signedIn(true, () => new HttpResponse(null));
+
+    await expect(page.runtime.client.get("/items/")).rejects.toMatchObject({ status: 401 });
+
+    expect(page.onUnavailable).toHaveBeenCalledTimes(1);
+    expect(page.runtime.session.getState().status).toBe("authenticated");
+    expect(page.onTeardown).not.toHaveBeenCalled();
   });
 });
 

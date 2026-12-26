@@ -502,6 +502,11 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         const r = await resolveRefreshApi().tokenRefresh(
           cookieMode ? undefined : (refreshToken ?? undefined)
         );
+        // Bearer mode lives on the pair in the body; without one nothing was
+        // renewed, and what is stored stays. In cookie mode the cookies are
+        // the result and the tokens in the body are not used. `length` is
+        // missing on anything but a string and throws on an absent token.
+        if (!cookieMode && !(r.access.length && r.refresh.length)) throw new Error("no tokens");
         // `setTokens` (LAYER B) already resolved — or, on a failed
         // resolution, cleared — `state.user` and marked the core
         // `SessionManager` itself; it reports what it actually landed on
