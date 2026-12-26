@@ -49,7 +49,7 @@
     },
     {
       "package": "@stapel/auth-react",
-      "version": "0.37.3",
+      "version": "0.37.4",
       "entries": [
         {
           "id": "auth.login",
