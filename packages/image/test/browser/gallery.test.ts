@@ -148,8 +148,18 @@ describe("carousel: flicks", () => {
     await g.expectRest({ active: 0 });
   });
 
+  it("turns three pictures for three flicks during the settle of the one before", () =>
+    paced(async () => {
+      const g = await open();
+      for (let i = 0; i < 3; i += 1) {
+        await g.flick(right(g), -60);
+      }
+      await g.expectFlicks(3);
+      await g.expectTookOver(Infinity, 2);
+      await g.expectRest({ active: 3, seen: [1, 2, 3] });
+    }));
+
   it.each([
-    ["during the settle of the one before", 10],
     ["a little apart", 120],
     ["each from rest", 700],
   ])("turns three pictures for three flicks %s", async (_, gap) => {
@@ -192,7 +202,8 @@ describe("carousel: flicks", () => {
       await g.drag(g.box.x + 60, 120, { ms: 10, release: false });
       await g.cancel();
       await g.expectFlicks(1);
-      await g.expectTookOver();
+      // From further on, the drag does not come near the first picture.
+      await g.expectTookOver(120 + g.slide / 2);
       await g.expectRest({ active: 1, seen: [1] });
     }));
 });
@@ -216,15 +227,16 @@ describe("carousel: right to left", () => {
     await g.expectRest({ active: 1 });
   });
 
-  it("turns three pictures for three flicks during each other's settle", async () => {
-    const g = await open("rtl");
-    for (let i = 0; i < 3; i += 1) {
-      await g.flick(g.box.x + 40, 60);
-      await sleep(10);
-    }
-    await g.expectFlicks(3);
-    await g.expectRest({ active: 3, seen: [1, 2, 3] });
-  });
+  it("turns three pictures for three flicks during each other's settle", () =>
+    paced(async () => {
+      const g = await open("rtl");
+      for (let i = 0; i < 3; i += 1) {
+        await g.flick(g.box.x + 40, 60);
+      }
+      await g.expectFlicks(3);
+      await g.expectTookOver(Infinity, 2);
+      await g.expectRest({ active: 3, seen: [1, 2, 3] });
+    }));
 });
 
 describe("carousel: index, motion, touch and keyboard", () => {

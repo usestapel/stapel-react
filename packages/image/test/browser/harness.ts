@@ -20,6 +20,9 @@ const REST_TIMEOUT = 15_000;
 /** How often a scenario is played before slow input fails it. */
 const ATTEMPTS = 5;
 
+/** A settle over sooner than this after its release was a jump, not an animation. */
+const JUMP_MS = 100;
+
 /** The machine delivered a gesture too late to be the one the scenario is about. */
 export class SlowInput extends Error {
   override readonly name = "SlowInput";
@@ -95,8 +98,8 @@ interface Heard {
   /** The speed of each release, as the library reads it. */
   speeds: number[];
   /** Of each press that became a drag: where the strip was at that moment if it
-   * was in a settle, else null. */
-  tookOver: (number | null)[];
+   * was in a settle, else null; and how long the last settle to end took, in ms. */
+  tookOver: { at: number | null; settledIn: number | null }[];
   /** The native drags and cancels; `!` marks a prevented one. */
   events: string[];
 }
@@ -173,6 +176,13 @@ export class Gallery {
       const strip = document.querySelector("ul") as HTMLElement;
       let trail: { x: number; t: number }[] = [];
       let from: number | null = null;
+      let released = 0;
+      let settledIn: number | null = null;
+      // The strip is without its snap from the start of a settle to its end.
+      const settling = () => strip.style.scrollSnapType === "none";
+      new MutationObserver(() => {
+        if (!settling()) settledIn = performance.now() - released;
+      }).observe(strip, { attributeFilter: ["style"] });
       const listen = (type: "pointerdown" | "pointermove" | "pointerup", hear: (event: PointerEvent) => void) =>
         document.addEventListener(type, (event) => event.pointerType === "mouse" && hear(event), true);
       listen("pointerdown", (event) => {
@@ -187,12 +197,12 @@ export class Gallery {
         sample(trail, event.clientX, stampOf(event));
         if (from === null || Math.abs(event.clientX - from) < slop) return;
         from = null;
-        // The strip is without its snap from the start of a settle to its end.
-        heard.tookOver.push(strip.style.scrollSnapType === "none" ? Math.abs(strip.scrollLeft) : null);
+        heard.tookOver.push({ at: settling() ? Math.abs(strip.scrollLeft) : null, settledIn });
       });
       listen("pointerup", (event) => {
         sample(trail, event.clientX, stampOf(event));
         heard.speeds.push(velocityOf(trail));
+        released = performance.now();
       });
       for (const type of ["dragstart", "pointercancel"]) {
         document.addEventListener(type, (event) => heard.events.push(type + (event.defaultPrevented ? "!" : "")));
@@ -265,25 +275,37 @@ export class Gallery {
   }
 
   /** Every release so far was a flick to the library. A held drag releases at
-   * speed 0 and is named by its place in `held`. */
+   * speed 0 and is named by its place in `held`. The speed is stamped into the
+   * events, so a wrong one is not the machine's doing. */
   async expectFlicks(count: number, held: readonly number[] = []): Promise<void> {
     const { speeds } = await this.heard();
     const flicks = speeds.filter((_, i) => !held.includes(i));
     expect(flicks, "releases measured").toHaveLength(count);
     for (const speed of flicks) {
       if (Math.abs(speed) < SWIPE_FLICK_VELOCITY) {
-        throw new SlowInput(`input too slow: a flick was released at ${speed.toFixed(2)} px/ms`);
+        throw new Error(
+          `a flick was read at ${speed.toFixed(2)} px/ms, under ${String(SWIPE_FLICK_VELOCITY)}: ` +
+            "the library reads the speed wrong, or the timestamps sent with the events do not reach the page"
+        );
       }
     }
   }
 
-  /** The last drag began while the strip was in the settle of the one before,
-   * and early in it: before the strip was `limit` px on. */
-  async expectTookOver(limit = Infinity): Promise<void> {
-    const at = (await this.heard()).tookOver.at(-1) ?? null;
-    if (at === null) throw new SlowInput("input too slow: the strip had settled before the drag began");
-    if (at >= limit) {
-      throw new SlowInput(`input too slow: the strip was ${at.toFixed(0)}px on when the drag began, ${limit.toFixed(0)} at most`);
+  /** Each of the last `drags` drags began while the strip was in the settle of
+   * the one before, and before the strip was `limit` px on. */
+  async expectTookOver(limit = Infinity, drags = 1): Promise<void> {
+    const last = (await this.heard()).tookOver.slice(-drags);
+    expect(last, "drags that began").toHaveLength(drags);
+    for (const { at, settledIn } of last) {
+      if (at === null) {
+        if (settledIn === null) throw new Error("the strip did not settle after the release: the library started no move");
+        const took = `${settledIn.toFixed(0)}ms`;
+        if (settledIn < JUMP_MS) throw new Error(`the settle was over in ${took}: the library jumped instead of animating`);
+        throw new SlowInput(`input too slow: the settle was over in ${took}, before the drag began`);
+      }
+      if (at >= limit) {
+        throw new SlowInput(`input too slow: the strip was ${at.toFixed(0)}px on when the drag began, ${limit.toFixed(0)} at most`);
+      }
     }
   }
 
