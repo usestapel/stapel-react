@@ -55,8 +55,11 @@ function EditorFrame(props: {
   readonly options?: ImageEditorOptions;
   readonly initialEdit?: ImageEdit;
   readonly avatar?: boolean;
+  /** Open a file that is no picture, with both ways out offered. */
+  readonly damaged?: boolean;
 }): ReactElement {
-  const source = useMemo(() => new Blob([SCENE], { type: "image/svg+xml" }), []);
+  const damaged = props.damaged === true;
+  const source = useMemo(() => new Blob([damaged ? "" : SCENE], { type: "image/svg+xml" }), [damaged]);
   return (
     <div style={{ height: "min(760px, 100vh)", display: "flex", flexDirection: "column" }}>
       <ImageEditor
@@ -64,6 +67,7 @@ function EditorFrame(props: {
         {...(props.options !== undefined ? { options: props.options } : {})}
         {...(props.initialEdit !== undefined ? { initialEdit: props.initialEdit } : {})}
         {...(props.avatar === true ? { avatar: true } : {})}
+        {...(damaged ? { onPickAnother: () => undefined, onUseOriginal: () => undefined } : {})}
         onDone={() => undefined}
         onCancel={() => undefined}
       />
@@ -118,11 +122,18 @@ export default defineDemo({
       play: waitFor("image-editor-canvas"),
     },
     avatar: {
-      description: "Avatar mode: a square crop drawn as a circle, a zoom slider, turns and flips, no drawing tools; the result is a 512 px square JPEG.",
+      description: "Avatar mode: a square crop drawn as a circle, a zoom slider, turns and flips, no drawing tools; the result is a 512 px square, JPEG or, for a picture with transparency, PNG.",
       viewport: "phone",
       step: "avatar",
       render: () => <EditorFrame avatar />,
       play: waitFor("image-editor-zoom"),
+    },
+    undecodable: {
+      description: "A file that does not open: what is wrong with it, another picture, the original unedited, or Cancel. A host that passes neither callback gets the words and Cancel.",
+      viewport: "phone",
+      step: "undecodable",
+      render: () => <EditorFrame damaged />,
+      play: waitFor("image-editor-load-failed"),
     },
   },
 });

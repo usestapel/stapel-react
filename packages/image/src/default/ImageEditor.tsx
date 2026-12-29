@@ -11,7 +11,7 @@
  * fills its parent: give it a sized box (a full-screen sheet on a phone).
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ChangeEvent, ReactElement, RefObject } from "react";
 import { Alert, Button, Segmented, Slider, Spin, theme as antdTheme } from "antd";
 import { spacing } from "@stapel/tokens-antd";
 import type { ThemeMode } from "@stapel/tokens-antd";
@@ -23,6 +23,7 @@ import type { EditTool, ImageEdit, PixelSize } from "../editor/model.js";
 import { avatarEditorOptions, renderAvatar } from "../editor/avatar.js";
 import type { AvatarOptions } from "../editor/avatar.js";
 import { MAX_CROP_ZOOM, cropZoom } from "../editor/crop.js";
+import { ImageDecodeError } from "../editor/decodeError.js";
 import { decodePicture, renderEdit, workingCopy } from "../editor/render.js";
 import type { DecodedPicture, DownscalePolicy } from "../editor/render.js";
 import {
@@ -41,6 +42,7 @@ import type { ImageEditorI18nKey } from "../i18n/keys.js";
 import { useEditorCopy } from "./copy.js";
 import { EditorCanvas } from "./EditorCanvas.js";
 import type { StageColors } from "./EditorCanvas.js";
+import { IMAGE_EDITOR_CLASS, IMAGE_EDITOR_STYLE_HREF, editorPart, imageEditorCss } from "./editorStyle.js";
 import {
   CloseGlyph,
   CheckGlyph,
@@ -78,13 +80,24 @@ export interface ImageEditorProps {
   readonly policy?: DownscalePolicy;
   /**
    * Avatar mode: a locked square crop drawn as a circle, zoom slider and wheel, turns and flips, no drawing marks;
-   * the result is a square JPEG of `size` px (default 512). `true` takes the defaults.
+   * the result is a square of `size` px (default 512), a PNG when the crop has transparency and no `background` is
+   * named, otherwise a JPEG. `true` takes the defaults.
    */
   readonly avatar?: boolean | AvatarOptions;
   /** The edit was accepted and rendered. */
   readonly onDone: (result: ImageEditorResult) => void;
   /** The editor was left without a result (after confirming when there were changes). */
   readonly onCancel: () => void;
+  /**
+   * The picture does not open and the person picked another file: hand it back as `source`, with no `initialEdit`.
+   * Without it such a picture offers no choice of another.
+   */
+  readonly onPickAnother?: (file: File) => void;
+  /**
+   * The picture does not open and the person takes it as it is: `source`, unedited and not re-encoded. Pass it only
+   * where the server accepts any file. Without it the offer is not made.
+   */
+  readonly onUseOriginal?: (source: Blob) => void;
   /** Pin the theme side (a demo showing both). Defaults to the document's live mode. */
   readonly mode?: ThemeMode;
   readonly "data-testid"?: string;
@@ -120,6 +133,9 @@ const THICKNESS_DOT: Readonly<Record<EditThickness, number>> = {
   bold: spacing[3],
 };
 
+/** What the picker of another picture shows: the formats every browser opens, so not the one that just failed. */
+const PICKABLE = "image/jpeg,image/png,image/webp,image/gif";
+
 /** The aspect choices of a free crop, `[width, height]`; null = free. */
 export const CROP_ASPECTS: readonly (readonly [number, number] | null)[] = [
   null,
@@ -143,7 +159,7 @@ function luma(color: string): number {
 
 type Load =
   | { readonly status: "loading" }
-  | { readonly status: "failed" }
+  | { readonly status: "failed"; readonly error: unknown }
   | { readonly status: "ready"; readonly picture: DecodedPicture; readonly source: PixelSize };
 
 export function ImageEditor(props: ImageEditorProps): ReactElement {
@@ -151,9 +167,13 @@ export function ImageEditor(props: ImageEditorProps): ReactElement {
     <SkinTheme
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
       surface="raised"
+      className={editorPart("root")}
       style={{ height: "100%", minHeight: 0, display: "flex", flexDirection: "column" }}
       {...(props["data-testid"] !== undefined ? { "data-testid": props["data-testid"] } : {})}
     >
+      <style href={IMAGE_EDITOR_STYLE_HREF} precedence="default">
+        {imageEditorCss()}
+      </style>
       <EditorLoader {...props} />
     </SkinTheme>
   );
@@ -161,8 +181,20 @@ export function ImageEditor(props: ImageEditorProps): ReactElement {
 
 function EditorLoader(props: ImageEditorProps): ReactElement {
   const t = useEditorCopy();
-  const { tracked } = useEditorTracking();
   const [load, setLoad] = useState<Load>({ status: "loading" });
+  const place = useRef<HTMLElement>(null);
+  /** Another picture was picked: the pressed button goes away with the failure and must not take the focus along. */
+  const picked = useRef(false);
+  /** The focus was last put outside the editor: it is the person's and stays there. */
+  const away = useRef(false);
+
+  useEffect(() => {
+    const onFocus = (e: FocusEvent): void => {
+      away.current = place.current !== null && !e.composedPath().includes(place.current);
+    };
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -179,8 +211,8 @@ function EditorLoader(props: ImageEditorProps): ReactElement {
         held = picture;
         setLoad({ status: "ready", picture, source });
       })
-      .catch(() => {
-        if (alive) setLoad({ status: "failed" });
+      .catch((error: unknown) => {
+        if (alive) setLoad({ status: "failed", error });
       });
     return () => {
       alive = false;
@@ -188,10 +220,24 @@ function EditorLoader(props: ImageEditorProps): ReactElement {
     };
   }, [props.source]);
 
-  if (load.status === "ready") return <LoadedEditor {...props} picture={load.picture} decoded={load.source} />;
+  useEffect(() => {
+    if (!picked.current) return;
+    if (!away.current) place.current?.focus({ preventScroll: true });
+    if (load.status !== "loading") picked.current = false;
+  }, [load]);
+
+  if (load.status === "ready") {
+    return <LoadedEditor {...props} place={place} picture={load.picture} decoded={load.source} />;
+  }
+  const { onPickAnother } = props;
   return (
     <div
+      ref={(el) => {
+        place.current = el;
+      }}
+      tabIndex={-1}
       role="status"
+      className={IMAGE_EDITOR_CLASS}
       style={{
         flex: 1,
         display: "flex",
@@ -200,23 +246,93 @@ function EditorLoader(props: ImageEditorProps): ReactElement {
         justifyContent: "center",
         gap: spacing[4],
         padding: spacing[4],
+        outline: "none",
       }}
     >
       {load.status === "loading" ? (
         <Spin aria-label={t(K.loading)} />
       ) : (
-        <>
-          <Alert type="error" showIcon title={t(K.loadFailed)} />
-          <Button onClick={tracked(IMAGE_EDITOR_EVENTS.cancelled, { via: "button" }, props.onCancel)}>
-            {t(K.cancel)}
-          </Button>
-        </>
+        <LoadFailure
+          {...props}
+          {...(onPickAnother !== undefined
+            ? {
+                onPickAnother: (file: File) => {
+                  picked.current = true;
+                  away.current = false;
+                  onPickAnother(file);
+                },
+              }
+            : {})}
+          error={load.error}
+        />
       )}
     </div>
   );
 }
 
+/** Why the picture does not open, and what can be done about it. */
+function LoadFailure(props: ImageEditorProps & { readonly error: unknown }): ReactElement {
+  const { error, source, onCancel, onPickAnother, onUseOriginal } = props;
+  const t = useEditorCopy();
+  const { tracked } = useEditorTracking();
+  const input = useRef<HTMLInputElement>(null);
+  const reason =
+    error instanceof ImageDecodeError
+      ? error.reason === "unsupported"
+        ? t(K.loadUnsupported, { format: error.format ?? "" })
+        : t(K.loadDamaged)
+      : undefined;
+  return (
+    <>
+      <Alert type="error" showIcon title={t(K.loadFailed)} description={reason} data-testid="image-editor-load-failed" />
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: spacing[2] }}>
+        {onPickAnother !== undefined ? (
+          <>
+            <input
+              ref={input}
+              type="file"
+              accept={PICKABLE}
+              hidden
+              data-testid="image-editor-pick-another-input"
+              onChange={tracked(IMAGE_EDITOR_EVENTS.anotherPicked, {}, (e: ChangeEvent<HTMLInputElement>) => {
+                const file = e.target.files?.[0];
+                // Emptied, so that picking the same file once more is a change too.
+                e.target.value = "";
+                if (file !== undefined) onPickAnother(file);
+              })}
+            />
+            <Button
+              type="primary"
+              data-testid="image-editor-pick-another"
+              data-analytics="none"
+              data-analytics-reason="opens the system's file picker; the picked file is the event"
+              onClick={() => input.current?.click()}
+            >
+              {t(K.pickAnother)}
+            </Button>
+          </>
+        ) : null}
+        {onUseOriginal !== undefined ? (
+          <Button
+            data-testid="image-editor-use-original"
+            onClick={tracked(IMAGE_EDITOR_EVENTS.originalUsed, {}, () => onUseOriginal(source))}
+          >
+            {t(K.useOriginal)}
+          </Button>
+        ) : null}
+        <Button
+          data-testid="image-editor-cancel"
+          onClick={tracked(IMAGE_EDITOR_EVENTS.cancelled, { via: "button" }, onCancel)}
+        >
+          {t(K.cancel)}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 interface LoadedProps extends ImageEditorProps {
+  readonly place: RefObject<HTMLElement | null>;
   readonly picture: DecodedPicture;
   readonly decoded: PixelSize;
 }
@@ -319,20 +435,28 @@ function LoadedEditor(props: LoadedProps): ReactElement {
     flexWrap: "wrap",
     justifyContent: "center",
     gap: spacing[2],
-    padding: `${String(spacing[2])}px ${String(spacing[3])}px`,
   } as const;
+  const choice = {
+    className: editorPart("choice"),
+    classNames: { item: editorPart("option"), label: editorPart("label"), icon: editorPart("icon") },
+  };
 
   return (
     <section
+      ref={props.place}
+      tabIndex={-1}
+      className={IMAGE_EDITOR_CLASS}
       aria-label={t(K.title)}
       data-testid="image-editor"
       data-mode={state.mode}
-      style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", color: token.colorText }}
+      style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", color: token.colorText, outline: "none" }}
     >
-      <div style={{ ...bar, justifyContent: "space-between", flexWrap: "nowrap", borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+      <div className={editorPart("bar")} style={{ ...bar, justifyContent: "space-between", flexWrap: "nowrap", borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
         <Button
           type="text"
+          className={editorPart("word")}
           icon={<CloseGlyph />}
+          classNames={{ icon: editorPart("icon") }}
           data-testid="image-editor-cancel"
           onClick={tracked(IMAGE_EDITOR_EVENTS.cancelled, { via: "button" }, requestCancel)}
         >
@@ -358,7 +482,9 @@ function LoadedEditor(props: LoadedProps): ReactElement {
         </div>
         <Button
           type="primary"
+          className={editorPart("word")}
           icon={<CheckGlyph />}
+          classNames={busy ? {} : { icon: editorPart("icon") }}
           loading={busy}
           data-testid="image-editor-done"
           onClick={tracked(IMAGE_EDITOR_EVENTS.done, { changed: !isEmptyEdit(edit) }, () => void finish())}
@@ -383,7 +509,7 @@ function LoadedEditor(props: LoadedProps): ReactElement {
       {exportFailed ? <Alert type="error" banner showIcon title={t(K.exportFailed)} /> : null}
       {marksOutside ? <Alert type="warning" banner showIcon title={t(K.marksOutside)} /> : null}
 
-      <div style={{ ...bar, flexDirection: "column", borderTop: `1px solid ${token.colorBorderSecondary}` }}>
+      <div className={editorPart("bar")} style={{ ...bar, flexDirection: "column", borderTop: `1px solid ${token.colorBorderSecondary}` }}>
         {state.mode === "draw" ? (
           <>
             <div role="radiogroup" aria-label={t(K.tools)} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: spacing[1] }}>
@@ -467,6 +593,7 @@ function LoadedEditor(props: LoadedProps): ReactElement {
           <>
             {!state.aspectFixed ? (
               <Segmented
+                {...choice}
                 aria-label={t(K.aspect)}
                 data-testid="image-editor-aspect"
                 value={aspectId(CROP_ASPECTS.find((a) => a !== null && Math.abs(a[0] / a[1] - (state.aspect ?? 0)) < 1e-6) ?? null)}
@@ -489,12 +616,13 @@ function LoadedEditor(props: LoadedProps): ReactElement {
                 data-testid="image-editor-zoom"
                 data-analytics="none"
                 data-analytics-reason="bookkeeping for undo grouping; the slider change is the interaction"
-                style={{ width: "min(100%, 320px)", padding: `0 ${String(spacing[2])}px` }}
+                style={{ boxSizing: "border-box", width: "min(100%, 336px)", padding: `0 ${String(spacing[2])}px` }}
                 onPointerDownCapture={() => (zoomFresh.current = true)}
                 onKeyUpCapture={() => (zoomFresh.current = true)}
                 onBlurCapture={() => (zoomFresh.current = true)}
               >
                 <Slider
+                  className={editorPart("zoom")}
                   aria-label={t(K.zoom)}
                   min={1}
                   max={MAX_CROP_ZOOM}
@@ -540,9 +668,10 @@ function LoadedEditor(props: LoadedProps): ReactElement {
             </div>
           </>
         )}
-        <div style={{ display: "flex", alignItems: "center", gap: spacing[2] }}>
+        <div style={{ display: "flex", alignItems: "center", gap: spacing[2], maxWidth: "100%" }}>
           {state.tools.length > 0 ? (
             <Segmented
+              {...choice}
               aria-label={t(K.modes)}
               data-testid="image-editor-mode"
               value={state.mode}
@@ -562,6 +691,7 @@ function LoadedEditor(props: LoadedProps): ReactElement {
             icon={<ResetGlyph />}
             aria-label={t(K.reset)}
             data-testid="image-editor-reset"
+            style={{ flex: "none" }}
             disabled={!canReset}
             onClick={tracked(IMAGE_EDITOR_EVENTS.reset, {}, () => dispatch({ type: "reset" }))}
           />

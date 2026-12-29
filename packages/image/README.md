@@ -186,6 +186,25 @@ import { ImageEditor, encodeImageEdit } from "@stapel/image/editor";
   honoured; 2048 px working copy; fitted to 1920 x 1080; JPEG 0.8 stepping
   down to stay under 1 MiB, PNG when the picture has transparency; an empty
   edit returns the source itself).
+- Avatar: `<ImageEditor avatar>`, or `renderAvatar(source, edit)` without the
+  skin, gives a square of 512 px under 300 KiB: a **PNG** when the crop has
+  transparency, otherwise a JPEG, so name the file by `blob.type`.
+  `avatar={{ background: "#fff" }}` puts a colour under the picture and always
+  gives a JPEG.
+- A source that does not decode: `decodePicture`, `renderEdit` and
+  `renderAvatar` reject with an `ImageDecodeError`, whose `reason` is
+  `"unsupported"` (with `format`: `"HEIC"`, `"AVIF"`, `"TIFF"` and a few more,
+  told by the file's first bytes) or `"damaged"` (cut short, too large, or no
+  picture). A file that cannot be read rejects with the browser's own error.
+  `<ImageEditor>` says so in
+  words and offers Cancel. Two optional props add a way on:
+  `onPickAnother={(file) => { setSource(file); setPrevious(null); }}` shows a
+  file picker (`previous` is the `initialEdit` of the picture that did not
+  open and does not fit another one), and
+  `onUseOriginal={(source) => upload(source)}` takes the file as it is; pass
+  the second one only where your server accepts such a file.
+- Phones: the toolbars fit from 320 px, and every control is at least 44 px for
+  a coarse pointer.
 - Copy: `registerImageEditorI18n(engine)` (English); `@stapel/image/i18n/ru`
   and `@stapel/image/i18n/es` for the other bundles. Without an engine the
   English floor is used.

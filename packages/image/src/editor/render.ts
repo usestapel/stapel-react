@@ -8,6 +8,7 @@
  * working resolution (long side 2048) and draw it through the same
  * {@link RenderPlan}, so the preview is the export.
  */
+import { decodeError, isJpeg } from "./decodeError.js";
 import { EDIT_GEOMETRY, textFont } from "./geometry.js";
 import { isEmptyEdit, regionOf } from "./model.js";
 import type { ImageEdit, PixelSize } from "./model.js";
@@ -122,7 +123,10 @@ async function decodeWithElement(blob: Blob): Promise<DecodedPicture> {
   }
 }
 
-/** The picture in `blob`, upright (EXIF applied), at full resolution. */
+/**
+ * The picture in `blob`, upright (EXIF applied), at full resolution. Rejects with an `ImageDecodeError`, or with the
+ * browser's own error for a blob that cannot be read.
+ */
 export async function decodePicture(blob: Blob): Promise<DecodedPicture> {
   if (typeof createImageBitmap === "function") {
     try {
@@ -132,7 +136,11 @@ export async function decodePicture(blob: Blob): Promise<DecodedPicture> {
       // Some engines refuse a format in createImageBitmap that <img> decodes (SVG).
     }
   }
-  return decodeWithElement(blob);
+  try {
+    return await decodeWithElement(blob);
+  } catch (cause) {
+    throw await decodeError(blob, cause);
+  }
 }
 
 /** `picture` brought down to at most `maxLongEdge` on its long side (never up); the original is kept when it fits. */
@@ -203,11 +211,12 @@ export function executeOps(ctx: Canvas2D, ops: readonly DrawOp[], base: Matrix =
 
 /**
  * The map from `picture`'s pixels to output pixels: the copy scaled up to the
- * source's full resolution (uniform, by long side), then the plan's map.
+ * source's full resolution, then the plan's map. Each side has its own scale,
+ * because the copy's sides are whole pixels: with one for both, the picture
+ * ends a fraction short of the output and its edge is covered in part.
  */
 export function pictureToOutput(picture: PixelSize, source: PixelSize, plan: RenderPlan): Matrix {
-  const k = Math.max(source.width, source.height) / Math.max(picture.width, picture.height);
-  return thenMatrix(scaleMatrix(k, k), plan.sourceToOutput);
+  return thenMatrix(scaleMatrix(source.width / picture.width, source.height / picture.height), plan.sourceToOutput);
 }
 
 /** Draws the picture through the plan (no marks), under `base`. */
@@ -226,9 +235,13 @@ export function drawPicture(
   ctx.restore();
 }
 
-const ALPHA_TYPES = new Set(["image/png", "image/webp", "image/gif", "image/avif", "image/svg+xml", ""]);
-
-function hasTransparency(ctx: Canvas2D, size: PixelSize): boolean {
+/**
+ * Whether the picture of `source` drawn on `ctx` lets anything show through. A
+ * JPEG never does; everything else is judged by its pixels. What the file says
+ * its type is does not count: it may be missing or wrong.
+ */
+export async function isTransparent(ctx: Canvas2D, size: PixelSize, source: Blob): Promise<boolean> {
+  if (await isJpeg(source)) return false;
   const data = ctx.getImageData(0, 0, size.width, size.height).data;
   for (let i = 3; i < data.length; i += 4) if ((data[i] as number) < 255) return true;
   return false;
@@ -273,7 +286,7 @@ export async function renderEdit(source: Blob, edit: ImageEdit, options: RenderE
     const canvas = makeCanvas(plan.output.width, plan.output.height);
     const ctx = context(canvas);
     drawPicture(ctx, picture, edit.source, plan);
-    const png = ALPHA_TYPES.has(source.type) && hasTransparency(ctx, plan.output);
+    const png = await isTransparent(ctx, plan.output, source);
     executeOps(ctx, plan.ops);
     if (png) return await encode(canvas, "image/png");
     let quality = policy.jpegQuality;

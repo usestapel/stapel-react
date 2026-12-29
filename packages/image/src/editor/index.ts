@@ -146,5 +146,7 @@ export {
   renderEdit,
 } from "./render.js";
 export type { DownscalePolicy, Canvas2D, DecodedPicture, RenderEditOptions } from "./render.js";
+export { ImageDecodeError } from "./decodeError.js";
+export type { ImageDecodeReason } from "./decodeError.js";
 export { fitView, viewToFrame, frameToView, clampPoint } from "./viewport.js";
 export type { EditorView } from "./viewport.js";

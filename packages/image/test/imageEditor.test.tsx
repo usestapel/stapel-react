@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 function setup(props: Partial<ImageEditorProps> = {}) {
-  const source = new Blob(["picture"], { type: "image/jpeg" });
+  const source = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/jpeg" });
   const onDone = vi.fn();
   const onCancel = vi.fn();
   const track = vi.fn();
@@ -85,7 +85,7 @@ describe("<ImageEditor>", () => {
   });
 
   it("Escape in the very turn the editor appears is not lost", async () => {
-    const source = new Blob(["picture"], { type: "image/jpeg" });
+    const source = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/jpeg" });
     const onCancel = vi.fn();
     const seen: boolean[] = [];
     // A MutationObserver callback runs in the microtask right after the

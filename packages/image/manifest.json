@@ -30,7 +30,8 @@
         "phone",
         "crop",
         "reopened",
-        "avatar"
+        "avatar",
+        "undecodable"
       ],
       "source": "demo/ImageEditor.demo.tsx"
     },
@@ -97,11 +98,14 @@
     "image.editor.flip.horizontal",
     "image.editor.flip.vertical",
     "image.editor.loadFailed",
+    "image.editor.loadFailed.damaged",
+    "image.editor.loadFailed.unsupported",
     "image.editor.loading",
     "image.editor.mode.crop",
     "image.editor.mode.draw",
     "image.editor.modes",
     "image.editor.palette",
+    "image.editor.pickAnother",
     "image.editor.preparing",
     "image.editor.redo",
     "image.editor.reset",
@@ -121,6 +125,7 @@
     "image.editor.tool.text",
     "image.editor.tools",
     "image.editor.undo",
+    "image.editor.useOriginal",
     "image.editor.zoom"
   ],
   "exports": {

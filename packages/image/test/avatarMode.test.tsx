@@ -22,6 +22,8 @@ import {
 import { ImageEditor } from "../src/default/ImageEditor.js";
 
 const SOURCE = { width: 800, height: 600 };
+/** Starts like a JPEG, whatever type it names. */
+const jpegBytes = (type: string) => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type });
 
 function avatarState() {
   return initImageEditorState({ source: SOURCE, initial: null, options: avatarEditorOptions() });
@@ -129,14 +131,15 @@ describe("renderAvatar size guarantee", () => {
   });
   afterEach(() => vi.restoreAllMocks());
   const edit = { ...emptyEdit(SOURCE), crop: centeredAspectCrop(SOURCE, 1) };
+  const jpeg = jpegBytes("image/jpeg");
 
   it("shrinks the picture when quality 0.5 is still over maxBytes", async () => {
-    const blob = await renderAvatar(new Blob(["x"]), edit, { picture, size: 512, maxBytes: 20_000 });
+    const blob = await renderAvatar(jpeg, edit, { picture, size: 512, maxBytes: 20_000 });
     expect(blob.size).toBeLessThanOrEqual(20_000);
   });
 
   it("returns the smallest try when even the floor is over the cap", async () => {
-    const blob = await renderAvatar(new Blob(["x"]), edit, { picture, maxBytes: 1 });
+    const blob = await renderAvatar(jpeg, edit, { picture, maxBytes: 1 });
     expect(blob.size).toBe(100);
   });
 
@@ -145,6 +148,62 @@ describe("renderAvatar size guarantee", () => {
       expect(() => avatarPolicy(bad)).toThrow(RangeError);
       await expect(renderAvatar(new Blob(["x"]), edit, { picture, ...bad })).rejects.toThrow(RangeError);
     }
+  });
+});
+
+describe("renderAvatar format", () => {
+  const picture = { image: {} as CanvasImageSource, width: 800, height: 600, close: () => undefined };
+  const edit = { ...emptyEdit(SOURCE), crop: centeredAspectCrop(SOURCE, 1) };
+  let types: string[];
+  /** A canvas whose pixels all have this alpha. */
+  function canvasOf(alpha: number): void {
+    const ctx = new Proxy({}, {
+      get: (_t, key) =>
+        key === "getImageData"
+          ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(alpha) })
+          : () => undefined,
+      set: () => true,
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => ctx as unknown as CanvasRenderingContext2D);
+    types = [];
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb, type) => {
+      types.push(String(type));
+      cb(new Blob(["x"], { type: String(type) }));
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+  const png = new Blob(["x"], { type: "image/png" });
+
+  it("is PNG for a transparent crop, JPEG for an opaque one", async () => {
+    canvasOf(0);
+    expect((await renderAvatar(png, edit, { picture })).type).toBe("image/png");
+    canvasOf(255);
+    expect((await renderAvatar(png, edit, { picture })).type).toBe("image/jpeg");
+    expect(types).toEqual(["image/jpeg"]);
+  });
+
+  it("is JPEG over a named background", async () => {
+    canvasOf(0);
+    expect((await renderAvatar(png, edit, { picture, background: "#ffffff" })).type).toBe("image/jpeg");
+  });
+
+  it("goes by the first bytes and not by the declared type", async () => {
+    canvasOf(0);
+    expect((await renderAvatar(jpegBytes("image/png"), edit, { picture })).type).toBe("image/jpeg");
+    expect((await renderAvatar(new Blob(["x"], { type: "image/jpeg" }), edit, { picture })).type).toBe("image/png");
+  });
+
+  it("shrinks a PNG that is over maxBytes", async () => {
+    canvasOf(0);
+    const sides: number[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb, type) {
+      sides.push(this.width);
+      cb(new Blob([new Uint8Array(this.width * this.height)], { type: String(type) }));
+    });
+    const blob = await renderAvatar(png, edit, { picture, maxBytes: 100_000 });
+    expect(blob.type).toBe("image/png");
+    expect(blob.size).toBeLessThanOrEqual(100_000);
+    expect(sides.length).toBeGreaterThan(1);
   });
 });
 
@@ -169,7 +228,7 @@ describe("<ImageEditor avatar>", () => {
   });
 
   it("offers zoom, turns and flips but no aspect choice or drawing; Done returns a re-encoded JPEG, never the source", async () => {
-    const source = new Blob(["picture"], { type: "image/jpeg" });
+    const source = jpegBytes("image/jpeg");
     const onDone = vi.fn();
     render(<ImageEditor source={source} avatar onDone={onDone} onCancel={() => undefined} />);
     expect(await screen.findByTestId("image-editor-zoom")).toBeTruthy();

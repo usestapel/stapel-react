@@ -21,3 +21,6 @@ Reopened.parameters = { stapel: {"viewport":"desktop","step":"reopened","play":t
 export const Avatar = (): ReactElement => <DemoStage demo={demo} variant="avatar" />;
 Avatar.storyName = "avatar";
 Avatar.parameters = { stapel: {"viewport":"phone","step":"avatar","play":true} };
+export const Undecodable = (): ReactElement => <DemoStage demo={demo} variant="undecodable" />;
+Undecodable.storyName = "undecodable";
+Undecodable.parameters = { stapel: {"viewport":"phone","step":"undecodable","play":true} };

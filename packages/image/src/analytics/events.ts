@@ -32,6 +32,10 @@ export const IMAGE_EDITOR_EVENTS = {
   canvasGesture: "image_editor.canvas.gesture",
   /** A text mark was added. */
   textAdded: "image_editor.text.added",
+  /** Another picture was picked in place of one that does not open. */
+  anotherPicked: "image_editor.source.another_picked",
+  /** A picture that does not open was taken unedited. */
+  originalUsed: "image_editor.source.original_used",
   /** The edit was accepted. Prop: `changed`. */
   done: "image_editor.edit.done",
   /** The editor's cancel was pressed (with changes it asks first). Prop: `via`. */

@@ -46,15 +46,22 @@
         },
         {
           "id": "avatar",
-          "description": "Avatar mode: a square crop drawn as a circle, a zoom slider, turns and flips, no drawing tools; the result is a 512 px square JPEG.",
+          "description": "Avatar mode: a square crop drawn as a circle, a zoom slider, turns and flips, no drawing tools; the result is a 512 px square, JPEG or, for a picture with transparency, PNG.",
           "viewport": "phone",
           "step": "avatar",
+          "play": true
+        },
+        {
+          "id": "undecodable",
+          "description": "A file that does not open: what is wrong with it, another picture, the original unedited, or Cancel. A host that passes neither callback gets the words and Cancel.",
+          "viewport": "phone",
+          "step": "undecodable",
           "play": true
         }
       ],
       "source": {
         "file": "demo/ImageEditor.demo.tsx",
-        "line": 81
+        "line": 85
       }
     },
     {
