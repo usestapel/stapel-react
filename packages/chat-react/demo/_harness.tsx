@@ -29,7 +29,7 @@
 import { useMemo } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { I18nProvider, createI18n, useT } from "@stapel/core";
+import { I18nProvider, StapelApiError, createI18n, useT } from "@stapel/core";
 import { RealtimeProvider } from "@stapel/realtime/react";
 import type {
   RealtimeClient,
@@ -44,6 +44,7 @@ import type {
   ChatPerson,
   ChatSlots,
   ChatThreadActionSlotProps,
+  SendMessageVariables,
 } from "../src/index.js";
 import { chatQueryKeys } from "../src/model/queryKeys.js";
 import type { ChatThreadWindow } from "../src/model/threadWindow.js";
@@ -276,6 +277,36 @@ export function seedThread(
   };
   return (queryClient) => {
     queryClient.setQueryData(chatQueryKeys.thread(conversationId), window);
+  };
+}
+
+/** Seed a send the server answered with `error`: the line a refusal leaves. */
+export function seedFailedSend(
+  conversationId: string,
+  variables: SendMessageVariables,
+  error: { readonly status: number; readonly code: string; readonly params?: Record<string, unknown> }
+): DemoSeed {
+  return (queryClient) => {
+    queryClient.getMutationCache().build(
+      queryClient,
+      { mutationKey: chatQueryKeys.send(conversationId), gcTime: Number.POSITIVE_INFINITY },
+      {
+        context: undefined,
+        data: undefined,
+        error: new StapelApiError({
+          status: error.status,
+          code: error.code,
+          params: error.params ?? {},
+          message: error.code,
+        }),
+        failureCount: 1,
+        failureReason: null,
+        isPaused: false,
+        status: "error",
+        variables,
+        submittedAt: Date.parse("2026-08-21T18:20:00Z"),
+      }
+    );
   };
 }
 

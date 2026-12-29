@@ -260,6 +260,10 @@ export const CHAT_I18N_KEYS = {
   attachmentProgress: "chat.attachment.progress",
   attachmentMetaPartial: "chat.attachment.meta_partial",
   attachmentMetaMissing: "chat.attachment.meta_missing",
+  attachmentNotAuthorized: "chat.attachment.not_authorized",
+  attachmentUnavailable: "chat.attachment.unavailable",
+  attachmentGone: "chat.attachment.gone",
+  attachmentProcessing: "chat.attachment.processing",
 
   // The messenger composition: day chips, bubble states and actions, the
   // pill composer and its voice gestures, the attach menu, the confirm
@@ -280,6 +284,8 @@ export const CHAT_I18N_KEYS = {
   messageFailed: "chat.message.failed",
   messageRetry: "chat.message.retry",
   messageDiscard: "chat.message.discard",
+  // A socket write refused for a file that is not the sender's.
+  messageFileRefused: "chat.message.file_refused",
   messageQuoteMissing: "chat.message.quote_missing",
   messageYou: "chat.message.you",
   // Replies: the quote's content line for a wordless original, and the jump
@@ -569,6 +575,10 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.attachment.progress": "Playback position",
   "chat.attachment.meta_partial": "Some details of this file could not be read",
   "chat.attachment.meta_missing": "None of this file's details could be read",
+  "chat.attachment.not_authorized": "This file cannot be opened: no access",
+  "chat.attachment.unavailable": "This file is temporarily unavailable",
+  "chat.attachment.gone": "This file was not found, it may have been removed",
+  "chat.attachment.processing": "This file is still being processed",
 
   "chat.thread.today": "Today",
   "chat.thread.yesterday": "Yesterday",
@@ -586,6 +596,7 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.message.failed": "Not sent",
   "chat.message.retry": "Send again",
   "chat.message.discard": "Discard",
+  "chat.message.file_refused": "Could not confirm that this file is yours. The message was not sent.",
   "chat.message.quote_missing": "Earlier message",
   "chat.message.you": "You",
   "chat.quote.photo": "Photo",

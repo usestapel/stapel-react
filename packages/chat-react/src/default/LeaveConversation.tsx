@@ -56,9 +56,11 @@ export interface LeaveConversationDialogProps {
 }
 
 /** The confirmation, and the request behind it. */
-export function LeaveConversationDialog(
-  props: LeaveConversationDialogProps
-): ReactElement {
+export function LeaveConversationDialog(props: LeaveConversationDialogProps): ReactElement {
+  return <LeaveDialogFor key={props.conversationId} {...props} />;
+}
+
+function LeaveDialogFor(props: LeaveConversationDialogProps): ReactElement {
   const t = useT();
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   const leave = useLeaveConversation();

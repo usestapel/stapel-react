@@ -101,6 +101,25 @@ not in the module's error registry and therefore has no i18n key and no
 remediation, while `POST …/messages` answers with the persisted row and a real
 error envelope.
 
+The REST path carries the same key. `useSendMessage` settles `client_msg_id`
+before the mutation exists, so it is in the mutation's `variables` and every
+repeat sends it: the query library's retries, a resume after the network comes
+back, a person's Retry, and a host that moves a socket send to REST by passing
+the `clientMsgId` its frame left with. The server keeps one message per
+(conversation, sender, key) and answers a repeat with the FIRST row, whatever
+body the repeat carries; that is why changed content always takes a new key.
+`model/sendBook.ts` holds that in one place: what each key was sent with. A key
+made here carries one message, so its row is that message however the server
+spells the text. A key the caller brought (one from a socket frame) is settled by the
+answer: a row that is clearly another message makes the send a failed one, and
+sending it again takes a new key.
+Sends, read markers and older pages go through `model/threadMutation.ts`, which
+binds `mutate` to the conversation of its render; the other writes name their
+conversation in their variables. A failed send is kept for five minutes (the
+library's `gcTime`) and is not tied to a person.
+`model/outbox.ts` is the view over those mutations. A loaded row with a line's
+key settles the line, whichever transport brought it.
+
 ### What the substrate owns now, and what that bought
 
 Everything that used to live in this package's 715 deleted lines: the v1

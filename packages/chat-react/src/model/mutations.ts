@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   InfiniteData,
@@ -18,6 +18,13 @@ import type {
 import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
 import { rereadConversationOnRefusal } from "./rooms.js";
+import {
+  acceptAnswer,
+  boundFailedSends,
+  prepareSend,
+} from "./sendBook.js";
+import { useBoundToThread } from "./threadMutation.js";
+import type { ThreadMutationOptions } from "./threadMutation.js";
 import { nextReadMarker } from "./readMarker.js";
 import { THREAD_PAGE } from "./queries.js";
 import { mergeMessage, mergeOlderPage } from "./threadWindow.js";
@@ -40,7 +47,14 @@ function absorbMessage(
 ): void {
   const key = chatQueryKeys.thread(conversationId);
   const window = queryClient.getQueryData<ChatThreadWindow>(key);
-  if (!window) return;
+  if (!window) {
+    // A first read under way may have begun before this message existed, and
+    // it would be joined rather than repeated: end it and ask again.
+    void queryClient
+      .cancelQueries({ queryKey: key })
+      .then(() => queryClient.invalidateQueries({ queryKey: key }));
+    return;
+  }
   const merged = mergeMessage(window, message);
   if (merged.gap) {
     void queryClient.invalidateQueries({ queryKey: key });
@@ -72,6 +86,20 @@ export interface SendMessageVariables {
    */
   readonly mentionIds?: readonly string[];
   /**
+   * THE MESSAGE'S IDEMPOTENCY KEY, sent as `client_msg_id` (at most 64
+   * characters; the server keeps one message per sender and key in a
+   * conversation and answers a repeat with the first one). Absent, one is
+   * made, and it is in the mutation's `variables` from then on.
+   *
+   * Pass it to send the SAME message again: from `variables` of a failed send,
+   * or the one `ChatSocketWrites.send` returned when the message first went
+   * over the socket. A key never carries two messages: content that differs
+   * from what the key was sent with takes a new one, and when only the server
+   * knows (its answer is another message) the send fails with the text kept,
+   * and sending it again takes a new key.
+   */
+  readonly clientMsgId?: string;
+  /**
    * What the attachments looked like when they were sent — the upload's own
    * render snapshot. NEVER sent: it exists so a pending or failed line can be
    * drawn with its pictures while the persisted row has not arrived.
@@ -91,45 +119,67 @@ export interface SendMessageVariables {
  * the row that comes back carries the geometry the bubble paints with. That is
  * why the optimistic fold below is the whole optimism this hook needs — the
  * persisted row is authoritative about the attachments as well as the `seq`.
+ *
+ * Every send carries a `client_msg_id` ({@link SendMessageVariables.clientMsgId}),
+ * so a lost answer followed by a retry is one message. A failed send stays in
+ * the mutation cache until it is sent again, discarded or confirmed: it holds
+ * the only copy of the text (`useChatOutbox`), for as long as that cache keeps
+ * a finished mutation (`gcTime`, five minutes unless the host sets it).
+ *
+ * `mutate` sends to the conversation of the render it was taken from, also
+ * when the hook is given another one, or is gone, before it is called or ends.
  */
 export function useSendMessage(
   conversationId: string
 ): UseMutationResult<ChatMessage, StapelApiError, SendMessageVariables> {
   const api = useChatApi();
   const queryClient = useQueryClient();
-  const options: UseMutationOptions<
-    ChatMessage,
-    StapelApiError,
-    SendMessageVariables
-  > = {
-    mutationKey: chatQueryKeys.send(conversationId),
-    mutationFn: (vars) =>
-      api.sendMessage(conversationId, {
-        body: vars.body,
-        ...(vars.replyTo !== undefined ? { reply_to: vars.replyTo } : {}),
-        // Sent only when there are any. An empty array is a DIFFERENT request
-        // from no field at all on a deployment with `ATTACHMENTS: False` —
-        // the gate reads "a non-empty attachments list", and spending a key on
-        // an empty one would be this pair asking a question it has no answer
-        // to use.
-        ...(vars.attachments !== undefined && vars.attachments.length > 0
-          ? { attachments: [...vars.attachments] }
-          : {}),
-        ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
-          ? { mention_ids: [...vars.mentionIds] }
-          : {}),
-      }),
-    onError: (error) => rereadConversationOnRefusal(queryClient, conversationId, error),
-    onSuccess: (message) => {
-      absorbMessage(queryClient, conversationId, message);
-      // The list orders by `updated_at` and carries the unread badge; both
-      // just moved.
-      void queryClient.invalidateQueries({
-        queryKey: chatQueryKeys.conversations(),
-      });
-    },
-  };
-  return useMutation(options);
+  const options = useMemo((): ThreadMutationOptions<ChatMessage, SendMessageVariables> => {
+    return {
+      mutationKey: chatQueryKeys.send(conversationId),
+      mutationFn: async (vars) => {
+        const message = await api.sendMessage(conversationId, {
+          body: vars.body,
+          ...(vars.clientMsgId !== undefined ? { client_msg_id: vars.clientMsgId } : {}),
+          ...(vars.replyTo !== undefined ? { reply_to: vars.replyTo } : {}),
+          // Sent only when there are any. An empty array is a DIFFERENT request
+          // from no field at all on a deployment with `ATTACHMENTS: False` —
+          // the gate reads "a non-empty attachments list", and spending a key on
+          // an empty one would be this pair asking a question it has no answer
+          // to use.
+          ...(vars.attachments !== undefined && vars.attachments.length > 0
+            ? { attachments: [...vars.attachments] }
+            : {}),
+          ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
+            ? { mention_ids: [...vars.mentionIds] }
+            : {}),
+        });
+        return acceptAnswer(queryClient, conversationId, vars, message);
+      },
+      onError: (error) => {
+        boundFailedSends(queryClient);
+        rereadConversationOnRefusal(queryClient, conversationId, error);
+      },
+      onSuccess: (message, vars) => {
+        absorbMessage(queryClient, conversationId, message);
+        // Delivered: nothing is left to keep.
+        const cache = queryClient.getMutationCache();
+        for (const mutation of cache.findAll({ mutationKey: chatQueryKeys.send(conversationId) })) {
+          if (mutation.state.variables === vars) cache.remove(mutation);
+        }
+        // The list orders by `updated_at` and carries the unread badge; both
+        // just moved.
+        void queryClient.invalidateQueries({
+          queryKey: chatQueryKeys.conversations(),
+        });
+      },
+    };
+  }, [queryClient, api, conversationId]);
+  const prepare = useCallback(
+    (vars: SendMessageVariables) => prepareSend(queryClient, conversationId, vars),
+    [queryClient, conversationId]
+  );
+  return useBoundToThread(options, useMutation(options), prepare);
 }
 
 /**
@@ -145,25 +195,28 @@ export function useMarkRead(
 ): UseMutationResult<number | null, StapelApiError, number> {
   const api = useChatApi();
   const queryClient = useQueryClient();
-  const markerKey = chatQueryKeys.readMarker(conversationId);
-  const options: UseMutationOptions<number | null, StapelApiError, number> = {
-    mutationFn: async (candidate) => {
-      const known = queryClient.getQueryData<number>(markerKey);
-      const seq = nextReadMarker(known, candidate);
-      if (seq === null) return null;
-      await api.markRead(conversationId, seq);
-      return seq;
-    },
-    onSuccess: (seq) => {
-      if (seq === null) return;
-      queryClient.setQueryData(markerKey, seq);
-      // The badge is server-computed; re-read it rather than guessing.
-      void queryClient.invalidateQueries({
-        queryKey: chatQueryKeys.conversations(),
-      });
-    },
-  };
-  return useMutation(options);
+  const options = useMemo((): ThreadMutationOptions<number | null, number> => {
+    const markerKey = chatQueryKeys.readMarker(conversationId);
+    return {
+      mutationKey: ["chat", "mark-read", conversationId],
+      mutationFn: async (candidate) => {
+        const known = queryClient.getQueryData<number>(markerKey);
+        const seq = nextReadMarker(known, candidate);
+        if (seq === null) return null;
+        await api.markRead(conversationId, seq);
+        return seq;
+      },
+      onSuccess: (seq) => {
+        if (seq === null) return;
+        queryClient.setQueryData(markerKey, seq);
+        // The badge is server-computed; re-read it rather than guessing.
+        void queryClient.invalidateQueries({
+          queryKey: chatQueryKeys.conversations(),
+        });
+      },
+    };
+  }, [api, queryClient, conversationId]);
+  return useBoundToThread(options, useMutation(options));
 }
 
 /** Variables for {@link useStartDirectChat}. */
@@ -245,28 +298,31 @@ export function useLoadOlderMessages(
 ): UseMutationResult<ChatThreadWindow | null, StapelApiError, void> {
   const api = useChatApi();
   const queryClient = useQueryClient();
-  const key = chatQueryKeys.thread(conversationId);
-  const options: UseMutationOptions<
-    ChatThreadWindow | null,
-    StapelApiError,
-    void
-  > = {
-    mutationFn: async () => {
-      const window = queryClient.getQueryData<ChatThreadWindow>(key);
-      if (!window || !window.hasOlder || window.olderAnchor === null) return null;
-      const page = await api.messages(conversationId, {
-        direction: "next",
-        anchor: window.olderAnchor,
-        limit,
-      });
-      return mergeOlderPage(window, page);
-    },
-    onSuccess: (window) => {
-      if (window === null) return;
-      queryClient.setQueryData(key, window);
-    },
-  };
-  return useMutation(options);
+  const options = useMemo((): ThreadMutationOptions<ChatThreadWindow | null, void> => {
+    const key = chatQueryKeys.thread(conversationId);
+    return {
+      mutationKey: ["chat", "older", conversationId, limit],
+      mutationFn: async () => {
+        const window = queryClient.getQueryData<ChatThreadWindow>(key);
+        if (!window || !window.hasOlder || window.olderAnchor === null) return null;
+        const page = await api.messages(conversationId, {
+          direction: "next",
+          anchor: window.olderAnchor,
+          limit,
+        });
+        // Onto the window as it is by the time the page arrives; a window that
+        // was read anew in between has another edge, and the page is not its.
+        const present = queryClient.getQueryData<ChatThreadWindow>(key);
+        if (present === undefined || present.olderAnchor !== window.olderAnchor) return null;
+        return mergeOlderPage(present, page);
+      },
+      onSuccess: (window) => {
+        if (window === null) return;
+        queryClient.setQueryData(key, window);
+      },
+    };
+  }, [api, queryClient, conversationId, limit]);
+  return useBoundToThread(options, useMutation(options));
 }
 
 /** Is this cache entry the LEFT list rather than the inbox? */

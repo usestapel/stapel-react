@@ -22,6 +22,8 @@ import type { ChatMessage, Conversation } from "../api/types.js";
 import { ConversationThread } from "../headless/ConversationThread.js";
 import { MessageComposer } from "../headless/MessageComposer.js";
 import { useMessageJump } from "../headless/useMessageJump.js";
+import { useChatOutbox } from "../model/outbox.js";
+import { useSeed } from "../model/sendBook.js";
 import { useChatNotifications } from "../model/notifications.js";
 import { useConversation } from "../model/queries.js";
 import { conversationWriteNoticeKey } from "../model/rooms.js";
@@ -372,9 +374,24 @@ function Composer(props: {
   );
 }
 
-export function ConversationThreadPanel(
-  props: ConversationThreadPanelProps
-): ReactElement {
+/**
+ * One conversation on screen. Another `conversationId` is another screen: a
+ * draft, an open dialog and a recording belong to the thread they were started
+ * in and end with it, whether or not the host gives a `key`.
+ */
+export function ConversationThreadPanel(props: ConversationThreadPanelProps): ReactElement {
+  const { initialText: _given, ...rest } = props;
+  const seed = useSeed(props.conversationId, props.initialText);
+  return (
+    <ThreadScreen
+      key={props.conversationId}
+      {...rest}
+      {...(seed !== undefined ? { initialText: seed } : {})}
+    />
+  );
+}
+
+function ThreadScreen(props: ConversationThreadPanelProps): ReactElement {
   const t = useT();
   const { locale } = useI18n();
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
@@ -384,6 +401,7 @@ export function ConversationThreadPanel(
   // A closed room, or one this reader may read but not post in, gets a
   // sentence where the composer would be (stapel-chat 0.15.0).
   const writeNotice = conversationWriteNoticeKey(conversation);
+  const outbox = useChatOutbox(props.conversationId);
   const viewerId = props.viewerId ?? null;
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
@@ -540,6 +558,7 @@ export function ConversationThreadPanel(
                   directory={directory}
                   renderSystemMessage={props.renderSystemMessage}
                   jump={jump}
+                  outbox={outbox}
                   {...(writeNotice === null
                     ? {
                         onReply: (message: ChatMessage) => {

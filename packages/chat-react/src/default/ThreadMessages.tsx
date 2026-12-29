@@ -4,8 +4,8 @@
  * Day chips (with a floating copy while scrolling), runs of one sender with
  * 2 between lines and 6 between runs, bubbles whose corners and tail say where
  * a line sits in its run, the time and the ticks inline at the end of the last
- * text line, and the lines still in flight or failed drawn as outgoing bubbles
- * from the send mutation's own state.
+ * text line, and the unconfirmed messages (`useChatOutbox`) drawn as outgoing
+ * bubbles after them.
  *
  * Actions: right-click opens a menu at the pointer, a long press opens the
  * same actions as a sheet, a double click / double tap and a swipe toward the
@@ -21,7 +21,6 @@ import type {
 } from "react";
 import { Dropdown, Flex, Spin } from "antd";
 import type { MenuProps } from "antd";
-import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { STAPEL_UI_KEYS, useErrorDisplay, useT } from "@stapel/core";
 import { spacing } from "@stapel/tokens-antd";
 import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
@@ -30,10 +29,8 @@ import type { MessageJump } from "../headless/useMessageJump.js";
 import { readAttachments, attachmentMedium } from "../model/attachments.js";
 import { chatMessageNoticeKey } from "../model/messageState.js";
 import { useDeleteMessage } from "../model/moderation.js";
-import { useSendMessage } from "../model/mutations.js";
 import { chatQuote } from "../model/quotes.js";
-import type { SendMessageVariables } from "../model/mutations.js";
-import { chatQueryKeys } from "../model/queryKeys.js";
+import type { ChatOutboxMessage } from "../model/outbox.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import { systemLineText } from "../model/systemLines.js";
 import {
@@ -338,6 +335,7 @@ export function MessageBubble(props: BubbleProps): ReactElement {
       {drawn.length > 0 && notice === null ? (
         <MessageAttachments
           message={{ attachments: [...drawn] }}
+          unsent={attachments.length === 0}
           {...(media
             ? { maxWidth: CHAT_GEOMETRY.pictureMaxWidth, inBubble: true, captioned: hasText }
             : {})}
@@ -428,41 +426,13 @@ function BubbleQuote(props: {
   );
 }
 
-/** A pending or failed send, read from the mutation cache. */
-interface OutboxLine {
-  readonly id: number;
-  readonly status: "pending" | "error";
-  readonly variables: SendMessageVariables;
-  readonly submittedAt: number;
-  readonly error: unknown;
-}
-
-function useOutbox(conversationId: string): OutboxLine[] {
-  return useMutationState<OutboxLine | null>({
-    filters: { mutationKey: chatQueryKeys.send(conversationId) },
-    select: (mutation) => {
-      const state = mutation.state;
-      if (state.status !== "pending" && state.status !== "error") return null;
-      const variables = state.variables as SendMessageVariables | undefined;
-      if (variables === undefined) return null;
-      return {
-        id: mutation.mutationId,
-        status: state.status,
-        variables,
-        submittedAt: state.submittedAt,
-        error: state.error,
-      };
-    },
-  }).filter((line): line is OutboxLine => line !== null);
-}
-
 function outboxMessage(
-  line: OutboxLine,
+  line: ChatOutboxMessage,
   conversationId: string,
   viewerId: string | null
 ): ChatMessage {
   return {
-    id: `outbox-${String(line.id)}`,
+    id: `outbox-${line.id}`,
     conversation_id: conversationId,
     seq: Number.MAX_SAFE_INTEGER,
     rev_seq: 0,
@@ -473,6 +443,46 @@ function outboxMessage(
     reply_to: line.variables.replyTo ?? null,
     attachments: [],
   };
+}
+
+/** Under a failed line: send again, and discard. */
+function FailedLine(props: { readonly line: ChatOutboxMessage }): ReactElement {
+  const t = useT();
+  const { line } = props;
+  return (
+    <span className={chatClass.failed} data-testid="chat-outbox-failed">
+      <span
+        role="img"
+        aria-label={t(CHAT_I18N_KEYS.messageFailed)}
+        style={{ display: "inline-flex", flex: "none", width: CHAT_GEOMETRY.errorIcon, height: CHAT_GEOMETRY.errorIcon }}
+      >
+        <ErrorIcon />
+      </span>
+      <button
+        type="button"
+        className={`${chatClass.menuItem} ${chatClass.focusable}`}
+        style={{ width: "auto", minHeight: 0, padding: "2px 6px", color: "var(--stapel-error)" }}
+        onClick={line.retry}
+        data-testid="chat-outbox-retry"
+        data-analytics="none"
+        data-analytics-reason="business action — host app wraps with its own tracked()"
+      >
+        <RetryIcon />
+        {t(CHAT_I18N_KEYS.messageRetry)}
+      </button>
+      <button
+        type="button"
+        className={`${chatClass.menuItem} ${chatClass.focusable}`}
+        style={{ width: "auto", minHeight: 0, padding: "2px 6px" }}
+        onClick={line.discard}
+        data-testid="chat-outbox-discard"
+        data-analytics="none"
+        data-analytics-reason="business action — host app wraps with its own tracked()"
+      >
+        {t(CHAT_I18N_KEYS.messageDiscard)}
+      </button>
+    </span>
+  );
 }
 
 interface RowGestures {
@@ -681,6 +691,8 @@ export interface ThreadMessagesProps extends MessageActionHandlers {
   readonly renderSystemMessage: ((message: ChatMessage) => ReactNode) | undefined;
   /** The jump to a message (from a quote or a link), owned by the panel. */
   readonly jump: MessageJump;
+  /** The unconfirmed messages (`useChatOutbox`), drawn after the thread's own. */
+  readonly outbox: readonly ChatOutboxMessage[];
 }
 
 /** The thread's lines as a messenger draws them. */
@@ -688,9 +700,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
   const t = useT();
   const { conversationId, viewerId, locale, directory } = props;
   const list = useRef<HTMLDivElement | null>(null);
-  const outbox = useOutbox(conversationId);
-  const queryClient = useQueryClient();
-  const resend = useSendMessage(conversationId);
+  const { outbox } = props;
   const deletion = useDeleteMessage();
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
@@ -712,12 +722,6 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
   const { jump } = props;
   const flash = useJumpArrival(list, jump, props.messages);
   const jumpTo = jump.jump;
-
-  const removeMutation = (id: number): void => {
-    const cache = queryClient.getMutationCache();
-    const found = cache.getAll().find((mutation) => mutation.mutationId === id);
-    if (found !== undefined) cache.remove(found);
-  };
 
   const actionsFor = (message: ChatMessage, own: boolean): MessageAction[] => {
     const actions: MessageAction[] = [];
@@ -848,7 +852,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
 
   outbox.forEach((line, index) => {
     const message = outboxMessage(line, conversationId, viewerId);
-    const status: BubbleStatus = line.status === "pending" ? "pending" : "failed";
+    const { status } = line;
     const quoted = message.reply_to != null ? byId.get(message.reply_to) : undefined;
     rendered.push(
       <Flex
@@ -876,45 +880,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
             line.variables.descriptors ?? ((line.variables.attachments ?? []) as readonly Partial<Attachment>[])
           }
         />
-        {status === "failed" ? (
-          <span className={chatClass.failed} data-testid="chat-outbox-failed">
-            <span
-              role="img"
-              aria-label={t(CHAT_I18N_KEYS.messageFailed)}
-              style={{ display: "inline-flex", width: CHAT_GEOMETRY.errorIcon, height: CHAT_GEOMETRY.errorIcon }}
-            >
-              <ErrorIcon />
-            </span>
-            <button
-              type="button"
-              className={`${chatClass.menuItem} ${chatClass.focusable}`}
-              style={{ width: "auto", minHeight: 0, padding: "2px 6px", color: "var(--stapel-error)" }}
-              onClick={() => {
-                removeMutation(line.id);
-                resend.mutate(line.variables);
-              }}
-              data-testid="chat-outbox-retry"
-              data-analytics="none"
-              data-analytics-reason="business action — host app wraps with its own tracked()"
-            >
-              <RetryIcon />
-              {t(CHAT_I18N_KEYS.messageRetry)}
-            </button>
-            <button
-              type="button"
-              className={`${chatClass.menuItem} ${chatClass.focusable}`}
-              style={{ width: "auto", minHeight: 0, padding: "2px 6px" }}
-              onClick={() => {
-                removeMutation(line.id);
-              }}
-              data-testid="chat-outbox-discard"
-              data-analytics="none"
-              data-analytics-reason="business action — host app wraps with its own tracked()"
-            >
-              {t(CHAT_I18N_KEYS.messageDiscard)}
-            </button>
-          </span>
-        ) : null}
+        {status === "failed" ? <FailedLine line={line} /> : null}
         {/* No composer to say why (read-only thread): say it on the line. */}
         {status === "failed" && props.onReply === undefined ? (
           <ErrorAlert error={errorDisplay(line.error)} testId="chat-outbox-error" />

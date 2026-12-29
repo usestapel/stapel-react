@@ -531,7 +531,7 @@ export function useChatFreshness(
     [journal, queryClient, conversationId]
   );
 
-  const { status, send, reconnect } = useStream(streamKey, {
+  const { status, send: sendNow, reconnect } = useStream(streamKey, {
     optional: true,
     enabled: socketOn,
     ...(socketUrl !== null ? { url: socketUrl } : {}),
@@ -539,6 +539,22 @@ export function useChatFreshness(
     onFrame,
     onState,
   });
+
+  // `useStream`'s `send` writes to whatever is subscribed. This one belongs to
+  // the stream of its render, and writes nothing after it.
+  const subscribed = useRef<string | null>(null);
+  useEffect(() => {
+    subscribed.current = streamKey;
+    return () => {
+      subscribed.current = null;
+    };
+  }, [streamKey]);
+  const send = useCallback<typeof sendNow>(
+    (type, payload) =>
+      subscribed.current === streamKey &&
+      sendNow(type, payload),
+    [streamKey, sendNow]
+  );
 
   // Client-wide facts — `never_connected`, `reconnecting_long`, and a session
   // refresh in flight. Consulted only to sharpen a stream already known to be

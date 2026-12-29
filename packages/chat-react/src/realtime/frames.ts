@@ -120,6 +120,8 @@ export const CHAT_WS_ERRORS = {
   tooLong: "too_long",
   attachmentsDisabled: "attachments_disabled",
   invalidAttachment: "invalid_attachment",
+  /** A file of the message is not the sender's; the frame's `message` names which. */
+  attachmentNotOwned: "attachment_not_owned",
   unknownAttachmentType: "unknown_attachment_type",
   invalidReply: "invalid_reply",
   notFound: "not_found",

@@ -35,6 +35,8 @@ const SOCKET_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
   ["send_refused", "error.403.chat_send_refused"],
   ["workspace_boundary", "error.403.chat_workspace_boundary"],
   ["kind_disabled", "error.403.chat_kind_disabled"],
+  // Its REST twin's sentence spends `{index}`, which the frame does not carry.
+  ["attachment_not_owned", "chat.message.file_refused"],
   // "Messaging is temporarily unavailable": send, edit and delete alike.
   ["unavailable", "error.503.chat_workspaces_unavailable"],
 ]);

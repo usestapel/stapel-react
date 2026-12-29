@@ -102,6 +102,10 @@ export function useMessageJump(
     state.target === null ? "idle" : present ? "found" : state.stop !== null ? "missing" : "seeking";
 
   const olderMutate = older.mutate;
+  // A page being loaded for another conversation is not this jump's.
+  useEffect(() => {
+    inFlight.current = false;
+  }, [conversationId]);
   useEffect(() => {
     if (state.target === null || present || state.stop !== null || inFlight.current) return;
     if (window === undefined) {

@@ -39,6 +39,25 @@ export interface StartDirectChatBag {
   start(): void;
 }
 
+export interface StartDirectChatProps {
+  /** The other person. `null`/`undefined` blocks the control with a reason. */
+  sellerId: string | null | undefined;
+  /** The viewer, when known — writing to yourself is blocked with a reason. */
+  viewerId?: string | null;
+  /**
+   * What the thread is about, by REGISTERED type — `listing` in a classified
+   * marketplace (`STAPEL_CHAT["SUBJECT_TYPES"]`). Both halves or neither: an
+   * unpaired half is refused upstream, so a lone `subjectType` is dropped
+   * here rather than sent.
+   */
+  subjectType?: string | null;
+  /** The opaque key within that type — a listing id. Never parsed by chat. */
+  subjectKey?: string | number | null;
+  /** Navigate to the thread. Called once, with the opened conversation. */
+  onOpened?: (conversation: Conversation) => void;
+  children: (bag: StartDirectChatBag) => ReactNode;
+}
+
 /**
  * "Message the seller" — the buyer's entry into chat, headless.
  *
@@ -62,24 +81,13 @@ export interface StartDirectChatBag {
  * that LOOKS like the place for a listing id, `scope_key`, is ignored by the
  * server; see `api/extensions.ts`.)
  */
-export function StartDirectChat(props: {
-  /** The other person. `null`/`undefined` blocks the control with a reason. */
-  sellerId: string | null | undefined;
-  /** The viewer, when known — writing to yourself is blocked with a reason. */
-  viewerId?: string | null;
-  /**
-   * What the thread is about, by REGISTERED type — `listing` in a classified
-   * marketplace (`STAPEL_CHAT["SUBJECT_TYPES"]`). Both halves or neither: an
-   * unpaired half is refused upstream, so a lone `subjectType` is dropped
-   * here rather than sent.
-   */
-  subjectType?: string | null;
-  /** The opaque key within that type — a listing id. Never parsed by chat. */
-  subjectKey?: string | number | null;
-  /** Navigate to the thread. Called once, with the opened conversation. */
-  onOpened?: (conversation: Conversation) => void;
-  children: (bag: StartDirectChatBag) => ReactNode;
-}): ReactNode {
+export function StartDirectChat(props: StartDirectChatProps): ReactNode {
+  // A press is about the person and the subject on screen when it was made.
+  const about = [props.sellerId ?? "", props.subjectType ?? "", String(props.subjectKey ?? "")];
+  return <StartFor key={about.join("\n")} {...props} />;
+}
+
+function StartFor(props: StartDirectChatProps): ReactNode {
   const start = useStartDirectChat();
   const { sellerId, viewerId, onOpened } = props;
   const subjectType = props.subjectType ?? "";

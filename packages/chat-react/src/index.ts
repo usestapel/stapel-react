@@ -250,6 +250,9 @@ export type {
   SendMessageVariables,
   StartDirectChatVariables,
 } from "./model/mutations.js";
+// The unconfirmed messages of a thread: draw them, retry, discard.
+export { useChatOutbox } from "./model/outbox.js";
+export type { ChatOutboxMessage } from "./model/outbox.js";
 export { CHAT_DEFAULT_MAX_BODY_LENGTH } from "./model/limits.js";
 export { nextReadMarker } from "./model/readMarker.js";
 // Presence — read it, never derive it. `participantPresence` is the ONLY
@@ -440,6 +443,7 @@ export {
   attachmentClock,
   attachmentExtension,
   attachmentMedium,
+  attachmentNoticeKey,
   attachmentSource,
   attachmentToImage,
   attachmentUrl,

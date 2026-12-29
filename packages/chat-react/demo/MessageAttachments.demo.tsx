@@ -188,6 +188,37 @@ export default defineDemo({
         />
       ),
     },
+    "no-link": {
+      description:
+        "Files the server gave no address for. Each says so in words once; the code it answered with is in data-reason and never on the screen.",
+      viewport: "phone",
+      step: "no-link",
+      render: () => (
+        <Bubble
+          message={bubble(
+            descriptor({ variants: [], meta_reason: "not_authorized", meta_status: "partial" }),
+            descriptor({
+              key: `video/${HASH}n`,
+              type: "video",
+              preview_b64: null,
+              preview_kind: null,
+              variants: [],
+              meta_status: "missing",
+              meta_reason: "cdn_unavailable",
+            }),
+            descriptor({
+              key: `file/${HASH}n`,
+              type: "file",
+              name: "contract.pdf",
+              ext: ".pdf",
+              variants: [],
+              meta_status: "missing",
+              meta_reason: "unknown_ref",
+            })
+          )}
+        />
+      ),
+    },
     "still-generating": {
       description:
         "THE STATE THE NO-LAYOUT-JUMP CLAIM IS ABOUT. The preview has not been produced yet and meta_status says why — but preview_kind follows from the type, so the box is already the right shape and nothing moves when the bytes land.",

@@ -21,7 +21,7 @@ import { ChatSkinTheme } from "../src/default/theme.js";
 import { ChatMapProvider, LocationTile, StaticMap } from "../src/default/LocationTile.js";
 import type { Attachment, ChatMessage } from "../src/api/types.js";
 import { useAttachmentDraft } from "../src/index.js";
-import type { AttachmentUpload } from "../src/index.js";
+import type { AttachmentUpload, SendMessageVariables } from "../src/index.js";
 import { spacing } from "@stapel/tokens";
 import {
   ChatDemoHarness,
@@ -32,6 +32,7 @@ import {
   messagePage,
   seedAll,
   seedConversation,
+  seedFailedSend,
   seedThread,
 } from "./_harness.js";
 import type { DemoHandlers, DemoSeed } from "./_harness.js";
@@ -211,6 +212,23 @@ function threadDemo(messages: readonly ChatMessage[]): { seed: DemoSeed; handler
 
 const MIXED_DEMO = threadDemo(MIXED);
 const EMPTY_DEMO = threadDemo([]);
+const ONE_LINE_DEMO = threadDemo(MIXED.slice(0, 1));
+
+/** A message answered with an error, after one the thread has. */
+function refusedDemo(
+  variables: SendMessageVariables,
+  error: Parameters<typeof seedFailedSend>[2]
+): { seed: DemoSeed; handlers: DemoHandlers } {
+  return {
+    ...ONE_LINE_DEMO,
+    seed: seedAll(ONE_LINE_DEMO.seed, seedFailedSend(DEMO_THREAD_ID, variables, error)),
+  };
+}
+
+const SEND_REFUSED_DEMO = refusedDemo(
+  { body: "Is the armchair still available?", clientMsgId: "demo-1" },
+  { status: 503, code: "error.503.chat_access_unavailable" }
+);
 
 function permissions(): ReturnType<typeof createPermissions> {
   return createPermissions({
@@ -279,6 +297,13 @@ export default defineDemo({
       viewport: "phone",
       step: "empty",
       render: () => <Thread demo={EMPTY_DEMO} />,
+    },
+    "send-refused": {
+      description:
+        "A message was not accepted: its text stays as a failed line with Retry and Discard.",
+      viewport: "phone",
+      step: "send-refused",
+      render: () => <Thread demo={SEND_REFUSED_DEMO} />,
     },
     typing: {
       description: "Text in the pill: the mic gives way to the send disc inside it.",

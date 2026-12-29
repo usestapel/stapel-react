@@ -488,7 +488,7 @@ describe("each medium gets its own arm", () => {
     expect(screen.getByTestId("chat-attachment-no-link")).toBeTruthy();
   });
 
-  it("a degraded snapshot still renders, and names its reason", () => {
+  it("a degraded snapshot still renders, and says so without the code", () => {
     render(
       <Localized>
         <MessageAttachments
@@ -503,10 +503,10 @@ describe("each medium gets its own arm", () => {
         />
       </Localized>
     );
-    expect(screen.getByTestId("chat-attachment-meta")).toBeTruthy();
-    expect(screen.getByTestId("chat-attachment-reason").textContent).toBe(
-      "ffprobe_missing"
-    );
+    const note = screen.getByTestId("chat-attachment-meta");
+    expect(note.textContent).toBe("Some details of this file could not be read");
+    expect(note.getAttribute("data-reason")).toBe("ffprobe_missing");
+    expect(document.body.textContent).not.toContain("ffprobe_missing");
   });
 
   it("renders nothing at all for a message with none", () => {
@@ -588,6 +588,7 @@ describe("the pending list and what reaches the wire", () => {
     expect(sent[0]).toEqual({
       body: "look",
       attachments: [{ key: "product/image-hash", type: "image" }],
+      client_msg_id: expect.any(String) as string,
     });
   });
 
@@ -634,6 +635,7 @@ describe("the pending list and what reaches the wire", () => {
     expect(sent[0]).toEqual({
       body: "",
       attachments: [{ key: "product/h", type: "image" }],
+      client_msg_id: expect.any(String) as string,
     });
   });
 

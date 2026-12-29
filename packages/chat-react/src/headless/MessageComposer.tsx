@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   actionAvailable,
@@ -8,7 +8,17 @@ import {
   useMandate,
 } from "@stapel/core";
 import type { ActionAvailability } from "@stapel/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSendMessage } from "../model/mutations.js";
+import type { SendMessageVariables } from "../model/mutations.js";
+import { useConfirmed, useOutboxLines } from "../model/outbox.js";
+import {
+  dropFailedSend,
+  prepareSend,
+  rowIsMessage,
+  sameSendContent,
+  useSeed,
+} from "../model/sendBook.js";
 import { CHAT_DEFAULT_MAX_BODY_LENGTH } from "../model/limits.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { useAttachmentDraft } from "./useAttachmentDraft.js";
@@ -71,7 +81,12 @@ export interface MessageComposerBag {
    */
   readonly signInHint: string | null;
   readonly isSending: boolean;
-  /** The thrown value from the last failed send, for the error dialect. */
+  /**
+   * Why the message is not sent, for the error dialect; `null` once it is
+   * delivered, discarded or on its way again, by whatever control. With
+   * `clearOnSubmit` it is about the message this composer sent last,
+   * otherwise the error of the text in the box.
+   */
   readonly error: unknown;
   /**
    * The pending attachments, or `null` when this composer has no upload seam.
@@ -105,20 +120,7 @@ export interface MessageComposerBag {
   readonly length: number;
 }
 
-/**
- * Headless composer over `POST /chat/api/v1/conversations/{id}/messages`.
- * REST, always — the socket's `send` frame refuses with codes that carry no
- * i18n key (`realtime/frames.ts`).
- *
- * ── Two gates, one verdict ────────────────────────────────────────────────
- *
- * `availability` says whether the message can go. `visibleAvailability` says
- * whether a person has done anything that entitles them to be told why it
- * cannot. They carry the SAME block — the visible one simply waits for an
- * interaction — so a skin can never print a reason the send control is not
- * actually obeying.
- */
-export function MessageComposer(props: {
+export interface MessageComposerProps {
   conversationId: string;
   maxLength?: number;
   /**
@@ -176,7 +178,51 @@ export function MessageComposer(props: {
   /** Called once a message is submitted (before the server answers). */
   onSubmit?: () => void;
   children: (bag: MessageComposerBag) => ReactNode;
-}): ReactNode {
+}
+
+/**
+ * Headless composer over `POST /chat/api/v1/conversations/{id}/messages`.
+ * REST, always — the socket's `send` frame refuses with codes that carry no
+ * i18n key (`realtime/frames.ts`).
+ *
+ * ── Two gates, one verdict ────────────────────────────────────────────────
+ *
+ * `availability` says whether the message can go. `visibleAvailability` says
+ * whether a person has done anything that entitles them to be told why it
+ * cannot. They carry the SAME block — the visible one simply waits for an
+ * interaction — so a skin can never print a reason the send control is not
+ * actually obeying.
+ *
+ * ── One conversation, one box ─────────────────────────────────────────────
+ *
+ * What is written belongs to the conversation it was written in. Given another
+ * `conversationId`, the composer and its children start anew, with or without a `key`: nothing written for one conversation is ever
+ * in the box of another.
+ */
+export function MessageComposer(props: MessageComposerProps): ReactNode {
+  const { initialValue: _given, ...rest } = props;
+  const seed = useSeed(props.conversationId, props.initialValue);
+  return (
+    <ConversationBox
+      key={props.conversationId}
+      {...rest}
+      {...(seed !== undefined ? { initialValue: seed } : {})}
+    />
+  );
+}
+
+/** What the box last sent, while it holds the only copy (`clearOnSubmit` off). */
+interface BoxSend {
+  readonly vars: SendMessageVariables;
+  /** The chips it was sent with. */
+  readonly items: readonly string[];
+  /** The box has been touched since: its next send is another message. */
+  edited: boolean;
+}
+
+const sameItems = (a: readonly string[], b: readonly string[]): boolean => a.join(" ") === b.join(" ");
+
+function ConversationBox(props: MessageComposerProps): ReactNode {
   // ONCE. `useState`'s initial argument is read on the first render and never
   // again, which is the whole of the rule stated in `initialValue` above.
   const [value, setValue] = useState(props.initialValue ?? "");
@@ -252,12 +298,55 @@ export function MessageComposer(props: {
     attachments?.settled ?? actionAvailable()
   );
 
+  const box = useRef<BoxSend | null>(null);
   const edit = useCallback((next: string): void => {
+    if (box.current !== null) box.current.edited = true;
     setInteracted(true);
     setValue(next);
   }, []);
 
-  const { mutate, isPending, error } = send;
+  const { mutate, isPending } = send;
+  const queryClient = useQueryClient();
+  const { conversationId } = props;
+  const latest = props.clearOnSubmit === true ? send.variables : box.current?.vars;
+  const error: unknown =
+    useOutboxLines(conversationId).find(
+      (line) => line.status === "failed" && line.variables.clientMsgId === latest?.clientMsgId
+    )?.error ?? null;
+  const items = useMemo(() => draft.items.map((item) => item.id), [draft.items]);
+  const { remove: removeItem } = draft;
+  // The text when an answer comes, whichever render it was sent from.
+  const written = useRef(value);
+  useEffect(() => {
+    written.current = value;
+  });
+  /**
+   * The box's message is on the server, and every part of it leaves the box:
+   * the files it went with, and the text while it is the text that was sent.
+   * What was added or changed since stays, and is the next message. The quote
+   * is the host's (`replyTo`), closed in `onSubmit`.
+   */
+  const delivered = useCallback(
+    (clientMsgId: string | undefined): void => {
+      const sent = box.current;
+      if (sent === null || sent.vars.clientMsgId !== clientMsgId) return;
+      box.current = null;
+      sent.items.forEach(removeItem);
+      const isSent = (text: string): boolean => text.trim() === sent.vars.body;
+      setValue((text) => (isSent(text) ? "" : text));
+      if (isSent(written.current)) setInteracted(false);
+    },
+    [removeItem]
+  );
+  // The thread can show the message when its answer was lost.
+  const confirmed = useConfirmed(conversationId);
+  useEffect(() => {
+    const vars = box.current?.vars;
+    const row = vars?.clientMsgId === undefined ? undefined : confirmed.get(vars.clientMsgId);
+    if (vars !== undefined && row !== undefined && rowIsMessage(queryClient, conversationId, row, vars)) {
+      delivered(vars.clientMsgId);
+    }
+  }, [queryClient, conversationId, confirmed, delivered]);
   const onSent = props.onSent;
   const onSubmit = props.onSubmit;
   const doSend = useCallback((): void => {
@@ -271,11 +360,23 @@ export function MessageComposer(props: {
     const keys = attachments?.payload ?? [];
     const descriptors =
       attachments?.items.map(
-        (item) => item.descriptor ?? { key: item.key ?? item.id, type: item.type }
+        (item) => ({
+          name: item.name,
+          bytes: item.bytes,
+          ...(item.descriptor ?? {}),
+          key: item.key ?? item.id,
+          type: item.type,
+        })
       ) ?? [];
     const clearOnSubmit = props.clearOnSubmit === true;
     const replyTo = props.replyTo ?? null;
-    const reset = (): void => {
+    const next: SendMessageVariables = {
+      body: trimmed,
+      ...(keys.length > 0 ? { attachments: keys, descriptors } : {}),
+      ...(replyTo !== null ? { replyTo } : {}),
+    };
+    if (clearOnSubmit) {
+      mutate(next, { onSuccess: (message) => onSent?.(message.seq) });
       setValue("");
       // The keys are on a message now; keeping the chips would offer to send
       // the same three photos again.
@@ -283,26 +384,38 @@ export function MessageComposer(props: {
       // Back to pristine, not to "empty and therefore invalid": the message
       // went, nothing failed, and the next one has not been written yet.
       setInteracted(false);
-    };
-    mutate(
-      {
-        body: trimmed,
-        ...(keys.length > 0 ? { attachments: keys, descriptors } : {}),
-        ...(replyTo !== null ? { replyTo } : {}),
-      },
-      {
+    } else {
+      // The box keeps what failed, so pressing send again is the retry: the
+      // untouched content under the same key. An edited box is another
+      // message, and the failed one is replaced by it.
+      const last = box.current;
+      const again =
+        last !== null && !last.edited && sameItems(last.items, items) && sameSendContent(last.vars, next);
+      if (last?.vars.clientMsgId !== undefined && !again) {
+        dropFailedSend(queryClient, conversationId, last.vars.clientMsgId);
+      }
+      const key = again ? last.vars.clientMsgId : undefined;
+      const vars = prepareSend(queryClient, conversationId, {
+        ...next,
+        ...(key !== undefined ? { clientMsgId: key } : {}),
+      });
+      box.current = { vars, items, edited: false };
+      mutate(vars, {
         onSuccess: (message) => {
-          if (!clearOnSubmit) reset();
+          delivered(vars.clientMsgId);
           onSent?.(message.seq);
         },
-      }
-    );
-    if (clearOnSubmit) reset();
+      });
+    }
     onSubmit?.();
   }, [
     availability.available,
     isPending,
     mutate,
+    queryClient,
+    conversationId,
+    items,
+    delivered,
     trimmed,
     onSent,
     onSubmit,
@@ -312,6 +425,7 @@ export function MessageComposer(props: {
   ]);
 
   const reset = useCallback((): void => {
+    if (box.current !== null) box.current.edited = true;
     setValue("");
     attachments?.clear();
     setInteracted(false);

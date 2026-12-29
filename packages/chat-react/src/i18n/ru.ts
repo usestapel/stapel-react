@@ -152,6 +152,10 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.attachment.progress": "Позиция воспроизведения",
   "chat.attachment.meta_partial": "Часть сведений об этом файле прочитать не удалось",
   "chat.attachment.meta_missing": "Сведения об этом файле прочитать не удалось",
+  "chat.attachment.not_authorized": "Файл нельзя открыть: нет доступа",
+  "chat.attachment.unavailable": "Этот файл временно недоступен",
+  "chat.attachment.gone": "Этот файл не найден, возможно, его удалили",
+  "chat.attachment.processing": "Этот файл ещё обрабатывается",
 
   "chat.thread.today": "Сегодня",
   "chat.thread.yesterday": "Вчера",
@@ -169,6 +173,7 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.message.failed": "Не отправлено",
   "chat.message.retry": "Отправить ещё раз",
   "chat.message.discard": "Не отправлять",
+  "chat.message.file_refused": "Не удалось подтвердить, что этот файл ваш. Сообщение не отправлено.",
   "chat.message.quote_missing": "Более раннее сообщение",
   "chat.quote.photo": "Фото",
   "chat.quote.gif": "GIF",

@@ -155,10 +155,8 @@ export interface ConversationSplitPanelProps {
    * What the OPEN thread's composer already says — forwarded to
    * `<ConversationThreadPanel initialText>`, where the two rules are.
    *
-   * The thread pane is keyed by conversation here, so a seed arrives with the
-   * thread it was chosen for and does not follow the reader into the next
-   * one: switching rows remounts the composer and the box is empty again
-   * unless the host seeds that thread too.
+   * A seed arrives with the thread it was chosen for and does not follow the
+   * reader into the next one, unless the host seeds that thread too.
    */
   initialText?: string;
   /** Browser-notification offer — forwarded to `<ConversationThreadPanel/>`. */
@@ -401,9 +399,6 @@ function SplitBody(props: ConversationSplitPanelProps): ReactElement {
       >
         {openId !== null ? (
           <ConversationThreadPanel
-            // Keyed by conversation: a half-typed draft must not follow the
-            // reader from one counterparty's thread into another's.
-            key={openId}
             conversationId={openId}
             viewerId={threadViewerId}
             onLeft={(conversationId) => {

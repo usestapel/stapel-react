@@ -52,6 +52,8 @@ export interface ConversationThreadBag {
    * Chat's socket-WRITE seam (the substrate's one documented exception).
    * `available: false` when no socket is open — the REST twins
    * (`useSendMessage`, `useMarkRead`) are the default path and stay so.
+   * It belongs to the conversation it was handed out for: kept past it, it
+   * writes nothing and answers `sent: false`.
    */
   readonly socket: ChatSocketWrites;
 }

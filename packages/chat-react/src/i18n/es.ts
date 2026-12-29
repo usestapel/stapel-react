@@ -152,6 +152,10 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.attachment.progress": "Posición de reproducción",
   "chat.attachment.meta_partial": "No se han podido leer algunos datos de este archivo",
   "chat.attachment.meta_missing": "No se ha podido leer ningún dato de este archivo",
+  "chat.attachment.not_authorized": "No se puede abrir el archivo: sin acceso",
+  "chat.attachment.unavailable": "Este archivo no está disponible temporalmente",
+  "chat.attachment.gone": "No se ha encontrado este archivo, puede que se haya eliminado",
+  "chat.attachment.processing": "Este archivo todavía se está procesando",
 
   "chat.thread.today": "Hoy",
   "chat.thread.yesterday": "Ayer",
@@ -169,6 +173,7 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.message.failed": "No enviado",
   "chat.message.retry": "Enviar de nuevo",
   "chat.message.discard": "Descartar",
+  "chat.message.file_refused": "No se ha podido confirmar que este archivo sea tuyo. El mensaje no se ha enviado.",
   "chat.message.quote_missing": "Mensaje anterior",
   "chat.quote.photo": "Foto",
   "chat.quote.gif": "GIF",

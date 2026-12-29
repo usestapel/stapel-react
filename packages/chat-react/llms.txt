@@ -69,6 +69,7 @@ Paths are relative to `/chat/api/v1/`.
 - useDebouncedValue(value: T, delayMs: number) → T
 - useSettledInboxFilter(filter: ChatInboxFilter | undefined) → { readonly search: string; readonly unreadOnly: boolean; re…
 - useRejoinSupported() → boolean
+- useChatOutbox(conversationId: string) → readonly ChatOutboxMessage[]
 - useChatNotifications(options: UseChatNotificationsOptions — required { viewerId: string | null; enabled: boolean; copy: (signal: ChatSignal & { kind: "message" }) => ChatNotificat… }, 1 optional) → (signal: ChatSignal) => void
 - useMessageJump(conversationId: string, options?: UseMessageJumpOptions — 2 optional) → MessageJump
 - useAttachmentDraft(options: UseAttachmentDraftOptions — required { upload: AttachmentUpload }, 1 optional) → AttachmentDraftBag
@@ -112,7 +113,7 @@ const ix = useInteraction();
 ```
 
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)
-- chat.attachments → <MessageAttachments> [photo|clip|voice|document|still-generating]  demo/MessageAttachments.demo.tsx
+- chat.attachments → <MessageAttachments> [photo|clip|voice|document|no-link|still-generating]  demo/MessageAttachments.demo.tsx
 - chat.compose-attachments → <AttachmentChips> [empty|voice|uploading|failed]  demo/ComposeAttachments.demo.tsx
 - chat.conversation-list-panel → <ConversationListPanel> [default|more-to-load|empty|left|host-subject-line|row-identity]  demo/ConversationListPanelSkin.demo.tsx
 - chat.conversation-thread-panel → <ConversationThreadPanel> [default|earlier-history|no-messages-yet|dark|no-live-socket|seeded-question|subject-gone|thread-menu-open]  demo/ConversationThreadPanelSkin.demo.tsx
@@ -126,7 +127,7 @@ const ix = useInteraction();
 - chat.start-call-button → <StartCallButton> [default|busy|signed-out|no-thread|compact]  demo/StartCallButtonSkin.demo.tsx
 - chat.start-chat-button → <StartChatButton> [default|signed-out|own-listing|pooled-refusal|no-seller]  demo/StartChatButtonSkin.demo.tsx
 - chat.thread → <ConversationThread> [default]  demo/ConversationThread.demo.tsx
-- chat.thread-composition → <ConversationThreadPanel> [mixed|empty|typing|map-tile|attach-menu]  demo/ThreadComposition.demo.tsx
+- chat.thread-composition → <ConversationThreadPanel> [mixed|empty|send-refused|typing|map-tile|attach-menu]  demo/ThreadComposition.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 
 ## Snippets

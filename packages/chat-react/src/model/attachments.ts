@@ -41,6 +41,7 @@
 import { safeHref } from "@stapel/core/url";
 import type { StapelImage, VariantMeta } from "@stapel/image";
 import type { Attachment, ChatMessage } from "../api/types.js";
+import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { readLocation } from "./location.js";
 
 /**
@@ -277,12 +278,16 @@ export function resolveAttachmentHref(
  * the answer when neither exists: a link built out of the opaque key is the one
  * thing this seam refuses to invent.
  *
+ * A file the CDN does not know (`meta_reason: "unknown_ref"`) has no address:
+ * its `href` answers 404.
+ *
  * `base` is the chat runtime's `baseUrl`; see {@link resolveAttachmentHref}.
  */
 export function attachmentSource(
   attachment: Attachment,
   base?: string | null
 ): string | null {
+  if (attachment.meta_reason === "unknown_ref") return null;
   const href = attachment.href;
   if (typeof href === "string" && href !== "") {
     return resolveAttachmentHref(href, base);
@@ -301,6 +306,35 @@ export function attachmentUrl(
   base?: string | null
 ): string | null {
   return safeHref(attachmentSource(attachment, base));
+}
+
+/** The `meta_reason` values that mean something to a person. The rest say which
+ * server tool failed, and the vocabulary is open. */
+const REASON_KEYS: ReadonlyMap<string, string> = new Map([
+  ["not_authorized", CHAT_I18N_KEYS.attachmentNotAuthorized],
+  ["cdn_unavailable", CHAT_I18N_KEYS.attachmentUnavailable],
+  ["unknown_ref", CHAT_I18N_KEYS.attachmentGone],
+  ["not_generated", CHAT_I18N_KEYS.attachmentProcessing],
+]);
+
+/**
+ * What to tell a person about an attachment that did not arrive whole, as an
+ * i18n key, or `null` when there is nothing to say. `linked` is whether it has
+ * an address to open or draw ({@link attachmentSource}, or a non-empty
+ * `attachmentToImage(…).url` for a picture). `meta_reason` itself is a code
+ * for a log, never for the screen.
+ */
+export function attachmentNoticeKey(attachment: Attachment, linked: boolean): string | null {
+  const known = REASON_KEYS.get(attachment.meta_reason ?? "");
+  if (!linked) return known ?? CHAT_I18N_KEYS.attachmentNoLink;
+  switch (attachment.meta_status) {
+    case "partial":
+      return known ?? CHAT_I18N_KEYS.attachmentMetaPartial;
+    case "missing":
+      return known ?? CHAT_I18N_KEYS.attachmentMetaMissing;
+    default:
+      return null;
+  }
 }
 
 /** What a document's badge shows: the extension, uppercase, without its dot. */

@@ -69,7 +69,7 @@ export interface StartCallBag {
   call(): void;
 }
 
-export function StartCall(props: {
+export interface StartCallProps {
   /** The other person. `null`/`undefined` blocks with a reason. */
   peerId: string | null | undefined;
   /** The viewer, when known — calling yourself is blocked with a reason. */
@@ -110,7 +110,14 @@ export function StartCall(props: {
   /** Place the call — the host wires this to `useCalls().place(…)`. */
   onCall: (args: { peerId: string; conversationId: string }) => void;
   children: (bag: StartCallBag) => ReactNode;
-}): ReactNode {
+}
+
+export function StartCall(props: StartCallProps): ReactNode {
+  // A press is about the person on screen when it was made.
+  return <CallFor key={props.peerId ?? ""} {...props} />;
+}
+
+function CallFor(props: StartCallProps): ReactNode {
   const { peerId, viewerId, conversationId, busy, pending, onCall } = props;
   const ensureConversation = props.ensureConversation;
   // The press that has to make a thread first is in flight from the click

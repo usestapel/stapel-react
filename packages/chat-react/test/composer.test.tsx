@@ -162,7 +162,10 @@ describe("sending", () => {
     await waitFor(() => expect(bag().value).toBe(""));
     const post = server.calls.find((c) => c.method === "POST");
     expect(post?.url).toContain(`/conversations/${CONVERSATION_ID}/messages`);
-    expect(post?.body).toEqual({ body: "hello" });
+    expect(post?.body).toEqual({
+      body: "hello",
+      client_msg_id: expect.any(String) as string,
+    });
     // Cookie-mode CSRF convention: every mutation carries the header.
     expect(server.calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });

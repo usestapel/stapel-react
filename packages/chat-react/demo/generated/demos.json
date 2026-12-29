@@ -39,6 +39,12 @@
           "step": "file"
         },
         {
+          "id": "no-link",
+          "description": "Files the server gave no address for. Each says so in words once; the code it answered with is in data-reason and never on the screen.",
+          "viewport": "phone",
+          "step": "no-link"
+        },
+        {
           "id": "still-generating",
           "description": "THE STATE THE NO-LAYOUT-JUMP CLAIM IS ABOUT. The preview has not been produced yet and meta_status says why — but preview_kind follows from the type, so the box is already the right shape and nothing moves when the bytes land.",
           "viewport": "phone",
@@ -615,6 +621,12 @@
           "step": "empty"
         },
         {
+          "id": "send-refused",
+          "description": "A message was not accepted: its text stays as a failed line with Retry and Discard.",
+          "viewport": "phone",
+          "step": "send-refused"
+        },
+        {
           "id": "typing",
           "description": "Text in the pill: the mic gives way to the send disc inside it.",
           "viewport": "phone",
@@ -636,7 +648,7 @@
       ],
       "source": {
         "file": "demo/ThreadComposition.demo.tsx",
-        "line": 261
+        "line": 279
       }
     }
   ]

@@ -106,6 +106,33 @@ The thread replays, then stays live; the read marker advances to the tip while
 it is mounted and never moves backwards. Sending is REST — the persisted row
 comes back with its `seq` and is folded into the window.
 
+Every send carries a `client_msg_id`, made when the message is and repeated by
+every retry, so a lost answer never becomes a second message. A send the server
+refused keeps its text and files as a failed line in a thread that has messages;
+in one without, the reason is over the composer (a refused location is not shown
+there). `useChatOutbox` is that list for
+a host with its own skin:
+
+```tsx
+const outbox = useChatOutbox(conversationId);
+// line.status        "pending" | "failed"
+// line.variables     the text, the attachments, the key
+// line.retry()       the same message under the same key
+// line.discard()
+```
+
+The list is in memory: a page reload forgets a message that was not delivered,
+and a failed one is kept for five minutes. It is not tied to a person: on
+sign-out unmount the chat screen and call `queryClient.clear()`.
+
+Nothing started in a conversation reaches another one: `mutate` sends to the
+conversation of the render it was taken from, whenever it is called; the thread
+bag's `socket` writes to its own thread only, and kept past it, it writes nothing
+and answers `sent: false`. `ConversationThreadPanel` and
+`MessageComposer` start anew for another `conversationId`, with or without a
+`key`. An unsent draft, a file still uploading and a running recording are
+dropped when the conversation is left.
+
 Chat is also the substrate's ONE documented socket-write exception. The bag's
 `socket` (`ChatSocketWrites`) emits `send`/`edit`/`delete`/`read`/`delivered`/
 `activity` with a `client_msg_id`, so a host that wants Enter to travel on the

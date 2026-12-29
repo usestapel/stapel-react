@@ -33,11 +33,11 @@
  *
  * ── A dead attachment costs the message nothing ───────────────────────────
  *
- * `meta_status` travels with every descriptor. `partial` and `missing` are
- * drawn as a muted note beside the medium, with the backend's own technical
- * `meta_reason` next to it the way core renders an error's technical half —
- * where an eye skips it and a support agent finds it. Ten attachments with one
- * broken ref still render ten.
+ * `meta_status` travels with every descriptor. What it means to a person is
+ * one sentence (`attachmentNoticeKey`), drawn beside a voice note or a document
+ * and inside the frame of a picture or a clip that has nothing to show. The
+ * backend's `meta_reason` is a code: it goes to `data-reason` and never to the
+ * screen. Ten attachments with one broken ref still render ten.
  */
 import { useCallback, useContext, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
@@ -59,6 +59,7 @@ import {
   attachmentIdentity,
   attachmentMedium,
   attachmentClock,
+  attachmentNoticeKey,
   attachmentSource,
   attachmentToImage,
   attachmentUrl,
@@ -124,26 +125,89 @@ export function sizeOf(bytes: number | null | undefined, locale: string): string
   return `${formatted} ${units[unit] ?? "B"}`;
 }
 
-/** How complete the snapshot is, when it is not complete. */
-function MetaNote(props: { attachment: Attachment }): ReactElement | null {
+/** What there is to say about an attachment, when there is something. */
+function MetaNote(props: {
+  attachment: Attachment;
+  linked: boolean;
+  /** Leave a line under it for the message's time. */
+  roomForTime?: boolean;
+}): ReactElement | null {
   const t = useT();
-  const status = props.attachment.meta_status;
-  if (status !== "partial" && status !== "missing") return null;
+  const key = attachmentNoticeKey(props.attachment, props.linked);
+  if (key === null) return null;
   return (
-    <Flex gap={spacing[2]} wrap align="center" data-testid="chat-attachment-meta">
-      <Typography.Text type="secondary">
-        {t(
-          status === "partial"
-            ? CHAT_I18N_KEYS.attachmentMetaPartial
-            : CHAT_I18N_KEYS.attachmentMetaMissing
-        )}
-      </Typography.Text>
-      {props.attachment.meta_reason == null ? null : (
-        <Typography.Text type="secondary" code data-testid="chat-attachment-reason">
-          {props.attachment.meta_reason}
-        </Typography.Text>
+    <Typography.Text
+      type="secondary"
+      style={{ paddingBottom: props.roomForTime === true ? spacing[4] : 0 }}
+      data-testid={props.linked ? "chat-attachment-meta" : "chat-attachment-no-link"}
+      data-reason={props.attachment.meta_reason ?? undefined}
+    >
+      {t(key)}
+    </Typography.Text>
+  );
+}
+
+/**
+ * A picture or a clip with nothing to open: its frame, the preview when there
+ * is one, and the reason in words. One that is on its way out has no link to
+ * miss, so it only says what it is, and only when there is nothing to see.
+ */
+function LinklessFrame(props: {
+  attachment: Attachment;
+  maxWidth: number | string;
+  inBubble: boolean;
+  unsent: boolean;
+  testId: string;
+  aspect: number | null;
+  /** The preview or the poster, or null when there are no pixels at all. */
+  children: ReactNode;
+}): ReactElement {
+  const t = useT();
+  const { attachment, unsent } = props;
+  const alt = ALT_KEY[attachment.type] ?? CHAT_I18N_KEYS.attachmentImageAlt;
+  const key = unsent
+    ? props.children === null
+      ? alt
+      : null
+    : (attachmentNoticeKey(attachment, false) ?? CHAT_I18N_KEYS.attachmentNoLink);
+  return (
+    <div
+      style={{
+        ...frameStyle(props.maxWidth, props.inBubble),
+        position: "relative",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        minHeight: CHAT_GEOMETRY.mapHeight,
+        ...(props.aspect === null ? {} : { aspectRatio: String(props.aspect) }),
+      }}
+      data-testid={props.testId}
+      data-linked="false"
+    >
+      {props.children === null ? null : (
+        <div style={{ position: "absolute", inset: 0 }}>{props.children}</div>
       )}
-    </Flex>
+      {key === null ? null : (
+        <span
+          style={{
+            position: "relative",
+            // Room under it for the time and the ticks.
+            margin: `${String(spacing[6])}px ${String(spacing[3])}px`,
+            padding: `${String(spacing[1])}px ${String(spacing[2])}px`,
+            borderRadius: radii.sm,
+            background: cssVar("surface-raised"),
+            color: cssVar("text"),
+            fontSize: "var(--stapel-font-size-sm)",
+            textAlign: "center",
+            overflowWrap: "anywhere",
+          }}
+          data-testid={unsent ? "chat-attachment-unsent" : "chat-attachment-no-link"}
+          data-reason={attachment.meta_reason ?? undefined}
+        >
+          {t(key)}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -159,6 +223,7 @@ function Picture(props: {
   attachment: Attachment;
   maxWidth: number | string;
   inBubble: boolean;
+  unsent: boolean;
 }): ReactElement {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -166,6 +231,15 @@ function Picture(props: {
   const alt = t(ALT_KEY[props.attachment.type] ?? CHAT_I18N_KEYS.attachmentImageAlt);
   const aspect = tileAspect(props.attachment, null);
 
+  if (image.url === "") {
+    return (
+      <LinklessFrame {...props} aspect={aspect} testId="chat-attachment-image">
+        {image.preview_b64 == null ? null : (
+          <Image meta={image} alt={alt} fit="cover" style={{ width: "100%", height: "100%", display: "block" }} />
+        )}
+      </LinklessFrame>
+    );
+  }
   return (
     <>
       {/* A BUTTON and not a div with onClick: opening the full picture is a
@@ -235,6 +309,7 @@ function Clip(props: {
   attachment: Attachment;
   maxWidth: number | string;
   inBubble: boolean;
+  unsent: boolean;
 }): ReactElement {
   const t = useT();
   const { attachment } = props;
@@ -249,7 +324,22 @@ function Clip(props: {
     aspectRatio: String(aspect),
   };
 
-  if (playing && source !== null) {
+  if (source === null) {
+    const still = poster ?? attachment.preview_b64 ?? undefined;
+    return (
+      <LinklessFrame {...props} aspect={aspect} testId="chat-attachment-video">
+        {still === undefined ? null : (
+          <img
+            src={still}
+            alt={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
+            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            data-testid="chat-attachment-video-poster"
+          />
+        )}
+      </LinklessFrame>
+    );
+  }
+  if (playing) {
     return (
       <video
         controls
@@ -283,27 +373,25 @@ function Clip(props: {
           {clock}
         </span>
       )}
-      {source === null ? null : (
-        <button
-          type="button"
-          className={`${chatClass.playDisc} ${chatClass.focusable}`}
-          style={{
-            position: "absolute",
-            left: "50%",
-            top: "50%",
-            transform: "translate(-50%, -50%)",
-          }}
-          onClick={() => {
-            setPlaying(true);
-          }}
-          aria-label={t(CHAT_I18N_KEYS.attachmentPlayVideo)}
-          data-testid="chat-attachment-video-play"
-          data-analytics="none"
-          data-analytics-reason="business action — host app wraps with its own tracked()"
-        >
-          <PlayIcon />
-        </button>
-      )}
+      <button
+        type="button"
+        className={`${chatClass.playDisc} ${chatClass.focusable}`}
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          transform: "translate(-50%, -50%)",
+        }}
+        onClick={() => {
+          setPlaying(true);
+        }}
+        aria-label={t(CHAT_I18N_KEYS.attachmentPlayVideo)}
+        data-testid="chat-attachment-video-play"
+        data-analytics="none"
+        data-analytics-reason="business action — host app wraps with its own tracked()"
+      >
+        <PlayIcon />
+      </button>
     </div>
   );
 }
@@ -329,7 +417,7 @@ export const VOICE_ROW_MIN_HEIGHT_PX = 48;
  * otherwise — so an unmeasured clip still shows progress once it plays, and
  * the sentence that says nobody measured it stays until then.
  */
-function Voice(props: { attachment: Attachment }): ReactElement {
+function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement {
   const t = useT();
   const { attachment } = props;
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -350,7 +438,9 @@ function Voice(props: { attachment: Attachment }): ReactElement {
   // No URL to play is a FACT about this deployment's CDN: the waveform and
   // the length still draw, and only the playing is refused, with its reason.
   const gate = useActionGate(
-    source === null ? actionBlocked(CHAT_I18N_KEYS.attachmentNoLink) : actionAvailable()
+    source === null
+      ? actionBlocked(attachmentNoticeKey(attachment, false) ?? CHAT_I18N_KEYS.attachmentNoLink)
+      : actionAvailable()
   );
 
   const toggle = useCallback((): void => {
@@ -432,11 +522,6 @@ function Voice(props: { attachment: Attachment }): ReactElement {
           </Typography.Text>
         </Flex>
       </Flex>
-      {gate.reason === null ? null : (
-        <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
-          {gate.reason}
-        </Typography.Text>
-      )}
       {source === null ? null : (
         <audio
           ref={audio}
@@ -466,7 +551,7 @@ function Voice(props: { attachment: Attachment }): ReactElement {
           data-testid="chat-attachment-audio-element"
         />
       )}
-      <MetaNote attachment={attachment} />
+      {props.unsent ? null : <MetaNote attachment={attachment} linked={source !== null} roomForTime />}
     </Flex>
   );
 }
@@ -498,6 +583,7 @@ function MiddleEllipsis(props: { readonly text: string; readonly testId: string 
 function Document(props: {
   attachment: Attachment;
   maxWidth: number | string;
+  unsent: boolean;
   meta?: ReactNode;
 }): ReactElement {
   const t = useT();
@@ -557,7 +643,12 @@ function Document(props: {
     <Flex
       vertical
       gap={spacing[1]}
-      style={{ width: CHAT_GEOMETRY.mapWidth, maxWidth: props.maxWidth, minWidth: 0 }}
+      style={{
+        width: CHAT_GEOMETRY.mapWidth,
+        // Never wider than the bubble a narrow phone leaves it.
+        maxWidth: typeof props.maxWidth === "number" ? `min(${String(props.maxWidth)}px, 100%)` : props.maxWidth,
+        minWidth: 0,
+      }}
       data-testid="chat-attachment-file"
     >
       {href === null ? (
@@ -577,14 +668,9 @@ function Document(props: {
           {row}
         </a>
       )}
-      {href === null ? (
-        /* No address that can be a link: the absence is stated rather than a link
-           built out of the opaque key. */
-        <Typography.Text type="secondary" data-testid="chat-attachment-no-link">
-          {t(CHAT_I18N_KEYS.attachmentNoLink)}
-        </Typography.Text>
-      ) : null}
-      <MetaNote attachment={attachment} />
+      {/* No address that can be a link: the absence is stated rather than a link
+          built out of the opaque key. */}
+      {props.unsent ? null : <MetaNote attachment={attachment} linked={href !== null} />}
     </Flex>
   );
 }
@@ -606,6 +692,11 @@ export interface MessageAttachmentsProps {
    * line. Ignored for any other shape.
    */
   readonly meta?: ReactNode;
+  /**
+   * The message is on its way or was refused, so its files have no links yet
+   * and their absence is not news. Default false.
+   */
+  readonly unsent?: boolean;
 }
 
 /** Whether every attachment draws edge to edge: pictures, clips and map points. */
@@ -628,6 +719,7 @@ export function MessageAttachments(
   if (attachments.length === 0) return null;
   const maxWidth = props.maxWidth ?? ATTACHMENT_MAX_WIDTH_PX;
   const inBubble = props.inBubble === true;
+  const unsent = props.unsent === true;
   const allMedia = attachments.every(isMediaAttachment);
   return (
     <Flex
@@ -644,11 +736,11 @@ export function MessageAttachments(
         const key = attachmentIdentity(attachment, index);
         switch (attachmentMedium(attachment)) {
           case "image":
-            return <Picture key={key} attachment={attachment} maxWidth={maxWidth} inBubble={inBubble} />;
+            return <Picture key={key} attachment={attachment} maxWidth={maxWidth} inBubble={inBubble} unsent={unsent} />;
           case "video":
-            return <Clip key={key} attachment={attachment} maxWidth={maxWidth} inBubble={inBubble} />;
+            return <Clip key={key} attachment={attachment} maxWidth={maxWidth} inBubble={inBubble} unsent={unsent} />;
           case "audio":
-            return <Voice key={key} attachment={attachment} />;
+            return <Voice key={key} attachment={attachment} unsent={unsent} />;
           case "location": {
             const point = readLocation(attachment);
             return point === null ? null : <LocationTile key={key} point={point} />;
@@ -659,6 +751,7 @@ export function MessageAttachments(
                 key={key}
                 attachment={attachment}
                 maxWidth={maxWidth}
+                unsent={unsent}
                 {...(props.meta !== undefined && attachments.length === 1 ? { meta: props.meta } : {})}
               />
             );

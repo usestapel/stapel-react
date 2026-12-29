@@ -62,9 +62,11 @@ export interface RejoinConversationButtonProps {
 }
 
 /** The control, and the request behind it. */
-export function RejoinConversationButton(
-  props: RejoinConversationButtonProps
-): ReactElement | null {
+export function RejoinConversationButton(props: RejoinConversationButtonProps): ReactElement {
+  return <RejoinFor key={props.conversationId} {...props} />;
+}
+
+function RejoinFor(props: RejoinConversationButtonProps): ReactElement | null {
   const t = useT();
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   const supported = useRejoinSupported();
