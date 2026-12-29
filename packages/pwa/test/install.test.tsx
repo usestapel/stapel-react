@@ -151,7 +151,7 @@ describe("enablePush", () => {
     });
   }
   function stubPush(subscribe: () => Promise<unknown>) {
-    const reg = { pushManager: { getSubscription: () => Promise.resolve(null), subscribe } };
+    const reg = { active: {}, pushManager: { getSubscription: () => Promise.resolve(null), subscribe } };
     vi.stubGlobal("navigator", {
       ...navigator,
       serviceWorker: { register: () => Promise.resolve(reg), ready: Promise.resolve(reg) },
@@ -195,7 +195,7 @@ describe("push seams", () => {
   it("getToken subscribes with the VAPID key and answers the subscription JSON by default", async () => {
     const json = { endpoint: "https://push.example/1", keys: { p256dh: "k", auth: "a" } };
     const subscribe = vi.fn(() => Promise.resolve({ toJSON: () => json }));
-    const reg = { pushManager: { getSubscription: () => Promise.resolve(null), subscribe } };
+    const reg = { active: {}, pushManager: { getSubscription: () => Promise.resolve(null), subscribe } };
     const seams = pushTokenSeams({
       registration: () => Promise.resolve(reg as unknown as ServiceWorkerRegistration),
       vapidPublicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U",

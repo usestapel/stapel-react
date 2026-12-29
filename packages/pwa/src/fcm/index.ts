@@ -25,6 +25,7 @@
  */
 import type { FirebaseApp } from "firebase/app";
 import type { Messaging } from "firebase/messaging";
+import { activeRegistration } from "../active.js";
 import { urlBase64ToUint8Array } from "../push.js";
 import type { PushTokenSeams } from "../push.js";
 
@@ -71,7 +72,10 @@ export interface FcmTokenOptions {
   readonly firebaseConfig: FirebaseWebConfig;
   /** The Web Push certificate's PUBLIC key (base64url). */
   readonly vapidKey: string;
-  /** The app's service worker registration (`navigator.serviceWorker.ready`, `usePwa().registration`). */
+  /**
+   * The app's service worker registration, e.g. `() => navigator.serviceWorker.ready`.
+   * `getToken` waits about 10 s at most for it and for its active worker.
+   */
   readonly registration: () => Promise<ServiceWorkerRegistration>;
   /** The Firebase app name; default `"stapel-push"` (stays clear of an app's own default app). */
   readonly appName?: string;
@@ -161,11 +165,13 @@ export function fcmTokenSeams(options: FcmTokenOptions): FcmTokenSeams {
   const mint = (registration: ServiceWorkerRegistration): Promise<string> => {
     if (permission() !== "granted") return Promise.reject(notAllowed());
     minting ??= (async () => {
-      await dropForeignSubscription(registration);
+      // Before anything is dropped: the SDK subscribes, which needs an active worker.
+      const active = await activeRegistration(registration);
+      await dropForeignSubscription(active);
       const { sdk: loaded, messaging: instance } = await messaging();
       return loaded.getToken(instance, {
         vapidKey: options.vapidKey,
-        serviceWorkerRegistration: registration,
+        serviceWorkerRegistration: active,
       });
     })().finally(() => {
       minting = null;
@@ -174,7 +180,11 @@ export function fcmTokenSeams(options: FcmTokenOptions): FcmTokenSeams {
   };
 
   return {
-    getToken: async () => mint(await options.registration()),
+    getToken: async () => {
+      // Refused here too, so that a missing permission is not waited on.
+      if (permission() !== "granted") throw notAllowed();
+      return mint(await activeRegistration(options.registration()));
+    },
     currentToken: async () => {
       if (permission() !== "granted") return null;
       const registration = await options.registration();

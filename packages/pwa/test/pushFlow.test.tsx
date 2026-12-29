@@ -59,6 +59,7 @@ function stubBrowser(options: {
   const requestPermission = vi.fn(() => Promise.resolve(options.answer ?? "granted"));
   const subscription = { toJSON: () => ({ endpoint: "https://push.example/9", keys: {} }) };
   const reg = {
+    active: {},
     pushManager: {
       getSubscription: () => Promise.resolve(null),
       subscribe: vi.fn(() => Promise.resolve(subscription)),
@@ -412,7 +413,7 @@ describe("<PwaProvider> always answers a tap", () => {
     posted = [];
     const origin = window.location.origin;
     vi.stubGlobal("location", { href: `${origin}/feed`, origin, assign });
-    const reg = { pushManager: { getSubscription: () => Promise.resolve(null) } };
+    const reg = { active: {}, pushManager: { getSubscription: () => Promise.resolve(null) } };
     container = Object.assign(new EventTarget(), {
       register: () => Promise.resolve(reg),
       ready: Promise.resolve(reg),

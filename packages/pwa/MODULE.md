@@ -46,7 +46,8 @@ captures nothing and answers every action with "off" unless `enabled`.
 - **push.ts** — `subscribePush(registration, vapidKey)`,
   `currentPushSubscription`, `pushTokenSeams({ registration, vapidPublicKey,
   toToken })` → `{ getToken, currentToken }` for notifications-react's
-  `<DeviceRegistration>` and `useDeviceReport`, `setAppBadge`.
+  `<DeviceRegistration>` and `useDeviceReport`, `setAppBadge`. Subscribing
+  needs an active service worker (see "Waiting for the service worker").
 - **fcm/** (`@stapel/pwa/fcm`) — `fcmTokenSeams({ firebaseConfig, vapidKey,
   registration })` → `{ getToken, currentToken, toToken, deleteToken,
   supported }`: the FCM registration token minted against the app's own
@@ -85,6 +86,7 @@ captures nothing and answers every action with "off" unless `enabled`.
   `{ install, registration, requestInstall, enablePush, getPushToken,
   offerPush }`, and `useOfferPushOnLaunch`. `enablePush` is the "push after
   install" flow below; every result is data, including `subscribe_failed`.
+  `registration` is null until the worker is active.
   `getPushToken` is the same flow as a token source (`<DeviceRegistration
   getToken>`), `offerPush` the same flow under the opportunistic
   `pwa.push.offer` scenario (cooldown after "Not now", "Don't ask again"
@@ -103,6 +105,30 @@ captures nothing and answers every action with "off" unless `enabled`.
 Never an OS prompt without our rationale first: every path above goes
 through the permissions layer, whose "Not now" and "Don't ask again" are
 kept per scenario.
+
+## Waiting for the service worker
+
+On a first visit `register()` answers while the worker is installing,
+and `pushManager.subscribe` refuses a registration with no active worker. So:
+
+- `usePwa().registration` is null until its worker is active. A worker update
+  in an open tab keeps it: the old worker stays active while the new one
+  installs.
+- `enablePush`, `subscribePush`, `pushTokenSeams().getToken` and the FCM
+  `getToken` / `toToken` wait for the active worker, about 10 s at most (the
+  seams' `registration()` is inside the limit, so
+  `navigator.serviceWorker.ready` is safe to pass).
+- The refusal is an `Error` named `ServiceWorkerNotActiveError` (a failed
+  `register()`, a discarded worker, or the limit), with the cause of a failed
+  `register()` in `error.cause`. `enablePush` answers it as
+  `{ type: "subscribe_failed", error }`. The next press tries again, and calls
+  `register()` again if it failed. A push service's refusal keeps its own name.
+- Reads that never subscribe (`currentPushSubscription`, `currentToken` with no
+  subscription held) do not wait.
+
+The permission prompt is asked inside the press: from our sheet's button, or,
+where an essential ask has no sheet (no `PermissionsHost`, or `explain:
+false`), by `enablePush` before it awaits anything.
 
 ## The notification tap
 
@@ -327,8 +353,9 @@ used), the plugin, the
 install kind on both paths, the push flow per platform (desktop, iOS tab,
 installed iOS app, Android install-first), the offer's persistence and its
 once-per-mount latch under StrictMode, the subscribed event, the tap-route
-listener, and the FCM seams over a stand-in SDK (single-flight mint, the
-foreign-key subscription). Not covered anywhere: the real Firebase SDK, real
+listener, the FCM seams over a stand-in SDK (single-flight mint, the
+foreign-key subscription), and the wait for an active worker over a stand-in
+registration (first visit, limit, discarded worker, update, unmount). Not covered anywhere: the real Firebase SDK, real
 FCM delivery, and a real browser's window-interaction rules after a tap
 (the allowance model above is what the browsers document, not a run of
 them), message delivery to a navigating window, and Cache Storage in a

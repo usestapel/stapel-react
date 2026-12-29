@@ -52,7 +52,8 @@ function named(name: string, message: string): Error {
  * `NotAllowedError` (refused in the browser), `AbortError` (our rationale
  * closed, the ask suppressed, or the app just installed — nothing to say),
  * `PushNeedsInstallError` (iOS Safari in a tab), `NotSupportedError`; a
- * refused subscription rethrows the push service's own error.
+ * failed subscription rethrows its own error: the push service's, or
+ * `ServiceWorkerNotActiveError` when no service worker got active in time.
  */
 export function pushFlowError(ending: PushFlowEnding): unknown {
   switch (ending.type) {

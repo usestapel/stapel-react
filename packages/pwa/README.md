@@ -28,3 +28,7 @@ function InstallButton() {
   </PwaProvider>
 </PermissionsProvider>;
 ```
+
+`usePwa().registration` is null until the service worker is active. Push needs
+an active worker: `enablePush` and the token seams wait for one for about 10 s,
+then refuse with an error named `ServiceWorkerNotActiveError`.

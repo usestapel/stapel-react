@@ -7,12 +7,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import {
+  allowsUse,
   defineScenario,
+  PermissionKinds,
   registerPermissionKind,
   registerPermissionsFloor,
   usePermissions,
 } from "@stapel/permissions-react";
-import type { PermissionOutcome, PermissionScenario } from "@stapel/permissions-react";
+import type { PermissionOutcome, PermissionScenario, Permissions } from "@stapel/permissions-react";
+import { activeRegistration } from "../active.js";
 import { pwaI18nBundleEn } from "../i18n/keys.js";
 import {
   captureInstallPrompt,
@@ -79,7 +82,11 @@ export type EnablePushResult =
   | { readonly type: "not_granted"; readonly outcome: PermissionOutcome }
   /** No web push here (no PushManager, no service worker, no Notification). */
   | { readonly type: "unsupported" }
-  /** Permission granted, but the push service refused the subscription. */
+  /**
+   * Permission granted, but there is no subscription: the push service refused
+   * it, or (`error.name === "ServiceWorkerNotActiveError"`) no service worker
+   * got active in time.
+   */
   | { readonly type: "subscribe_failed"; readonly error: unknown }
   | { readonly type: "subscribed"; readonly token: string; readonly subscription: PushSubscription };
 
@@ -88,7 +95,7 @@ export interface PwaBag {
   readonly enabled: boolean;
   /** The install path now, `"off"` while disabled. */
   readonly install: InstallPath | "off";
-  /** The service worker registration once registered. */
+  /** The service worker registration once its worker is active; null until then. */
   readonly registration: ServiceWorkerRegistration | null;
   /** Runs the install scenario (rationale → the browser's dialog, or the iOS instructions). */
   readonly requestInstall: (scenario?: PermissionScenario) => Promise<PermissionOutcome | null>;
@@ -119,6 +126,34 @@ const PUSH_OFFER_SCENARIO: PermissionScenario = defineScenario({
   kind: "notifications",
   purpose: "opportunistic",
 });
+
+/**
+ * The notifications ask. Safari shows the browser's prompt only inside the
+ * person's gesture. With our sheet in between, the gesture is the press on its
+ * button and the permissions layer asks inside it. With no sheet to show, the
+ * layer's `request` reads the status before it asks, so the browser is asked
+ * here, before anything is awaited. Only an essential ask: an offer has
+ * cooldowns for the layer to decide on.
+ */
+function askNotifications(permissions: Permissions, scenario: PermissionScenario): Promise<PermissionOutcome> {
+  const target = scenario.surface === "inline" ? { inline: scenario.id } : "dialog";
+  // `hasPromptHost` is missing from the oldest permissions layer this package accepts.
+  const noSheet =
+    !scenario.explain ||
+    (typeof permissions.hasPromptHost === "function" && !permissions.hasPromptHost(target));
+  if (
+    noSheet &&
+    scenario.purpose === "essential" &&
+    scenario.kind === PermissionKinds.notifications &&
+    typeof Notification !== "undefined" &&
+    Notification.permission === "default"
+  ) {
+    return permissions.system
+      .request(scenario.kind)
+      .then((status): PermissionOutcome => ({ type: allowsUse(status) ? "granted" : "denied", status }));
+  }
+  return permissions.request(scenario);
+}
 
 const OFF: PwaBag = {
   enabled: false,
@@ -151,6 +186,8 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
   useEffect(() => {
     if (!enabled) return;
     captureInstallPrompt();
+    // Read the stored prompt state at mount, so that a later ask reaches the browser without a wait.
+    void permissions.system.ready();
     registerPermissionKind(permissions, PWA_INSTALL_KIND, pwaInstallHandler());
     if (!floorRegistered) {
       registerPermissionsFloor(pwaI18nBundleEn);
@@ -158,19 +195,30 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
     }
   }, [enabled, permissions]);
 
+  const registering = useRef<Promise<ServiceWorkerRegistration> | null>(null);
+  const lifetime = useRef<AbortController | null>(null);
+
+  // One register() at a time; a failed one is forgotten, so the next call asks again.
+  const register = useCallback((): Promise<ServiceWorkerRegistration> => {
+    if (registering.current !== null) return registering.current;
+    const { signal } = (lifetime.current ??= new AbortController());
+    const attempt = navigator.serviceWorker.register(swUrl, { scope });
+    registering.current = attempt;
+    activeRegistration(attempt, { timeoutMs: null, signal }).then(setRegistration, () => {
+      if (registering.current === attempt) registering.current = null;
+    });
+    return attempt;
+  }, [swUrl, scope]);
+
   useEffect(() => {
-    if (!enabled || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-    let live = true;
-    navigator.serviceWorker.register(swUrl, { scope }).then(
-      (reg) => {
-        if (live) setRegistration(reg);
-      },
-      () => undefined
-    );
+    if (!enabled || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return undefined;
+    if (lifetime.current?.signal.aborted) lifetime.current = null;
+    void register();
     return () => {
-      live = false;
+      lifetime.current?.abort();
+      registering.current = null;
     };
-  }, [enabled, swUrl, scope]);
+  }, [enabled, register]);
 
   // Always on while enabled: a tap is answered with or without a router.
   const routeTap = useRef(props.onPushOpen);
@@ -202,16 +250,20 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
         const outcome = await permissions.request(options.installScenario ?? pwaInstallScenario());
         if (outcome.type === "granted") return { type: "installed", outcome };
       }
-      const outcome = await permissions.request(options.scenario ?? PUSH_SCENARIO);
+      const outcome = await askNotifications(permissions, options.scenario ?? PUSH_SCENARIO);
       if (outcome.type !== "granted") return { type: "not_granted", outcome };
       if (outcome.status.type !== "granted" || !pushSupported()) return { type: "unsupported" };
-      const reg = registration ?? (await navigator.serviceWorker.ready);
+      let reg: ServiceWorkerRegistration;
       let subscription: PushSubscription;
       try {
+        reg = registration?.active
+          ? registration
+          : await activeRegistration(register(), { signal: lifetime.current?.signal });
         subscription = await subscribePush(reg, options.vapidPublicKey);
       } catch (error) {
-        // The browser's push service refused (no push service, a bad key, a
-        // blocked endpoint): data, not a throw — the permission is still granted.
+        // No active worker, or the browser's push service refused (no push
+        // service, a bad key, a blocked endpoint): data, not a throw — the
+        // permission is still granted.
         return { type: "subscribe_failed", error };
       }
       const token = options.toToken
@@ -221,7 +273,7 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
       if (options.register !== undefined) await options.register(token);
       return { type: "subscribed", token, subscription };
     },
-    [enabled, permissions, registration]
+    [enabled, permissions, registration, register]
   );
 
   const getPushToken = useCallback(

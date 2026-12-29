@@ -31,6 +31,7 @@ function standIn() {
 
 function registration(subscribed: boolean) {
   return {
+    active: {},
     pushManager: { getSubscription: vi.fn(() => Promise.resolve(subscribed ? {} : null)) },
   } as unknown as ServiceWorkerRegistration;
 }
@@ -96,6 +97,7 @@ describe("fcmTokenSeams — the subscription and concurrent mints", () => {
     const unsubscribe = vi.fn(() => Promise.resolve(true));
     const subscription = { options: { applicationServerKey: key === null ? null : key.buffer }, unsubscribe };
     const reg = {
+      active: {},
       pushManager: { getSubscription: vi.fn(() => Promise.resolve(subscription)) },
     } as unknown as ServiceWorkerRegistration;
     return { reg, unsubscribe };

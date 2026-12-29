@@ -7,6 +7,10 @@
  * tab there. So the flow is install → notifications → subscribe, and
  * `usePwa().enablePush` walks it in that order.
  *
+ * Subscribing needs an active service worker. Every call here that subscribes
+ * waits for it (about 10 s at most) and refuses with
+ * `ServiceWorkerNotActiveError`; reads answer at once.
+ *
  * The backend: `stapel-notifications` registers a device with
  * `POST /notifications/api/v1/devices/ { token, platform: "web" }` (what
  * `@stapel/notifications-react`'s `<DeviceRegistration getToken currentToken>`
@@ -17,6 +21,8 @@
  * pass Firebase's `getToken` for the FCM path, or keep the default (the
  * subscription's JSON) for a backend that speaks Web Push with VAPID.
  */
+
+import { activeRegistration } from "./active.js";
 
 /** VAPID public keys arrive base64url-encoded; `applicationServerKey` wants bytes. */
 export function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
@@ -43,7 +49,8 @@ export async function currentPushSubscription(registration: ServiceWorkerRegistr
 }
 
 /**
- * Subscribes this device (reusing an existing subscription). Needs the
+ * Subscribes this device (reusing an existing subscription), waiting for the
+ * registration's worker to be active. Needs the
  * notifications permission granted first — call it after the layer's
  * notifications ask, never before.
  */
@@ -53,7 +60,8 @@ export async function subscribePush(
 ): Promise<PushSubscription> {
   const existing = await registration.pushManager.getSubscription();
   if (existing !== null) return existing;
-  return registration.pushManager.subscribe({
+  const active = await activeRegistration(registration);
+  return active.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
   });
@@ -61,7 +69,10 @@ export async function subscribePush(
 
 /** What {@link pushTokenSeams} takes. */
 export interface PushTokenSeamsOptions {
-  /** The service worker registration (`usePwa().registration`, or `navigator.serviceWorker.ready`). */
+  /**
+   * The service worker registration, e.g. `() => navigator.serviceWorker.ready`.
+   * `getToken` waits about 10 s at most for it and for its active worker.
+   */
   readonly registration: () => Promise<ServiceWorkerRegistration>;
   /** The app's VAPID public key (base64url). */
   readonly vapidPublicKey: string;
@@ -98,7 +109,7 @@ export function pushTokenSeams(options: PushTokenSeamsOptions): PushTokenSeams {
   const toToken = options.toToken ?? defaultToken;
   return {
     getToken: async () => {
-      const registration = await options.registration();
+      const registration = await activeRegistration(options.registration());
       const subscription = await subscribePush(registration, options.vapidPublicKey);
       return toToken(subscription, registration);
     },
