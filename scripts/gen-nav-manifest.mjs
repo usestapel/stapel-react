@@ -133,7 +133,7 @@ function auditAggregate(all, icons) {
   const problems = [];
   for (const m of all) {
     for (const e of m.entries) {
-      if (icons && !icons.has(e.icon)) {
+      if (icons && e.icon !== undefined && !icons.has(e.icon)) {
         problems.push(
           `    - ${m.package} "${e.id}": icon "${e.icon}" is not in shell-react's registry ` +
             `(renders the generic fallback square)`
@@ -176,7 +176,10 @@ function validateEntry(pkgName, entry, index) {
       (typeof entry.shortLabelKey === "string" && entry.shortLabelKey.length > 0),
     "shortLabelKey must be a non-empty string when present (omit it to fall back to labelKey)"
   );
-  need(typeof entry.icon === "string" && entry.icon.length > 0, "needs a non-empty string icon");
+  need(
+    entry.icon === undefined || (typeof entry.icon === "string" && entry.icon.length > 0),
+    "icon must be a non-empty string when present (omit it for a label alone)"
+  );
   need(
     typeof entry.route === "object" && entry.route !== null && typeof entry.route.path === "string" && entry.route.path.length > 0,
     "needs route.path (non-empty string)"
@@ -206,6 +209,17 @@ function validateEntry(pkgName, entry, index) {
       "placement.level 'submenu' needs a non-empty placement.parentId"
     );
   }
+  need(
+    entry.placement.groupKey === undefined ||
+      (entry.placement.level === "top" &&
+        typeof entry.placement.groupKey === "string" &&
+        entry.placement.groupKey.length > 0),
+    "placement.groupKey must be a non-empty i18n key, on a 'top' entry only, when present"
+  );
+  need(
+    entry.exact === undefined || typeof entry.exact === "boolean",
+    "exact must be a boolean when present"
+  );
   need(typeof entry.menuVisibleDefault === "boolean", "needs a boolean menuVisibleDefault");
   need(typeof entry.requiresAuth === "boolean", "needs a boolean requiresAuth");
   need(

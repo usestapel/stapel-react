@@ -34,7 +34,8 @@
  *  4. Address: `route.index` says an entry mounts at its SECTION's address
  *     rather than at a segment of its own, so the resolved entry carries a
  *     {@link ResolvedNavEntry.linkPath} a renderer links to and matches the
- *     location against — the field the manifest emitted and nothing read.
+ *     location against. A top entry also carries its `groupKey` (override ??
+ *     `placement.groupKey`); grouping never reorders or nests this tree.
  *  5. Sort: top entries by `(order, id)`; each parent's children by the
  *     same `(order, id)` — the `id` tiebreak keeps output deterministic
  *     when two entries share an `order`.
@@ -106,7 +107,7 @@ export const ADMIN_ROOT_ENTRY: NavEntry = {
 /**
  * One entry's override in a project's nav-override file.
  *
- * Five fields, and they are the five a CONTAINER legitimately re-decides. A
+ * Every field here is one a CONTAINER legitimately re-decides. A
  * module declares what its screen needs in the abstract; the container knows
  * what it actually mounted around that screen, and those two answers are not
  * always the same product.
@@ -149,6 +150,12 @@ export interface NavOverrideEntry {
   /** Does the project mount a screen at this SECTION's own address? See
    * {@link ResolvedNavEntry.ownPage}. */
   readonly ownPage?: boolean;
+  /** The i18n key of the titled group a top-level entry is listed under
+   * (`NavPlacement.groupKey`); `null` takes it out of its group. */
+  readonly groupKey?: string | null;
+  /** Current on the entry's own page only ({@link NavEntry.exact}); `false`
+   * lifts what the manifest declares. */
+  readonly exact?: boolean;
 }
 
 /**
@@ -212,7 +219,8 @@ export interface ResolvedNavEntry {
    * survive the cut is the pair's and its translators' call, never a
    * renderer's. */
   readonly shortLabelKey?: string;
-  readonly icon: string;
+  /** Icon name; absent when the manifest declares none. */
+  readonly icon?: string;
   readonly route: NavRoute;
   /**
    * The address a renderer links to, and matches the browser's location
@@ -262,6 +270,11 @@ export interface ResolvedNavEntry {
    * declared a screen for it) and by the project's own override.
    */
   readonly ownPage?: boolean;
+  /** Resolved i18n key of the entry's titled group; absent outside a group
+   * and on every submenu entry. */
+  readonly groupKey?: string;
+  /** Present, and `true`, when the entry is current on its own page only. */
+  readonly exact?: boolean;
 }
 
 function resolveOne(
@@ -281,13 +294,14 @@ function resolveOne(
   // one override contradict the other inside one entry.
   const requiresAuth = o?.requiresAuth ?? entry.requiresAuth;
   const ownPage = o?.ownPage ?? (synthesised ? false : undefined);
+  const groupKey = o?.groupKey === undefined ? entry.placement.groupKey : o.groupKey;
   return {
     id: entry.id,
     labelKey: entry.labelKey,
     ...(entry.shortLabelKey !== undefined
       ? { shortLabelKey: entry.shortLabelKey }
       : {}),
-    icon: entry.icon,
+    ...(entry.icon === undefined ? {} : { icon: entry.icon }),
     route: entry.route,
     linkPath: index && section !== undefined ? section.route.path : entry.route.path,
     index,
@@ -297,6 +311,8 @@ function resolveOne(
     order: o?.order ?? entry.order,
     menuVisible: o?.menuVisible ?? entry.menuVisibleDefault,
     ...(ownPage === undefined ? {} : { ownPage }),
+    ...(groupKey && entry.placement.level === "top" ? { groupKey } : {}),
+    ...((o?.exact ?? entry.exact) === true ? { exact: true } : {}),
   };
 }
 

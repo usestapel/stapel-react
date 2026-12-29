@@ -106,6 +106,11 @@ const demoBundleEn: Record<string, string> = {
   "chat.nav.threads": "Chat",
   "gdpr.nav.admin": "Privacy requests",
   "video.nav.admin": "Video usage",
+  "orders.nav.list": "Orders",
+  "orders.nav.returns": "Returns",
+  "catalog.nav.stock": "Stock",
+  "demo.group.sales": "Sales",
+  "demo.group.catalog": "Catalogue",
 };
 
 function entry(overrides: Partial<NavEntry> & Pick<NavEntry, "id">): NavEntry {
@@ -178,6 +183,61 @@ export const MEMBER_NAV: readonly ResolvedNavEntry[] = resolveNav([
       route: { path: "usage" },
       placement: { level: "submenu", parentId: ADMIN_ROOT_ID },
       order: 20,
+    }),
+  ]),
+]);
+
+/**
+ * A member tree with titled groups: two entries name one group key, one names
+ * another, and the rest stand outside. Stock declares no icon.
+ */
+export const GROUPED_NAV: readonly ResolvedNavEntry[] = resolveNav([
+  manifest("@stapel/notifications", [
+    entry({
+      id: "notifications.feed",
+      labelKey: "notifications.nav.feed",
+      icon: "BellOutlined",
+      route: { path: "notifications" },
+      order: 10,
+    }),
+  ]),
+  manifest("@stapel/orders", [
+    entry({
+      id: "orders.list",
+      labelKey: "orders.nav.list",
+      icon: "ShoppingCartOutlined",
+      route: { path: "orders" },
+      placement: { level: "top", groupKey: "demo.group.sales" },
+      order: 20,
+    }),
+    entry({
+      id: "orders.returns",
+      labelKey: "orders.nav.returns",
+      icon: "AuditOutlined",
+      route: { path: "returns" },
+      placement: { level: "top", groupKey: "demo.group.sales" },
+      order: 30,
+    }),
+  ]),
+  manifest("@stapel/catalog", [
+    {
+      id: "catalog.stock",
+      labelKey: "catalog.nav.stock",
+      route: { path: "stock" },
+      component: { export: "Component", subpath: "default" },
+      placement: { level: "top", groupKey: "demo.group.catalog" },
+      menuVisibleDefault: true,
+      requiresAuth: true,
+      order: 40,
+    },
+  ]),
+  manifest("@stapel/profiles", [
+    entry({
+      id: "profiles.settings",
+      labelKey: "profiles.nav.settings",
+      icon: "UserOutlined",
+      route: { path: "settings" },
+      order: 90,
     }),
   ]),
 ]);

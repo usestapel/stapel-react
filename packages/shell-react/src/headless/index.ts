@@ -54,9 +54,12 @@ export {
   DOCK_MIN_DESTINATIONS,
 } from "./navModel.js";
 export type {
+  NavAriaCurrent,
   NavBadges,
   NavGate,
+  NavLocationOptions,
   NavModel,
+  NavModelGroup,
   NavModelItem,
   NavModelOptions,
 } from "./navModel.js";
@@ -71,6 +74,7 @@ export {
   MenuGlyph,
   CloseGlyph,
   HomeGlyph,
+  LetterGlyph,
   LockGlyph,
 } from "./icons.js";
 export { SHELL_I18N_KEYS, registerShellI18n } from "../i18n/keys.js";

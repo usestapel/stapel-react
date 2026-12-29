@@ -20,11 +20,19 @@ import type { MenuProps } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useT } from "@stapel/core";
 import type { TranslateFn } from "@stapel/core";
-import { radii, spacing } from "@stapel/tokens-antd";
-import { LockGlyph, resolveNavIcon } from "../headless/icons.js";
-import { activeSection, findActive, flatten, openNavGate, sectionPages } from "../headless/navModel.js";
+import { fontSize, radii, spacing } from "@stapel/tokens-antd";
+import { LetterGlyph, LockGlyph, resolveNavIcon } from "../headless/icons.js";
+import {
+  activeSection,
+  findActive,
+  flatten,
+  groupRows,
+  openNavGate,
+  sectionPages,
+} from "../headless/navModel.js";
 import type { NavBadges, NavGate } from "../headless/navModel.js";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
+import { useNavMount } from "../headless/useShellNav.js";
 import { ownPageLabel } from "./ownPageLabel.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
 
@@ -39,7 +47,7 @@ import { SHELL_I18N_KEYS } from "../i18n/keys.js";
  * ours to draw, on our own element, rather than a class name borrowed from
  * antd's internals.
  */
-function navIcon(name: string): ReactNode {
+function navIcon(glyph: ReactElement): ReactNode {
   return (
     <span
       style={{
@@ -48,7 +56,7 @@ function navIcon(name: string): ReactNode {
         marginInlineEnd: spacing[3],
       }}
     >
-      {resolveNavIcon(name)}
+      {glyph}
     </span>
   );
 }
@@ -149,12 +157,33 @@ function entryIdOf(key: string): string {
   return key.endsWith(OWN_PAGE_SUFFIX) ? key.slice(0, -OWN_PAGE_SUFFIX.length) : key;
 }
 
+/** What a menu has room for: labels, glyphs alone, or one horizontal row. */
+export type MenuSurface = "labels" | "rail" | "bar";
+
+/** The title over a group: text, neither a link nor a control. */
+function groupTitle(text: string): ReactNode {
+  return (
+    <Typography.Text type="secondary" style={{ fontSize: fontSize.sm.fontSize }}>
+      {text}
+    </Typography.Text>
+  );
+}
+
 export function toMenuItems(
   nav: readonly ResolvedNavEntry[],
   t: TranslateFn,
   gate: NavGate = openNavGate,
-  badges?: NavBadges
+  badges?: NavBadges,
+  surface: MenuSurface = "labels"
 ): NonNullable<MenuProps["items"]> {
+  type Items = NonNullable<MenuProps["items"]>;
+  /** The entry's glyph. Without an icon: nothing beside a label, a letter on
+   * the rail itself, where a row with no glyph is an empty row. */
+  const glyphOf = (entry: ResolvedNavEntry, text: string, onRail: boolean): ReactElement | null =>
+    entry.icon === undefined && onRail ? <LetterGlyph label={text} /> : resolveNavIcon(entry.icon);
+  const iconOf = (glyph: ReactElement | null): { icon?: ReactNode } =>
+    glyph === null ? {} : { icon: navIcon(glyph) };
+  const rail = surface === "rail";
   const countOf = (entry: ResolvedNavEntry): number => badges?.[entry.id] ?? 0;
   const one = (
     entry: ResolvedNavEntry,
@@ -162,30 +191,34 @@ export function toMenuItems(
      * stated once, on the section it belongs to. Repeating it on every screen
      * inside turns one sentence into a wall. */
     statesReason = true,
-    text = t(entry.labelKey)
-  ): NonNullable<MenuProps["items"]>[number] => {
+    text = t(entry.labelKey),
+    /** The row is on the rail itself, not in a popup beside it. */
+    onRail = false
+  ): Items[number] => {
     const availability = gate(entry);
+    const glyph = glyphOf(entry, text, onRail);
     if (!availability.available) {
       const reason = t(availability.block.code, availability.block.params);
       return statesReason
         ? {
             key: entry.id,
-            label: blockedLabel(text, reason, resolveNavIcon(entry.icon)),
+            label: blockedLabel(text, reason, glyph),
             disabled: true,
             style: BLOCKED_ROW_STYLE,
           }
-        : { key: entry.id, icon: navIcon(entry.icon), label: text, disabled: true };
+        : { key: entry.id, ...iconOf(glyph), label: text, disabled: true };
     }
     return {
       key: entry.id,
-      icon: navIcon(entry.icon),
+      ...iconOf(glyph),
       label: <Link to={entry.linkPath}>{badgedLabel(text, countOf(entry), t)}</Link>,
     };
   };
 
-  return nav.map((entry) => {
+  const top = (entry: ResolvedNavEntry): Items[number] => {
     const availability = gate(entry);
     const text = t(entry.labelKey);
+    const glyph = glyphOf(entry, text, rail);
     if (entry.children && entry.children.length > 0) {
       // A blocked SECTION keeps its children LISTED: the reason belongs to the
       // section, and a person asking for access has to be able to name what
@@ -197,7 +230,7 @@ export function toMenuItems(
       if (reason === undefined) {
         return {
           key: entry.id,
-          icon: navIcon(entry.icon),
+          ...iconOf(glyph),
           // A section carries its own count too: whatever is waiting inside a
           // collapsed submenu is invisible until the submenu is opened, which
           // is precisely when a mark on the section is the only thing that
@@ -221,11 +254,30 @@ export function toMenuItems(
       return {
         key: entry.id,
         type: "group" as const,
-        label: blockedLabel(text, reason, resolveNavIcon(entry.icon)),
-        children: entry.children.map((child) => one(child, false)),
+        label: blockedLabel(text, reason, glyph),
+        children: entry.children.map((child) => one(child, false, undefined, rail)),
       };
     }
-    return one(entry);
+    return one(entry, true, text, rail);
+  };
+
+  // One row across has no place for a title, so it stays in nav order.
+  if (surface === "bar") return nav.map(top);
+  return groupRows(nav, (entry) => entry.groupKey).flatMap(({ titleKey, items }, i): Items => {
+    const rows = items.map(top);
+    const rule = { type: "divider" as const, key: `rule:${String(i)}` };
+    // 64px holds no title: the rail keeps the blocks and rules them apart.
+    if (rail) return i === 0 ? rows : [rule, ...rows];
+    if (titleKey !== undefined) {
+      const title = t(titleKey);
+      // antd leaves the list it draws nameless; its props land on the wrapper.
+      const named = { role: "group", "aria-label": title };
+      return [
+        { type: "group", key: `group:${titleKey}`, label: groupTitle(title), children: rows, ...named },
+      ];
+    }
+    // Rows after a group would read as the rest of it.
+    return i === 0 ? rows : [rule, ...rows];
   });
 }
 
@@ -318,9 +370,11 @@ export function NavMenu(props: NavMenuProps): ReactElement {
   const navigate = useNavigate();
   const { nav, onNavigate, gate, badges } = props;
   const flat = useMemo(() => flatten(nav), [nav]);
+  const surface: MenuSurface =
+    props.mode === "horizontal" ? "bar" : props.collapsed === true ? "rail" : "labels";
   const items = useMemo(
-    () => toMenuItems(nav, t, gate, badges),
-    [nav, t, gate, badges]
+    () => toMenuItems(nav, t, gate, badges, surface),
+    [nav, t, gate, badges, surface]
   );
   // One config object per distinct answer. A fresh `ThemeConfig` on every
   // render makes antd re-derive the whole theme on every render — the exact
@@ -342,15 +396,16 @@ export function NavMenu(props: NavMenuProps): ReactElement {
     [token.colorPrimaryBg, token.colorPrimary, token.fontSize, token.colorText]
   );
 
-  const active = findActive(nav, location.pathname);
-  const section = activeSection(nav, location.pathname);
+  const mountPath = useNavMount(nav);
+  const active = findActive(nav, location.pathname, { mountPath });
+  const section = activeSection(nav, location.pathname, { mountPath });
   const onOwnPage =
     section !== undefined && section === active && sectionPages(section)[0] === active;
   const selectedKeys =
     active === undefined ? [] : [onOwnPage ? active.id + OWN_PAGE_SUFFIX : active.id];
   // Inline only: anywhere else an "open" section is a popup over the page the
   // person has just landed on.
-  const popups = props.mode === "horizontal" || props.collapsed === true;
+  const popups = surface !== "labels";
   const openKeys = section === undefined || popups ? [] : [section.id];
 
   const handleClick: MenuProps["onClick"] = ({ key }) => {

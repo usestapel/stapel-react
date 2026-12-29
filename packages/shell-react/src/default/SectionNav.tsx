@@ -15,7 +15,7 @@ import { Link } from "react-router";
 import { useT } from "@stapel/core";
 import { radii, spacing } from "@stapel/tokens-antd";
 import { sectionPages } from "../headless/navModel.js";
-import type { NavBadges } from "../headless/navModel.js";
+import type { NavAriaCurrent, NavBadges } from "../headless/navModel.js";
 import type { ResolvedNavEntry } from "../headless/resolveNav.js";
 import { SHELL_I18N_KEYS } from "../i18n/keys.js";
 import { ownPageLabel } from "./ownPageLabel.js";
@@ -52,13 +52,16 @@ export interface SectionNavProps {
   readonly section: ResolvedNavEntry;
   /** Id of the entry the location is on. */
   readonly activeId: string | undefined;
+  /** `aria-current` of that entry's chip: `page` (default) on its own page,
+   * `true` on a page beneath it. */
+  readonly ariaCurrent?: NavAriaCurrent;
   readonly badges?: NavBadges;
 }
 
 export function SectionNav(props: SectionNavProps): ReactElement {
   const t = useT();
   const { token } = theme.useToken();
-  const { section, activeId, badges } = props;
+  const { section, activeId, badges, ariaCurrent = "page" } = props;
   const row = useRef<HTMLElement | null>(null);
 
   const [hidden, setHidden] = useState({ left: false, right: false });
@@ -84,7 +87,7 @@ export function SectionNav(props: SectionNavProps): ReactElement {
 
   useEffect(() => {
     const box = row.current;
-    const current = box?.querySelector('[aria-current="page"]');
+    const current = box?.querySelector("[aria-current]");
     if (box != null && current != null) centre(box, current);
   }, [activeId]);
 
@@ -128,7 +131,7 @@ export function SectionNav(props: SectionNavProps): ReactElement {
             <Link
               key={page.id}
               to={page.linkPath}
-              aria-current={current ? "page" : undefined}
+              aria-current={current ? ariaCurrent : undefined}
               aria-label={
                 count > 0 ? `${label}, ${t(SHELL_I18N_KEYS.dockUnread, { count })}` : undefined
               }

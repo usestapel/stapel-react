@@ -36,21 +36,29 @@ const OPEN: ActionAvailability = { available: true };
 /** The gate that opens everything. */
 export const openNavGate: NavGate = () => OPEN;
 
-/** Does `pathname` refer to `entry`'s route? An entry's address is its
- * resolved `linkPath` (`route.path`, or its SECTION's path for an
- * `route.index` entry), and that address is either absolute (`"/login"`) or
- * a bare relative segment (`"settings"`) per the nav-manifest contract: an
- * absolute path matches exactly, a relative one matches the pathname's
- * trailing segments (the shell does not know the mount prefix a host nested
- * its routes under; a multi-segment relative path such as
- * `workspaces/settings` matches as a whole, never on `settings` alone). */
+type Path = readonly string[];
+
+/** A path as its segments: a trailing slash names the same page. */
+const segmentsOf = (path: string): Path => path.split("/").filter(Boolean);
+
+/** Do `page`'s segments from `start` on begin with `address`? */
+const holdsAt = (page: Path, address: Path, start: number): boolean =>
+  start >= 0 && address.every((segment, i) => page[start + i] === segment);
+
+/** Is this page `entry`'s OWN page? A trailing slash makes no difference.
+ *
+ * An entry's address is its resolved `linkPath`, absolute (`"/login"`) or
+ * relative (`"settings"`). A relative one is compared with the pathname's
+ * trailing segments, as a whole: one entry alone does not say where a host
+ * mounted it. Which entry is CURRENT, on this page and on the pages beneath
+ * it, is {@link findActive}'s answer. */
 export function matchesLocation(entry: ResolvedNavEntry, pathname: string): boolean {
-  const path = entry.linkPath;
-  if (path.startsWith("/")) return pathname === path;
-  const segments = pathname.split("/").filter(Boolean);
-  const own = path.split("/").filter(Boolean);
-  if (own.length === 0 || own.length > segments.length) return false;
-  return own.every((segment, i) => segments[segments.length - own.length + i] === segment);
+  const page = segmentsOf(pathname);
+  const own = segmentsOf(entry.linkPath);
+  if (entry.linkPath.startsWith("/")) {
+    return own.length === page.length && holdsAt(page, own, 0);
+  }
+  return own.length > 0 && holdsAt(page, own, page.length - own.length);
 }
 
 /** Every entry, sections followed by their children, in nav order. */
@@ -58,22 +66,136 @@ export function flatten(nav: readonly ResolvedNavEntry[]): readonly ResolvedNavE
   return nav.flatMap((entry) => (entry.children ? [entry, ...entry.children] : [entry]));
 }
 
+/** Where the nav's relative addresses start. */
+export interface NavLocationOptions {
+  /**
+   * The path the routes behind the RELATIVE entries (`"settings"`) are mounted
+   * under, `"/"` included. Known, a relative address follows the same rule as
+   * an absolute one. Unknown, it is current on its own page only: "begins with
+   * this address" cannot be told from "happens to contain this word".
+   */
+  readonly mountPath?: string | undefined;
+}
+
+/** How an entry's address covers the page. */
+interface Match {
+  /** It is the page, not only the beginning of its address. */
+  readonly page: boolean;
+  /** How many segments are matched. */
+  readonly length: number;
+  /** By the entry's own address, not by where its bare segment may lead. */
+  readonly own: boolean;
+}
+
+function matchEntry(
+  entry: ResolvedNavEntry,
+  section: ResolvedNavEntry | undefined,
+  page: Path,
+  mount: Path | undefined
+): Match | undefined {
+  const from = (address: Path, own: boolean): Match | undefined => {
+    const whole = address.length === page.length;
+    // The root begins every address, so it is current on its own page only.
+    const reaches = whole || (address.length > 0 && entry.exact !== true);
+    return reaches && holdsAt(page, address, 0)
+      ? { page: whole, length: address.length, own }
+      : undefined;
+  };
+  const ending = (address: Path, own: boolean): Match | undefined =>
+    holdsAt(page, address, page.length - address.length)
+      ? { page: true, length: address.length, own }
+      : undefined;
+
+  const path = segmentsOf(entry.linkPath);
+  if (entry.linkPath.startsWith("/")) return from(path, true);
+  if (path.length === 0) return undefined;
+  const mounted = (address: Path, own: boolean): Match | undefined =>
+    mount === undefined ? ending(address, own) : from([...mount, ...address], own);
+  // A submenu path is relative to its section; a child at the section's address
+  // (an index child, or one that repeats its path: `sectionPages`) is that page.
+  if (section === undefined || entry.index || entry.linkPath === section.linkPath) {
+    return mounted(path, true);
+  }
+  const beneath = [...segmentsOf(section.linkPath), ...path];
+  return (
+    (section.linkPath.startsWith("/") ? from(beneath, true) : mounted(beneath, true)) ??
+    mounted(path, false)
+  );
+}
+
+/** Is `a` a better answer than `b`: the page itself, then the longer address,
+ * then the entry's own address. */
+function beats(a: Match, b: Match): boolean {
+  if (a.page !== b.page) return a.page;
+  if (a.length !== b.length) return a.length > b.length;
+  return a.own && !b.own;
+}
+
+/** The current entry, and whether the location is its own page. */
+export function locateNav(
+  nav: readonly ResolvedNavEntry[],
+  pathname: string,
+  options: NavLocationOptions = {}
+): { readonly entry: ResolvedNavEntry; readonly page: boolean } | undefined {
+  const page = segmentsOf(pathname);
+  const mount = options.mountPath === undefined ? undefined : segmentsOf(options.mountPath);
+  let best: { entry: ResolvedNavEntry; match: Match } | undefined;
+  const offer = (entry: ResolvedNavEntry, section?: ResolvedNavEntry): void => {
+    const match = matchEntry(entry, section, page, mount);
+    if (match !== undefined && (best === undefined || beats(match, best.match))) {
+      best = { entry, match };
+    }
+  };
+  // Children first: at an address a section shares with its index child, the
+  // screen the person is looking at is the child's.
+  for (const top of nav) for (const child of top.children ?? []) offer(child, top);
+  for (const top of nav) offer(top);
+  return best && { entry: best.entry, page: best.match.page };
+}
+
 /**
- * The entry the current location is ON. Children are considered BEFORE their
- * parent, because an `route.index` child shares its parent's address: at
- * `/app/settings` both `profiles.settings` and an index child of it match,
- * and the one the person is actually looking at is the child.
+ * The entry the location is on: its own page, or a page beneath it. The
+ * longest address wins, by whole segments (`/orders` takes `/orders/123` and
+ * not `/orders-archive`); `"/"` and an {@link ResolvedNavEntry.exact} entry
+ * take their own page only; a child wins over its section at one address.
+ * Pass {@link NavLocationOptions.mountPath} for a nav with relative addresses.
  */
 export function findActive(
   nav: readonly ResolvedNavEntry[],
-  pathname: string
+  pathname: string,
+  options?: NavLocationOptions
 ): ResolvedNavEntry | undefined {
-  for (const top of nav) {
-    for (const child of top.children ?? []) {
-      if (matchesLocation(child, pathname)) return child;
-    }
+  return locateNav(nav, pathname, options)?.entry;
+}
+
+/** `aria-current` for the current entry: `page` is a claim about the page
+ * itself, `true` marks the current item of a set. */
+export type NavAriaCurrent = "page" | "true";
+
+/** Rows gathered under one title; no `titleKey` for rows outside a group. */
+interface TitledRows<T> {
+  readonly titleKey?: string;
+  readonly items: readonly T[];
+}
+
+/**
+ * Rows in the blocks a menu draws them in. A group stands where its first row
+ * does and gathers the later ones; rows between two groups that name none form
+ * an untitled block. Every row is in exactly one block.
+ */
+export function groupRows<T>(
+  rows: readonly T[],
+  keyOf: (row: T) => string | undefined
+): readonly TitledRows<T>[] {
+  const blocks: { titleKey?: string; items: T[] }[] = [];
+  for (const row of rows) {
+    const key = keyOf(row);
+    const open = key === undefined ? blocks.slice(-1) : blocks;
+    const block = open.find((b) => b.titleKey === key);
+    if (block !== undefined) block.items.push(row);
+    else blocks.push(key === undefined ? { items: [row] } : { titleKey: key, items: [row] });
   }
-  return nav.find((entry) => matchesLocation(entry, pathname));
+  return blocks;
 }
 
 /**
@@ -113,9 +235,10 @@ export function holdsActive(
  * `undefined` on an entry with no children. */
 export function activeSection(
   nav: readonly ResolvedNavEntry[],
-  pathname: string
+  pathname: string,
+  options?: NavLocationOptions
 ): ResolvedNavEntry | undefined {
-  const active = findActive(nav, pathname);
+  const active = findActive(nav, pathname, options);
   return nav.find((top) => (top.children?.length ?? 0) > 0 && holdsActive(top, active));
 }
 
@@ -176,10 +299,15 @@ export interface NavModelItem {
   readonly labelKey: string;
   /** The compact label a dock prefers; `labelKey` when the manifest has none. */
   readonly shortLabelKey: string;
-  /** Icon NAME — `resolveNavIcon(icon)` draws the shell's glyph for it. */
-  readonly icon: string;
-  /** The location is on this item. */
+  /** Icon NAME — `resolveNavIcon(icon)` draws the shell's glyph for it.
+   * Absent when the entry has none: draw the label alone, or a `LetterGlyph`
+   * where the glyph is the whole control. */
+  readonly icon?: string;
+  /** The current item: the location is its page, or a page beneath it. */
   readonly active: boolean;
+  /** `aria-current` for the item's link: `page` on its own page, `true`
+   * beneath it, absent on every item that is not {@link active}. */
+  readonly ariaCurrent?: NavAriaCurrent;
   /** A section holding the location, on its own page or a child's — the one a
    * menu opens by default. */
   readonly open: boolean;
@@ -194,9 +322,21 @@ export interface NavModelItem {
   readonly entry: ResolvedNavEntry;
 }
 
+/** Top-level items listed under one title. */
+export interface NavModelGroup {
+  /** i18n key of the title; absent for items outside every group. */
+  readonly titleKey?: string;
+  readonly items: readonly NavModelItem[];
+}
+
 /** The whole nav for one location. */
 export interface NavModel {
+  /** The top-level items in nav order. */
   readonly items: readonly NavModelItem[];
+  /** The same items in the blocks a menu with titles draws, in order: each
+   * item is in exactly one. {@link buildNavModel} always sets it; a nav that
+   * declares no group is one untitled block. */
+  readonly groups?: readonly NavModelGroup[];
   /** Id of the entry the location is on, if any. */
   readonly activeId: string | undefined;
   /** Ids of the sections holding the active entry, own page included. */
@@ -205,7 +345,7 @@ export interface NavModel {
   readonly dock: readonly NavModelItem[];
 }
 
-export interface NavModelOptions {
+export interface NavModelOptions extends NavLocationOptions {
   /** Per-entry availability. Default: {@link staffNavGate} for `staff`. */
   readonly gate?: NavGate;
   /** Is the viewer staff? Feeds the default gate; default `false`. */
@@ -225,9 +365,9 @@ export function buildNavModel(
   options: NavModelOptions = {}
 ): NavModel {
   const gate = options.gate ?? staffNavGate(nav, options.staff ?? false);
-  const active = findActive(nav, pathname);
-  const activeId = active?.id;
-  const section = activeSection(nav, pathname);
+  const located = locateNav(nav, pathname, options);
+  const activeId = located?.entry.id;
+  const section = activeSection(nav, pathname, options);
   const openIds = section === undefined ? [] : [section.id];
   const item = (entry: ResolvedNavEntry, parentBlocked: boolean): NavModelItem => {
     const availability = gate(entry);
@@ -240,8 +380,9 @@ export function buildNavModel(
       landingPath: landingEntry(entry).linkPath,
       labelKey: entry.labelKey,
       shortLabelKey: entry.shortLabelKey ?? entry.labelKey,
-      icon: entry.icon,
+      ...(entry.icon === undefined ? {} : { icon: entry.icon }),
       active: entry.id === activeId,
+      ...(entry.id === activeId ? { ariaCurrent: located?.page === true ? "page" : "true" } : {}),
       open: openIds.includes(entry.id),
       availability,
       badge: options.badges?.[entry.id] ?? 0,
@@ -253,5 +394,6 @@ export function buildNavModel(
   const items = nav.map((entry) => item(entry, false));
   const dockMax = options.dockMax ?? DOCK_MAX_DESTINATIONS;
   const dock = dockRenders(nav, dockMax) ? items.slice(0, dockEntries(nav, dockMax).length) : [];
-  return { items, activeId, openIds, dock };
+  const groups = groupRows(items, (row) => row.entry.groupKey);
+  return { items, groups, activeId, openIds, dock };
 }

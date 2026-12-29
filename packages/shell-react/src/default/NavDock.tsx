@@ -23,7 +23,8 @@
  * same decision in two files and let them disagree.
  *
  * Sub-entries are deliberately not eligible. A dock destination has to be a
- * place, not a step inside one.
+ * place, not a step inside one. A titled group has no place in one row either:
+ * the cut is the nav's own order, groups or not.
  *
  * ## The island: translucent, and legible anyway
  *
@@ -52,7 +53,8 @@
  * ## Reachability
  *
  * Every destination is a real `<Link>`: Tab reaches it, Enter follows it, and
- * the current one carries `aria-current="page"`. The badge count is folded
+ * the current one carries `aria-current`: `page` on the page the tab links to,
+ * `true` on every other page it stands for. The badge count is folded
  * into the link's accessible name (`"Chat, 3 unread"`) rather than left as a
  * bare number a screen reader reads as part of the label.
  */
@@ -61,16 +63,17 @@ import { Badge, theme } from "antd";
 import { Link, useLocation } from "react-router";
 import { useT } from "@stapel/core";
 import { fontSize, radii, spacing } from "@stapel/tokens-antd";
-import { resolveNavIcon } from "../headless/icons.js";
+import { LetterGlyph, resolveNavIcon } from "../headless/icons.js";
 import {
   DOCK_MAX_DESTINATIONS,
   DOCK_MIN_DESTINATIONS,
   dockEntries,
   dockRenders,
-  findActive,
   holdsActive,
   landingEntry,
+  locateNav,
 } from "../headless/navModel.js";
+import { useNavMount } from "../headless/useShellNav.js";
 
 // The dock's cut is the headless nav model's; re-exported under the names
 // `/default` has always published.
@@ -163,7 +166,11 @@ export function NavDock(props: NavDockProps): ReactElement | null {
   const { token } = theme.useToken();
   const location = useLocation();
   const entries = dockEntries(props.nav, props.max ?? DOCK_MAX_DESTINATIONS);
-  const active = findActive(entries, location.pathname);
+  // The whole nav, not the dock's cut: a page that belongs to an entry outside
+  // the dock lights no tab, though a shorter address in it would match.
+  const mountPath = useNavMount(props.nav);
+  const located = locateNav(props.nav, location.pathname, { mountPath });
+  const active = located?.entry;
 
   if (!dockRenders(props.nav, props.max)) return null;
 
@@ -205,7 +212,7 @@ export function NavDock(props: NavDockProps): ReactElement | null {
             key={entry.id}
             entry={entry}
             current={holdsActive(entry, active)}
-            here={active?.linkPath === landingEntry(entry).linkPath}
+            here={located?.page === true && active?.linkPath === landingEntry(entry).linkPath}
             count={props.badges?.[entry.id] ?? 0}
           />
         ))}
@@ -283,7 +290,7 @@ function DockLink(props: {
         aria-hidden="true"
       >
         <span style={{ display: "inline-flex", color: tint }}>
-          {resolveNavIcon(entry.icon)}
+          {resolveNavIcon(entry.icon) ?? <LetterGlyph label={label} />}
         </span>
       </Badge>
       <span

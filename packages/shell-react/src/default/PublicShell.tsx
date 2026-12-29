@@ -76,7 +76,8 @@ import { NavMenu } from "./navMenu.js";
 import type { SubmenuTrigger } from "./navMenu.js";
 import { NavDock, DOCK_CLEARANCE, dockRenders } from "./NavDock.js";
 import { SectionNav } from "./SectionNav.js";
-import { activeSection, findActive, sectionPages } from "../headless/navModel.js";
+import { activeSection, locateNav, sectionPages } from "../headless/navModel.js";
+import { useNavMount } from "../headless/useShellNav.js";
 import { useRouteScrollReset } from "../headless/routeScroll.js";
 import { DEFAULT_CHROME_FROM, useWiderThan } from "../headless/chromeWidth.js";
 
@@ -662,7 +663,8 @@ export interface PublicShellProps extends SignInCtaProp {
    * dock holds top-level destinations and there is no sheet.
    *
    * Default ({@link SECTION_NAV_DEFAULT}): one row of links, the section's
-   * own page first. `false` for a host whose own page already lists its
+   * own page first, on every page of the section and beneath it. `false` for
+   * a host whose own page already lists its
    * sub-pages; a node is drawn in
    * its place (`activeSection` and `sectionPages` from `/headless` say what
    * to put in it). Never drawn for an entry with no children, nor with
@@ -1357,15 +1359,19 @@ function PublicChrome(props: PublicShellProps): ReactElement {
   );
 
   const { pathname } = useLocation();
-  const section = dockChrome && showDock ? activeSection(props.nav, pathname) : undefined;
+  const mountPath = useNavMount(props.nav);
+  const section =
+    dockChrome && showDock ? activeSection(props.nav, pathname, { mountPath }) : undefined;
   const sectionSlot = props.sectionNav === undefined ? SECTION_NAV_DEFAULT : props.sectionNav;
   let sectionNav: ReactNode = null;
   if (section !== undefined && sectionPages(section).length > 1) {
+    const located = locateNav(props.nav, pathname, { mountPath });
     sectionNav =
       sectionSlot === true ? (
         <SectionNav
           section={section}
-          activeId={findActive(props.nav, pathname)?.id}
+          activeId={located?.entry.id}
+          ariaCurrent={located?.page === false ? "true" : "page"}
           {...(props.navBadges !== undefined ? { badges: props.navBadges } : {})}
         />
       ) : (

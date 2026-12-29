@@ -26,7 +26,7 @@ const ROOT_NAV_MANIFEST = "../../nav-manifest.json";
 interface GeneratedNavManifest {
   readonly packages: ReadonlyArray<{
     readonly package: string;
-    readonly entries: ReadonlyArray<{ readonly icon: string }>;
+    readonly entries: ReadonlyArray<{ readonly icon?: string }>;
   }>;
 }
 
@@ -35,7 +35,7 @@ function declaredIconNames(): readonly string[] {
   const names = new Set<string>();
   for (const pkg of manifest.packages) {
     for (const entry of pkg.entries) {
-      names.add(entry.icon);
+      if (entry.icon !== undefined) names.add(entry.icon);
     }
   }
   return [...names].sort();

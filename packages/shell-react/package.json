@@ -64,14 +64,14 @@
       "limit": "2 KB"
     },
     {
-      "name": "headless — nav model, width edge, route scroll reset, glyphs: no antd, no tokens-antd. Measured 4.66 KB (the nav glyph table is most of it, the scroll restoration 0.5 KB of the rest).",
+      "name": "headless — nav model, width edge, route scroll reset, glyphs: no antd, no tokens-antd. Measured 5.3 KB (the nav glyph table is most of it, the current entry, groups and letter glyph 0.64 KB, the scroll restoration 0.5 KB).",
       "path": "dist/headless/index.js",
-      "limit": "4.85 KB"
+      "limit": "5.35 KB"
     },
     {
-      "name": "default — the antd + react-router chrome must stay out of the main bundle. Measured 13.38 KB (the fit of the header row is 1.1 KB of it).",
+      "name": "default — the antd + react-router chrome must stay out of the main bundle. Measured 14.17 KB (the fit of the header row is 1.1 KB of it).",
       "path": "dist/default/index.js",
-      "limit": "13.47 KB"
+      "limit": "14.2 KB"
     },
     {
       "name": "theme — plain DOM + inline SVG chrome: the mode READER is @stapel/core/dom's (one implementation), no antd, no react-router, no CSS file",

@@ -6,6 +6,7 @@ import {
   AccountControl,
   AdminScreen,
   Brand,
+  GROUPED_NAV,
   MEMBER_NAV,
   NotificationsScreen,
   SettingsScreen,
@@ -17,16 +18,21 @@ const ROUTES = [
   { path: "settings/security", element: <SettingsScreen /> },
   { path: "notifications", element: <NotificationsScreen /> },
   { path: "admin/privacy", element: <AdminScreen /> },
+  { path: "orders/:id", element: <NotificationsScreen /> },
 ] as const;
 
-function Shell(props: { staff: boolean; path?: string }): ReactElement {
+function Shell(props: {
+  staff: boolean;
+  path?: string;
+  nav?: typeof MEMBER_NAV;
+}): ReactElement {
   return (
     <ShellFrame
       initialPath={props.path ?? "/settings"}
       routes={ROUTES}
       shell={
         <AppShell
-          nav={MEMBER_NAV}
+          nav={props.nav ?? MEMBER_NAV}
           staff={props.staff}
           logo={<Brand />}
           headerExtra={<AccountControl />}
@@ -59,6 +65,13 @@ export default defineDemo({
       viewport: "desktop",
       step: "admin-blocked",
       render: () => <Shell staff={false} />,
+    },
+    groups: {
+      description:
+        "Titled groups on a page beneath an entry's own: Orders stays current, and an entry with no icon is a label alone.",
+      viewport: "desktop",
+      step: "groups",
+      render: () => <Shell staff nav={GROUPED_NAV} path="/orders/123" />,
     },
     phone: {
       description: "Phone: menu, brand and account in a 56px header.",

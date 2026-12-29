@@ -245,10 +245,40 @@ export function isNavIcon(name: string): boolean {
 
 /** Resolve a `NavEntry.icon` name to its glyph, falling back to the generic
  * `fallback` square for a name outside this registry's coverage (see the
- * module doc's COVERAGE note). */
-export function resolveNavIcon(name: string): ReactElement {
+ * module doc's COVERAGE note). No name is not an unknown name: an entry that
+ * declares no icon resolves to `null`. */
+export function resolveNavIcon(name: string): ReactElement;
+export function resolveNavIcon(name: string | undefined): ReactElement | null;
+export function resolveNavIcon(name: string | undefined): ReactElement | null {
+  if (name === undefined) return null;
   const Icon = REGISTRY[name] ?? fallback;
   return <Icon />;
+}
+
+/**
+ * The first letter of a label, framed: what stands for a destination that has
+ * no icon where the glyph is the whole control, as in a rail or a dock.
+ * Hidden from assistive technology, like every glyph here; the control's name
+ * is its label.
+ */
+export function LetterGlyph({ label, size = 16 }: { label: string; size?: number }): ReactElement {
+  const letter = [...label.trim()][0] ?? "";
+  return (
+    <ChromeGlyph size={size}>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <text
+        x="12"
+        y="16.5"
+        textAnchor="middle"
+        fontSize="12.5"
+        fontWeight="600"
+        fill="currentColor"
+        stroke="none"
+      >
+        {letter.toLocaleUpperCase()}
+      </text>
+    </ChromeGlyph>
+  );
 }
 
 /**

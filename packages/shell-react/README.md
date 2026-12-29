@@ -32,9 +32,9 @@ project's live override file) — see the module doc in
 }
 ```
 
-Five fields, and they are the five a **container** legitimately re-decides:
-`menuVisible`, `order`, `surface`, `requiresAuth` and `ownPage` (below). A
-module declares who its screen is for in the abstract; the container knows
+The fields are those a **container** legitimately re-decides: `menuVisible`,
+`order`, `surface`, `requiresAuth`, and `ownPage`, `groupKey` and `exact`
+(below). A module declares who its screen is for in the abstract; the container knows
 what it actually mounted around that screen. A classified storefront puts
 Favourites and Messages in its phone dock for an anonymous visitor because it
 mounted a guest wall in front of those routes, and the module that declared
@@ -57,6 +57,80 @@ for it, and its dock tab opens the first child. The
 ```jsonc
 { "overrides": { "admin.root": { "ownPage": true } } }
 ```
+
+### The current entry
+
+The entry whose address is the longest beginning of the page's, by whole
+segments, is current: `/orders` takes `/orders` and `/orders/123`, not
+`/orders-archive`, and gives `/orders/returns/9` up to an entry at
+`/orders/returns`. `"/"` takes its own page only. A child wins over its section
+at the same address, a trailing slash changes nothing, and a page of a hidden
+entry goes to the nearest listed one.
+
+`exact` keeps an entry to its own page, which suits an app's home at `/app`. A
+manifest declares it (`exact: true` on the `NavEntry`) and the override file sets
+or lifts it:
+
+```jsonc
+{ "overrides": { "dashboard.home": { "exact": true } } }
+```
+
+It is per entry: a section and its index child share an address, so both need it.
+
+A **relative** address (`"settings"`, `"workspaces/settings"`) says nothing about
+where it is mounted, and "contains this word" is not "is beneath this page". So
+the mount path decides:
+
+| The mount path is | A relative entry is current on |
+|---|---|
+| known: `mountPath`, or the path of the route the chrome sits in | its page under that path and everything beneath it, and nowhere else |
+| not known | a page whose address ends with the whole relative path, and nothing beneath it |
+
+Both chromes and `useShellNav` read the mount path off the router. It cannot tell
+in two places: under a `/*` route, and at `"/"`, which is also its answer outside
+any route. There an entry whose page this is, read from the root, wins; then one
+whose whole relative path the address ends with; then the longest prefix. So
+beside an absolute `/app`, `"settings"` takes `/app/settings` with no `mountPath`;
+it takes `/drive/5/settings` too, unless the host passes one. A child's address is
+read beneath its section first, then on its own; a child spelled with its
+section's path is the section's page.
+
+### Titled groups
+
+A top-level entry names its group by the i18n key of the title. The entries stay
+visible under it; a title is not a link, and nothing folds.
+
+```ts
+const orders: NavEntry = {
+  ...ordersEntry,
+  placement: { level: "top", groupKey: "app.nav.group.sales" },
+};
+```
+
+```jsonc
+{
+  "overrides": {
+    "orders.returns": { "groupKey": "app.nav.group.sales" }, // set or change
+    "catalog.stock": { "groupKey": null }                    // clear
+  }
+}
+```
+
+A group stands where its first entry stands in nav order and gathers the later
+ones, so `order` moves groups too; entries outside every group keep their places.
+The host registers the titles, in the i18n bundle that has its other labels.
+
+| Chrome | What it draws |
+|---|---|
+| labelled `Sider`, nav sheet | the title over its entries, and a rule before entries that follow a group and belong to none |
+| glyph rail | the same blocks with a rule between them, no titles |
+| top bar, dock | nav order; groups change nothing |
+
+### Entries without an icon
+
+`icon` is optional. A labelled menu then draws the label alone; the glyph rail and
+the dock, where the glyph is the control, draw the label's first letter. Two
+entries with one first letter look alike on a rail, so give rail entries icons.
 
 ### `resolvePublicNav` / `resolveMemberNav` — the audience in the name
 
@@ -93,26 +167,51 @@ const model = useShellNav(nav, { staff, badges }); // the router's location
 const chrome = useShellChrome();                   // wide arm + phone sheet
 useRouteScrollReset(true);
 
-model.items;    // [{ id, path, landingPath, labelKey, shortLabelKey, icon, active, open,
-                //    availability, badge, inheritsBlock, children, entry }]
-model.activeId; // the entry the location is on (children win over a parent)
+model.items;    // [{ id, path, landingPath, labelKey, shortLabelKey, icon?, active, ariaCurrent?,
+                //    open, availability, badge, inheritsBlock, children, entry }]
+model.groups;   // the same items as titled blocks: [{ titleKey?, items }]
+model.activeId; // the entry the location is on, or beneath (children win over a parent)
 model.openIds;  // the section the location is in, on its own page or a child's
 model.dock;     // the first ≤5 top-level items, [] when a dock would not render;
                 // link a tab to `landingPath`: a section may have no page of its own
 ```
 
+A menu with groups, current item and optional icons:
+
+```tsx
+const menu = model.groups?.map((group, i) => (
+  <section key={group.titleKey ?? i}>
+    {group.titleKey !== undefined && <h2>{t(group.titleKey)}</h2>}
+    {group.items.map((item) => (
+      <Link key={item.id} to={item.path} aria-current={item.ariaCurrent}>
+        {resolveNavIcon(item.icon)}
+        {t(item.labelKey)}
+      </Link>
+    ))}
+  </section>
+));
+```
+
+`ariaCurrent` is `"page"` on the item's own page and `"true"` beneath it. A
+section whose child is current is `open`, not `active`: a tab that stands for the
+whole section takes `item.ariaCurrent ?? (item.open ? "true" : undefined)`. A
+chrome drawn outside the routes it links to passes
+`useShellNav(nav, { mountPath: "/app" })`.
+
 | Export | What |
 |---|---|
-| `buildNavModel(nav, pathname, { staff, gate, badges, dockMax })` | the pure model (no router) |
+| `buildNavModel(nav, pathname, { staff, gate, badges, dockMax, mountPath })` | the pure model (no router) |
 | `useShellNav(nav, options)` | the model for react-router's location |
-| `findActive`, `matchesLocation`, `flatten` | selection rules `/default` uses |
-| `activeSection(nav, pathname)`, `sectionPages(entry)`, `landingEntry(entry)`, `holdsActive(entry, active)` | the section the location is in; its pages, own page first; where a dock tab points; is a tab lit |
+| `findActive(nav, pathname, { mountPath }?)`, `flatten` | the current entry, as `/default` picks it |
+| `matchesLocation(entry, pathname)` | is this the entry's own page; not the pages beneath it |
+| `activeSection(nav, pathname, { mountPath }?)`, `sectionPages(entry)`, `landingEntry(entry)`, `holdsActive(entry, active)` | the section the location is in; its pages, own page first; where a dock tab points; is a tab lit |
 | `staffNavGate(nav, staff)`, `openNavGate`, `NavGate`, `NavBadges` | the admin section listed and switched off, with its reason, for non-staff |
 | `dockEntries`, `dockRenders`, `DOCK_MAX_DESTINATIONS`, `DOCK_MIN_DESTINATIONS` | the phone dock's cut |
 | `useShellChrome(chromeFrom?)` | `{ wide, sheetOpen, openSheet, closeSheet, toggleSheet }`; the sheet closes on navigation and when the chrome widens |
 | `useWiderThan(edge)`, `DEFAULT_CHROME_FROM` | the one width read both chromes make |
 | `useRouteScrollReset(enabled)` | where a route lands (top on PUSH, restored on POP) |
-| `resolveNavIcon`, `NAV_ICON_NAMES`, `isNavIcon`, `MenuGlyph`, `CloseGlyph`, `HomeGlyph`, `LockGlyph` | the nav glyphs (inline SVG, `currentColor`) |
+| `resolveNavIcon`, `NAV_ICON_NAMES`, `isNavIcon`, `MenuGlyph`, `CloseGlyph`, `HomeGlyph`, `LockGlyph` | the nav glyphs (inline SVG, `currentColor`); `resolveNavIcon(undefined)` is `null` |
+| `LetterGlyph` | the first letter of a label, where a glyph is the whole control and the entry has none |
 | `resolveNav` & co, `SHELL_I18N_KEYS`, `SHELL_TEMPLATES`, `ShellSlotId` | the same as the root |
 
 Session state is `@stapel/core`'s (`useSessionReady`, `useActiveSessionStatus`),
@@ -275,7 +374,9 @@ too: a host that switched the island off owns that edge.
 **`sectionNav`.** The dock holds top-level destinations and there is no sheet, so
 on a section (`Settings` with `Security` and `Contacts` under it) the shell draws
 one row of links above the page: "Overview" for the section's own page, then its
-children, `aria-current="page"` on the current one. The row never wraps; it scrolls
+children, `aria-current` on the current one (`page`, or `true` on a page beneath
+it). The row is there on every page of the section, `/settings/security/devices`
+included. The row never wraps; it scrolls
 inside itself and fades at an edge with more behind it. It is 48px high with a 12px
 gap below: the page moves down by 48px where its heading's top margin collapses
 with the gap, by up to 60px otherwise. If the section's own page already

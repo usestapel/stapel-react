@@ -46,7 +46,7 @@ const ix = useInteraction();
 ```
 
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)
-- shell.app → <AppShell> [default|admin-blocked|phone|phone-drawer]  demo/AppShell.demo.tsx
+- shell.app → <AppShell> [default|admin-blocked|groups|phone|phone-drawer]  demo/AppShell.demo.tsx
 - shell.nav-dock → <NavDock> [phone|badges|desktop]  demo/NavDock.demo.tsx
 - shell.public → <PublicShell> [default|signed-in|nothing-to-browse|phone|phone-dock|phone-dock-guest|phone-dock-section|phone-dock-badges|sticky-desktop|sticky-scrolled|scrolled-chip-row|badges]  demo/PublicShell.demo.tsx
 - shell.site-brand → <SiteBrand> [default|second-brand|phone]  demo/SiteBrand.demo.tsx

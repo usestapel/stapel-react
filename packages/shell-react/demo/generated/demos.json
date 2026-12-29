@@ -30,6 +30,12 @@
           "step": "admin-blocked"
         },
         {
+          "id": "groups",
+          "description": "Titled groups on a page beneath an entry's own: Orders stays current, and an entry with no icon is a label alone.",
+          "viewport": "desktop",
+          "step": "groups"
+        },
+        {
           "id": "phone",
           "description": "Phone: menu, brand and account in a 56px header.",
           "viewport": "phone",
@@ -45,7 +51,7 @@
       ],
       "source": {
         "file": "demo/AppShell.demo.tsx",
-        "line": 39
+        "line": 45
       }
     },
     {

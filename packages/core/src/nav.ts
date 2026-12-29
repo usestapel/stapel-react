@@ -76,6 +76,13 @@ export interface NavPlacement {
    * `resolveNav` degrades gracefully (drops the entry, does not throw) when
    * no entry with this id is present among the installed packages. */
   readonly parentId?: string;
+  /**
+   * i18n key of the titled group a `"top"` entry is listed under. Entries
+   * naming the same key form one group, drawn where its first entry stands in
+   * nav order: a group has no address, no order and no declaration of its own.
+   * Absent: the entry stands outside every group. Ignored on a submenu entry.
+   */
+  readonly groupKey?: string;
 }
 
 /**
@@ -110,8 +117,12 @@ export interface NavEntry {
   readonly shortLabelKey?: string;
   /** Icon name (antd icon component name, e.g. `"SettingOutlined"`) —
    * resolved by the shell's icon registry, not imported here (keeps this
-   * contract free of any UI-library dependency). */
-  readonly icon: string;
+   * contract free of any UI-library dependency).
+   *
+   * Optional. Without one a labelled menu draws the label alone, and a chrome
+   * whose control IS the glyph (a rail, a dock) draws the label's first
+   * letter. */
+  readonly icon?: string;
   readonly route: NavRoute;
   readonly component: NavComponentRef;
   readonly placement: NavPlacement;
@@ -135,6 +146,10 @@ export interface NavEntry {
   /** Sort key within its placement level (ascending). Ties break on `id`
    * for a deterministic order. */
   readonly order: number;
+  /** The entry is current on its own page only. Default `false`: it is also
+   * current on every page beneath it that no longer entry claims. For an entry
+   * whose address is a prefix of unrelated pages, such as an app's home. */
+  readonly exact?: boolean;
 }
 
 /**
