@@ -1,5 +1,12 @@
 # @stapel/showcase-viewer
 
+## 0.0.72
+
+### Patch Changes
+
+- Updated dependencies [0e9b6dd]
+  - @stapel/core@0.41.0
+
 ## 0.0.71
 
 ### Patch Changes
