@@ -180,6 +180,9 @@ export const listingsI18nBundleRu: I18nDictionary = {
     "Рядом с широтой нужна долгота — половина координаты никуда не указывает",
   "listings.compose.photos": "Фотографии",
   "listings.compose.image_required": "Добавьте хотя бы одну фотографию",
+  "listings.compose.image_invalid":
+    "Часть фотографий нельзя прикрепить к объявлению ({count}). Пока вы не продолжите без них, изменения в фотографиях не сохраняются",
+  "listings.compose.discard_images": "Продолжить без этих фотографий",
   "listings.compose.too_many_images":
     "К объявлению можно приложить не больше {max} фото",
   "listings.compose.details": "Характеристики",
@@ -212,7 +215,7 @@ export const listingsI18nBundleRu: I18nDictionary = {
   "listings.compose.blocked.no_category":
     "Выберите категорию — от неё зависит остальная форма",
   "listings.compose.blocked.unsupported_type":
-    "Эта категория спрашивает характеристику, которую приложение пока не умеет показывать, поэтому закончить объявление здесь нельзя",
+    "{features}: заполнить это на этой странице нельзя, поэтому опубликовать объявление отсюда не получится. Сохраните черновик и закончите там, где эта характеристика заполняется",
   "listings.compose.blocked.photos_pending":
     "Дождитесь окончания загрузки фотографий",
   "listings.compose.blocked.no_draft": "Черновик ещё не создан",

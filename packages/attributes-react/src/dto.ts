@@ -14,16 +14,116 @@ import { featureType } from "./types.js";
 import { FeatureRulesError, evaluateRules } from "./rules.js";
 import { undisclosedSlugs } from "./disclosure.js";
 import { isBlank } from "./validate.js";
+import { FORMATTABLE_TYPES } from "./format.js";
+import { resolveValueEditor } from "./registry.js";
+import { VOCABULARY_BACKED_TYPES } from "./vocabulary.js";
+
+export interface FeaturesDtoOptions {
+  /** The payload the values were read from (what {@link fromFeaturesDto} was
+   * given). The visibility rules apply to its entries like to any answer. */
+  readonly stored?: FeaturesDto | undefined;
+  /** `null` says there is no `VocabularyClient` in scope, so the two
+   * vocabulary-backed types cannot be edited here. Absent is unknown, as in
+   * `RenderabilityOptions`, and they count as editable. */
+  readonly vocabularyClient?: unknown;
+}
+
+/** Can this build edit a value of this type at all? A row it cannot is one
+ * whose answer nobody here has changed, whatever the form did. */
+function editableType(type: string | undefined, options: FeaturesDtoOptions): boolean {
+  if (type === undefined) return false;
+  if (options.vocabularyClient === null && VOCABULARY_BACKED_TYPES.includes(type)) return false;
+  return FORMATTABLE_TYPES.includes(type) || resolveValueEditor(type) !== null;
+}
+
+/** A stored entry as the form holds it: what its type's editor reads. */
+function formValue(entry: FeatureValueDto): unknown {
+  if (entry.type !== "convertible_unit") return entry.value;
+  return {
+    value: entry.value,
+    ...(entry["unit"] === undefined ? {} : { unit: entry["unit"] }),
+  };
+}
+
+/**
+ * Is this row unanswered? {@link isBlank}, and the one blank it cannot see: a
+ * `convertible_unit` that holds a unit and no number.
+ */
+export function isBlankAnswer(
+  feature: FeatureDef,
+  value: unknown,
+  options: FeaturesDtoOptions = {}
+): boolean {
+  if (isBlank(value)) return true;
+  const type = "convertible_unit";
+  return (
+    typeof value === "object" &&
+    (featureType(feature) === type || options.stored?.[feature.slug]?.type === type) &&
+    isBlank((value as { value?: unknown }).value)
+  );
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** The stored entry, when this build cannot edit the row and the value is the
+ * one it was read as. */
+function keptEntry(
+  feature: FeatureDef,
+  value: unknown,
+  options: FeaturesDtoOptions
+): FeatureValueDto | undefined {
+  const entry = options.stored?.[feature.slug];
+  return entry !== undefined &&
+    !editableType(featureType(feature), options) &&
+    sameValue(formValue(entry), value)
+    ? entry
+    : undefined;
+}
+
+/**
+ * Can this row send this answer at all? A row without a `type` has no tag of
+ * its own, so it carries only an untouched stored entry. A row nobody can edit
+ * carries no {@link isBlankAnswer}.
+ */
+export function carriesAnswer(
+  feature: FeatureDef,
+  value: unknown,
+  options: FeaturesDtoOptions = {}
+): boolean {
+  const type = featureType(feature);
+  if (!editableType(type, options) && isBlankAnswer(feature, value, options)) return false;
+  return type !== undefined || keptEntry(feature, value, options) !== undefined;
+}
+
+/** `values` without the answers {@link carriesAnswer} refuses: what is owed is
+ * judged by what is sent, not by what the form remembers. */
+export function carriedAnswers(
+  features: readonly FeatureDef[],
+  values: Readonly<Record<string, unknown>>,
+  options: FeaturesDtoOptions = {}
+): Readonly<Record<string, unknown>> {
+  const lost = new Set(
+    features
+      .filter((one) => !carriesAnswer(one, values[one.slug], options))
+      .map((one) => one.slug)
+  );
+  return Object.fromEntries(Object.entries(values).filter(([slug]) => !lost.has(slug)));
+}
 
 /**
  * Values keyed by slug → the `features_draft` payload.
  *
- * Three deliberate behaviours:
+ * The deliberate behaviours:
  *
- *  - A feature with no declared type is DROPPED. It could not be edited (no
- *    editor resolves) and it cannot be tagged, so sending it would produce a
- *    row the server cannot route. `unsupportedTypes` is what tells a person
- *    it exists; silently sending a broken row would not.
+ *  - An answer to a row this build CANNOT EDIT (no declared type, or a type
+ *    with neither a builtin nor a registered editor) goes back exactly as it
+ *    came, extra keys included, when `options.stored` carries it and the value is
+ *    untouched. The draft write replaces the whole map, so an answer missing
+ *    here is an answer deleted.
+ *  - Any other answer to a feature with no declared type is DROPPED: it
+ *    cannot be tagged, and the server cannot route an untagged row.
  *  - `header` is DROPPED. The engine regenerates a header's DAO from its
  *    config and rejects an answer to one outright.
  *  - A feature the RULES HIDE is DROPPED, even when an answer is held for it.
@@ -43,7 +143,8 @@ import { isBlank } from "./validate.js";
  */
 export function toFeaturesDto(
   features: readonly FeatureDef[],
-  values: Readonly<Record<string, unknown>>
+  values: Readonly<Record<string, unknown>>,
+  options: FeaturesDtoOptions = {}
 ): FeaturesDto {
   const out: Record<string, FeatureValueDto> = {};
   // A rule set that does not parse is reported as `invalid_rules` by the
@@ -66,17 +167,23 @@ export function toFeaturesDto(
   const undisclosed = undisclosedSlugs(features, values);
   for (const feature of features) {
     const type = featureType(feature);
-    if (type === undefined || type === "header") continue;
+    if (type === "header") continue;
     if (hidden.has(feature.slug)) continue;
     if (undisclosed.has(feature.slug)) continue;
     const value = values[feature.slug];
-    if (isBlank(value)) continue;
+    if (isBlank(value) || !carriesAnswer(feature, value, options)) continue;
+    const kept = keptEntry(feature, value, options);
+    if (kept !== undefined) {
+      out[feature.slug] = kept;
+      continue;
+    }
+    if (type === undefined) continue;
     if (type === "convertible_unit" && value !== null && typeof value === "object") {
-      const entry = value as { value?: unknown; unit?: unknown };
+      const typed = value as { value?: unknown; unit?: unknown };
       out[feature.slug] = {
         type,
-        value: entry.value,
-        ...(entry.unit === undefined || entry.unit === null ? {} : { unit: entry.unit }),
+        value: typed.value,
+        ...(typed.unit === undefined || typed.unit === null ? {} : { unit: typed.unit }),
       };
       continue;
     }
@@ -91,16 +198,7 @@ export function toFeaturesDto(
  * `{value, unit}` object its editor holds.
  */
 export function fromFeaturesDto(dto: FeaturesDto): Readonly<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  for (const [slug, entry] of Object.entries(dto)) {
-    if (entry.type === "convertible_unit") {
-      out[slug] = {
-        value: entry.value,
-        ...(entry["unit"] === undefined ? {} : { unit: entry["unit"] }),
-      };
-      continue;
-    }
-    out[slug] = entry.value;
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(dto).map(([slug, entry]) => [slug, formValue(entry)])
+  );
 }

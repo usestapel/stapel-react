@@ -391,7 +391,7 @@ describe("every blocked publish states which reason it is", () => {
     ).toContain("photos");
   });
 
-  it("blocks on a value type this build cannot draw — without naming it", async () => {
+  it("blocks on a required row this build cannot draw — by its name, not its type", async () => {
     // A category can legally carry a type this build has no editor for.
     // Drawing nothing would silently drop a possibly-MANDATORY attribute and
     // the person would be refused for a field they never saw.
@@ -401,7 +401,12 @@ describe("every blocked publish states which reason it is", () => {
         <ListingComposerPage
           renderCategoryPicker={categoryPicker}
           features={[
-            { slug: "size_grid", name: "Size grid", config: { type: "size_grid" } },
+            {
+              slug: "size_grid",
+              name: "Size grid",
+              mandatory: true,
+              config: { type: "size_grid" },
+            },
           ]}
           images={GALLERY}
         />
@@ -412,7 +417,7 @@ describe("every blocked publish states which reason it is", () => {
     // The refusal is real and specific about what a seller can DO. The editor
     // type is this build's identifier — a seller can act on "finish it
     // somewhere else", never on `size_grid`.
-    expect(blocked).toContain("cannot show yet");
+    expect(blocked).toContain("Size grid: this page cannot fill this in");
     expect(blocked).not.toContain("size_grid");
     // …and the field itself is drawn loudly rather than skipped.
     expect(screen.getByTestId("attributes-unsupported-type")).toBeTruthy();

@@ -29,7 +29,10 @@ signatures/JSDoc in the package README and src/index.ts.
 - VocabularyClientProvider
 - attributesI18nBundleEn
 - axisRoleOf
+- blockingUndrawableFeatures
 - byAxisRole
+- carriedAnswers
+- carriesAnswer
 - codePointLength
 - conditionSlugs
 - defaultFeatureValue
@@ -51,6 +54,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - hexColorSwatch
 - initialFeatureValues
 - isBlank
+- isBlankAnswer
 - isPopularTerm
 - isPublicFeature
 - isRedactedValue
@@ -63,6 +67,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - optionsRefOf
 - parseRules
 - patternFullMatch
+- readableAnswer
 - registerAttributesI18n
 - registerValueEditor
 - registeredValueEditorTypes
@@ -103,6 +108,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - FeatureVerification
 - FeatureVisibility
 - FeaturesDto
+- FeaturesDtoOptions
 - FormatOptions
 - GroupConfig
 - GroupRepeat
@@ -128,7 +134,7 @@ signatures/JSDoc in the package README and src/index.ts.
 
 ## Other hooks (call shape; a REQUIRED option missing is a type error)
 - useVocabularyClient() → VocabularyClient | null
-- useFeatureFields(options: UseFeatureFieldsOptions — required { features: readonly FeatureDef[] }, 3 optional) → FeatureFieldsState
+- useFeatureFields(options: UseFeatureFieldsOptions — required { features: readonly FeatureDef[] }, 4 optional) → FeatureFieldsState
 
 ## Analytics events (typed; defineEvent → events.json, drift-gated)
 - (no app defineEvent() in this pair — its analytic events are the
@@ -152,7 +158,7 @@ const ix = useInteraction();
 ## Demos (defineDemo → manifest.demos; compiled, linted, rendered examples)
 - attributes.display → <FeatureBadges> [badges|spec table|two kinds of absence|card and specs]  demo/FeatureBadges.demo.tsx
 - attributes.fields → <FeatureFields> [text and numbers|choices|dates and units|refused|rules — new|rules — used|sections|composite — filled|composite — on a phone|ref-select|ref-hierarchical|ref-select — waiting for the wire|no vocabulary source|pickers — answered|pickers — nothing answered yet|the sheet, open|chained reference — one rung at a time|composite — at its row cap|submitting]  demo/FeatureFields.demo.tsx
-- attributes.unsupported → <UnsupportedValueEditor> [unknown type|no type at all|submit blocked]  demo/UnsupportedValueEditor.demo.tsx
+- attributes.unsupported → <UnsupportedValueEditor> [unknown type|no type at all|saved answers|submit blocked]  demo/UnsupportedValueEditor.demo.tsx
 Each source file is the canonical usage snippet (open the default variant).
 
 ## Snippets

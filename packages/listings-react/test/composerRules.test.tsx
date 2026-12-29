@@ -259,8 +259,8 @@ describe("a composite goes through the composer untouched", () => {
 });
 
 describe("a missing vocabulary source is an UNSUPPORTED feature", () => {
-  it("reports the type and blocks the publish, with the reason named", async () => {
-    const { result } = bagFor([REF_FEATURE]);
+  it("reports the type and blocks the publish while the answer is owed", async () => {
+    const { result } = bagFor([{ ...REF_FEATURE, mandatory: true }]);
     await waitFor(() => expect(result.current.unsupported).toEqual(["ref_select"]));
     expect(result.current.publishGate.available).toBe(false);
     // The SAME sentence an unsupported type raises — one dead control, one
@@ -268,6 +268,13 @@ describe("a missing vocabulary source is an UNSUPPORTED feature", () => {
     expect(result.current.publishGate.block?.code).toBe(
       LISTINGS_I18N_KEYS.composeBlockedUnsupportedType
     );
+  });
+
+  it("reports the type without blocking when the row owes nothing", async () => {
+    const { result } = bagFor([REF_FEATURE]);
+    await waitFor(() => expect(result.current.unsupported).toEqual(["ref_select"]));
+    expect(result.current.undrawableBlocking).toEqual([]);
+    expect(result.current.publishGate.available).toBe(true);
   });
 
   it("stops reporting it once a client is in scope", async () => {

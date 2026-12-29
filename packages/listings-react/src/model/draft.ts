@@ -14,7 +14,9 @@
  */
 import type { FeatureDef, FeaturesDto } from "@stapel/attributes-react";
 import {
+  carriesAnswer,
   fromFeaturesDto,
+  isBlankAnswer,
   mirrorValidate,
   toFeaturesDto,
 } from "@stapel/attributes-react";
@@ -24,6 +26,7 @@ import type {
   ListingDraftPatch,
 } from "../api/types.js";
 import { DEFAULT_LISTING_CURRENCY } from "../api/types.js";
+import { invalidListingImages } from "./imageRefs.js";
 
 /**
  * Where the listing is, as ONE value.
@@ -90,6 +93,29 @@ export interface ListingDraftValues {
   readonly countable: boolean;
   readonly stockQuantity: number | null;
   readonly autoRepublish: boolean;
+  /**
+   * The `features` payload as the server returned it, beside the plain values
+   * read from it. Not a field of the form: it is what lets the answer to a
+   * row this build cannot edit go back exactly as it came. The two `…FromWire`
+   * and `…FromDetail` seeds fill it; carry it along with the values. The
+   * composer brings it up to date with what was saved on the next answer or
+   * category change, so a save alone changes no value.
+   */
+  readonly storedFeatures?: FeaturesDto;
+  /** The photo references the server returned for this listing. They are
+   * never judged malformed (`invalidListingImages`). */
+  readonly storedImages?: readonly string[];
+}
+
+/** The two carried members, spelled only when there is something to carry. */
+function carried(
+  features: FeaturesDto,
+  images: readonly string[]
+): Pick<ListingDraftValues, "storedFeatures" | "storedImages"> {
+  return {
+    ...(Object.keys(features).length > 0 ? { storedFeatures: features } : {}),
+    ...(images.length > 0 ? { storedImages: images } : {}),
+  };
 }
 
 export interface EmptyDraftOptions {
@@ -134,7 +160,10 @@ export function draftValuesFromWire(
   options: EmptyDraftOptions = {}
 ): ListingDraftValues {
   const base = emptyDraftValues(options);
+  const features = (draft.features_draft ?? {}) as FeaturesDto;
+  const images = draft.images_draft ?? [];
   return {
+    ...carried(features, images),
     categoryId: text(draft.category_id),
     title: text(draft.title_draft),
     description: text(draft.description_draft),
@@ -143,7 +172,7 @@ export function draftValuesFromWire(
       ? draft.currency
       : base.currency,
     language: text(draft.language),
-    images: draft.images_draft ?? [],
+    images,
     location: {
       locationId: text(draft.location_id_draft),
       locationLabel: text(draft.location_label_draft),
@@ -151,7 +180,7 @@ export function draftValuesFromWire(
       lon: draft.lon_draft ?? null,
       geohash: text(draft.geohash_draft),
     },
-    features: fromFeaturesDto((draft.features_draft ?? {}) as FeaturesDto),
+    features: fromFeaturesDto(features),
     countable: draft.countable ?? false,
     stockQuantity: draft.stock_quantity ?? null,
     autoRepublish: draft.auto_republish ?? false,
@@ -174,7 +203,9 @@ export function draftValuesFromDetail(
   options: EmptyDraftOptions = {}
 ): ListingDraftValues {
   const base = emptyDraftValues(options);
+  const images = detail.images ?? [];
   return {
+    ...carried(featuresDto, images),
     // `text()` for the same reason as the draft seed above: 0.21.4 answers
     // `category_id: null` for a row created before its category was chosen,
     // and a seed that took it verbatim put `null` where a string is declared
@@ -187,7 +218,7 @@ export function draftValuesFromDetail(
       ? detail.currency
       : base.currency,
     language: text(detail.language),
-    images: detail.images ?? [],
+    images,
     location: {
       locationId: text(detail.location_id),
       locationLabel: text(detail.location_label),
@@ -288,8 +319,13 @@ export function draftValuesOverPublished(
   const masked = clearedTwinFields(draft, published).filter(
     (field) => !cleared.includes(field)
   );
+  const answers = masked.includes("features") ? published : draft;
   return {
     ...draft,
+    ...carried(answers.storedFeatures ?? {}, [
+      ...(draft.storedImages ?? []),
+      ...(published.storedImages ?? []),
+    ]),
     ...Object.fromEntries(masked.map((field) => [field, published[field]])),
   };
 }
@@ -315,9 +351,13 @@ type WireFeaturesDraft = NonNullable<ListingDraftPatch["features_draft"]>;
  */
 function toWireFeatures(
   features: readonly FeatureDef[],
-  values: Readonly<Record<string, unknown>>
+  values: ListingDraftValues,
+  options: DraftPatchOptions | undefined
 ): WireFeaturesDraft {
-  return toFeaturesDto(features, values) as unknown as WireFeaturesDraft;
+  return toFeaturesDto(features, values.features, {
+    stored: values.storedFeatures,
+    vocabularyClient: options?.vocabularyClient,
+  }) as unknown as WireFeaturesDraft;
 }
 
 /** One field of the `save-draft` body, by the name the wire uses. */
@@ -340,6 +380,10 @@ export interface DraftPatchOptions {
    * composer's own save — it holds every value on the form.
    */
   readonly fields?: readonly ListingDraftField[];
+  /** `null` when no `VocabularyClient` is in scope: the answers of
+   * vocabulary-backed rows then go back whole, like those of any other row
+   * nobody could edit. Absent is unknown, and changes nothing. */
+  readonly vocabularyClient?: unknown;
 }
 
 /**
@@ -371,6 +415,11 @@ export interface DraftPatchOptions {
  * no features writes nothing either, which is the same answer arrived at
  * honestly: there is nothing to say and the row already says it.
  *
+ * `images_draft` follows it too: while a photo value is not a reference
+ * (`invalidListingImages`) the key is omitted, so the row keeps the gallery it
+ * has. The composer reports the bad value; a caller building its own body asks
+ * `invalidListingImages` first.
+ *
  * {@link DraftPatchOptions.fields} is the general form of the same rule — a
  * save that names what it is writing cannot erase what it is not.
  */
@@ -390,7 +439,9 @@ export function draftPatchFromValues(
     price_draft: values.price.length > 0 ? values.price : null,
     currency: values.currency,
     ...(values.language.length > 0 ? { language: values.language } : {}),
-    images_draft: [...values.images],
+    ...(invalidListingImages(values).length === 0
+      ? { images_draft: [...values.images] }
+      : {}),
     location_id_draft: values.location.locationId,
     location_label_draft: values.location.locationLabel,
     // No `geohash_draft`: stapel-listings 0.7.1 computes it in `Listing.save()`
@@ -401,7 +452,7 @@ export function draftPatchFromValues(
     // Omitted, not emptied, when there is no schema to tag with — see the
     // doc above. `{}` is a claim about the listing; silence is not.
     ...(features !== undefined && features.length > 0
-      ? { features_draft: toWireFeatures(features, values.features) }
+      ? { features_draft: toWireFeatures(features, values, options) }
       : {}),
     countable: values.countable,
     // The pair mirrors the model's cross-field rule rather than sending a
@@ -472,10 +523,16 @@ export function createDraftBody(categoryId?: string): ListingDraftPatch {
  * would tell a person their answer did not apply when they never gave one.
  * A rule set the mirror cannot parse fails the batch on `_root` and drops
  * nothing: the schema is broken, not the draft.
+ *
+ * The answer to a row this build cannot draw is judged the same way: it stays
+ * when the new schema asks the same slug and nothing here refuses the value.
+ * A row without a type can send only what `stored` holds, so a change to it
+ * that was never saved is dropped, and named, like any other.
  */
 function judgeRetention(
   values: Readonly<Record<string, unknown>>,
-  features: readonly FeatureDef[]
+  features: readonly FeatureDef[],
+  stored: FeaturesDto | undefined
 ): { readonly kept: Record<string, unknown>; readonly dropped: string[] } {
   const known = new Set(features.map((feature) => feature.slug));
   const kept: Record<string, unknown> = {};
@@ -485,9 +542,20 @@ function judgeRetention(
     else dropped.push(slug);
   }
 
+  const blank = new Set(
+    features
+      .filter((one) => isBlankAnswer(one, kept[one.slug], { stored }))
+      .map((one) => one.slug)
+  );
+  // An answer the new row has no way to send is lost to it like a refused one.
+  const uncarried = new Set(
+    features
+      .filter((one) => !carriesAnswer(one, kept[one.slug], { stored }))
+      .map((one) => one.slug)
+  );
   let refused: ReadonlySet<string>;
   try {
-    const batch = mirrorValidate(features, toFeaturesDto(features, kept));
+    const batch = mirrorValidate(features, toFeaturesDto(features, kept, { stored }));
     refused = new Set(
       batch.results
         .filter((result) => result.status !== "ok")
@@ -500,7 +568,8 @@ function judgeRetention(
 
   const survived: Record<string, unknown> = {};
   for (const [slug, value] of Object.entries(kept)) {
-    if (refused.has(slug) && answeredFeatureValue(value)) dropped.push(slug);
+    const answered = answeredFeatureValue(value) && !blank.has(slug);
+    if (answered && (refused.has(slug) || uncarried.has(slug))) dropped.push(slug);
     else survived[slug] = value;
   }
   return { kept: survived, dropped: dropped.sort() };
@@ -533,9 +602,10 @@ function answeredFeatureValue(value: unknown): boolean {
  */
 export function retainKnownFeatureValues(
   values: Readonly<Record<string, unknown>>,
-  features: readonly FeatureDef[]
+  features: readonly FeatureDef[],
+  stored?: FeaturesDto
 ): Readonly<Record<string, unknown>> {
-  return judgeRetention(values, features).kept;
+  return judgeRetention(values, features, stored).kept;
 }
 
 /** Slugs that were answered and the new schema will not carry — what
@@ -545,7 +615,8 @@ export function retainKnownFeatureValues(
  * losing them silently. */
 export function droppedFeatureSlugs(
   values: Readonly<Record<string, unknown>>,
-  features: readonly FeatureDef[]
+  features: readonly FeatureDef[],
+  stored?: FeaturesDto
 ): readonly string[] {
-  return judgeRetention(values, features).dropped;
+  return judgeRetention(values, features, stored).dropped;
 }

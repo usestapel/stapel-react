@@ -161,7 +161,7 @@
     {
       "id": "listings.composer",
       "title": "Listing composer",
-      "description": "The submission screen, where five contracts meet through four slots: the category picker and its schema (@stapel/categories-react), the location picker (@stapel/geo-react), the currency vocabulary, and the photo grid whose upload bag's refs ARE images_draft and whose settled gates the submit (@stapel/cdn-react). An UNFILLED slot renders its own name and nothing else — the composer will not ask a seller for a numeric category id, a currency code or a pair of decimal coordinates, which is what it used to do. The variants show two of the six reasons the publish button can be off: photos in flight, and a value type this build has no editor for.",
+      "description": "The submission screen, where five contracts meet through four slots: the category picker and its schema (@stapel/categories-react), the location picker (@stapel/geo-react), the currency vocabulary, and the photo grid whose upload bag's refs ARE images_draft and whose settled gates the submit (@stapel/cdn-react). An UNFILLED slot renders its own name and nothing else — the composer will not ask a seller for a numeric category id, a currency code or a pair of decimal coordinates, which is what it used to do. The variants show three of the eight reasons the publish button can be off: photos in flight, a photo that cannot be sent, and a required detail this build has no editor for.",
       "component": "ListingComposerPage",
       "covers": [
         "ListingComposer"
@@ -183,21 +183,33 @@
           "step": "choosing_category_slots_empty"
         },
         {
+          "id": "kept-answers",
+          "description": "A stored listing with answers this build cannot draw. They are shown as kept, go back untouched on every save, and do not hold the publish.",
+          "viewport": "phone",
+          "step": "editing_kept_answers"
+        },
+        {
+          "id": "invalid-photo",
+          "description": "The host handed over a photo that is not a CDN reference. The gallery is not sent, and the field and the button say so.",
+          "viewport": "phone",
+          "step": "editing_invalid_photo"
+        },
+        {
           "id": "photos-in-flight",
-          "description": "An upload still running — publish is off and says which of the six reasons it is.",
+          "description": "An upload still running — publish is off and says which of the eight reasons it is.",
           "viewport": "phone",
           "step": "editing_photos_pending"
         },
         {
           "id": "unsupported-type",
-          "description": "A value type this build has no editor for: the submit blocks loudly rather than dropping a possibly-mandatory field.",
+          "description": "A required detail of a type this build has no editor for: the row and the button both say why the listing cannot be published from here.",
           "viewport": "desktop",
           "step": "editing_unsupported_type"
         }
       ],
       "source": {
         "file": "demo/ListingComposer.demo.tsx",
-        "line": 258
+        "line": 330
       }
     },
     {

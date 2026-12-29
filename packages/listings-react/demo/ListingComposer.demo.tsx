@@ -71,7 +71,14 @@ const FEATURES: readonly FeatureDef[] = [
 
 const UNDRAWABLE: readonly FeatureDef[] = [
   ...FEATURES,
-  { slug: "size_grid", name: "Size grid", config: { type: "size_grid" } },
+  { slug: "size_grid", name: "Size grid", mandatory: true, config: { type: "size_grid" } },
+];
+
+/** The same category with a row that names no type, as a stored listing meets
+ * it: both rows are answered and neither can be edited here. */
+const KEPT_ROWS: readonly FeatureDef[] = [
+  { slug: "warranty", name: "Warranty", config: {} },
+  ...UNDRAWABLE,
 ];
 
 const HANDLERS: DemoHandlers = {
@@ -84,6 +91,35 @@ const HANDLERS: DemoHandlers = {
     created_at: "",
     updated_at: "",
   },
+};
+
+const STORED_ROW = {
+  id: 42,
+  category_id: "tools/power",
+  status: "draft",
+  moderation_status: "pending",
+  created_at: "",
+  updated_at: "",
+};
+
+/** One listing as its two reads answer it. The draft route comes first: the
+ * router takes the first suffix that fits. */
+const EDIT_HANDLERS: DemoHandlers = {
+  "/listings/42/draft/": {
+    ...STORED_ROW,
+    title_draft: "Bosch GSB 1200 drill",
+    description_draft: "Barely used, one owner. Two batteries and a case.",
+    price_draft: "120.00",
+    currency: "EUR",
+    images_draft: ["image/9f2c1a"],
+    features_draft: {
+      brand: { type: "select", value: ["demo.brand.bosch"] },
+      power: { type: "int", value: 900 },
+      warranty: { type: "string", value: "12 months" },
+      size_grid: { type: "size_grid", value: { rows: [[38, 24.5]] } },
+    },
+  },
+  "/listings/42/": { ...STORED_ROW, title: "", description: "", images: [], features: [] },
 };
 
 /** The container's `<CategoryPickerField>` from `@stapel/categories-react`,
@@ -255,11 +291,47 @@ function UnsupportedType(): ReactElement {
   );
 }
 
+/** Reopening a listing whose answers this build can only keep. */
+function KeptAnswers(): ReactElement {
+  return (
+    <ListingsDemoHarness handlers={EDIT_HANDLERS}>
+      <ListingComposerPage
+        listingId={42}
+        features={KEPT_ROWS}
+        renderCategoryPicker={(slot) => (
+          <DemoCategoryPicker value={slot.value} setCategory={slot.setCategory} />
+        )}
+        gallerySlot={<DemoGallery tiles={1} />}
+        images={{ refs: ["image/9f2c1a"], settled: actionAvailable() }}
+      />
+    </ListingsDemoHarness>
+  );
+}
+
+function InvalidPhoto(): ReactElement {
+  return (
+    <ListingsDemoHarness handlers={EDIT_HANDLERS}>
+      <ListingComposerPage
+        listingId={42}
+        features={FEATURES}
+        renderCategoryPicker={(slot) => (
+          <DemoCategoryPicker value={slot.value} setCategory={slot.setCategory} />
+        )}
+        gallerySlot={<DemoGallery tiles={2} />}
+        images={{
+          refs: ["image/9f2c1a", "https://photos.example/drill.jpg"],
+          settled: actionAvailable(),
+        }}
+      />
+    </ListingsDemoHarness>
+  );
+}
+
 export default defineDemo({
   id: "listings.composer",
   title: "Listing composer",
   description:
-    "The submission screen, where five contracts meet through four slots: the category picker and its schema (@stapel/categories-react), the location picker (@stapel/geo-react), the currency vocabulary, and the photo grid whose upload bag's refs ARE images_draft and whose settled gates the submit (@stapel/cdn-react). An UNFILLED slot renders its own name and nothing else — the composer will not ask a seller for a numeric category id, a currency code or a pair of decimal coordinates, which is what it used to do. The variants show two of the six reasons the publish button can be off: photos in flight, and a value type this build has no editor for.",
+    "The submission screen, where five contracts meet through four slots: the category picker and its schema (@stapel/categories-react), the location picker (@stapel/geo-react), the currency vocabulary, and the photo grid whose upload bag's refs ARE images_draft and whose settled gates the submit (@stapel/cdn-react). An UNFILLED slot renders its own name and nothing else — the composer will not ask a seller for a numeric category id, a currency code or a pair of decimal coordinates, which is what it used to do. The variants show three of the eight reasons the publish button can be off: photos in flight, a photo that cannot be sent, and a required detail this build has no editor for.",
   component: ListingComposerPage,
   covers: ["ListingComposer"],
   tokens: ["surface-raised"],
@@ -277,18 +349,32 @@ export default defineDemo({
         "Nothing wired, shown as a developer sees it: four named placeholders where four invented controls used to be. In production the placeholder AND its label are absent — a labelled void is a promise of a control that never comes.",
       render: () => <Unwired />,
     },
+    "kept-answers": {
+      viewport: "phone",
+      step: "editing_kept_answers",
+      description:
+        "A stored listing with answers this build cannot draw. They are shown as kept, go back untouched on every save, and do not hold the publish.",
+      render: () => <KeptAnswers />,
+    },
+    "invalid-photo": {
+      viewport: "phone",
+      step: "editing_invalid_photo",
+      description:
+        "The host handed over a photo that is not a CDN reference. The gallery is not sent, and the field and the button say so.",
+      render: () => <InvalidPhoto />,
+    },
     "photos-in-flight": {
       viewport: "phone",
       step: "editing_photos_pending",
       description:
-        "An upload still running — publish is off and says which of the six reasons it is.",
+        "An upload still running — publish is off and says which of the eight reasons it is.",
       render: () => <PhotosInFlight />,
     },
     "unsupported-type": {
       viewport: "desktop",
       step: "editing_unsupported_type",
       description:
-        "A value type this build has no editor for: the submit blocks loudly rather than dropping a possibly-mandatory field.",
+        "A required detail of a type this build has no editor for: the row and the button both say why the listing cannot be published from here.",
       render: () => <UnsupportedType />,
     },
   },

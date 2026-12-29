@@ -21,8 +21,8 @@
  *   dto        `toFeaturesDto(features, values)` — the wire envelope
  *   result     `mirrorValidate(features, dto)` — the client-side verdict
  *   errors     `featureErrorsBySlug(result)` — refusals routed to controls
- *   submit     an `ActionAvailability`: blocked while a feature cannot be
- *              drawn at all, blocked while the mirror refuses something, and
+ *   submit     an `ActionAvailability`: blocked while a feature that cannot be
+ *              drawn owes a required answer, blocked while the mirror refuses something, and
  *              the reason NAMED either way (§83: never a dead disabled button)
  *
  * Two behaviours worth stating because they are decisions, not defaults:
@@ -47,7 +47,7 @@ import type {
   ValidationBatchResult,
 } from "./types.js";
 import { featureConfig, featureType } from "./types.js";
-import { toFeaturesDto } from "./dto.js";
+import { carriedAnswers, toFeaturesDto } from "./dto.js";
 import { mirrorValidate } from "./validate.js";
 import { featureErrorsBySlug } from "./errors.js";
 import { unsupportedTypeGate, unsupportedTypes } from "./registry.js";
@@ -124,6 +124,9 @@ export interface UseFeatureFieldsOptions {
   /** Answers to start from — a saved draft, usually via `fromFeaturesDto`.
    * Merged OVER the features' configured defaults. */
   readonly initialValues?: Readonly<Record<string, unknown>>;
+  /** The saved payload `initialValues` was read from. With it, `dto` returns
+   * the answers of rows this build cannot edit exactly as they came. */
+  readonly stored?: FeaturesDto | undefined;
   /**
    * The value types the caller can actually DRAW — `BUILTIN_VALUE_EDITOR_TYPES`
    * from `/default`, or a host's own set. Passed in rather than imported so the
@@ -179,7 +182,7 @@ export interface FeatureFieldsState {
  * ```
  */
 export function useFeatureFields(options: UseFeatureFieldsOptions): FeatureFieldsState {
-  const { features, initialValues, editorTypes, serverResult } = options;
+  const { features, initialValues, stored, editorTypes, serverResult } = options;
 
   // The seed is computed once per feature set: re-deriving it on every render
   // would reset a form the moment its parent re-rendered.
@@ -217,7 +220,11 @@ export function useFeatureFields(options: UseFeatureFieldsOptions): FeatureField
 
   const showAllErrors = useCallback((): void => setAllRevealed(true), []);
 
-  const dto = useMemo(() => toFeaturesDto(features, values), [features, values]);
+  const vocabularyClient = useVocabularyClient();
+  const dto = useMemo(
+    () => toFeaturesDto(features, values, { stored, vocabularyClient }),
+    [features, values, stored, vocabularyClient]
+  );
   const mirrored = useMemo(() => mirrorValidate(features, dto), [features, dto]);
 
   // A server row REPLACES the mirrored row for the same slug: it is the verdict
@@ -249,15 +256,18 @@ export function useFeatureFields(options: UseFeatureFieldsOptions): FeatureField
   // (a `ref_select` with no client is a control that draws and cannot be
   // answered) and the rule sets that do not parse. Both block the submit
   // through the same channel a missing editor does — one gate, one sentence.
-  const vocabularyClient = useVocabularyClient();
   const invalidRuleSlugs = useMemo(() => Object.keys(ruleErrors(features)), [features]);
   const renderability = useMemo(
     () => ({ vocabularyClient, invalidRuleSlugs }),
     [vocabularyClient, invalidRuleSlugs]
   );
   const typeGate = useMemo(
-    () => unsupportedTypeGate(features, drawable, renderability),
-    [features, drawable, renderability]
+    () => 
+      unsupportedTypeGate(features, drawable, {
+        ...renderability,
+        answers: carriedAnswers(features, values, { stored, vocabularyClient }),
+      }),
+    [features, drawable, renderability, values, stored, vocabularyClient]
   );
 
   const submit = useMemo((): ActionAvailability => {

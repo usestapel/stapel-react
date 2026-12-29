@@ -8,6 +8,7 @@ import {
   loadFailed,
   loadLoading,
   loadReady,
+  useT,
 } from "@stapel/core";
 import type { ActionAvailability, FlowError, LoadState } from "@stapel/core";
 import type {
@@ -16,7 +17,12 @@ import type {
   FeaturesDto,
 } from "@stapel/attributes-react";
 import {
+  blockingUndrawableFeatures,
+  carriedAnswers,
+  featureName,
+  fromFeaturesDto,
   initialFeatureValues,
+  isBlank,
   toFeaturesDto,
   unsupportedTypes,
   useVocabularyClient,
@@ -53,6 +59,12 @@ import type {
 import { asFeatureDaoList } from "../model/features.js";
 import { featuresDtoFromDaoList } from "../model/features.js";
 import {
+  imageValueKey,
+  invalidListingImages,
+  isSendableImage,
+} from "../model/imageRefs.js";
+import {
+  IMAGES_FIELD,
   LISTING_FIELD_ORDER,
   envelopeFieldErrors,
   mirrorDraft,
@@ -225,6 +237,13 @@ export interface UseListingComposerOptions {
     source: FeatureChangeSource
   ) => void;
   onDraftCreated?: (draft: ListingDraft) => void;
+  /**
+   * The host handed over photo values that are not CDN references. They are
+   * not sent, and neither is the rest of the gallery, so the row keeps the
+   * photos it has; the photos field says so to the person. Called once per
+   * distinct set of bad values, with the values themselves.
+   */
+  onInvalidImages?: (values: readonly unknown[]) => void;
   onPublished?: (response: PublishResponse, outcome: PublishOutcome) => void;
 }
 
@@ -308,8 +327,23 @@ export interface ListingComposerBag {
    * end. This is what a skin's "take me there" control aims at.
    */
   readonly firstUnsatisfied: string | undefined;
-  /** Value types this build cannot draw — the fact, from attributes-react. */
+  /** Value types this build cannot draw — the fact, from attributes-react.
+   * Not a verdict: their stored answers go back untouched, and
+   * {@link undrawableBlocking} names the rows that hold the publish. */
   readonly unsupported: readonly string[];
+  /** The rows nothing here can draw that owe an answer (or whose rules
+   * do not parse) — why this listing cannot be published from here. */
+  readonly undrawableBlocking?: readonly FeatureDef[];
+  /** Photo values that are not CDN references — see `onInvalidImages`. */
+  readonly invalidImages?: readonly unknown[];
+  /**
+   * The person's way out of {@link invalidImages}: go on without those values.
+   * They are left out and nothing else changes: a photo that left the host's
+   * bag stays removed, and an edited listing whose photos the bag has never
+   * held keeps them. Without a bag the values go from `values.images`. The
+   * host's own bag is not touched.
+   */
+  readonly discardInvalidImages?: () => void;
 
   readonly saveGate: ActionAvailability;
   readonly publishGate: ActionAvailability;
@@ -331,6 +365,42 @@ export interface ListingComposerBag {
   readonly saved: boolean;
   readonly saveError: unknown;
   readonly outcome: PublishOutcome | undefined;
+}
+
+const NOTHING_LEFT_OUT: ReadonlySet<string> = new Set();
+
+/** The entries the row holds since the form was seeded; `undefined` is one a
+ * save removed. */
+type SavedEntries = Readonly<Record<string, FeaturesDto[string] | undefined>>;
+
+function readsAs(entry: FeaturesDto[string] | undefined, value: unknown): boolean {
+  return (
+    entry !== undefined &&
+    JSON.stringify(fromFeaturesDto({ entry })["entry"]) === JSON.stringify(value)
+  );
+}
+
+/**
+ * `values` with {@link SavedEntries} in `storedFeatures`; the same object when
+ * nothing differs. The saved entry wins, unless the answer held (in the form
+ * or on the shelf) reads as the older one: a row without a type can send that
+ * answer only with the entry it was read from.
+ */
+function withSavedEntries(
+  values: ListingDraftValues,
+  entries: SavedEntries,
+  shelved: Readonly<Record<string, unknown>>
+): ListingDraftValues {
+  const before = values.storedFeatures ?? {};
+  const next: Record<string, FeaturesDto[string]> = {};
+  for (const [slug, saved] of Object.entries({ ...before, ...entries })) {
+    const held = values.features[slug] ?? shelved[slug];
+    const entry = readsAs(before[slug], held) ? before[slug] : saved;
+    if (entry !== undefined) next[slug] = entry;
+  }
+  return JSON.stringify(next) === JSON.stringify(before)
+    ? values
+    : { ...values, storedFeatures: next };
 }
 
 export function useListingComposer(
@@ -357,6 +427,10 @@ export function useListingComposer(
     values: Record<string, unknown>;
     sources: Record<string, FeatureChangeSource>;
   }>({ values: {}, sources: {} });
+  /** Kept out of `values`, whose identity a save must not change: a host may
+   * save in an effect on it. It matters only to a changed answer or another
+   * schema, and both bring it in. */
+  const savedEntries = useRef<SavedEntries>({});
   /** The pending switch was asked for with `quiet: true`. */
   const quietSwitch = useRef(false);
   /** The committed answers and their authors, for the schema effect to plan
@@ -375,6 +449,8 @@ export function useListingComposer(
   // boolean that was already `true` would swallow the second.
   const [saveRequest, setSaveRequest] = useState(0);
 
+  // A feature's name is a key or a literal; the publish gate names features.
+  const t = useT();
   const existing = useListing(options.listingId);
   const listingDraft = useListingDraft(options.listingId);
   const createDraft = useCreateDraft();
@@ -488,7 +564,10 @@ export function useListingComposer(
     if (switched) quietSwitch.current = false;
     // Planned against the COMMITTED answers, outside the state updater, so the
     // shelf (a ref) is written exactly once — an updater may run twice.
-    const current = latestValues.current.features;
+    const known = switched
+      ? withSavedEntries(latestValues.current, savedEntries.current, shelf.current.values)
+      : latestValues.current;
+    const { features: current, storedFeatures } = known;
     /* On a SWITCH, `gone` is "what this schema will not carry": since 0.30.2
        that includes an answer whose slug survives but whose VALUE this
        category refuses — two leaves both declaring `color` differ in the
@@ -497,7 +576,7 @@ export function useListingComposer(
        within ONE category a value the mirror refuses is a person typing, and
        deleting that is the composer editing them mid-sentence. */
     const gone = switched
-      ? droppedFeatureSlugs(current, features)
+      ? droppedFeatureSlugs(current, features, storedFeatures)
       : Object.keys(current)
           .filter((slug) => !features.some((feature) => feature.slug === slug))
           .sort();
@@ -513,7 +592,7 @@ export function useListingComposer(
           ([slug]) => !answered(slug) && features.some((one) => one.slug === slug)
         )
       );
-      const refused = new Set(droppedFeatureSlugs(shelved, features));
+      const refused = new Set(droppedFeatureSlugs(shelved, features, storedFeatures));
       for (const [slug, value] of Object.entries(shelved)) {
         if (!refused.has(slug)) restored[slug] = value;
       }
@@ -528,10 +607,15 @@ export function useListingComposer(
       if (!answered(slug) && restored[slug] === undefined) seeded[slug] = value;
     }
     const back = Object.keys(restored);
-    if (gone.length === 0 && back.length === 0 && Object.keys(seeded).length === 0) {
+    if (
+      known === latestValues.current &&
+      gone.length === 0 &&
+      back.length === 0 &&
+      Object.keys(seeded).length === 0
+    ) {
       return;
     }
-    const shelvedSources = shelf.current.sources;
+    const { values: shelvedValues, sources: shelvedSources } = shelf.current;
     // The shelf: what leaves goes on it (switches only — a reopen's pruning
     // is the catalogue moving on, not a person's answer to come back to);
     // what comes back comes off it.
@@ -560,7 +644,10 @@ export function useListingComposer(
       for (const [slug, value] of Object.entries({ ...restored, ...seeded })) {
         if (kept[slug] === undefined) additions[slug] = value;
       }
-      return { ...prior, features: { ...kept, ...additions } };
+      return {
+        ...withSavedEntries(prior, savedEntries.current, shelvedValues),
+        features: { ...kept, ...additions },
+      };
     });
     if (gone.length > 0 || back.length > 0) {
       // The provenance goes with the value it is about. Left behind, a slug
@@ -583,17 +670,32 @@ export function useListingComposer(
   // The gallery is the upload bag's, whenever there is one: two sources of
   // truth for the same list is how a publish sends photos the person removed.
   //
-  // Except on an edit whose bag has never held a reference: that is a queue
-  // the host did not start with the listing's photos, not a person removing
-  // them, and its empty list would delete the gallery.
+  // Except on an edit whose bag has never held a photo the listing could carry:
+  // that is a queue the host did not start with the listing's photos, not a
+  // person removing them, and its empty list would delete the gallery.
   const bagRefs = options.images?.refs;
-  const bagHeldRefs = useRef(false);
-  if (bagRefs !== undefined && bagRefs.length > 0) bagHeldRefs.current = true;
-  const images =
-    bagRefs === undefined ||
-    (options.listingId !== undefined && !bagHeldRefs.current)
-      ? values.images
-      : bagRefs;
+  const { images: ownImages, storedImages } = values;
+  const bagHeldPhotos = useRef(false);
+  /** What the bag held before the listing's own photos were known. */
+  const heldBeforeSeed = useRef<ReadonlySet<unknown>>(new Set());
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(NOTHING_LEFT_OUT);
+  const images = useMemo(() => {
+    const held = storedImages ?? [];
+    const sendable = (one: unknown): boolean => isSendableImage(one, held);
+    if (!seedLanded) heldBeforeSeed.current = new Set([...heldBeforeSeed.current, ...(bagRefs ?? [])]);
+    if ([...(bagRefs ?? []), ...heldBeforeSeed.current].some(sendable)) bagHeldPhotos.current = true;
+    // Until the listing is in the form nothing is known about what it holds.
+    const goesOn = (one: unknown): boolean => sendable(one) || !leftOut.has(imageValueKey(one));
+    const without = (list: readonly string[]): readonly string[] =>
+      seedLanded && !list.every(goesOn) ? list.filter(goesOn) : list;
+    // A bag left empty by a discard is read like any other empty bag: what it
+    // held before was removed by the person and does not come back.
+    const offered = bagRefs === undefined ? undefined : without(bagRefs);
+    return offered === undefined ||
+      (options.listingId !== undefined && offered.length === 0 && !bagHeldPhotos.current)
+      ? without(ownImages)
+      : offered;
+  }, [bagRefs, leftOut, options.listingId, ownImages, storedImages, seedLanded]);
   // Same rule for the category when the container holds it: the schema on
   // screen is read for the container's id, so a local copy that drifted from
   // it would ask one category's questions and file the listing under another.
@@ -609,20 +711,29 @@ export function useListingComposer(
     [values, images, controlledCategory]
   );
 
+  // What the listing holds is not known yet, so no photo is judged by it.
+  const judgedValues = useMemo(
+    () => (seedLanded ? effectiveValues : { ...effectiveValues, storedImages: images }),
+    [seedLanded, effectiveValues, images]
+  );
+
   const featuresDto = useMemo(
-    () => toFeaturesDto(options.features, effectiveValues.features),
-    [options.features, effectiveValues.features]
+    () =>
+      toFeaturesDto(options.features, effectiveValues.features, {
+        stored: effectiveValues.storedFeatures,
+      }),
+    [options.features, effectiveValues.features, effectiveValues.storedFeatures]
   );
 
   const mirror = useMemo(
     () =>
       mirrorDraft(
-        effectiveValues,
+        judgedValues,
         options.features,
         featuresDto,
         runtime.limits
       ),
-    [effectiveValues, options.features, featuresDto, runtime.limits]
+    [judgedValues, options.features, featuresDto, runtime.limits]
   );
 
   // A `ref_select` whose vocabulary source the host never wired up is exactly
@@ -636,6 +747,35 @@ export function useListingComposer(
     () => unsupportedTypes(options.features, options.editorTypes ?? [], { vocabularyClient }),
     [options.features, options.editorTypes, vocabularyClient]
   );
+
+  const undrawableBlocking = useMemo(
+    () =>
+      blockingUndrawableFeatures(options.features, options.editorTypes ?? [], {
+        vocabularyClient,
+        answers: carriedAnswers(options.features, effectiveValues.features, {
+          stored: effectiveValues.storedFeatures,
+        }),
+      }),
+    [
+      options.features,
+      options.editorTypes,
+      vocabularyClient,
+      effectiveValues.features,
+      effectiveValues.storedFeatures,
+    ]
+  );
+
+  const invalidImages = useMemo(() => invalidListingImages(judgedValues), [judgedValues]);
+  // Keyed by content: the gallery bag is a fresh object on most renders.
+  const invalidImagesKey = invalidImages.map(imageValueKey).join("\n");
+  const discardInvalidImages = useCallback((): void => {
+    setLeftOut((before) => new Set([...before, ...invalidImages.map(imageValueKey)]));
+  }, [invalidImages]);
+  const reportInvalidImages = useRef<() => void>(() => undefined);
+  reportInvalidImages.current = () => options.onInvalidImages?.(invalidImages);
+  useEffect(() => {
+    if (invalidImagesKey.length > 0) reportInvalidImages.current();
+  }, [invalidImagesKey]);
 
   const isLiveEdit = existing.data?.status === "published";
   // Narrowed to the fallback case: the draft-twin read did not land (see the
@@ -655,7 +795,14 @@ export function useListingComposer(
   // was told something was wrong and not what (blocker C2).
   const saveThrown: unknown = saveDraft.error ?? createDraft.error;
   const fieldErrors: Readonly<Record<string, FlowError>> = useMemo(() => {
-    const shown = showErrors ? mirror : {};
+    // A photo that will not be sent is said at once, not on the submit: every
+    // save until then leaves the gallery out.
+    const photos = mirror[IMAGES_FIELD];
+    const shown = showErrors
+      ? mirror
+      : invalidImages.length > 0 && photos !== undefined
+        ? { [IMAGES_FIELD]: photos }
+        : {};
     const routed =
       refusal?.kind === "invalid_draft"
         ? refusal.fieldErrors
@@ -663,7 +810,7 @@ export function useListingComposer(
           ? envelopeFieldErrors(refusal.error)
           : {};
     return { ...shown, ...envelopeFieldErrors(saveThrown), ...routed };
-  }, [showErrors, mirror, refusal, saveThrown]);
+  }, [showErrors, mirror, refusal, saveThrown, invalidImages]);
 
   // The order is the FORM's, not the record's — see `LISTING_FIELD_ORDER`.
   // A key in neither list (a server field with no control of its own) is still
@@ -677,8 +824,10 @@ export function useListingComposer(
     for (const feature of options.features) {
       if (refused[feature.slug] !== undefined) return feature.slug;
     }
-    return Object.keys(refused)[0];
-  }, [mirror, options.features]);
+    // A rule set that does not parse is refused under no field of the form;
+    // the row it belongs to is where to look.
+    return undrawableBlocking[0]?.slug ?? Object.keys(refused)[0];
+  }, [mirror, options.features, undrawableBlocking]);
 
   const listingState: LoadState<ListingDetailData> | undefined =
     options.listingId === undefined
@@ -739,8 +888,16 @@ export function useListingComposer(
     schemaGate,
     // The type names (`size_grid`) are this build's vocabulary, not copy: a
     // seller can act on "finish it somewhere else", never on the identifier.
-    unsupported.length > 0
-      ? actionBlocked(LISTINGS_I18N_KEYS.composeBlockedUnsupportedType)
+    // Named by the feature, for the same reason.
+    undrawableBlocking.length > 0
+      ? actionBlocked(LISTINGS_I18N_KEYS.composeBlockedUnsupportedType, {
+          features: undrawableBlocking.map((one) => t(featureName(one))).join(", "),
+        })
+      : actionAvailable(),
+    invalidImages.length > 0
+      ? actionBlocked(LISTINGS_I18N_KEYS.composeImageInvalid, {
+          count: invalidImages.length,
+        })
       : actionAvailable(),
     options.images?.settled ?? actionAvailable(),
     busyGate,
@@ -785,19 +942,26 @@ export function useListingComposer(
     // The id comes from `ensureListingId`, not from this closure's render:
     // creating the row and saving into it happen in ONE gesture, and the
     // state update that records the new id has not committed yet.
-    const body = draftPatchFromValues(effectiveValues, options.features);
+    const body = draftPatchFromValues(effectiveValues, options.features, {
+      vocabularyClient,
+    });
+    // Blank in the form and not on the shelf: what this body takes off the row.
+    // A unit without a number is not: only its entry tells that it is blank.
+    const emptied = options.features.filter(
+      (one) =>
+        isBlank(effectiveValues.features[one.slug]) && isBlank(shelf.current.values[one.slug])
+    );
     const stored = storedCleared.current;
     // A field this body does not write keeps whatever the row recorded for it.
+    const unwritten = (field: TwinField): boolean =>
+      (field === "features" && !("features_draft" in body)) ||
+      (field === "images" && !("images_draft" in body));
     const cleared =
       publishedValues === undefined
         ? stored
         : clearedTwinFields(effectiveValues, publishedValues)
-            .filter((field) => field !== "features" || "features_draft" in body)
-            .concat(
-              stored.includes("features") && !("features_draft" in body)
-                ? ["features"]
-                : []
-            );
+            .filter((field) => !unwritten(field))
+            .concat(stored.filter(unwritten));
     await saveDraft.mutateAsync({
       id,
       body:
@@ -806,6 +970,17 @@ export function useListingComposer(
           : { ...body, draft_meta: { [CLEARED_FIELDS_META_KEY]: cleared } },
     });
     storedCleared.current = cleared;
+    // What was SENT, not what the form holds by the time the answer comes: an
+    // edit made meanwhile stays an unsaved one. Merged, because a hidden or
+    // shelved answer comes back whole only with the entry it was read from.
+    const sent = body.features_draft as FeaturesDto | undefined;
+    if (sent !== undefined) {
+      savedEntries.current = {
+        ...savedEntries.current,
+        ...Object.fromEntries(emptied.map((one) => [one.slug, undefined])),
+        ...sent,
+      };
+    }
     setSaved(true);
     return id;
   }, [
@@ -813,6 +988,7 @@ export function useListingComposer(
     saveDraft,
     effectiveValues,
     options.features,
+    vocabularyClient,
     publishedValues,
   ]);
 
@@ -905,7 +1081,7 @@ export function useListingComposer(
       const from: FeatureChangeSource = source ?? "user";
       setSaved(false);
       setValues((current) => ({
-        ...current,
+        ...withSavedEntries(current, savedEntries.current, shelf.current.values),
         features: { ...current.features, [slug]: value },
       }));
       setFeatureSources((current) =>
@@ -941,6 +1117,9 @@ export function useListingComposer(
     refusal,
     firstUnsatisfied,
     unsupported,
+    undrawableBlocking,
+    invalidImages,
+    discardInvalidImages,
 
     saveGate,
     publishGate,

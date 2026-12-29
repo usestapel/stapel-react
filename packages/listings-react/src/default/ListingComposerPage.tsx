@@ -99,6 +99,7 @@
  * would be told, and `<GatedButton>` renders the reason beside the button —
  * never a grey rectangle, never a hover.
  */
+import { useEffect } from "react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import {
   Alert,
@@ -109,9 +110,11 @@ import {
   Input,
   InputNumber,
   Typography,
+  theme as antdTheme,
 } from "antd";
 import { SkinButton as Button } from "@stapel/tokens-antd/skin";
-import { revealField as revealFieldIn } from "@stapel/core/reveal";
+import type { SkinButtonProps } from "@stapel/tokens-antd/skin";
+import { announce, revealField as revealFieldIn } from "@stapel/core/reveal";
 import {
   ErrorAlert,
   GatedButton,
@@ -192,6 +195,27 @@ function revealField(id: string): void {
   const anchor = document.getElementById(id);
   if (anchor === null) return;
   revealFieldIn(anchor, { frame: anchor.closest(".ant-form-item") ?? anchor });
+}
+
+const REFUSED_PHOTOS_ID = `${composerFieldId(IMAGES_FIELD)}-refused`;
+
+/** A button whose long label wraps instead of widening a 320px page. On one
+ * line it keeps the height the theme gives it. */
+function WrappingButton({ style, ...props }: SkinButtonProps): ReactElement {
+  const { token } = antdTheme.useToken();
+  return (
+    <Button
+      {...props}
+      style={{
+        maxInlineSize: "100%",
+        height: "auto",
+        minHeight: props.size === "small" ? token.controlHeightSM : token.controlHeight,
+        whiteSpace: "normal",
+        textAlign: "start",
+        ...style,
+      }}
+    />
+  );
 }
 
 /**
@@ -378,6 +402,9 @@ export interface ListingComposerPageProps extends ThemeModeProp {
    */
   readonly slotVisibility?: "auto" | "visible";
   readonly onPublished?: (listingId: number) => void;
+  /** Photo values in `images` that are not CDN references. They are not sent;
+   * see `UseListingComposerOptions.onInvalidImages`. */
+  readonly onInvalidImages?: (values: readonly unknown[]) => void;
 }
 
 /**
@@ -459,6 +486,9 @@ export function ListingComposerPage(
     ...(props.onCategoryChange !== undefined
       ? { onCategoryChange: props.onCategoryChange }
       : {}),
+    ...(props.onInvalidImages !== undefined
+      ? { onInvalidImages: props.onInvalidImages }
+      : {}),
     ...(props.onPublished !== undefined
       ? {
           // `listing_id` comes back in the response, so the callback never
@@ -532,6 +562,7 @@ export function ListingComposerPage(
         <FeatureFields
           features={props.features}
           values={bag.values.features}
+          stored={bag.values.storedFeatures}
           errors={bag.fieldErrors}
           disabled={bag.publishing}
           onChange={bag.setFeature}
@@ -548,9 +579,18 @@ export function ListingComposerPage(
   // Where the "take me to it" control aims. A feature answers at its own
   // control id; everything else at the composer's.
   const missing = bag.firstUnsatisfied;
+  const refusedPhotos = (bag.invalidImages?.length ?? 0) > 0;
+  const refusal = refusedPhotos ? bag.fieldErrors[IMAGES_FIELD] : undefined;
+  const refusalText = refusal === undefined ? undefined : describe(refusal).message;
+  // It appears without the person doing anything here, so it is said once.
+  useEffect(() => {
+    if (refusalText !== undefined) announce(refusalText);
+  }, [refusalText]);
   const missingAnchor =
     missing === undefined
       ? undefined
+      : missing === IMAGES_FIELD && refusedPhotos
+        ? REFUSED_PHOTOS_ID
       : props.features.some((feature) => feature.slug === missing)
         ? featureControlId(missing)
         : composerFieldId(missing);
@@ -763,18 +803,41 @@ export function ListingComposerPage(
 
           {/* A heading is a promise that something follows it. With no gallery
               and no named placeholder there is nothing to head. */}
-          {props.gallerySlot !== undefined || namedSlots ? (
+          {props.gallerySlot !== undefined || namedSlots || refusedPhotos ? (
             <>
               <Divider />
               <Typography.Title level={5}>
                 {t(LISTINGS_I18N_KEYS.composePhotos)}
               </Typography.Title>
               <div id={composerFieldId(IMAGES_FIELD)}>
-                {props.gallerySlot ?? (
-                  <SlotPlaceholder name="gallerySlot" visibility="visible" />
-                )}
+                {props.gallerySlot ??
+                  (namedSlots ? (
+                    <SlotPlaceholder name="gallerySlot" visibility="visible" />
+                  ) : null)}
               </div>
-              {bag.fieldErrors[IMAGES_FIELD] ? (
+              {refusedPhotos && bag.fieldErrors[IMAGES_FIELD] ? (
+                // Whether a refused photo is on screen is up to the host's
+                // gallery, so the way out is here and not in the tiles.
+                <Flex vertical gap={spacing[2]} align="flex-start" id={REFUSED_PHOTOS_ID}>
+                  <Typography.Text type="danger" data-testid="listings-composer-images-error">
+                    {describe(bag.fieldErrors[IMAGES_FIELD]).message}
+                  </Typography.Text>
+                  <WrappingButton
+                    data-testid="listings-composer-discard-images"
+                    data-analytics="none"
+                    data-analytics-reason="business action — host app wraps with its own tracked()"
+                    onClick={() => {
+                      // This button goes away with the refusal; the caret
+                      // moves to the gallery and not to the top of the page.
+                      revealField(composerFieldId(IMAGES_FIELD));
+                      bag.discardInvalidImages?.();
+                      bag.saveSoon();
+                    }}
+                  >
+                    {t(LISTINGS_I18N_KEYS.composeDiscardImages)}
+                  </WrappingButton>
+                </Flex>
+              ) : bag.fieldErrors[IMAGES_FIELD] ? (
                 <Typography.Text type="danger" data-testid="listings-composer-images-error">
                   {describe(bag.fieldErrors[IMAGES_FIELD]).message}
                 </Typography.Text>
@@ -897,7 +960,7 @@ export function ListingComposerPage(
               appears only while the gate is closed, so it never stands under
               a button that is ready to press. */}
           {!bag.publishGate.available && missingAnchor !== undefined ? (
-            <Button
+            <WrappingButton
               type="link"
               size="small"
               style={{ paddingInline: 0 }}
@@ -909,7 +972,7 @@ export function ListingComposerPage(
               }}
             >
               {t(LISTINGS_I18N_KEYS.composeShowFirstMissing)}
-            </Button>
+            </WrappingButton>
           ) : null}
 
           <Flex gap={spacing[3]} wrap align="flex-start">

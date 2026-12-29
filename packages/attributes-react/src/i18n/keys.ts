@@ -50,6 +50,16 @@ export const ATTRIBUTES_I18N_KEYS = {
   submitBlockedUnsupportedType: "attributes.submit.blocked.unsupported_type",
   /** Why the submit is off while the mirror is refusing something. */
   submitBlockedInvalid: "attributes.submit.blocked.invalid",
+  /** A row nothing here can draw, required and unanswered: why the form cannot
+   * go out from this page. Replaces the "cannot be filled in" sentence. */
+  undrawableRequired: "attributes.undrawable.required",
+  /** A row nothing here can draw, with a stored answer: it goes back as it
+   * came, so there is nothing for the person to do. */
+  undrawableKept: "attributes.undrawable.kept",
+  /** The same, when the stored answer has no readable form either. */
+  undrawableKeptHidden: "attributes.undrawable.kept_hidden",
+  /** The stored answer itself. Interpolates `{value}`, already readable. */
+  undrawableValue: "attributes.undrawable.value",
   /** A feature whose config declares no type at all. */
   untypedFeature: "attributes.untyped_feature",
   /** Display side: the value is absent. Never rendered as an empty cell. */
@@ -234,6 +244,12 @@ export const attributesI18nBundleEn: I18nDictionary = {
   "attributes.submit.blocked.unsupported_type":
     "Some details cannot be filled in on this page: {features}",
   "attributes.submit.blocked.invalid": "Check the highlighted fields before continuing.",
+  "attributes.undrawable.required":
+    "This detail is required and cannot be filled in here, so this form cannot be sent from this page.",
+  "attributes.undrawable.kept": "This detail cannot be changed here, the saved answer stays as it is.",
+  "attributes.undrawable.kept_hidden":
+    "This detail has a saved answer. It cannot be shown or changed here, and it stays as it is.",
+  "attributes.undrawable.value": "Saved answer: {value}",
   "attributes.untyped_feature": "This detail is misconfigured and cannot be filled in.",
   "attributes.value.not_set": "Not specified",
   "attributes.value.unreadable": "This value cannot be shown here",

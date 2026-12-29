@@ -21,6 +21,8 @@
 import type { FeatureDef, FeatureValueDto } from "./types.js";
 import { featureConfig, featureName, featureType } from "./types.js";
 import { groupChildren, isBlank } from "./validate.js";
+import { ATTRIBUTES_I18N_KEYS } from "./i18n/keys.js";
+import { featureVisibility } from "./visibility.js";
 
 /** The types this module can render, sorted — the display half of the
  * builtin set, and asserted equal to the editor half in `contract.test.ts`
@@ -347,6 +349,97 @@ export function formatFeatureValue(
     }
     default:
       return undefined;
+  }
+}
+
+/** A code with separators (`size-grid`, `a_b`, `x/1`, a catalogue key), a long
+ * hash, or serialized data: the ways a stored string is not prose. */
+const STORAGE_TEXT = /^(?:[a-z]\w*(?:[.-]\w+)+|\S*[_/\\]\S*|[0-9a-f-]{16,}|[[{<][^]*)$/i;
+/** A lone lowercase word. Text under a `string`, a code under anything else. */
+const LONE_CODE = /^[a-z][a-z0-9]*$/;
+const READABLE_MAX_LENGTH = 200;
+/** Past this a bare number is an instant or an id, not a quantity. */
+const READABLE_MAX_NUMBER = 1e9;
+
+function readableText(value: unknown, isText: boolean): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (text.length === 0 || text.length > READABLE_MAX_LENGTH) return undefined;
+  if (STORAGE_TEXT.test(text) || (!isText && LONE_CODE.test(text))) return undefined;
+  return text;
+}
+
+function readableScalar(
+  config: Readonly<Record<string, unknown>>,
+  value: unknown,
+  options: FormatOptions | undefined
+): string | undefined {
+  if (typeof value === "boolean") {
+    const caption = translateConfig(options, config[value ? "trueLabel" : "falseLabel"]);
+    if (caption.length > 0) return caption;
+    return translate(options, ATTRIBUTES_I18N_KEYS[value ? "boolYes" : "boolNo"]);
+  }
+  if (typeof value === "number") {
+    return Math.abs(value) < READABLE_MAX_NUMBER ? String(value) : undefined;
+  }
+  const label = labelOf(config, value, options);
+  return label === str(value) ? readableText(value, false) : label;
+}
+
+/**
+ * The stored answer to a row this build cannot DRAW, in words a person can
+ * read, or `undefined` when there are none: an object, a code without its
+ * label, an id. A caller then says that an answer exists; it never prints the
+ * stored data. A staff-only value is never put in words: this is shown to the
+ * author of the listing.
+ *
+ * Stricter than {@link formatFeatureValue}, which falls back to the raw code
+ * because a spec table has to say something. The type comes from the row, and
+ * from the stored entry when the row declares none.
+ */
+export function readableAnswer(
+  feature: FeatureDef,
+  dto: FeatureValueDto | undefined,
+  options?: FormatOptions
+): string | undefined {
+  if (dto === undefined || isBlank(dto.value)) return undefined;
+  if (featureVisibility(feature) === "staff") return undefined;
+  const config = featureConfig(feature);
+  const { value } = dto;
+  const type = featureType(feature) ?? dto.type;
+  const typed = (): string | undefined =>
+    formatFeatureValue({ ...feature, config: { ...config, type } }, { ...dto, type }, options);
+  switch (type) {
+    case "string":
+      return labelOf(config, value, options) !== str(value)
+        ? labelOf(config, value, options)
+        : readableText(value, true) && typed();
+    case "int":
+    case "float":
+    case "date":
+    case "convertible_unit":
+      return typed();
+    case "ref_select":
+    case "ref_hierarchical_select": {
+      const labels = dto["labels"];
+      return Array.isArray(labels) && Array.isArray(value) && labels.length === value.length
+        ? typed()
+        : undefined;
+    }
+    case "hierarchical_select": {
+      const path = Array.isArray(value) ? value : [value];
+      const labels = hierarchicalPathLabels(config, path, options);
+      return labels.every((label, index) => label !== str(path[index])) ? typed() : undefined;
+    }
+    case "group":
+    case "hex_color":
+      return undefined;
+    default: {
+      const parts = (Array.isArray(value) ? value : [value]).map((one) =>
+        readableScalar(config, one, options)
+      );
+      return parts.some((part) => part === undefined) ? undefined : parts.join(", ");
+    }
   }
 }
 

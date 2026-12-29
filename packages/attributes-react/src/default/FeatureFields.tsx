@@ -35,11 +35,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Alert, Divider, Form, Tag, Typography, theme as antdTheme } from "antd";
-import { useFormatFlowError, useT } from "@stapel/core";
+import { useFormatFlowError, useI18n, useT } from "@stapel/core";
 import type { FlowError } from "@stapel/core";
 import { SkinTheme, useElementWidth } from "@stapel/tokens-antd/skin";
 import { spacing } from "@stapel/tokens";
-import type { FeatureDef } from "../types.js";
+import type { FeatureDef, FeaturesDto } from "../types.js";
 import { featureConfig, featureName, featureType } from "../types.js";
 import type { FeatureVisibility } from "../visibility.js";
 import { featureVisibility } from "../visibility.js";
@@ -57,7 +57,9 @@ import {
   soleAllowedValue,
   undisclosedSlugs,
 } from "../disclosure.js";
-import { featureRequiredUnder } from "../validate.js";
+import { featureRequiredUnder, isBlank } from "../validate.js";
+import { toFeaturesDto } from "../dto.js";
+import { readableAnswer } from "../format.js";
 import { featureBounds } from "../bounds.js";
 import { answerLabel } from "./labels.js";
 import { resolveValueEditor } from "../registry.js";
@@ -148,6 +150,10 @@ export interface FeatureFieldsProps {
   /** Current answers keyed by slug. The DTO envelope is built at submit time
    * with `toFeaturesDto`, not held here. */
   readonly values: Readonly<Record<string, unknown>>;
+  /** The payload the values were read from, when there is one. It carries the
+   * type a row without a `type` was answered under, which is what lets its
+   * answer be shown. Read-only: the notice never edits it. */
+  readonly stored?: FeaturesDto | undefined;
   /**
    * Report an answer — and WHO wrote it.
    *
@@ -585,6 +591,7 @@ function SectionChevron(props: { readonly open: boolean }): ReactElement {
 
 export function FeatureFields(props: FeatureFieldsProps): ReactElement {
   const t = useT();
+  const { locale } = useI18n();
   const { token } = antdTheme.useToken();
   const errors = props.errors ?? {};
   const pending = new Set(props.pendingSlugs ?? []);
@@ -808,9 +815,23 @@ export function FeatureFields(props: FeatureFieldsProps): ReactElement {
                   // that flickered live in between would accept a pick the
                   // form is about to overwrite.
                   const baked = !unsupported && soleAllowedValue(drawn) !== undefined;
+                  // The notice promises what the body does, so it reads the entry
+                  // that goes out and not the value the form remembers.
+                  const sent = unsupported
+                    ? toFeaturesDto(props.features, values, {
+                        stored: props.stored,
+                        vocabularyClient,
+                      })[feature.slug]
+                    : undefined;
+                  const visibility = featureVisibility(feature);
                   const control = unsupported ? (
                     <UnsupportedValueEditor
                       feature={feature}
+                      id={controlId}
+                      required={required}
+                      answered={sent !== undefined && !isBlank(sent.value)}
+                      error={errors[feature.slug]}
+                      value={readableAnswer(feature, sent, { t, locale })}
                       {...(invalidRules
                         ? { reason: ATTRIBUTES_I18N_KEYS.invalidRules }
                         : noSource
@@ -876,7 +897,7 @@ export function FeatureFields(props: FeatureFieldsProps): ReactElement {
                     // rules narrow a config, they never move a value between
                     // audiences, and taking it from the row the catalogue
                     // sent keeps that impossible to get wrong.
-                    visibility: featureVisibility(feature),
+                    visibility,
                   };
                   // The row's test id lives on the WRAPPER rather than on the
                   // field itself, so it is the same element whether the host

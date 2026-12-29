@@ -156,6 +156,9 @@ export const listingsI18nBundleEs: I18nDictionary = {
     "Una latitud necesita su longitud al lado — media coordenada no apunta a ningún sitio",
   "listings.compose.photos": "Fotos",
   "listings.compose.image_required": "Añada al menos una foto",
+  "listings.compose.image_invalid":
+    "Algunas fotos no se pueden adjuntar al anuncio ({count}). Hasta que sigas sin ellas, los cambios en las fotos no se guardan",
+  "listings.compose.discard_images": "Seguir sin estas fotos",
   "listings.compose.too_many_images":
     "Un anuncio admite como mucho {max} fotos",
   "listings.compose.details": "Detalles",
@@ -187,7 +190,7 @@ export const listingsI18nBundleEs: I18nDictionary = {
   "listings.compose.blocked.no_category":
     "Elige una categoría — el resto del formulario depende de ella",
   "listings.compose.blocked.unsupported_type":
-    "Esta categoría pide un tipo de detalle que la aplicación todavía no sabe mostrar, así que el anuncio no se puede completar aquí",
+    "{features}: esta página no permite rellenarlo, así que el anuncio no se puede publicar desde aquí. Guarda el borrador y termínalo donde se pueda rellenar este detalle",
   "listings.compose.blocked.photos_pending":
     "Espera a que terminen de subirse las fotos",
   "listings.compose.blocked.no_draft": "El borrador todavía no está creado",

@@ -40,6 +40,12 @@ export const attributesI18nBundleRu: I18nDictionary = {
   "attributes.submit.blocked.unsupported_type":
     "Часть характеристик нельзя заполнить на этой странице: {features}",
   "attributes.submit.blocked.invalid": "Проверьте отмеченные поля, прежде чем продолжить.",
+  "attributes.undrawable.required":
+    "Это обязательная характеристика, но заполнить её здесь нельзя, поэтому отправить форму с этой страницы не получится.",
+  "attributes.undrawable.kept": "Изменить эту характеристику здесь нельзя, сохранённый ответ останется как есть.",
+  "attributes.undrawable.kept_hidden":
+    "Ответ на эту характеристику сохранён. Показать или изменить его здесь нельзя, он останется как есть.",
+  "attributes.undrawable.value": "Сохранённый ответ: {value}",
   "attributes.untyped_feature": "Характеристика настроена неверно, заполнить её нельзя.",
   "attributes.value.not_set": "Не указано",
   "attributes.value.unreadable": "Это значение здесь не отображается",

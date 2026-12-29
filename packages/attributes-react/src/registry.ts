@@ -44,6 +44,7 @@ import type { ActionAvailability } from "@stapel/core";
 import type { FeatureDef } from "./types.js";
 import { featureName, featureType } from "./types.js";
 import { ruleErrors } from "./rules.js";
+import { missingRequiredFeatures } from "./formShape.js";
 import { VOCABULARY_BACKED_TYPES } from "./vocabulary.js";
 import { ATTRIBUTES_I18N_KEYS } from "./i18n/keys.js";
 
@@ -224,6 +225,15 @@ export interface RenderabilityOptions {
    * are both unknown, and drawing it anyway would be a guess.
    */
   readonly invalidRuleSlugs?: readonly string[];
+  /**
+   * The form's current answers, read by {@link unsupportedTypeGate} alone.
+   *
+   * Given, only the rows that really stand in the way block: a row on screen
+   * that is required and unanswered, or one whose rules do not parse. An
+   * optional row, and a row whose stored answer goes back untouched, do not.
+   * Omitted, every undrawable row blocks.
+   */
+  readonly answers?: Readonly<Record<string, unknown>>;
 }
 
 /** What the helpers report for a feature whose `rules` do not parse. A
@@ -235,6 +245,8 @@ interface Undrawable {
   readonly feature: FeatureDef;
   /** What {@link unsupportedTypes} reports it under. */
   readonly reported: string;
+  /** Its rules do not parse, whatever else is wrong with it. */
+  readonly broken: boolean;
 }
 
 /** The ONE predicate behind all three helpers below, so "can this be drawn?"
@@ -253,25 +265,45 @@ function undrawable(
   const out: Undrawable[] = [];
   for (const feature of features) {
     const type = featureType(feature);
+    const isBroken = broken.has(feature.slug);
     if (type === undefined) {
-      out.push({ feature, reported: UNTYPED_FEATURE });
+      out.push({ feature, reported: UNTYPED_FEATURE, broken: isBroken });
       continue;
     }
-    if (broken.has(feature.slug)) {
-      out.push({ feature, reported: INVALID_RULES_FEATURE });
+    if (isBroken) {
+      out.push({ feature, reported: INVALID_RULES_FEATURE, broken: isBroken });
       continue;
     }
     if (resolveValueEditor(type) === null && !builtin.has(type)) {
-      out.push({ feature, reported: type });
+      out.push({ feature, reported: type, broken: isBroken });
       continue;
     }
     // A ref type WITH an editor and WITHOUT a source is the same hole as a
     // type with no editor at all: the control draws and cannot be answered.
     if (noClient && VOCABULARY_BACKED_TYPES.includes(type)) {
-      out.push({ feature, reported: type });
+      out.push({ feature, reported: type, broken: isBroken });
     }
   }
   return out;
+}
+
+/**
+ * The undrawable rows a submit cannot go out with — see
+ * {@link RenderabilityOptions.answers}. The definitions, so a caller can name
+ * them, count them, or take the person to the first one.
+ */
+export function blockingUndrawableFeatures(
+  features: readonly FeatureDef[],
+  builtinTypes: readonly string[],
+  options?: RenderabilityOptions
+): readonly FeatureDef[] {
+  const all = undrawable(features, builtinTypes, options);
+  const answers = options?.answers;
+  if (all.length === 0 || answers === undefined) return all.map((one) => one.feature);
+  const owed = new Set(missingRequiredFeatures(features, answers).map((one) => one.slug));
+  return all
+    .filter((one) => one.broken || owed.has(one.feature.slug))
+    .map((one) => one.feature);
 }
 
 /** What `unsupportedTypes` reports for a feature whose config names no type
@@ -316,7 +348,7 @@ export function unsupportedTypeGate(
   builtinTypes: readonly string[],
   options?: RenderabilityOptions
 ): ActionAvailability {
-  const names = unsupportedFeatureNames(features, builtinTypes, options);
+  const names = blockingUndrawableFeatures(features, builtinTypes, options).map(featureName);
   if (names.length === 0) return actionAvailable();
   // FEATURE names, not type slugs: the reason is read by the person whose
   // submit is blocked, and `size_grid` is not something they can act on.

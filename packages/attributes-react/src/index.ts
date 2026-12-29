@@ -121,6 +121,7 @@ export type {
 export {
   INVALID_RULES_FEATURE,
   UNTYPED_FEATURE,
+  blockingUndrawableFeatures,
   registerValueEditor,
   registeredValueEditorTypes,
   resolveValueEditor,
@@ -176,7 +177,8 @@ export type {
   UseFeatureFieldsOptions,
 } from "./useFeatureFields.js";
 
-export { fromFeaturesDto, toFeaturesDto } from "./dto.js";
+export { carriedAnswers, carriesAnswer, fromFeaturesDto, isBlankAnswer, toFeaturesDto } from "./dto.js";
+export type { FeaturesDtoOptions } from "./dto.js";
 
 // Which classified AXIS a feature IS, when it is one — the catalogue's own
 // answer to "which feature here is the make?", so a storefront stops keeping
@@ -196,7 +198,12 @@ export {
 } from "./visibility.js";
 export type { FeatureVerification, FeatureVisibility } from "./visibility.js";
 
-export { FORMATTABLE_TYPES, formatFeatureValue, hexColorSwatch } from "./format.js";
+export {
+  FORMATTABLE_TYPES,
+  formatFeatureValue,
+  hexColorSwatch,
+  readableAnswer,
+} from "./format.js";
 export type { FormatOptions } from "./format.js";
 
 export {

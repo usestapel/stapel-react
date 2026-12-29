@@ -64,7 +64,7 @@ Paths are relative to `/listings/api/v1/`.
 - useMandateGate(action?: string) → ActionAvailability
 - useElevatableMandateGate(action?: string) → { readonly gate: ActionAvailability; readonly elevation: El…
 - useListingDetail(id: number, options?: UseListingDetailOptions — 2 optional) → ListingDetailBag
-- useListingComposer(options: UseListingComposerOptions — required { features: readonly FeatureDef[] }, 12 optional) → ListingComposerBag
+- useListingComposer(options: UseListingComposerOptions — required { features: readonly FeatureDef[] }, 13 optional) → ListingComposerBag
 - useMyListings(options?: UseMyListingsOptions — 4 optional) → MyListingsBag
 - useEngagedListing(row: ListingCard) → ListingCard
 - useEngagementOverlay(id: number) → ListingEngagement | undefined
@@ -135,7 +135,7 @@ const ix = useInteraction();
 - listings.actions → <ListingActions> [default|blocked]  demo/ListingActions.demo.tsx
 - listings.board → <ListingBoardPane> [default|paged|grid|loading|loading wide|empty|failed]  demo/ListingBoard.demo.tsx
 - listings.card → <ListingCard> [default|saved|visitor|phone pair|phone pair loading|grid cell|list row|no-photo]  demo/ListingCard.demo.tsx
-- listings.composer → <ListingComposerPage> [default|unwired|photos-in-flight|unsupported-type]  demo/ListingComposer.demo.tsx
+- listings.composer → <ListingComposerPage> [default|unwired|kept-answers|invalid-photo|photos-in-flight|unsupported-type]  demo/ListingComposer.demo.tsx
 - listings.detail → <ListingDetailPane> [default|contact-unwired|owner|phone|not-found]  demo/ListingDetail.demo.tsx
 - listings.engagement-scope → <ListingEngagementScope> [default|unscoped|visitor|failed]  demo/ListingEngagementScope.demo.tsx
 - listings.favorites → <FavoritesPane> [default|paged|empty|failed|visitor]  demo/Favorites.demo.tsx

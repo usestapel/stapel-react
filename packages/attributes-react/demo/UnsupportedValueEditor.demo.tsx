@@ -24,8 +24,8 @@ import { useT } from "@stapel/core";
 import { GatedControl } from "@stapel/tokens-antd/skin";
 import { defineDemo } from "@stapel/showcase";
 import { spacing } from "@stapel/tokens";
-import { unsupportedTypeGate } from "../src/index.js";
-import type { FeatureDef } from "../src/index.js";
+import { fromFeaturesDto, unsupportedTypeGate } from "../src/index.js";
+import type { FeatureDef, FeaturesDto } from "../src/index.js";
 import {
   BUILTIN_VALUE_EDITOR_TYPES,
   FeatureFields,
@@ -33,6 +33,12 @@ import {
 } from "../src/default/index.js";
 import { AttributesDemoHarness, DEMO_KEYS } from "./_harness.js";
 import { BROKEN, MIXED_FEATURES, SIZE_GRID } from "./fixtures.js";
+
+/** What a stored listing answers to the two rows nothing here can draw. */
+const KEPT_ANSWERS: FeaturesDto = {
+  warranty: { type: "string", value: "12 months" },
+  size_grid: { type: "size_grid", value: { rows: [[38, 24.5]] } },
+};
 
 /** The notice on its own, without a form around it — one row, two reasons. */
 function Notices(props: { readonly features: readonly FeatureDef[] }): ReactElement {
@@ -54,7 +60,9 @@ function Notices(props: { readonly features: readonly FeatureDef[] }): ReactElem
 function BlockedForm(): ReactElement {
   const t = useT();
   const [values, setValues] = useState<Readonly<Record<string, unknown>>>({});
-  const gate = unsupportedTypeGate(MIXED_FEATURES, BUILTIN_VALUE_EDITOR_TYPES);
+  const gate = unsupportedTypeGate(MIXED_FEATURES, BUILTIN_VALUE_EDITOR_TYPES, {
+    answers: values,
+  });
   return (
     <Flex vertical gap={spacing[4]}>
       <FeatureFields
@@ -77,7 +85,7 @@ export default defineDemo({
   id: "attributes.unsupported",
   title: "A type this build cannot draw",
   description:
-    "The third rung of the resolution ladder: no host registration, no skin builtin, so the row becomes a NOTICE — never a skipped field. While one is on screen `unsupportedTypeGate` blocks the submit and names the blocked features. The row itself is label-less, because the notice already names the feature and the visual pass caught it printed twice.",
+    "The third rung of the resolution ladder: no host registration, no skin builtin, so the row becomes a NOTICE — never a skipped field. While a required one is unanswered `unsupportedTypeGate` blocks the submit and names it; an answer that is already stored is kept and said to be kept. The row itself is label-less, because the notice already names the feature and the visual pass caught it printed twice.",
   component: UnsupportedValueEditor,
   covers: ["FeatureFields"],
   tokens: ["surface-raised"],
@@ -101,6 +109,22 @@ export default defineDemo({
       render: () => (
         <AttributesDemoHarness>
           <Notices features={[BROKEN]} />
+        </AttributesDemoHarness>
+      ),
+    },
+    "saved answers": {
+      description:
+        "Both rows already hold an answer. It cannot be changed here and goes back untouched: shown when it has words, announced without its contents when it is structured data.",
+      viewport: "phone",
+      step: "kept",
+      render: () => (
+        <AttributesDemoHarness>
+          <FeatureFields
+            features={[BROKEN, SIZE_GRID]}
+            values={fromFeaturesDto(KEPT_ANSWERS)}
+            stored={KEPT_ANSWERS}
+            onChange={() => undefined}
+          />
         </AttributesDemoHarness>
       ),
     },

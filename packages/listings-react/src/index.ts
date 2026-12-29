@@ -173,6 +173,7 @@ export type {
   ListingDraftValues,
   ListingLocation,
 } from "./model/draft.js";
+export { invalidListingImages, isListingImageRef } from "./model/imageRefs.js";
 
 // ── model: the stored feature projection ─────────────────────────────────────
 export {

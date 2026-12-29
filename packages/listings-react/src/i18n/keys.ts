@@ -237,6 +237,10 @@ export const LISTINGS_I18N_KEYS = {
   /** A publish with no photo where the deployment requires one
    * (`REQUIRE_IMAGE_ON_PUBLISH`, library default on). */
   composeImageRequired: "listings.compose.image_required",
+  /** A photo value the host handed over that is not a CDN reference. */
+  composeImageInvalid: "listings.compose.image_invalid",
+  /** The way out of it: save the listing without those photos. */
+  composeDiscardImages: "listings.compose.discard_images",
   composeTooManyImages: "listings.compose.too_many_images",
   composeDetails: "listings.compose.details",
   composeDetailsLoading: "listings.compose.details_loading",
@@ -516,6 +520,9 @@ export const listingsI18nBundleEn: Record<string, string> = {
     "A latitude needs a longitude beside it — half a coordinate points nowhere",
   "listings.compose.photos": "Photos",
   "listings.compose.image_required": "Add at least one photo",
+  "listings.compose.image_invalid":
+    "Some photos cannot be attached to the listing ({count}). Until you continue without them, changes to the photos are not saved",
+  "listings.compose.discard_images": "Continue without these photos",
   "listings.compose.too_many_images":
     "A listing can carry at most {max} photos",
   "listings.compose.details": "Details",
@@ -550,7 +557,7 @@ export const listingsI18nBundleEn: Record<string, string> = {
   // and a seller can do nothing with it. The fact they CAN act on is that
   // this listing has to be finished somewhere else.
   "listings.compose.blocked.unsupported_type":
-    "This category asks for a kind of detail this app cannot show yet, so the listing cannot be completed here",
+    "{features}: this page cannot fill this in, so the listing cannot be published from here. You can save the draft and finish it where this detail can be filled in",
   "listings.compose.blocked.photos_pending":
     "Wait for the photos to finish uploading",
   "listings.compose.blocked.no_draft": "The draft has not been created yet",

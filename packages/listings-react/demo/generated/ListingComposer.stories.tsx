@@ -12,6 +12,12 @@ Default.parameters = { stapel: {"viewport":"phone","step":"editing_all_slots_fil
 export const Unwired = (): ReactElement => renderDemoVariant(demo, "unwired");
 Unwired.storyName = "unwired";
 Unwired.parameters = { stapel: {"viewport":"phone","step":"choosing_category_slots_empty"} };
+export const KeptAnswers = (): ReactElement => renderDemoVariant(demo, "kept-answers");
+KeptAnswers.storyName = "kept-answers";
+KeptAnswers.parameters = { stapel: {"viewport":"phone","step":"editing_kept_answers"} };
+export const InvalidPhoto = (): ReactElement => renderDemoVariant(demo, "invalid-photo");
+InvalidPhoto.storyName = "invalid-photo";
+InvalidPhoto.parameters = { stapel: {"viewport":"phone","step":"editing_invalid_photo"} };
 export const PhotosInFlight = (): ReactElement => renderDemoVariant(demo, "photos-in-flight");
 PhotosInFlight.storyName = "photos-in-flight";
 PhotosInFlight.parameters = { stapel: {"viewport":"phone","step":"editing_photos_pending"} };

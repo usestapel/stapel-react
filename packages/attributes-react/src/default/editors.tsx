@@ -93,7 +93,7 @@ import { featureName, featureType } from "../types.js";
 import type { FeatureConfig } from "../types.js";
 import { SIMPLE_COLORS, groupChildren, groupRowBounds, isBlank } from "../validate.js";
 import { UnsupportedValueEditor } from "./notice.js";
-import { formatFeatureValue } from "../format.js";
+import { formatFeatureValue, readableAnswer } from "../format.js";
 import { ATTRIBUTES_I18N_KEYS } from "../i18n/keys.js";
 import { optionLabel } from "./labels.js";
 import { useTouchFloor } from "./touchFloor.js";
@@ -617,6 +617,7 @@ const HierarchicalSelectEditor: ValueEditor = (props: ValueEditorProps) => {
  */
 const GroupEditor: ValueEditor = (props: ValueEditorProps) => {
   const t = useT();
+  const { locale } = useI18n();
   const cfg = configOf(props);
   const touch = useTouchFloor();
   const blockedLook = useBlockedButtonClassName();
@@ -753,7 +754,16 @@ const GroupEditor: ValueEditor = (props: ValueEditorProps) => {
                     )}
                   </label>
                   {Editor === undefined || Editor === null ? (
-                    <UnsupportedValueEditor feature={child} />
+                    <UnsupportedValueEditor
+                      feature={child}
+                      required={child.mandatory === true}
+                      answered={!isBlank(row[child.slug])}
+                      value={readableAnswer(
+                        child,
+                        { type: type ?? "", value: row[child.slug] },
+                        { t, locale }
+                      )}
+                    />
                   ) : (
                     <Editor
                       id={cellId}

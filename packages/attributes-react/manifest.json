@@ -417,7 +417,7 @@
     {
       "id": "attributes.unsupported",
       "title": "A type this build cannot draw",
-      "description": "The third rung of the resolution ladder: no host registration, no skin builtin, so the row becomes a NOTICE — never a skipped field. While one is on screen `unsupportedTypeGate` blocks the submit and names the blocked features. The row itself is label-less, because the notice already names the feature and the visual pass caught it printed twice.",
+      "description": "The third rung of the resolution ladder: no host registration, no skin builtin, so the row becomes a NOTICE — never a skipped field. While a required one is unanswered `unsupportedTypeGate` blocks the submit and names it; an answer that is already stored is kept and said to be kept. The row itself is label-less, because the notice already names the feature and the visual pass caught it printed twice.",
       "component": "UnsupportedValueEditor",
       "covers": [
         "FeatureFields"
@@ -428,6 +428,7 @@
       "variants": [
         "unknown type",
         "no type at all",
+        "saved answers",
         "submit blocked"
       ],
       "source": "demo/UnsupportedValueEditor.demo.tsx"
@@ -465,6 +466,10 @@
     "attributes.select.placeholder",
     "attributes.submit.blocked.invalid",
     "attributes.submit.blocked.unsupported_type",
+    "attributes.undrawable.kept",
+    "attributes.undrawable.kept_hidden",
+    "attributes.undrawable.required",
+    "attributes.undrawable.value",
     "attributes.unit",
     "attributes.unsupported_type",
     "attributes.untyped_feature",
@@ -556,7 +561,10 @@
       "VocabularyClientProvider",
       "attributesI18nBundleEn",
       "axisRoleOf",
+      "blockingUndrawableFeatures",
       "byAxisRole",
+      "carriedAnswers",
+      "carriesAnswer",
       "codePointLength",
       "conditionSlugs",
       "defaultFeatureValue",
@@ -578,6 +586,7 @@
       "hexColorSwatch",
       "initialFeatureValues",
       "isBlank",
+      "isBlankAnswer",
       "isPopularTerm",
       "isPublicFeature",
       "isRedactedValue",
@@ -590,6 +599,7 @@
       "optionsRefOf",
       "parseRules",
       "patternFullMatch",
+      "readableAnswer",
       "registerAttributesI18n",
       "registerValueEditor",
       "registeredValueEditorTypes",
@@ -630,6 +640,7 @@
       "FeatureVerification",
       "FeatureVisibility",
       "FeaturesDto",
+      "FeaturesDtoOptions",
       "FormatOptions",
       "GroupConfig",
       "GroupRepeat",

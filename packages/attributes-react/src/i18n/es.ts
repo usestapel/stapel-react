@@ -24,6 +24,12 @@ export const attributesI18nBundleEs: I18nDictionary = {
   "attributes.submit.blocked.unsupported_type":
     "Algunos detalles no se pueden rellenar en esta página: {features}",
   "attributes.submit.blocked.invalid": "Revisa los campos marcados antes de continuar.",
+  "attributes.undrawable.required":
+    "Este detalle es obligatorio y no se puede rellenar aquí, así que el formulario no se puede enviar desde esta página.",
+  "attributes.undrawable.kept": "Este detalle no se puede cambiar aquí, la respuesta guardada se queda como está.",
+  "attributes.undrawable.kept_hidden":
+    "Este detalle tiene una respuesta guardada. No se puede mostrar ni cambiar aquí, y se queda como está.",
+  "attributes.undrawable.value": "Respuesta guardada: {value}",
   "attributes.untyped_feature": "Este detalle está mal configurado y no se puede rellenar.",
   "attributes.value.not_set": "Sin especificar",
   "attributes.value.unreadable": "Este valor no se puede mostrar aquí",

@@ -42,8 +42,10 @@ explicit registerValueEditor(type, …)   ← a host's, always wins
 → <UnsupportedValueEditor/>             ← loud, never a skipped field
 ```
 
-…and, while an undrawable feature is on screen, `unsupportedTypeGate` blocks
-the submit **with the reason named**. That last rung is the point: a category
+…and `unsupportedTypeGate` blocks the submit **with the reason named**. Give it
+the current answers (`{ answers: values }`) and it holds the submit only while
+an undrawable row on screen is required and unanswered, or its rules do not
+parse; without them every undrawable row holds it. That last rung is the point: a category
 can legally carry a type this build has no editor for, and drawing nothing
 would silently drop a feature that may be MANDATORY — the person would submit
 a listing they could not complete and be told, by the server, that an
@@ -55,10 +57,12 @@ import {
 } from "@stapel/attributes-react";
 import { BUILTIN_VALUE_EDITOR_TYPES, FeatureFields } from "@stapel/attributes-react/default";
 
-const gate = unsupportedTypeGate(features, BUILTIN_VALUE_EDITOR_TYPES);
-const errors = featureErrorsBySlug(mirrorValidate(features, toFeaturesDto(features, values)));
+// `stored` is the payload the values were read from, `{}` for a new form.
+const gate = unsupportedTypeGate(features, BUILTIN_VALUE_EDITOR_TYPES, { answers: values });
+const dto = toFeaturesDto(features, values, { stored });
+const errors = featureErrorsBySlug(mirrorValidate(features, dto));
 
-<FeatureFields features={features} values={values} onChange={setValue} errors={errors} />;
+<FeatureFields features={features} values={values} stored={stored} onChange={setValue} errors={errors} />;
 <Button disabled={!gate.available}>…</Button>
 ```
 
@@ -114,6 +118,15 @@ the editor — the engine overrides a client-sent `type` anyway) and dropping
 headers, untyped rows, blanks and anything the RULES hide (the server drops a
 hidden field's value too, so sending it would store an answer to a question
 nobody was asked).
+
+**An answer nobody here can edit goes back as it came.** A draft write replaces
+the whole map, so an answer missing from it is an answer deleted. Pass the
+payload the values were read from, `toFeaturesDto(features, values, { stored })`,
+and the untouched entry of a row without a type, or of a type with no editor,
+is returned whole: value, shape, type and any extra keys. The visibility rules
+apply to it like to any other answer. `<FeatureFields stored={…}>` then says that the
+answer exists and stays, exactly when it is in that body, and shows it when `readableAnswer(feature, entry)` finds
+words for it; an object, a bare code or an id is never printed.
 
 ## Rules (stapel-attributes 0.5.0)
 

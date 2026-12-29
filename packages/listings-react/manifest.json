@@ -822,7 +822,7 @@
     {
       "id": "listings.composer",
       "title": "Listing composer",
-      "description": "The submission screen, where five contracts meet through four slots: the category picker and its schema (@stapel/categories-react), the location picker (@stapel/geo-react), the currency vocabulary, and the photo grid whose upload bag's refs ARE images_draft and whose settled gates the submit (@stapel/cdn-react). An UNFILLED slot renders its own name and nothing else — the composer will not ask a seller for a numeric category id, a currency code or a pair of decimal coordinates, which is what it used to do. The variants show two of the six reasons the publish button can be off: photos in flight, and a value type this build has no editor for.",
+      "description": "The submission screen, where five contracts meet through four slots: the category picker and its schema (@stapel/categories-react), the location picker (@stapel/geo-react), the currency vocabulary, and the photo grid whose upload bag's refs ARE images_draft and whose settled gates the submit (@stapel/cdn-react). An UNFILLED slot renders its own name and nothing else — the composer will not ask a seller for a numeric category id, a currency code or a pair of decimal coordinates, which is what it used to do. The variants show three of the eight reasons the publish button can be off: photos in flight, a photo that cannot be sent, and a required detail this build has no editor for.",
       "component": "ListingComposerPage",
       "covers": [
         "ListingComposer"
@@ -833,6 +833,8 @@
       "variants": [
         "default",
         "unwired",
+        "kept-answers",
+        "invalid-photo",
         "photos-in-flight",
         "unsupported-type"
       ],
@@ -1193,8 +1195,10 @@
     "listings.compose.details_failed",
     "listings.compose.details_loading",
     "listings.compose.details_no_category",
+    "listings.compose.discard_images",
     "listings.compose.edit_title",
     "listings.compose.geo_incomplete",
+    "listings.compose.image_invalid",
     "listings.compose.image_required",
     "listings.compose.invalid_summary",
     "listings.compose.location_help",
@@ -1413,7 +1417,9 @@
       "hasCardBadgeContract",
       "hasCoarsePointer",
       "hasNativeShare",
+      "invalidListingImages",
       "isBatchValid",
+      "isListingImageRef",
       "isListingViewed",
       "isOwnerStatus",
       "isPubliclyVisible",

@@ -50,6 +50,7 @@ import {
 } from "@stapel/attributes-react";
 import { LISTINGS_I18N_KEYS } from "../i18n/keys.js";
 import type { ListingDraftValues } from "./draft.js";
+import { invalidListingImages } from "./imageRefs.js";
 
 /**
  * The deployment's own ceilings, mirrored client-side.
@@ -206,6 +207,14 @@ export function mirrorListingFields(
   if (values.images.length > limits.maxImages) {
     out[IMAGES_FIELD] = mirrored(LISTINGS_I18N_KEYS.composeTooManyImages, {
       max: limits.maxImages,
+    });
+  }
+
+  // Outranks the count: the photo is there, and it is the one to replace.
+  const invalidImages = invalidListingImages(values).length;
+  if (invalidImages > 0) {
+    out[IMAGES_FIELD] = mirrored(LISTINGS_I18N_KEYS.composeImageInvalid, {
+      count: invalidImages,
     });
   }
 

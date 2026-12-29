@@ -414,10 +414,43 @@ nothing, when `composer_cleared_fields` names `images`). A queue that has never
 held a reference is taken as not filled: the listing's photos are kept and sent
 back, not deleted, but the person cannot see or remove them.
 
-### Every switched-off publish button says which of seven reasons it is
+**Answers this page cannot draw are kept.** A row without a type, or of a type
+no editor draws, is shown with its name and a sentence, and its stored answer goes
+back exactly as it came on every save. `draftValuesFromWire` and
+`draftValuesFromDetail` carry the stored payload in `values.storedFeatures`, so a
+host with its own skin gets this from `draftPatchFromValues(values, features)`
+without an edit, as long as it spreads the values and does not rebuild them. The
+rule is the one drawable rows follow: hidden by a rule or a blank parent, the
+answer stays in the form and out of the body; on a category change it is kept
+when the new category asks the same slug, otherwise it is named in
+`droppedOnCategoryChange` and comes back with a category that asks for it. An
+answer changed and saved here is kept too: `values.storedFeatures` takes in what
+was saved on the next answer or category change, and a save alone leaves
+`bag.values` the same object, so a host may save in an effect on it. A change not
+saved by the time the category changes, a save in flight included, cannot be sent
+by a row without a type, and is named and brought back the same way. A unit
+without a number is no answer. Such
+a row stops the publish only when it is required and has no answer
+(`bag.undrawableBlocking`).
+
+**A photo value is a CDN reference**, `<type>/<id>` (`isListingImageRef`), or
+something the listing already holds. Anything else (a URL, a `blob:` preview, an
+object) is not sent, and neither is the rest of the gallery, so the row keeps the
+photos it has while the other fields are saved. The photos field and the publish
+button say so, and the host gets the values through `onInvalidImages` and
+`bag.invalidImages`. Whether a refused photo is on screen is up to the host's
+gallery, so the page offers "Continue without these photos" itself; a host with
+its own skin calls `bag.discardInvalidImages()`. Only the refused values
+are left out: a photo that left the bag was removed and does not come back, and
+the listing's own photos stay when the bag has never held any. Without a bag the
+values go from `values.images`. No photo is judged before the listing is in the
+form.
+
+### Every switched-off publish button says which of eight reasons it is
 
 sign in · the listing is still loading · choose a category · we could not load what this category asks for ·
-this build cannot draw one of these details · wait for the photos · fix the
+a required detail cannot be filled in here · some photos could not be attached ·
+wait for the photos · fix the
 highlighted fields. They are ordered the way a person would be told, and the
 reason is rendered beside the button.
 

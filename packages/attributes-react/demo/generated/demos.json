@@ -182,7 +182,7 @@
     {
       "id": "attributes.unsupported",
       "title": "A type this build cannot draw",
-      "description": "The third rung of the resolution ladder: no host registration, no skin builtin, so the row becomes a NOTICE — never a skipped field. While one is on screen `unsupportedTypeGate` blocks the submit and names the blocked features. The row itself is label-less, because the notice already names the feature and the visual pass caught it printed twice.",
+      "description": "The third rung of the resolution ladder: no host registration, no skin builtin, so the row becomes a NOTICE — never a skipped field. While a required one is unanswered `unsupportedTypeGate` blocks the submit and names it; an answer that is already stored is kept and said to be kept. The row itself is label-less, because the notice already names the feature and the visual pass caught it printed twice.",
       "component": "UnsupportedValueEditor",
       "covers": [
         "FeatureFields"
@@ -204,6 +204,12 @@
           "step": "untyped"
         },
         {
+          "id": "saved answers",
+          "description": "Both rows already hold an answer. It cannot be changed here and goes back untouched: shown when it has words, announced without its contents when it is structured data.",
+          "viewport": "phone",
+          "step": "kept"
+        },
+        {
           "id": "submit blocked",
           "description": "The whole point: the form still draws every feature it can, and the submit is off with the blocked FEATURES named beside it — not a grey button, and not a list of type slugs.",
           "viewport": "desktop",
@@ -212,7 +218,7 @@
       ],
       "source": {
         "file": "demo/UnsupportedValueEditor.demo.tsx",
-        "line": 76
+        "line": 84
       }
     }
   ]
