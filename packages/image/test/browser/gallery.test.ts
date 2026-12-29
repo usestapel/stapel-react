@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Browser } from "playwright-core";
 import type { ViteDevServer } from "vite";
-import { Gallery, launch, servePage, sleep } from "./harness.js";
+import { Gallery, launch, paced, servePage, sleep } from "./harness.js";
 import type { OpenOptions } from "./harness.js";
 
 let browser: Browser;
@@ -14,6 +14,7 @@ let server: ViteDevServer;
 let opened: Gallery | undefined;
 
 async function open(query = "", options: OpenOptions = {}): Promise<Gallery> {
+  await opened?.close();
   const url = `${server.resolvedUrls?.local[0] ?? ""}gallery.html?${query}`;
   opened = await Gallery.open(browser, url, options);
   return opened;
@@ -28,8 +29,11 @@ beforeAll(async () => {
   await (await open()).close();
 });
 afterAll(async () => {
-  await browser.close();
-  await server.close();
+  try {
+    await browser.close();
+  } finally {
+    await server.close();
+  }
 });
 afterEach(async () => {
   await opened?.close();
@@ -60,7 +64,7 @@ describe("carousel: a mouse drag", () => {
     [60, 1, [1]],
   ] as const)("released at %i% of a slide rests on picture %i", async (percent, active, seen) => {
     const g = await open();
-    await g.drag(right(g), (-percent / 100) * g.slide);
+    expectFollowed(await g.drag(right(g), (-percent / 100) * g.slide, { sampleAt: [3, 6, 9] }));
     await g.expectRest({ active, seen });
   });
 
@@ -124,7 +128,7 @@ describe("carousel: clicks and links", () => {
 
   it("opens no link after a drag", async () => {
     const g = await open();
-    await g.drag(g.box.x + 200, -60);
+    expectFollowed(await g.drag(g.box.x + 200, -60, { sampleAt: [3, 6, 9] }));
     await g.expectRest({ active: 0, hash: "", seen: [] });
   });
 });
@@ -158,35 +162,39 @@ describe("carousel: flicks", () => {
     await g.expectRest({ active: 3, seen: [1, 2, 3] });
   });
 
-  it("is taken back by a drag during its settle", async () => {
-    const g = await open();
-    await g.flick(right(g), -60);
-    await sleep(10);
-    await g.drag(g.box.x + 60, 120);
-    await g.expectFlicks(1, [1]);
-    await g.expectRest({ active: 0, seen: [1, 0] });
-  });
-
-  it("two of them are taken back by one long drag during the settle", async () => {
-    const g = await open();
-    for (let i = 0; i < 2; i += 1) {
+  it("is taken back by a drag during its settle", () =>
+    paced(async () => {
+      const g = await open();
       await g.flick(right(g), -60);
-      await sleep(10);
-    }
-    await g.drag(g.box.x + 20, 310, { steps: 20 });
-    await g.expectFlicks(2, [2]);
-    await g.expectRest({ active: 0, seen: [1, 2, 0] });
-  });
+      await g.drag(g.box.x + 60, 120, { ms: 10 });
+      await g.expectFlicks(1, [1]);
+      // From further on, 120px back leaves another picture the nearest.
+      await g.expectTookOver(120 + g.slide / 2);
+      await g.expectRest({ active: 0, seen: [1, 0] });
+    }));
 
-  it("stands when the drag that took its settle over is cancelled", async () => {
-    const g = await open();
-    await g.flick(right(g), -60);
-    await sleep(10);
-    await g.drag(g.box.x + 60, 120, { release: false });
-    await g.cancel();
-    await g.expectFlicks(1);
-    await g.expectRest({ active: 1, seen: [1] });
-  });
+  it("two of them are taken back by one long drag during the settle", () =>
+    paced(async () => {
+      const g = await open();
+      for (let i = 0; i < 2; i += 1) {
+        await g.flick(right(g), -60);
+      }
+      await g.drag(g.box.x + 20, 310, { steps: 20, ms: 10 });
+      await g.expectFlicks(2, [2]);
+      await g.expectTookOver(310 + g.slide / 2);
+      await g.expectRest({ active: 0, seen: [1, 2, 0] });
+    }));
+
+  it("stands when the drag that took its settle over is cancelled", () =>
+    paced(async () => {
+      const g = await open();
+      await g.flick(right(g), -60);
+      await g.drag(g.box.x + 60, 120, { ms: 10, release: false });
+      await g.cancel();
+      await g.expectFlicks(1);
+      await g.expectTookOver();
+      await g.expectRest({ active: 1, seen: [1] });
+    }));
 });
 
 describe("carousel: right to left", () => {
@@ -231,14 +239,14 @@ describe("carousel: index, motion, touch and keyboard", () => {
     await g.expectRest({ active: 2, seen: [2] });
   });
 
-  // Known open defect: an `index` changed while a mouse drag is in progress is
-  // not applied after the release.
-  it.fails("applies an index changed during a drag after the release", async () => {
+  // A known open defect, pinned as it is. Expected: the index is applied after
+  // the release, `active: 2` and "3 / 4".
+  it("does not apply an index changed during a drag", async () => {
     const g = await open();
     await g.drag(right(g), -0.2 * g.slide, { release: false });
     await g.setIndex(2);
     await g.mouse("mouseReleased", right(g) - 0.2 * g.slide);
-    await g.expectRest({ active: 2 });
+    await g.expectRest({ active: 0, counter: "1 / 4" });
   });
 
   it("jumps at the release under reduced motion", async () => {

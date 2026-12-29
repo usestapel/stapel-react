@@ -5,6 +5,7 @@ import type { ViteDevServer } from "vite";
 import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
 import { expect } from "vitest";
+import { DRAG_SLOP_PX, SWIPE_FLICK_VELOCITY } from "../../src/gallery/rules.js";
 
 const PAGE = fileURLToPath(new URL("./page", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -16,8 +17,26 @@ export const LOAD_TIMEOUT = 120_000;
 /** How long the strip may take to come to rest. */
 const REST_TIMEOUT = 15_000;
 
-/** A release at least this fast is a flick (`src/gallery/rules.ts`). */
-const FLICK_PX_PER_MS = 0.5;
+/** How often a scenario is played before slow input fails it. */
+const ATTEMPTS = 5;
+
+/** The machine delivered a gesture too late to be the one the scenario is about. */
+export class SlowInput extends Error {
+  override readonly name = "SlowInput";
+}
+
+/** Plays a scenario that needs its gestures close together, on a new page after slow input. */
+export async function paced(play: () => Promise<void>): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await play();
+      return;
+    } catch (error) {
+      if (!(error instanceof SlowInput)) throw error;
+      if (attempt === ATTEMPTS) throw new SlowInput(`${error.message}, in each of ${String(ATTEMPTS)} attempts`);
+    }
+  }
+}
 
 export function launch(executablePath: string): Promise<Browser> {
   // The page is on 127.0.0.1. A system proxy setting would still be resolved
@@ -67,8 +86,29 @@ export interface State {
   readonly hash: string;
 }
 
+/** What the page heard of the mouse, on `window.__heard`. */
+interface Heard {
+  presses: number;
+  /** Moves with the button down, and where the last one was. */
+  moves: number;
+  x: number;
+  /** The speed of each release, as the library reads it. */
+  speeds: number[];
+  /** Of each press that became a drag: where the strip was at that moment if it
+   * was in a settle, else null. */
+  tookOver: (number | null)[];
+  /** The native drags and cancels; `!` marks a prevented one. */
+  events: string[];
+}
+
 /** One gallery on its own page. */
 export class Gallery {
+  /** The time the last mouse event was stamped with, in ms. */
+  private clock = 0;
+  /** The presses and moves heard up to the last drag. Kept here, because asking
+   * the page costs time that a drag during a settle does not have. */
+  private known = { presses: 0, moves: 0 };
+
   private constructor(
     private readonly context: BrowserContext,
     readonly page: Page,
@@ -85,6 +125,15 @@ export class Gallery {
       reducedMotion: options.reducedMotion ? "reduce" : "no-preference",
       ...(options.touch ? { hasTouch: true, isMobile: true } : {}),
     });
+    try {
+      return await Gallery.load(context, url);
+    } catch (error) {
+      await context.close();
+      throw error;
+    }
+  }
+
+  private static async load(context: BrowserContext, url: string): Promise<Gallery> {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -114,35 +163,51 @@ export class Gallery {
     return gallery;
   }
 
-  /** Starts the record of reports, native events and release speeds. */
+  /** Starts the record of reports and of what the page hears. */
   private record(): Promise<void> {
-    return this.page.evaluate(() => {
-      const w = window as unknown as { __events: string[]; __speed: number[] };
+    return this.page.evaluate((slop) => {
       window.__seen.length = 0;
-      w.__events = [];
-      w.__speed = [];
-      let trail: (readonly [number, number])[] = [];
-      for (const type of ["pointerdown", "pointermove", "pointerup"] as const) {
-        document.addEventListener(
-          type,
-          (event) => {
-            if (type === "pointerdown") trail = [];
-            trail.push([event.clientX, event.timeStamp]);
-            if (type !== "pointerup") return;
-            // The speed over the last 100ms of the press, the release included.
-            const [x, t] = trail.find((q) => event.timeStamp - q[1] <= 100) ?? [event.clientX, event.timeStamp];
-            w.__speed.push((event.clientX - x) / Math.max(1, event.timeStamp - t));
-          },
-          true
-        );
-      }
+      const heard: Heard = { presses: 0, moves: 0, x: NaN, speeds: [], tookOver: [], events: [] };
+      (window as unknown as { __heard: Heard }).__heard = heard;
+      const { sample, stampOf, velocityOf } = window.__velocity;
+      const strip = document.querySelector("ul") as HTMLElement;
+      let trail: { x: number; t: number }[] = [];
+      let from: number | null = null;
+      const listen = (type: "pointerdown" | "pointermove" | "pointerup", hear: (event: PointerEvent) => void) =>
+        document.addEventListener(type, (event) => event.pointerType === "mouse" && hear(event), true);
+      listen("pointerdown", (event) => {
+        heard.presses += 1;
+        from = event.clientX;
+        trail = [{ x: event.clientX, t: stampOf(event) }];
+      });
+      listen("pointermove", (event) => {
+        if ((event.buttons & 1) === 0) return;
+        heard.moves += 1;
+        heard.x = event.clientX;
+        sample(trail, event.clientX, stampOf(event));
+        if (from === null || Math.abs(event.clientX - from) < slop) return;
+        from = null;
+        // The strip is without its snap from the start of a settle to its end.
+        heard.tookOver.push(strip.style.scrollSnapType === "none" ? Math.abs(strip.scrollLeft) : null);
+      });
+      listen("pointerup", (event) => {
+        sample(trail, event.clientX, stampOf(event));
+        heard.speeds.push(velocityOf(trail));
+      });
       for (const type of ["dragstart", "pointercancel"]) {
-        document.addEventListener(type, (event) => w.__events.push(type + (event.defaultPrevented ? "!" : "")));
+        document.addEventListener(type, (event) => heard.events.push(type + (event.defaultPrevented ? "!" : "")));
       }
-    });
+    }, DRAG_SLOP_PX);
   }
 
-  mouse(type: "mouseMoved" | "mousePressed" | "mouseReleased", x: number, buttons = 0): Promise<unknown> {
+  private heard(): Promise<Heard> {
+    return this.page.evaluate(() => (window as unknown as { __heard: Heard }).__heard);
+  }
+
+  /** `after` is the time since the last mouse event, as the page is told it:
+   * the event carries its own time, whenever the machine delivers it. */
+  mouse(type: "mouseMoved" | "mousePressed" | "mouseReleased", x: number, buttons = 0, after = 0): Promise<unknown> {
+    this.clock += after;
     return this.cdp.send("Input.dispatchMouseEvent", {
       type,
       x,
@@ -150,6 +215,7 @@ export class Gallery {
       button: type === "mouseMoved" && !buttons ? "none" : "left",
       buttons,
       clickCount: 1,
+      ...(this.clock > 0 ? { timestamp: this.clock / 1000 } : {}),
     });
   }
 
@@ -158,44 +224,66 @@ export class Gallery {
     return this.page.evaluate(() => Math.round((document.querySelector("ul") as HTMLElement).scrollLeft * 10) / 10);
   }
 
-  /** A mouse drag of `dx` from `from`. */
+  /** A mouse drag of `dx` from `from`. Fails when the page did not hear it. */
   async drag(from: number, dx: number, options: DragOptions = {}): Promise<{ pointer: number; strip: number }[]> {
     const { steps = 10, ms = 30, hold = 200, release = true, sampleAt = [] } = options;
     const samples: { pointer: number; strip: number }[] = [];
-    const origin = await this.scroll();
+    const origin = sampleAt.length > 0 ? await this.scroll() : 0;
+    this.clock = Math.max(Date.now(), this.clock + 1);
     await this.mouse("mouseMoved", from);
     await this.mouse("mousePressed", from, 1);
     for (let step = 1; step <= steps; step += 1) {
       await sleep(ms);
       const pointer = (dx * step) / steps;
-      await this.mouse("mouseMoved", from + pointer, 1);
+      await this.mouse("mouseMoved", from + pointer, 1, ms);
       if (sampleAt.includes(step)) {
         await sleep(60);
         samples.push({ pointer, strip: origin - (await this.scroll()) });
       }
     }
-    if (hold) await sleep(hold);
+    if (hold) {
+      await sleep(hold);
+      this.clock += hold;
+      await this.page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    const heard = await this.heard();
+    expect(heard.presses - this.known.presses, "presses the page heard").toBe(1);
+    if (steps > 0) expect(heard.moves - this.known.moves, "moves the page heard").toBeGreaterThan(0);
+    // A native drag takes the rest of the moves away from the page.
+    if (steps > 0 && !heard.events.includes("dragstart")) {
+      expect(Math.abs(heard.x - (from + dx)), "the last move's distance from its place").toBeLessThanOrEqual(1);
+    }
+    this.known = heard;
     if (release) await this.mouse("mouseReleased", from + dx);
     return samples;
   }
 
-  /** A quick drag released at once: two steps, which a loaded machine still
-   * delivers above the flick speed. */
+  /** A quick drag released at once. Its speed is in the events' own times
+   * (`mouse`), so a loaded machine does not slow it. */
   async flick(from: number, dx: number): Promise<void> {
     await this.drag(from, dx, { steps: 2, ms: 8, hold: 0 });
   }
 
-  /** Every release so far was fast enough to be a flick. A held drag releases
-   * at speed 0 and is named by its place in `held`. */
+  /** Every release so far was a flick to the library. A held drag releases at
+   * speed 0 and is named by its place in `held`. */
   async expectFlicks(count: number, held: readonly number[] = []): Promise<void> {
-    const speeds = await this.page.evaluate(() => (window as unknown as { __speed: number[] }).__speed);
+    const { speeds } = await this.heard();
     const flicks = speeds.filter((_, i) => !held.includes(i));
     expect(flicks, "releases measured").toHaveLength(count);
     for (const speed of flicks) {
-      expect(
-        Math.abs(speed),
-        `input too slow: a flick was released at ${speed.toFixed(2)} px/ms`
-      ).toBeGreaterThan(FLICK_PX_PER_MS);
+      if (Math.abs(speed) < SWIPE_FLICK_VELOCITY) {
+        throw new SlowInput(`input too slow: a flick was released at ${speed.toFixed(2)} px/ms`);
+      }
+    }
+  }
+
+  /** The last drag began while the strip was in the settle of the one before,
+   * and early in it: before the strip was `limit` px on. */
+  async expectTookOver(limit = Infinity): Promise<void> {
+    const at = (await this.heard()).tookOver.at(-1) ?? null;
+    if (at === null) throw new SlowInput("input too slow: the strip had settled before the drag began");
+    if (at >= limit) {
+      throw new SlowInput(`input too slow: the strip was ${at.toFixed(0)}px on when the drag began, ${limit.toFixed(0)} at most`);
     }
   }
 
@@ -298,7 +386,7 @@ export class Gallery {
     expect(got).toMatchObject({ counter: `${String(want.active + 1)} / 4`, ...want });
     const leftovers = await this.page.evaluate(() => ({
       selected: String(getSelection()),
-      nativeDrag: (window as unknown as { __events: string[] }).__events.includes("dragstart"),
+      nativeDrag: (window as unknown as { __heard: Heard }).__heard.events.includes("dragstart"),
     }));
     expect(leftovers).toEqual({ selected: "", nativeDrag });
     expect(this.errors).toEqual([]);

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SkinTheme } from "@stapel/tokens-antd/skin";
 import { ImageCarousel, ImagePager } from "@image/default/gallery.js";
+import * as velocity from "@image/gallery/velocity.js";
 import type { StapelImage } from "@image/index.js";
 
 declare global {
@@ -15,6 +16,8 @@ declare global {
     __seen: number[];
     /** Hands the gallery a new `index`. */
     __setIndex: (index: number) => void;
+    /** The library's own reading of a pointer's speed. */
+    __velocity: typeof velocity;
   }
 }
 
@@ -38,6 +41,7 @@ const picture = (name: string): StapelImage => ({
 });
 const images = ["a", "b", "c", "d"].map(picture);
 window.__seen = [];
+window.__velocity = velocity;
 
 function Gallery() {
   const [index, setIndex] = useState(query.has("index") ? Number(query.get("index")) : undefined);
