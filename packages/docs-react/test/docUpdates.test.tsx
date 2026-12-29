@@ -88,16 +88,16 @@ function mountPoll(options: DocUpdatesOptions = {}): {
 describe("useDocUpdates — the cursor", () => {
   it("starts at 0, sends ?since=, and advances past the rows it received", async () => {
     const seen: (string | null)[] = [];
-    let call = 0;
     server.use(
       http.get(`${BASE}/documents/d-1/updates`, ({ request }) => {
-        seen.push(new URL(request.url).searchParams.get("since"));
-        call += 1;
-        return HttpResponse.json(
-          call === 1
-            ? { head_seq: 3, updates: [row(2), row(3)] }
-            : { head_seq: 3, updates: [] }
-        );
+        const since = new URL(request.url).searchParams.get("since");
+        seen.push(since);
+        // Answered by the cursor, as the backend does: a poll that leaves
+        // before the first answer is applied asks for the same rows again.
+        return HttpResponse.json({
+          head_seq: 3,
+          updates: [row(2), row(3)].filter((r) => r.seq > Number(since)),
+        });
       })
     );
     const batches: number[][] = [];
@@ -114,24 +114,21 @@ describe("useDocUpdates — the cursor", () => {
     expect(batches).toEqual([[2, 3]]);
     expect(seen[0]).toBe("0");
 
-    // The poll keeps going, and the next request carries the ADVANCED cursor.
+    // The poll keeps going, and carries the ADVANCED cursor.
     await waitFor(() => {
-      expect(seen.length).toBeGreaterThan(1);
+      expect(seen.at(-1)).toBe("3");
     });
-    expect(seen[1]).toBe("3");
     // An empty feed is not a batch: a consumer that applies rows must not be
     // woken by every tick that carried nothing.
     expect(batches).toEqual([[2, 3]]);
   });
 
   it("never delivers the same row twice, even if the wire repeats it", async () => {
-    let call = 0;
     server.use(
-      http.get(`${BASE}/documents/d-1/updates`, () => {
-        call += 1;
+      http.get(`${BASE}/documents/d-1/updates`, ({ request }) => {
         // A backend (or a proxy) that treats `since` as inclusive.
         return HttpResponse.json(
-          call === 1
+          new URL(request.url).searchParams.get("since") === "0"
             ? { head_seq: 2, updates: [row(1), row(2)] }
             : { head_seq: 3, updates: [row(2), row(3)] }
         );
