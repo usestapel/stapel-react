@@ -12,7 +12,32 @@ export interface Palette {
   name: string;
   random: boolean;
   ramps: Record<string, Record<string, string>>;
+  /** Roles the host's theme file maps to other steps than the default one. */
+  core?: Record<string, Record<ThemeMode, string>>;
 }
+
+/**
+ * Hosts outside the curated set that `stapel-tokens` accepts: accents at the
+ * edges of what its contrast gate lets through.
+ */
+export const AWKWARD: readonly Palette[] = [
+  { name: "very light", random: false, ramps: { brand: { "100": "#f4f9ff", "300": "#e3f1ff", "400": "#cfe6ff", "500": "#0a6ab8", "700": "#085691", "900": "#1c2833" } } },
+  { name: "very dark", random: false, ramps: { brand: { "100": "#ececf1", "300": "#8f98ab", "400": "#7a8396", "500": "#0b0d14", "700": "#05060a", "900": "#0f1219" } } },
+  { name: "yellow", random: false, ramps: { brand: { "100": "#fffbe0", "300": "#ffe14d", "400": "#f5d000", "500": "#756000", "700": "#5a4a00", "900": "#2e2700" } } },
+  {
+    // A bright fill under a dark label in both modes; links and focus are other ramps.
+    name: "solid yellow",
+    random: false,
+    ramps: { brand: { "100": "#fffbe0", "300": "#ffe14d", "400": "#f5d000", "500": "#ffd60a", "700": "#ffc400", "900": "#2e2700" } },
+    core: {
+      "text-on-accent": { light: "gray.900", dark: "gray.900" },
+      link: { light: "blue.500", dark: "brand.300" },
+      "link-hover": { light: "blue.700", dark: "brand.100" },
+      "focus-ring": { light: "gray.700", dark: "brand.300" },
+    },
+  },
+  { name: "saturated red", random: false, ramps: { brand: { "100": "#ffeceb", "300": "#ff9c94", "400": "#ff6b61", "500": "#cc0000", "700": "#a30000", "900": "#3d0a0a" } } },
+];
 
 export interface Measured {
   fg: string;
@@ -27,7 +52,7 @@ type Rgba = [number, number, number, number];
 export function paletteRoles(palette: Palette, mode: ThemeMode): Record<string, string> {
   const ramps: Record<string, Record<string, string>> = { ...standardRamps, ...palette.ramps };
   return Object.fromEntries(
-    Object.entries(defaultTheme.core).map(([role, pair]) => {
+    Object.entries({ ...defaultTheme.core, ...palette.core }).map(([role, pair]) => {
       const [ramp, step] = pair[mode].split(".") as [string, string];
       const hex = ramps[ramp]?.[step];
       if (hex === undefined) throw new Error(`palette "${palette.name}": no ${pair[mode]}`);
@@ -145,8 +170,11 @@ const COMPONENT_PAIRS: readonly ComponentPair[] = [
   { where: "hovered active filter icon", fg: "colorPrimary", component: "Table", key: "headerFilterHoverBg", alias: "colorFillContent", under: "colorBgContainer", min: 3 },
   { where: "loading switcher icon, hovered", fg: "colorPrimary", component: "Tree", key: "colorBgTextHover", alias: "colorBgTextHover", under: "colorBgContainer", min: 3 },
   { where: "hovered handle icon, filled variant", fg: "colorPrimary", component: "InputNumber", key: "filledHandleBg", alias: "colorFillSecondary", under: "colorBgContainer", min: 3 },
-  // At rest that button is the accent on a fixed white, out of a token's reach.
-  { where: "hovered next button of a primary tour", fg: "colorPrimaryHover", component: "Tour", key: "primaryNextBtnHoverBg", alias: "colorBgTextHover", under: "colorWhite", min: 4.5 },
+  // These two are antd Buttons inside the tour: a button declares the global
+  // variables again, so the label is the global accent and the fill at rest is
+  // Button's `colorWhite`; only a `Tour` token of antd's own reaches them.
+  { where: "next button of a primary tour", fg: "colorPrimary", component: "Button", key: "colorWhite", alias: "colorWhite", under: "colorWhite", min: 4.5 },
+  { where: "hovered next button of a primary tour", fg: "colorPrimary", component: "Tour", key: "primaryNextBtnHoverBg", alias: "colorBgTextHover", under: "colorWhite", min: 4.5 },
 ];
 
 /** A component's own token, or the alias token it falls back to. */
@@ -248,6 +276,48 @@ export function nestedIn(outer: ThemeConfig, inner: ThemeConfig): ThemeConfig {
 /** The colours as a control paints them: antd re-derives the dark seeds. */
 export function painted(config: ThemeConfig): GlobalToken {
   return antdTheme.getDesignToken(config);
+}
+
+/** The ring of a Slider handle in each state, on what lies around it and on the handle's own centre. */
+export function measureSliderRing(config: ThemeConfig): Measured[] {
+  const token = antdTheme.getDesignToken(config);
+  const value = (key: string, alias: string): Rgba => parse(componentValue(config, "Slider", key, alias));
+  const rail = (key: string, alias: string, surface: Rgba): Rgba => over(value(key, alias), surface);
+  const rest = value("handleColor", token.colorPrimaryBorder);
+  const hovered = value("colorPrimaryBorderHover", token.colorPrimaryBorderHover);
+  const active = value("handleActiveColor", token.colorPrimary);
+  const on = (fg: string, ring: Rgba, bg: string, fill: Rgba): Measured => ({ fg, bg, ratio: contrast(ring, fill), min: 3 });
+  return SURFACES.flatMap((name) => {
+    const surface = parse(String(token[name]));
+    const hoveredRail = rail("railHoverBg", token.colorFillSecondary, surface);
+    return [
+      on("slider ring", rest, name, surface),
+      on("slider ring", rest, `rail over ${name}`, rail("railBg", token.colorFillTertiary, surface)),
+      on("slider ring, slider hovered", hovered, name, surface),
+      on("slider ring, slider hovered", hovered, `rail over ${name}`, hoveredRail),
+      on("slider ring, handle hovered or focused", active, name, surface),
+      on("slider ring, handle hovered or focused", active, `rail over ${name}`, hoveredRail),
+    ];
+  });
+}
+
+/**
+ * The parts of a primary Tour, a popup filled with the painted accent:
+ * the hovered "previous" button and the keyboard focus outline that the second
+ * rule of `toAntdThemeWithButtonFocus` paints.
+ */
+export function measurePrimaryTour(config: ThemeConfig): Measured[] {
+  const token = antdTheme.getDesignToken(config);
+  const popup = parse(token.colorPrimary);
+  const label = parse(token.colorTextLightSolid);
+  const antdPrev: Rgba = [label[0], label[1], label[2], 0.15];
+  const own = (config.components?.Tour as Record<string, unknown> | undefined)?.primaryPrevBtnBg;
+  const prev = over(own === undefined ? antdPrev : parse(String(own)), popup);
+  const outline = parse(componentValue(config, "Tour", "stapelTourFocusRing", token.colorPrimaryBorder));
+  return [
+    { fg: "colorTextLightSolid", bg: "hovered previous button of a primary tour", ratio: contrast(label, prev), min: 4.5 },
+    { fg: "focus outline", bg: "primary tour popup", ratio: contrast(outline, popup), min: 3 },
+  ];
 }
 
 /** The keyboard focus outline of every component but Button (`colorPrimaryBorder`), on each surface. */

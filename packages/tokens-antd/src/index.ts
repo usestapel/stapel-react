@@ -298,6 +298,10 @@ export function toAntdThemeConfig(mode: ThemeMode = resolveThemeMode()): ThemeCo
   const button: Record<string, string> = {
     colorPrimaryBorder: derived.colorPrimaryBorder,
     stapelFocusRing: focusRing,
+    // The fill of the "next" button of a primary Tour, under an accent label;
+    // no style of Button itself reads it. It has to be set here: a button
+    // declares the global variables again, so one set on `Tour` does not reach it.
+    colorWhite: role(live, "text-on-accent", mode),
   };
   return {
     algorithm,
@@ -312,10 +316,17 @@ export function toAntdThemeConfig(mode: ThemeMode = resolveThemeMode()): ThemeCo
       // rule); this keeps antd's own (a table sorter, a slider) legible.
       Tooltip: { colorTextLightSolid: colors.text.dark },
       Button: button,
+      // The handle's ring is its whole edge: its centre is the surface colour.
+      // `focus-ring` is the accent the token gate holds at 3:1 on a surface.
+      // The track and the marks keep antd's derived values.
       Slider: {
         trackBg: derived.colorPrimaryBorder,
-        handleColor: derived.colorPrimaryBorder,
+        trackHoverBg: derived.colorPrimaryBorderHover,
         dotActiveBorderColor: derived.colorPrimaryBorder,
+        handleColor: focusRing,
+        handleActiveColor: focusRing,
+        // antd's ring while the pointer is on the slider but not on the handle.
+        colorPrimaryBorderHover: focusRing,
       },
       Select: selectedHover,
       Transfer: selectedHover,
@@ -340,6 +351,10 @@ function accentComponents(
   const dark = mode === "dark";
   const brandSubtle = role(live, "brand-subtle", mode);
   const accent = { colorPrimary: role(live, "brand", mode) };
+  const onAccent = role(live, "text-on-accent", mode);
+  // Read by the second rule of `toAntdThemeWithButtonFocus`, as
+  // `--ant-stapel-tour-focus-ring` on `.ant-tour`.
+  const tourFocus: Record<string, string> = { stapelTourFocusRing: onAccent };
   return {
     Menu: {
       // In dark one step under antd's own hover fill: a nested submenu stacks
@@ -358,11 +373,13 @@ function accentComponents(
     Calendar: accent,
     Tag: accent,
     Table: accent,
-    // The primary tour's "next" button is white in both modes; hovered in
-    // dark its label is near-white too.
+    // A primary tour is a popup filled with the painted accent. The hover fill
+    // of "previous" is one step from it, away from the label: in dark that is
+    // the undimmed `brand`. The fill of "next" at rest is `Button.colorWhite`.
     Tour: {
-      primaryNextBtnHoverBg:
-        (dark ? null : composite(derived.colorBgTextHover, derived.colorWhite)) ?? brandSubtle,
+      ...tourFocus,
+      primaryNextBtnHoverBg: (dark ? null : composite(derived.colorBgTextHover, onAccent)) ?? brandSubtle,
+      primaryPrevBtnBg: role(live, dark ? "brand" : "brand-hover", mode),
     },
   };
 }
@@ -384,7 +401,7 @@ function composite(top: string, under: string): string | null {
 export interface AntdThemeWithButtonFocus {
   /** For `<ConfigProvider theme>`. */
   readonly config: ThemeConfig;
-  /** One stylesheet rule, to render once per page. */
+  /** The stylesheet that goes with it, to render once per page. */
   readonly css: string;
 }
 
@@ -396,7 +413,10 @@ export interface AntdThemeWithButtonFocus {
  * than the default one (outline 1.1:1), so the two come from one call.
  * `SkinTheme` uses this by itself.
  *
- * The rule reads a variable that this config and {@link toAntdThemeConfig}
+ * A second rule does the same inside a primary Tour, whose popup is filled with
+ * the accent the ring is made of: there the outline takes the label colour.
+ *
+ * The rules read variables that this config and {@link toAntdThemeConfig}
  * set, each for its own mode. Any other provider on the page keeps antd's own
  * outline, unless it is nested in one of these: then it inherits their colour.
  *
@@ -413,11 +433,15 @@ export function toAntdThemeWithButtonFocus(
     ...base.components?.Button,
     colorPrimaryBorder: role(liveTokenScope(mode), "brand-subtle", mode),
   };
+  const focusedButton = `.${prefix}-btn.${prefix}-btn:not(:disabled):focus-visible`;
+  const tour = `.${prefix}-tour-primary`;
+  const outline = (name: string): string =>
+    `{outline-color:var(--${cssVarPrefix}-${name},var(--${cssVarPrefix}-color-primary-border))}`;
   return {
     config: { ...base, components: { ...base.components, Button: button } },
     css:
-      `.${prefix}-btn.${prefix}-btn:not(:disabled):focus-visible{outline-color:` +
-      `var(--${cssVarPrefix}-stapel-focus-ring,var(--${cssVarPrefix}-color-primary-border))}`,
+      `${focusedButton}${outline("stapel-focus-ring")}` +
+      `${tour} ${focusedButton},${tour} .${prefix}-tour-section .${prefix}-tour-close.${prefix}-tour-close:focus-visible${outline("stapel-tour-focus-ring")}`,
   };
 }
 

@@ -127,8 +127,12 @@ button 5.11:1 / 4.53:1 instead of 4.06:1 / 3.33:1. **Never use `config` without
 
 - `SkinTheme` applies the pair by itself, with the `csp` nonce of the enclosing
   `ConfigProvider`.
-- The rule reads a variable that this config and `toAntdThemeConfig()` set, each
-  for its own mode. So with the rule on the page, buttons under the plain config
+- `css` holds a second rule for a primary `Tour`: its popup is filled with the
+  accent, so the outline of its buttons and its close icon takes the label colour
+  (5.79:1 in light, 5.73:1 in dark). Without `css` the outline of the close icon
+  is the accent on the accent, 1.00:1 in light and 1.32:1 in dark.
+- The rules read variables that this config and `toAntdThemeConfig()` set, each
+  for its own mode. So with the rules on the page, buttons under the plain config
   get the right outline too, also nested in this one; their pressed fill stays
   as antd makes it.
 - Buttons under stock antd or `toAntdTheme()` alone keep antd's outline, unless
@@ -162,7 +166,14 @@ this:
 - that a config nested in the one of the other mode paints what it paints
   alone, also the plain config in the focus pair, and that the component accents
   in light are the values antd derives;
-- that Button and Slider keep antd's own values outside the focus pair;
+- that Button, the Slider track and the Slider marks keep antd's own values
+  outside the focus pair;
+- the ring of a Slider handle (rest, slider hovered, handle hovered or focused)
+  at 3:1 on the three surfaces and on the rail over them;
+- in a primary Tour, "next" (rest, hovered) and a hovered "previous" at 4.5:1,
+  and with the focus pair the outline at 3:1 on the popup. The Slider and the
+  Tour are also measured on hosts outside the set, at the edges of what the token
+  generator accepts: a very light, a very dark, a yellow and a red accent;
 - the focus outline at 3:1 on the three surfaces; for Button, and for the label
   of a pressed filled or text primary button at 4.5:1, with the focus pair;
 - that a selected item still changes when it is hovered or keyboard-active;
@@ -171,9 +182,27 @@ this:
   the role alone does not show it).
 
 Not covered: a host on `toAntdTheme()` alone (antd then derives the rest with
-its light algorithm), the "next" button of a primary Tour at rest (accent on a
-fixed white, 3.0:1 in dark), disabled states, status-coloured text, images and gradients, and
+its light algorithm), disabled states, status-coloured text, images and gradients, and
 links a host puts inside an option, a menu item or another hovered item.
+
+Measured below the floor and left as antd draws them (default theme, light / dark):
+
+| Part | Contrast | Floor |
+| --- | --- | --- |
+| mark of a checked Checkbox and Radio, handle of a Switch that is on, on the accent | 5.79 / 3.04, hovered 7.52 / 1.13; other palettes down to 2.17 at rest in dark | 3 |
+| danger Button, label hovered | 3.80 / 8.20 | 4.5 |
+| danger Button, label pressed | 7.75 / 3.38 | 4.5 |
+| placeholder of a field | 1.84 / 2.27 | 4.5 |
+| initials in an Avatar | 1.84 / 2.49 | 4.5 |
+| track of a Switch that is off, on a card | 1.84 / 2.27 | 3 |
+| star of a Rate | 1.38 / 8.49 | 3 |
+| number of a waiting step, outlined Steps | 1.84 / 2.27 | 4.5 |
+| track of a Slider on its rail (the handle shows the value) | 1.31 / 1.23 | 3 |
+| inactive dots of a Tour | 1.41 / 1.79 | 3 |
+
+The gate reads tokens, and a token set on a component does not reach an antd
+component nested in it: that one declares the global variables again. A fix for
+a nested part is done when a browser paints it.
 
 `vitest run` runs the gate twice and prints both versions: on the antd this
 package resolves, and on `antd-scaffold`, an exact alias of the version the

@@ -14,10 +14,13 @@ import { version as scaffoldVersion } from "antd-scaffold";
 import type { ThemeConfig } from "antd";
 import type { ThemeMode } from "@stapel/core/dom";
 import standard from "@stapel/tokens/palettes.standard.json" with { type: "json" };
+import defaultTheme from "@stapel/tokens/theme.default.json" with { type: "json" };
+import { ramps as standardRamps } from "@stapel/tokens/raw";
 import { toAntdTheme, toAntdThemeConfig, toAntdThemeWithButtonFocus } from "../src/index.js";
 import gate from "../contrast-gate.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import {
+  AWKWARD,
   buttonTokens,
   failures,
   hoverFills,
@@ -26,6 +29,8 @@ import {
   measureComponentAccents,
   measureFocusOutline,
   measurePressedPrimary,
+  measurePrimaryTour,
+  measureSliderRing,
   nestedIn,
   painted,
   paletteRoles,
@@ -38,6 +43,12 @@ const tokensRoot = dirname(createRequire(import.meta.url).resolve("@stapel/token
 const { MIN_PALETTE_DISTANCE, deltaEOK, oklab } = (await import(
   pathToFileURL(join(tokensRoot, "src/gen/palettes.mjs")).href
 )) as { MIN_PALETTE_DISTANCE: number; deltaEOK: (a: string, b: string) => number; oklab: (hex: string) => [number, number, number] };
+
+/** The generator's own verdict on a host theme. */
+const { mergeRamps, validateTheme } = (await import(pathToFileURL(join(tokensRoot, "src/gen/lib.mjs")).href)) as {
+  mergeRamps: (standard: object, own: object) => object;
+  validateTheme: (theme: object, ramps: object) => { errors: string[] };
+};
 
 /**
  * The least a selected item may change under the pointer or the keyboard
@@ -71,6 +82,7 @@ const CONFIGS: readonly [string, (mode: ThemeMode) => ThemeConfig][] = [
   ["toAntdThemeConfig", toAntdThemeConfig],
   ["toAntdThemeWithButtonFocus", (mode) => toAntdThemeWithButtonFocus(mode).config],
 ];
+const hostCases = [...palettes, ...AWKWARD].flatMap((p) => MODES.map((mode): [string, ThemeMode, Palette] => [p.name, mode, p]));
 const cases = palettes.flatMap((p) => MODES.map((mode): [string, ThemeMode, Palette] => [p.name, mode, p]));
 
 /** jsdom does not resolve custom properties; stub the one read the bridge makes. */
@@ -142,6 +154,46 @@ describe(`antd-derived contrast per palette (antd ${antdVersion})`, () => {
     expect(failures(measureComponentAccents({ ...config, components })).join("\n")).toContain("on Menu.itemHoverBg");
   });
 
+  it.each(AWKWARD.map((p): [string, Palette] => [p.name, p]))("the awkward host %s is one the token generator accepts", (_name, p) => {
+    const theme = {
+      ...defaultTheme,
+      ramps: { ...defaultTheme.ramps, ...p.ramps },
+      core: { ...defaultTheme.core, ...p.core },
+    };
+    expect(validateTheme(theme, mergeRamps(standardRamps, theme.ramps)).errors).toEqual([]);
+  });
+
+  it.each(hostCases)("%s in %s: the ring of a slider handle is ≥ 3:1, and a primary tour is AA", (_name, mode, palette) => {
+    hostDocument(palette, mode);
+    for (const [api, build] of CONFIGS) {
+      const config = build(mode);
+      const tour = measureComponentAccents(config).filter(({ bg }) => bg.includes("primary tour"));
+      expect(tour).toHaveLength(2);
+      expect(failures([...measureSliderRing(config), ...measurePrimaryTour(config), ...tour]), api).toEqual([]);
+    }
+  });
+
+  it("sees the subject: with antd's own Slider, Tour and Button values those parts fail", () => {
+    const [palette] = palettes;
+    if (palette === undefined) throw new Error("the palette set is empty");
+    const without = (mode: ThemeMode, name: "Slider" | "Tour" | "Button"): string => {
+      hostDocument(palette, mode);
+      const config = toAntdThemeConfig(mode);
+      // antd's ring reads the global `colorPrimaryBorder`, which is the focus outline here.
+      const own = name === "Slider" ? { handleColor: painted(antdOwn(config)).colorPrimaryBorder } : undefined;
+      const components = { ...config.components, [name]: own };
+      const bare = { ...config, components };
+      return failures([...measureSliderRing(bare), ...measurePrimaryTour(bare), ...measureComponentAccents(bare)]).join("\n");
+    };
+    for (const mode of MODES) {
+      expect(without(mode, "Slider")).toContain("slider ring on colorBgContainer");
+      expect(without(mode, "Slider")).toContain("slider ring, slider hovered on colorBgContainer");
+      expect(without(mode, "Tour")).toContain("on hovered previous button of a primary tour");
+      expect(without(mode, "Tour")).toContain("focus outline on primary tour popup");
+    }
+    expect(without("dark", "Button")).toContain("(next button of a primary tour)");
+  });
+
   it.each(cases)("%s in %s: a selected item still changes when it is hovered or active", (_name, mode, palette) => {
     hostDocument(palette, mode);
     const token = painted(toAntdThemeConfig(mode));
@@ -195,8 +247,12 @@ describe(`antd-derived contrast per palette (antd ${antdVersion})`, () => {
           Tag: accent,
           Table: accent,
         });
-        // The one value antd composites itself.
-        expect(Object.keys(Tour ?? {})).toEqual(["primaryNextBtnHoverBg"]);
+        // antd composites the first itself; the others are contrast fixes in both modes.
+        expect(Object.keys(Tour ?? {}).sort()).toEqual([
+          "primaryNextBtnHoverBg",
+          "primaryPrevBtnBg",
+          "stapelTourFocusRing",
+        ]);
         const without = { ...config, components: rest };
         expect(measureComponentAccents(config)).toEqual(measureComponentAccents(without));
         expect(hoverFills(config)).toEqual(hoverFills(without));
@@ -234,15 +290,17 @@ describe(`antd-derived contrast per palette (antd ${antdVersion})`, () => {
     expect(nested.components).toEqual(plain.components);
   });
 
-  it.each(cases)("%s in %s: Button keeps antd's own values outside the focus pair", (_name, mode, palette) => {
+  it.each(cases)("%s in %s: Button, the Slider track and marks keep antd's own values outside the focus pair", (_name, mode, palette) => {
     hostDocument(palette, mode);
     const config = toAntdThemeConfig(mode);
     const tokenOnly: ThemeConfig = { token: toAntdTheme(mode) };
     // `colorPrimaryBgHover` (hovered filled button) and `colorLinkActive`
-    // (pressed link) are contrast fixes; Button does not read the others, and
-    // only the focus pair's rule reads `stapelFocusRing`.
+    // (pressed link) are contrast fixes; Button does not read the others, only
+    // the focus pair's rule reads `stapelFocusRing`, and only the "next" button
+    // of a primary Tour reads `colorWhite`.
     const fixes = [
       "stapelFocusRing",
+      "colorWhite",
       "colorLinkActive",
       "colorPrimaryBgHover",
       "colorPrimaryText",
@@ -260,9 +318,12 @@ describe(`antd-derived contrast per palette (antd ${antdVersion})`, () => {
         expect(ratio, fg).toBeGreaterThanOrEqual(before[i]?.ratio ?? Infinity);
       }
     }
-    for (const key of ["trackBg", "handleColor", "dotActiveBorderColor"] as const) {
-      expect(config.components?.Slider?.[key]).toBe(painted(antdOwn(config)).colorPrimaryBorder);
-    }
+    const own = painted(antdOwn(config));
+    expect(config.components?.Slider).toMatchObject({
+      trackBg: own.colorPrimaryBorder,
+      trackHoverBg: own.colorPrimaryBorderHover,
+      dotActiveBorderColor: own.colorPrimaryBorder,
+    });
   });
 
   it.each(MODES)("keeps the painted accents of random palettes off error and warning in %s", (mode) => {

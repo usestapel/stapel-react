@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { Button, ConfigProvider } from "antd";
+import { Button, ConfigProvider, Tour } from "antd";
 import { colors } from "@stapel/tokens";
 import * as bridge from "../src/index.js";
 import { toAntdThemeConfig, toAntdThemeWithButtonFocus } from "../src/index.js";
@@ -32,7 +32,10 @@ describe("toAntdThemeWithButtonFocus", () => {
   it("colours the outline from its own variable, and leaves antd's where the config is not applied", () => {
     expect(toAntdThemeWithButtonFocus("light").css).toBe(
       ".ant-btn.ant-btn:not(:disabled):focus-visible{" +
-        "outline-color:var(--ant-stapel-focus-ring,var(--ant-color-primary-border))}"
+        "outline-color:var(--ant-stapel-focus-ring,var(--ant-color-primary-border))}" +
+        ".ant-tour-primary .ant-btn.ant-btn:not(:disabled):focus-visible," +
+        ".ant-tour-primary .ant-tour-section .ant-tour-close.ant-tour-close:focus-visible{" +
+        "outline-color:var(--ant-stapel-tour-focus-ring,var(--ant-color-primary-border))}"
     );
   });
 
@@ -77,6 +80,20 @@ describe("toAntdThemeWithButtonFocus", () => {
     }
     // Without the rule nothing reads it.
     expect(allCss()).not.toContain("var(--ant-stapel-focus-ring");
+  });
+});
+
+describe("a primary Tour", () => {
+  it("gets its outline colour on the tour and its next fill on the button", () => {
+    render(
+      <ConfigProvider theme={toAntdThemeWithButtonFocus("dark").config}>
+        <Tour open type="primary" steps={[{ title: "One" }, { title: "Two" }]} />
+      </ConfigProvider>
+    );
+    const rules = (name: string): string[] => allCss().match(new RegExp(`[^{}]*\\{[^{}]*${name}:[^{}]*`, "g")) ?? [];
+    const label = colors["text-on-accent"].dark;
+    expect(rules("--ant-stapel-tour-focus-ring").join("\n")).toMatch(new RegExp(`ant-tour[^{]*\\{.*${label}`));
+    expect(rules("--ant-color-white").some((r) => /ant-btn/.test(r) && r.includes(`--ant-color-white:${label}`))).toBe(true);
   });
 });
 
