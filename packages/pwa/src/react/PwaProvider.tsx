@@ -127,6 +127,25 @@ const PUSH_OFFER_SCENARIO: PermissionScenario = defineScenario({
   purpose: "opportunistic",
 });
 
+/** False once the registration has no worker left (it was unregistered, or its install failed). */
+function hasWorker(registration: ServiceWorkerRegistration): boolean {
+  return !!(registration.active || registration.installing || registration.waiting);
+}
+
+/** The direct ask on screen, per controller: a second press shares its answer. */
+const asking = new WeakMap<Permissions, ReturnType<Permissions["system"]["request"]>>();
+
+function askSystem(permissions: Permissions): ReturnType<Permissions["system"]["request"]> {
+  let running = asking.get(permissions);
+  if (running === undefined) {
+    running = permissions.system.request(PermissionKinds.notifications).finally(() => {
+      asking.delete(permissions);
+    });
+    asking.set(permissions, running);
+  }
+  return running;
+}
+
 /**
  * The notifications ask. Safari shows the browser's prompt only inside the
  * person's gesture. With our sheet in between, the gesture is the press on its
@@ -148,9 +167,9 @@ function askNotifications(permissions: Permissions, scenario: PermissionScenario
     typeof Notification !== "undefined" &&
     Notification.permission === "default"
   ) {
-    return permissions.system
-      .request(scenario.kind)
-      .then((status): PermissionOutcome => ({ type: allowsUse(status) ? "granted" : "denied", status }));
+    return askSystem(permissions).then(
+      (status): PermissionOutcome => ({ type: allowsUse(status) ? "granted" : "denied", status })
+    );
   }
   return permissions.request(scenario);
 }
@@ -195,17 +214,29 @@ export function PwaProvider(props: PwaProviderProps): ReactElement {
     }
   }, [enabled, permissions]);
 
-  const registering = useRef<Promise<ServiceWorkerRegistration> | null>(null);
+  const registering = useRef<{
+    readonly attempt: Promise<ServiceWorkerRegistration>;
+    answer?: ServiceWorkerRegistration;
+  } | null>(null);
   const lifetime = useRef<AbortController | null>(null);
 
-  // One register() at a time; a failed one is forgotten, so the next call asks again.
+  // One register() at a time. A failed one is forgotten, and so is one whose
+  // registration has no worker left (unregistered): the next call asks again.
   const register = useCallback((): Promise<ServiceWorkerRegistration> => {
-    if (registering.current !== null) return registering.current;
+    const held = registering.current;
+    if (held !== null && (held.answer === undefined || hasWorker(held.answer))) return held.attempt;
     const { signal } = (lifetime.current ??= new AbortController());
     const attempt = navigator.serviceWorker.register(swUrl, { scope });
-    registering.current = attempt;
+    const current: NonNullable<typeof registering.current> = { attempt };
+    registering.current = current;
+    attempt.then(
+      (answer) => {
+        current.answer = answer;
+      },
+      () => undefined
+    );
     activeRegistration(attempt, { timeoutMs: null, signal }).then(setRegistration, () => {
-      if (registering.current === attempt) registering.current = null;
+      if (registering.current === current) registering.current = null;
     });
     return attempt;
   }, [swUrl, scope]);

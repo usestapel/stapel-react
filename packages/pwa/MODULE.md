@@ -102,9 +102,10 @@ captures nothing and answers every action with "off" unless `enabled`.
 | Android browser tab with an install prompt | `enablePush` offers installing first (`installFirst`, default on Android only); installed → `installed` (the app's first launch asks); declined or dismissed → the push ask follows. `installFirst: false` where the app offers its native build instead (two installs would get every push twice) |
 | Refused | `pushStep() === "denied"`: the settings screen says where to turn it back on; the device report sends `permission: "denied"` without a token. No repeated browser prompts |
 
-Never an OS prompt without our rationale first: every path above goes
-through the permissions layer, whose "Not now" and "Don't ask again" are
-kept per scenario.
+With a `PermissionsHost` mounted there is no OS prompt without our rationale
+first (unless a scenario says `explain: false`): every path above goes through
+the permissions layer, whose "Not now" and "Don't ask again" are kept per
+scenario. Without a host an essential ask goes straight to the browser.
 
 ## Waiting for the service worker
 
@@ -128,7 +129,9 @@ and `pushManager.subscribe` refuses a registration with no active worker. So:
 
 The permission prompt is asked inside the press: from our sheet's button, or,
 where an essential ask has no sheet (no `PermissionsHost`, or `explain:
-false`), by `enablePush` before it awaits anything.
+false`), by `enablePush` before it awaits anything. Two waits can still come
+first: an Android install offer, and the stored prompt state while it has not
+loaded yet. Presses made while that prompt is open share its answer.
 
 ## The notification tap
 

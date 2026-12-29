@@ -18,6 +18,7 @@ import { PermissionsHost, PERMISSION_PROMPT_TESTIDS } from "@stapel/permissions-
 import { pushTokenSeams, PwaProvider, resetInstallCapture, subscribePush, usePwa } from "../src/index.js";
 import type { EnablePushOptions, EnablePushResult, PwaBag } from "../src/index.js";
 import { fcmTokenSeams } from "../src/fcm/index.js";
+import { activeRegistration } from "../src/active.js";
 import type { FcmSdk } from "../src/fcm/index.js";
 
 const LIMIT = 10_000;
@@ -252,6 +253,24 @@ describe("enablePush before the worker is active", () => {
     expect(bag?.registration).toBe(reg);
   });
 
+  it("a worker unregistered in an open tab: the next press registers again", async () => {
+    const gone = firstVisit();
+    gone.activate();
+    const fresh = firstVisit();
+    fresh.activate();
+    let calls = 0;
+    const { register } = stubBrowser(() => Promise.resolve(++calls === 1 ? gone.dom : fresh.dom), gone);
+    await mount();
+    (gone.active as Worker_).state = "redundant";
+    gone.active = null;
+    const pressed = press();
+    await tick();
+    expect(pressed.result?.type).toBe("subscribed");
+    expect(register).toHaveBeenCalledTimes(2);
+    expect(fresh.pushManager.subscribe).toHaveBeenCalledTimes(1);
+    expect(bag?.registration).toBe(fresh);
+  });
+
   it("getPushToken rejects with the named error", async () => {
     const reg = firstVisit();
     stubBrowser(() => Promise.resolve(reg.dom), reg);
@@ -378,6 +397,31 @@ describe("the seams with a registration that is not active", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("a seam that answers no registration is refused at once, by name", async () => {
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const none = () => Promise.resolve(null as unknown as ServiceWorkerRegistration);
+    for (const getToken of [
+      pushTokenSeams({ registration: none, vapidPublicKey: "AAAA" }).getToken,
+      fcm(none).seams.getToken,
+    ]) {
+      const token = settle(getToken());
+      await tick();
+      expect(token.error?.name).toBe(NOT_ACTIVE);
+    }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a wait that ends takes its listener off the abort signal", async () => {
+    const { signal } = new AbortController();
+    const added = vi.spyOn(signal, "addEventListener");
+    const removed = vi.spyOn(signal, "removeEventListener");
+    const reg = firstVisit();
+    reg.activate();
+    await activeRegistration(reg.dom, { signal });
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledWith("abort", added.mock.calls[0]?.[1]);
+  });
+
   it("subscribePush answers a subscription already held without waiting", async () => {
     const reg = firstVisit();
     reg.subscription = { endpoint: "held" };
@@ -497,6 +541,38 @@ describe("the permission prompt is asked inside the press", () => {
     fireEvent.click(screen.getByTestId(PERMISSION_PROMPT_TESTIDS.primary));
     expect(requestPermission).toHaveBeenCalledTimes(1);
     await tick(1000);
+  });
+
+  it("two quick presses without a sheet share one browser prompt; a later press asks again", async () => {
+    const { requestPermission } = await ready(false);
+    let answer: (permission: NotificationPermission) => void = () => undefined;
+    requestPermission.mockImplementation(
+      () =>
+        new Promise<NotificationPermission>((resolve) => {
+          answer = resolve;
+        })
+    );
+    const first = press();
+    const second = press();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    // Closed without an answer: the permission stays "default".
+    answer("default");
+    await tick();
+    expect(first.result?.type).toBe("not_granted");
+    expect(second.result?.type).toBe("not_granted");
+    press();
+    expect(requestPermission).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["granted", "denied"] as const)("permission already %s: no prompt is asked for", async (permission) => {
+    const reg = firstVisit();
+    reg.activate();
+    const { requestPermission } = stubBrowser(() => Promise.resolve(reg.dom), reg, permission);
+    await mount();
+    const pressed = press();
+    await tick();
+    expect(requestPermission).not.toHaveBeenCalled();
+    expect(pressed.result?.type).toBe(permission === "granted" ? "subscribed" : "not_granted");
   });
 
   it("an offer without a host stays suppressed", async () => {

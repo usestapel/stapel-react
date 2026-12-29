@@ -14,6 +14,8 @@ What you notice:
 - When no worker gets active, the error is named `ServiceWorkerNotActiveError`.
   `enablePush` answers it as `{ type: "subscribe_failed", error }`, and
   `getPushToken` rejects with it.
+- A seam whose `registration()` answers no registration (for example
+  `usePwa().registration` while it is null) gets the same error at once.
 
 Fixed:
 
@@ -21,15 +23,17 @@ Fixed:
   Service Worker").
 - A press hung for ever when no worker got active or when `register()` failed.
   A failed `register()` is tried again on the next press.
+- After the service worker was unregistered in an open tab, every press failed
+  until a reload. The next press registers it again.
 - An essential ask with no sheet (no `PermissionsHost`, or `explain: false`)
   reached `Notification.requestPermission()` after several awaits, outside the
-  press that Safari requires. `enablePush` asks inside the press.
+  press that Safari requires. `enablePush` asks inside the press, unless an
+  Android install offer comes first or the stored prompt state has not loaded.
 
 Known limits:
 
-- Tested with a stand-in service worker in jsdom, not in a real browser. Not
-  verified: that Safari accepts `subscribe` after the wait, and how long a
-  first install takes on a slow phone.
+- Checked in Chromium with a real service worker; the unit tests use a
+  stand-in. Not checked in Safari, in Firefox or on a slow phone.
 - `currentToken` waits on your `registration()` itself, so with
   `navigator.serviceWorker.ready` it stays pending while no worker is active.
 - The seams' `getToken` does not open the permission prompt inside the press for

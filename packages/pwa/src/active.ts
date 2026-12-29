@@ -36,7 +36,7 @@ function aborted(): Error {
  * The registration once it has an active worker: at once when it has one (an
  * update installing beside it does not matter), else after its installing or
  * waiting worker becomes active. Rejects with `ServiceWorkerNotActiveError`
- * when `source` rejects, when the worker is discarded with no successor, and
+ * when `source` rejects or answers no registration, when the worker is discarded with no successor, and
  * at the time limit (which covers `source` too). Leaves no listener or timer
  * behind.
  */
@@ -103,6 +103,11 @@ export function activeRegistration(
     // Attached even when already cancelled: `source` may reject, and somebody has to hear it.
     Promise.resolve(source).then(
       (answer) => {
+        // A host's seam can answer null (`usePwa().registration` before the worker is active).
+        if (!answer) {
+          fail(notActive("There is no service worker registration"));
+          return;
+        }
         registration = answer;
         check();
       },
