@@ -170,11 +170,25 @@ describe.each(CHANNELS)("%s", (channel) => {
     ]);
   });
 
+  it("held, not confirmed: Confirm sends a code to the value held", async () => {
+    const { calls } = open(channel, { user: { [channel]: HELD[channel], [`is_${channel}_verified`]: false } });
+    await screen.findByRole("button", { name: `Change ${channel}` });
+    expect(buttons()).toEqual([`Confirm ${channel}`, `Change ${channel}`]);
+    await press(`Confirm ${channel}`);
+    await waitFor(() => cellNow(0));
+    expect(calls).toEqual([
+      { method: "POST", path: PATHS[channel].request, body: { ...REQUEST[channel], [channel]: HELD[channel] } },
+    ]);
+  });
+
   it.each([
-    ["confirmed", true],
-    ["not confirmed", false],
-  ])("held, %s: only Change, which proves the value held", async (_name, verified) => {
-    const { calls } = open(channel, { user: { [channel]: HELD[channel], [`is_${channel}_verified`]: verified } });
+    ["confirmed", true, {}],
+    ["not confirmed on a server that cannot tie a code to the account", false, { currentAccountProof: false }],
+  ])("held, %s: only Change, which proves the value held", async (_name, verified, caps) => {
+    const { calls } = open(channel, {
+      caps,
+      user: { [channel]: HELD[channel], [`is_${channel}_verified`]: verified },
+    });
     await screen.findByRole("button", { name: `Change ${channel}` });
     expect(buttons()).toEqual([`Change ${channel}`]);
     await press(`Change ${channel}`);

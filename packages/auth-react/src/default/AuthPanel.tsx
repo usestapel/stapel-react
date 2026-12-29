@@ -73,7 +73,9 @@ import { isWebauthnSupported } from "../webauthn.js";
 import { useCapabilities } from "../model/queries.js";
 import { useAfterSignIn } from "./afterSignIn.js";
 import { SignedInStepShown } from "./AlreadySignedIn.js";
+import { ConfirmContactStep } from "./ConfirmContactStep.js";
 import { ContactReleasedNotice } from "./ContactReleasedNotice.js";
+import { contactToConfirm } from "../model/contactToConfirm.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthI18nKey } from "../i18n/keys.js";
 import {
@@ -206,7 +208,9 @@ export interface AuthPanelProps {
   /**
    * Called once when a sign-in on this panel lands (the session turns
    * `authenticated` with a non-guest user while the panel is mounted), or once a
-   * person who was signed in already chooses to go on as that account. Hand
+   * person who was signed in already chooses to go on as that account. After a
+   * sign-up with a password whose contact the server can send a code to, it is
+   * called once the person has entered the code or pressed "Not now". Hand
    * it the router: `onAuthenticated={() => navigate(safeNextPath(next) ?? "/app")}`.
    * A return path from the address always goes through `safeNextPath`.
    *
@@ -351,7 +355,10 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   // switch moves between them without a second route.
   const [picked, setPicked] = useState<"login" | "register" | null>(null);
   const variant = picked ?? props.variant ?? "login";
-  const { view: after, leave, stay } = useAfterSignIn(props.onAuthenticated, props.afterSignInHref);
+  const { view: after, leave, stay, confirmContact, contactDone } = useAfterSignIn(
+    props.onAuthenticated,
+    props.afterSignInHref
+  );
   const { onSetPassword } = props;
 
   // ── Passkey: the system prompt IS the first screen ──────────────────────
@@ -429,7 +436,16 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
         // accounts) — only THEN does `password` reach this branch on the
         // register surface, and it must render the SET-password form
         // (`PasswordRegisterPanel`), not the login one (`PasswordPanel`).
-        return variant === "register" ? <PasswordRegisterPanel /> : <PasswordPanel />;
+        return variant === "register" ? (
+          <PasswordRegisterPanel
+            onRegistered={({ user }) => {
+              const contact = contactToConfirm(user, caps.data);
+              if (contact) confirmContact(contact, user.id);
+            }}
+          />
+        ) : (
+          <PasswordPanel />
+        );
       case "qr":
         return <QrPanel />;
       case "passkey":
@@ -537,7 +553,14 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   const zoneContent = after !== null ? (
         <Flex vertical gap="large" style={{ width: "100%" }} data-testid="auth-panel">
           {props.brand}
-          {after === "notice" ? (
+          {after.step === "confirmContact" ? (
+            <ConfirmContactStep
+              contact={after.contact}
+              headingLevel={props.headingLevel ?? 3}
+              onDone={contactDone}
+              data-analytics="flow"
+            />
+          ) : after.step === "notice" ? (
             <ContactReleasedNotice
               continues
               {...(onSetPassword !== undefined
@@ -550,7 +573,10 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
                 : {})}
             />
           ) : (
-            <Result status="success" title={t(AUTH_I18N_KEYS.verificationSuccess)} />
+            <Result
+              status="success"
+              title={t(after.confirmed ? AUTH_I18N_KEYS.verificationSuccess : AUTH_I18N_KEYS.signedIn)}
+            />
           )}
         </Flex>
   ) : (

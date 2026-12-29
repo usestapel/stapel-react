@@ -286,6 +286,62 @@ function SignIn() {
 }
 ```
 
+### Confirming the contact after a sign-up
+
+The default `<AuthPanel>` follows a sign-up with a password with a code to the
+contact, unless the server is older than stapel-auth 0.58.0 or sends no codes to
+it. The person can put it off with "Not now". `onAuthenticated`, or the return
+path, follows either way, once, also after a reload. Leave the page from there: a
+redirect of your own on the session's status comes before the step, because the
+account is signed in by then.
+
+`<PasswordRegister>` asks for no code. In your own skin, name the contact once the
+sign-up is done and draw the step:
+
+```tsx
+import { PasswordRegister, contactToConfirm, useCapabilities, useContactConfirm } from "@stapel/auth-react";
+import type { ContactToConfirm } from "@stapel/auth-react";
+
+function ConfirmStep({ contact, onDone }: { contact: ContactToConfirm; onDone: () => void }) {
+  // Sends the first code at once.
+  const confirm = useContactConfirm(contact.channel, { sendTo: contact.value });
+  const { step } = confirm.state;
+  useEffect(() => {
+    if (step === "confirmed") onDone();
+  }, [step, onDone]);
+  if (step === "sessionEnded") return <SignInAgain onPress={confirm.signInAgain} />;
+  return (
+    <>
+      {confirm.onCodeStep ? (
+        <CodeForm onSubmit={confirm.submitCode} onResend={confirm.resend} onChangeAddress={confirm.restart} />
+      ) : (
+        <AddressForm initial={contact.value} onSubmit={confirm.requestCode} />
+      )}
+      <NotNow onPress={onDone} />
+    </>
+  );
+}
+
+function SignUp({ onDone }: { onDone: () => void }) {
+  const capabilities = useCapabilities().data;
+  return (
+    <PasswordRegister>
+      {({ state, register }) => {
+        if (state.step !== "registered") return <SignUpForm onSubmit={register} />;
+        const contact = contactToConfirm(state.result.user, capabilities);
+        return contact ? <ConfirmStep contact={contact} onDone={onDone} /> : <Done onShown={onDone} />;
+      }}
+    </PasswordRegister>
+  );
+}
+```
+
+`confirm.error` is the refusal to show, `confirm.sendGate` the wait before another
+code. Entering the code answers with a new session of the same account; the hook
+gives it to `session.adopt()`. An answer that comes after the form is unmounted,
+after a sign-out or while another account is signed in is ignored, so keep the form
+mounted until `confirmed`.
+
 ## Panels the server does not offer
 
 stapel-auth (0.55+) does not mount a door that is switched off, so its routes

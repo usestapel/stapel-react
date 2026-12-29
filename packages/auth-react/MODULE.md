@@ -211,7 +211,11 @@ over a value, and neither to a guest. It uses the code calls of the sign-in with
 `{ forCurrentAccount: true }` (body field `for_current_account`), which makes the
 server refuse a caller that is not signed in; the client's usual 401 → refresh →
 retry applies. The flow also reads `me/` before each call and compares the
-account. A server that does not report `contact_proof.current_account` in its
+account. The answer to a code replaces the session only while that is the one it
+was submitted from. `stop()` aborts the call and ignores its answer;
+`useContactConfirm` calls it on unmounting, on a sign-out and for another account.
+The contact is confirmed on the server all the same, and the next `me/` says so.
+A server that does not report `contact_proof.current_account` in its
 capabilities ignores the field, so there the access token is refreshed before
 each call too, and nothing is sent when that fails. An answer for another account
 is never adopted: the session is signed out and the person signs in again.
@@ -347,6 +351,24 @@ auto-submit, the reference responsive alt-method sheet):
   (`auth.otp.mock_delivery`). Mock is transparency, never a gate — the tab stays
   as available as its `AUTH_*_LOGIN` axis says, and the configured code itself is
   never rendered.
+- **The contact after a sign-up** (`default/afterSignIn.ts`,
+  `default/ConfirmContactStep.tsx`) — after a sign-up with a password the panel
+  asks for the code to the contact before it leaves. `useAfterSignIn` holds what
+  comes between the sign-in and the leave as a flow of its own
+  (`auth.after_sign_in`: `confirmContact` → `contactConfirmed` or
+  `contactSkipped`), then the notices, then one leave. `contactToConfirm(user,
+  capabilities)` decides: an unconfirmed contact whose door is open, on a server
+  that reports `contact_proof.current_account`. The step is never mandatory.
+  `model/signUpStep.ts` keeps the account id and the path of the page for a
+  reload, which leaves without the step; `createAuthSession` clears it at every
+  sign-out.
+- **A contact that is not confirmed** (same rule, `isConfirmable`) — its card
+  says so and confirms it with one code; "Change" there asks for the new value
+  and one code to it, because the change routes would send the first code to a
+  value nobody has confirmed. While a delayed change is pending, its banner
+  stands alone. `<AccountMenu onOpen>` has an item for it that opens the account
+  section; the session may be older than the confirmation, so `me/` and the
+  capabilities are read first, while the menu is open.
 - **Security-settings components** (`default/security/`) — `SessionsList`,
   `TotpManager`, `PasskeysManager`, `PasswordChangePanel`, `OAuthLinks`. Each
   wraps EXISTING query/mutation hooks and headless flows; `OAuthLinks`

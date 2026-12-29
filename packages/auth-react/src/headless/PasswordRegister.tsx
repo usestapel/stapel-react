@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PasswordRegisterRequest } from "../api/types.js";
+import type { AuthResponse, PasswordRegisterRequest } from "../api/types.js";
 import { createPasswordRegisterFlow } from "../flows/passwordRegisterFlow.js";
 import type { PasswordRegisterState } from "../flows/passwordRegisterFlow.js";
 import { useFlow } from "@stapel/core";
@@ -20,19 +20,32 @@ export interface PasswordRegisterBag {
  * either promoted or just made portable — see `passwordRegisterFlow.ts`'s
  * doc), so `adopt()`'s own `user.is_anonymous` branch does the right thing
  * either way without this hook needing to know which case it was.
+ *
+ * It asks for no code. `contactToConfirm(state.result.user, capabilities)` on
+ * the step `registered` names the contact for `useContactConfirm`.
  */
 export function PasswordRegister(props: {
+  /** Called with the answer just before the session takes it. */
+  onRegistered?: ((result: AuthResponse) => void) | undefined;
   children: (bag: PasswordRegisterBag) => ReactNode;
 }): ReactNode {
   const api = useAuthApi();
   const analytics = useAuthAnalytics();
   const session = useAuthSession();
+  const { onRegistered } = props;
+  const registered = useRef(onRegistered);
+  useEffect(() => {
+    registered.current = onRegistered;
+  }, [onRegistered]);
   const flow = useMemo(
     () =>
       createPasswordRegisterFlow({
         api,
         analytics,
-        onAuthenticated: (r) => session.adopt(r),
+        onAuthenticated: (r) => {
+          registered.current?.(r);
+          session.adopt(r);
+        },
       }),
     [api, analytics, session]
   );

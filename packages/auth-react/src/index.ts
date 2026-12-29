@@ -317,7 +317,9 @@ export { AuthProvider } from "./headless/AuthProvider.js";
 export { AuthDoorGate } from "./headless/AuthDoorGate.js";
 export type { AuthDoorGateProps } from "./headless/AuthDoorGate.js";
 export { useContactConfirm } from "./headless/useContactConfirm.js";
-export type { ContactConfirm } from "./headless/useContactConfirm.js";
+export type { ContactConfirm, ContactConfirmOptions } from "./headless/useContactConfirm.js";
+export { contactToConfirm } from "./model/contactToConfirm.js";
+export type { ContactToConfirm } from "./model/contactToConfirm.js";
 export type { ContactCodeForm } from "./headless/useContactCode.js";
 export { useDelayedContactChangeRequest } from "./headless/useDelayedContactChangeRequest.js";
 export type {

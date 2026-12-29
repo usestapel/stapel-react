@@ -249,6 +249,12 @@
           "step": "alreadySignedIn"
         },
         {
+          "id": "confirm-contact",
+          "description": "After a sign-up with a password: the code sent to the contact, another address, or \"Not now\".",
+          "viewport": "phone",
+          "step": "confirmContact"
+        },
+        {
           "id": "session-revoked",
           "description": "Phone width, arrived at from a session that ended: the reason is stated above the form instead of leaving a person to wonder why they are here.",
           "viewport": "phone",
@@ -257,7 +263,7 @@
       ],
       "source": {
         "file": "demo/AuthPanelSkin.demo.tsx",
-        "line": 162
+        "line": 186
       }
     },
     {

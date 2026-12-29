@@ -10,6 +10,7 @@ import type { AuthApi } from "../api/authApi.js";
 import { knownCredentials, takeReportFromUrl } from "../api/urls.js";
 import type { SignInReport } from "../api/urls.js";
 import { RELEASE_REPORT } from "./sessionMembers.js";
+import { signUpStep } from "./signUpStep.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
 /**
@@ -579,6 +580,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   sessionManager.registerLogoutHook(() => {
     unanswered = false;
     setState({ user: null, tokens: null });
+    void signUpStep.forget();
     const storage = options.storage;
     // RETURNED, not fire-and-forget (owner-reported live incident,
     // 2026-07-26: "redirect stroboscope, /app ↔ /sign-in in a loop").

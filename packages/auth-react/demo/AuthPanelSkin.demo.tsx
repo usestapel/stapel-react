@@ -21,6 +21,7 @@ import { AuthPanel } from "../src/default/index.js";
 import { AuthDemoHarness } from "./_harness.js";
 import type { DemoHandlers } from "./_harness.js";
 import { AlreadySignedIn } from "../src/default/AlreadySignedIn.js";
+import { ConfirmContactStep } from "../src/default/ConfirmContactStep.js";
 import type { StapelUser } from "../src/api/types.js";
 import { ME } from "./fixtures.js";
 
@@ -159,6 +160,29 @@ function AlreadySignedInDemo(): ReactElement {
   );
 }
 
+const NEW_ACCOUNT = { ...ME, is_email_verified: false } as unknown as StapelUser;
+const signedUp: DemoHandlers = {
+  ...handlers,
+  "/me/": NEW_ACCOUNT,
+  "/email/request/": { message: "sent", target: "•••" },
+};
+
+/** The step on its own: in the panel it follows a sign-up. */
+function ConfirmContactDemo(): ReactElement {
+  return (
+    <AuthDemoHarness handlers={signedUp} signedInAs={NEW_ACCOUNT}>
+      <SkinTheme surface="raised" style={{ maxWidth: 420, margin: "0 auto", padding: spacing[6] }}>
+        <ConfirmContactStep
+          contact={{ channel: "email", value: NEW_ACCOUNT.email ?? "" }}
+          headingLevel={3}
+          onDone={noop}
+          data-analytics="flow"
+        />
+      </SkinTheme>
+    </AuthDemoHarness>
+  );
+}
+
 export default defineDemo({
   id: "auth.auth-panel-skin",
   title: "Sign-in screen (default skin)",
@@ -191,6 +215,13 @@ export default defineDemo({
       step: "alreadySignedIn",
       viewport: "phone",
       render: () => <AlreadySignedInDemo />,
+    },
+    "confirm-contact": {
+      description:
+        "After a sign-up with a password: the code sent to the contact, another address, or \"Not now\".",
+      step: "confirmContact",
+      viewport: "phone",
+      render: () => <ConfirmContactDemo />,
     },
     "session-revoked": {
       description:

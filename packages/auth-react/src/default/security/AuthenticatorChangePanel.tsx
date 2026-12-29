@@ -23,8 +23,8 @@
  * open journey stays mounted whatever the status read does next.
  */
 import { spacing } from "@stapel/tokens";
-import { useContext, useEffect, useId, useRef, useState } from "react";
-import type { ElementRef, ReactElement } from "react";
+import { useContext, useEffect, useState } from "react";
+import type { ReactElement } from "react";
 import { Alert, Button, Flex, Form, Input, Result, Spin, Typography } from "antd";
 import { ErrorAlert, GatedButton, SkinConfirm } from "@stapel/tokens-antd/skin";
 import { useErrorDisplay, useFormat, useFormatFlowError, useT } from "@stapel/core";
@@ -33,9 +33,7 @@ import { AuthenticatorChange } from "../../headless/misc.js";
 import type { DelayedChangeStatus, OtpChannel } from "../../api/types.js";
 import { useCancelDelayedChange } from "../../model/mutations.js";
 import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
-import type { ContactCodeForm } from "../../headless/useContactCode.js";
 import { useContactConfirm } from "../../headless/useContactConfirm.js";
-import type { ContactConfirm } from "../../headless/useContactConfirm.js";
 import { useDelayedContactChangeRequest } from "../../headless/useDelayedContactChangeRequest.js";
 import { useDelayedContactChange } from "../../model/delayedContactChange.js";
 import type { DelayedContactChange } from "../../model/delayedContactChange.js";
@@ -44,12 +42,18 @@ import {
   useContactsToConfirm,
   useKnownContactsToConfirm,
 } from "../../model/contactNotices.js";
+import { isConfirmable } from "../../model/contactToConfirm.js";
 import { useAuthSessionState } from "../../model/context.js";
-import { useOtpChannel, useOtpCodeEntry } from "../../model/otpSignIn.js";
 import { useCapabilities, useMe } from "../../model/queries.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import type { AuthI18nKey } from "../../i18n/keys.js";
 import { ContactReleasedNotice, ContactReleasedNoticePlaced } from "../ContactReleasedNotice.js";
+import {
+  CHANNEL_INLINE_LABEL,
+  ConfirmContactForm,
+  ConfirmSessionEnded,
+  ContactCodeStep,
+} from "../ContactCodeForms.js";
 import { OtpField } from "../OtpField.js";
 import { PhoneField, usePhoneItem } from "../PhoneField.js";
 import { SecurityCard } from "./SecurityListRow.js";
@@ -57,16 +61,6 @@ import { SecurityCard } from "./SecurityListRow.js";
 const CHANNEL_LABEL: Record<OtpChannel, AuthI18nKey> = {
   email: AUTH_I18N_KEYS.uiChannelEmail,
   phone: AUTH_I18N_KEYS.uiChannelPhone,
-};
-/**
- * The same channel, spelled for the middle of a sentence. "Your old Phone has
- * been notified" is a label interpolated into prose with its capital intact
- * (visual pass N8); every `{channel}` placeholder takes THIS one, and only a
- * heading or a tab takes {@link CHANNEL_LABEL}.
- */
-const CHANNEL_INLINE_LABEL: Record<OtpChannel, AuthI18nKey> = {
-  email: AUTH_I18N_KEYS.uiChannelEmailInline,
-  phone: AUTH_I18N_KEYS.uiChannelPhoneInline,
 };
 /** Fallback when the backend omits `otp` metadata (stapel-auth <0.6.0). */
 const DEFAULT_OTP_LENGTH = 6;
@@ -127,7 +121,7 @@ function DelayedRequestForm(props: {
         key={request.state.sent}
         request={request}
         value={request.state.value}
-        channelLabel={channelLabel}
+        otherValueLabel={t(AUTH_I18N_KEYS.secChangeOtherValueCta, { channel: channelLabel })}
         data-analytics="flow"
       />
     );
@@ -180,78 +174,6 @@ function DelayedRequestForm(props: {
         {t(AUTH_I18N_KEYS.secChangeRequestNewCta, { channel: channelLabel })}
       </GatedButton>
     </Form>
-  );
-}
-
-/** The code sent to the value: submitted as soon as every cell is filled. */
-function ContactCodeStep(props: {
-  request: ContactCodeForm<{ readonly step: string }>;
-  value: string;
-  channelLabel: string;
-  /** Marker only: the submit happens on the field's auto-fill. */
-  "data-analytics": "flow";
-}): ReactElement {
-  const t = useT();
-  const formatError = useFormatFlowError();
-  const { request } = props;
-  const { step } = request.state;
-  const busy = step !== "codeSent";
-  const field = useRef<ElementRef<typeof OtpField>>(null);
-  const hintId = useId();
-  const errorId = useId();
-  const { code, onChange } = useOtpCodeEntry({
-    length: request.codeLength,
-    error: request.error,
-    submitting: !request.canEnterCode,
-    onSubmit: request.submitCode,
-    onCleared: () => field.current?.focus(),
-  });
-
-  return (
-    <Flex vertical gap="middle">
-      <Typography.Text type="secondary" id={hintId}>
-        {t(AUTH_I18N_KEYS.secChangeNewCodeHint, { target: props.value })}
-      </Typography.Text>
-      {request.mockDelivery && (
-        <Typography.Text type="warning">{t(AUTH_I18N_KEYS.otpMockDelivery)}</Typography.Text>
-      )}
-      <OtpField
-        ref={field}
-        length={request.codeLength}
-        value={code}
-        onChange={onChange}
-        autoFocus
-        disabled={!request.canEnterCode}
-        aria-label={t(AUTH_I18N_KEYS.otpEnterCode)}
-        aria-describedby={request.error ? `${hintId} ${errorId}` : hintId}
-        {...(request.error ? { status: "error" as const, "aria-invalid": true } : {})}
-      />
-      {request.error && (
-        <div id={errorId}>
-          <Alert type="error" showIcon title={formatError(request.error)} />
-        </div>
-      )}
-      <Flex justify="space-between" align="center" wrap="wrap" gap="small">
-        <GatedButton
-          gate={request.sendGate}
-          type="link"
-          onClick={request.resend}
-          loading={step === "requestingCode"}
-          testId="delayed-change-resend"
-          data-analytics="flow"
-        >
-          {t(AUTH_I18N_KEYS.otpResend)}
-        </GatedButton>
-        <Button
-          type="link"
-          onClick={request.restart}
-          disabled={busy}
-          data-analytics="flow"
-        >
-          {t(AUTH_I18N_KEYS.secChangeOtherValueCta, { channel: props.channelLabel })}
-        </Button>
-      </Flex>
-    </Flex>
   );
 }
 
@@ -506,7 +428,9 @@ function ChangeJourney(props: {
 
 /** Full email/phone change screen. An account without a value is offered to add
  * one: the change routes prove the current value first, so they answer
- * `error.400.no_current_value` there. Otherwise the masked current value + a "Change"
+ * `error.400.no_current_value` there. One with a value it has not confirmed is
+ * told so and offered to confirm it, or another one, with one code, where the
+ * server keeps codes to the account. Otherwise the masked current value + a "Change"
  * trigger that opens the instant flow (default) or, via a secondary link,
  * the delayed one — OR, if a delayed change is already pending, the pending
  * banner in place of all of the above. Renders nothing where the channel's
@@ -567,90 +491,6 @@ function ClosedContact(props: { channel: OtpChannel }): ReactElement | null {
   );
 }
 
-/** Adds the contact to the current account, a first one or one it had: its
- * value, then the code. */
-function ConfirmContactForm(props: { channel: OtpChannel; confirm: ContactConfirm }): ReactElement {
-  const t = useT();
-  const formatError = useFormatFlowError();
-  const { confirm } = props;
-  const { state } = confirm;
-  const info = useOtpChannel(props.channel);
-  const phoneItem = usePhoneItem({ required: true });
-  // A refusal of the number on screen replaces the server's about the last one sent.
-  const [refused, setRefused] = useState(false);
-  if (confirm.onCodeStep && "sent" in state) {
-    return (
-      <ContactCodeStep
-        key={state.sent}
-        request={confirm}
-        value={state.value}
-        channelLabel={t(CHANNEL_INLINE_LABEL[props.channel])}
-        data-analytics="flow"
-      />
-    );
-  }
-  return (
-    <Form
-      layout="vertical"
-      initialValues={{ value: "value" in state ? state.value : "" }}
-      onFinish={(v: { value?: string }) => confirm.requestCode(v.value ?? "")}
-      onFieldsChange={(_changed, all) =>
-        setRefused(all.some((field) => (field.errors?.length ?? 0) > 0))
-      }
-      data-analytics="flow"
-    >
-      <Form.Item
-        name="value"
-        label={t(info.labelKey)}
-        {...(props.channel === "phone" ? { rules: phoneItem.rules } : {})}
-        {...(confirm.error && !refused
-          ? { validateStatus: "error" as const, help: formatError(confirm.error) }
-          : {})}
-      >
-        {props.channel === "phone" ? (
-          <PhoneField autoFocus note={phoneItem.note} placeholder={t(info.placeholderKey)} />
-        ) : (
-          <Input autoFocus inputMode={info.inputMode} placeholder={t(info.placeholderKey)} />
-        )}
-      </Form.Item>
-      <GatedButton
-        gate={confirm.sendGate}
-        type="primary"
-        htmlType="submit"
-        block
-        loading={state.step === "requestingCode"}
-        testId="contact-confirm-send"
-        data-analytics="flow"
-      >
-        {t(AUTH_I18N_KEYS.uiSendCode)}
-      </GatedButton>
-    </Form>
-  );
-}
-
-/** The confirmation stopped: nothing more can be done here without a sign-in. */
-function ConfirmSessionEnded(props: {
-  channel: OtpChannel;
-  signInAgain: (() => void) | undefined;
-}): ReactElement {
-  const t = useT();
-  const channelLabel = t(CHANNEL_INLINE_LABEL[props.channel]);
-  return (
-    <Alert
-      type="warning"
-      showIcon
-      title={t(AUTH_I18N_KEYS.contactSessionEnded, { channel: channelLabel })}
-      action={
-        props.signInAgain && (
-          <Button size="small" onClick={props.signInAgain} data-analytics="flow">
-            {t(AUTH_I18N_KEYS.uiSubmit)}
-          </Button>
-        )
-      }
-    />
-  );
-}
-
 function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): ReactElement {
   const t = useT();
   // Never the raw `.message` — for a response with no error envelope that
@@ -668,13 +508,15 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
   const sessionEnded = confirming && confirmStep === "sessionEnded";
   // A call on its way decides first how the form ends.
   const settling = confirmStep === "requestingCode" || confirmStep === "verifying";
-  // `me/`, or the session's user while that has no answer.
+  // `me/`, or the session's user while that has no answer for this account.
   const { user: sessionUser } = useAuthSessionState();
-  const user = me.data ?? sessionUser;
+  const user = me.data && (!sessionUser || me.data.id === sessionUser.id) ? me.data : sessionUser;
   const currentValue = user?.[channel];
   // A guest has no account to add to: the server asks it to sign in.
   const addable = user !== null && !currentValue && !user.is_anonymous;
-  if (confirming && !removed && !addable && !settling && !sessionEnded) setConfirming(false);
+  // Confirmed here already, while `me/` is read again.
+  const unconfirmed = isConfirmable(user, channel, useCapabilities().data) && confirmStep !== "confirmed";
+  if (confirming && !removed && !addable && !unconfirmed && !settling && !sessionEnded) setConfirming(false);
   // Said here only by the panel that proved the contact, and once per page.
   const placed = useContext(ContactReleasedNoticePlaced);
   const released = useContactReleasedNotice().visible;
@@ -683,6 +525,23 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
   if (released !== releasedBefore) {
     setReleasedBefore(released);
     setProvedHere(released && (open || confirming));
+  }
+  // What was opened or typed here belongs to one account.
+  const sessionId = sessionUser?.id;
+  const [present, setPresent] = useState(sessionId);
+  const [last, setLast] = useState(sessionId);
+  if (present !== sessionId) {
+    setPresent(sessionId);
+    if (present !== undefined) {
+      setOpen(false);
+      setProvedHere(false);
+      // The end of the session is said in place of the form.
+      if (!settling && confirmStep !== "sessionEnded") setConfirming(false);
+    }
+    if (sessionId !== undefined) {
+      setLast(sessionId);
+      if (last !== undefined && last !== sessionId) setConfirming(false);
+    }
   }
   const channelLabel = t(CHANNEL_INLINE_LABEL[channel]);
   const testId = channel === "email" ? "email-change-panel" : "phone-change-panel";
@@ -711,8 +570,33 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
               : { onConfirm: startConfirm })}
           />
         )}
+        {/* The banner of a change under way stands alone. */}
+        {unconfirmed && currentValue && (confirming || !(delayed.pending || delayed.loading)) && (
+          <Alert
+            type="warning"
+            showIcon
+            data-testid={`contact-unconfirmed-${channel}`}
+            title={t(
+              channel === "email" ? AUTH_I18N_KEYS.emailNotConfirmed : AUTH_I18N_KEYS.phoneNotConfirmed
+            )}
+            action={
+              !confirming && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    startConfirm();
+                    confirm.requestCode(currentValue);
+                  }}
+                  data-analytics="flow"
+                >
+                  {t(AUTH_I18N_KEYS.contactRemovedCta, { channel: channelLabel })}
+                </Button>
+              )
+            }
+          />
+        )}
         {confirming && confirmStep !== "confirmed" && (
-          <ConfirmContactForm channel={channel} confirm={confirm} />
+          <ConfirmContactForm channel={channel} confirm={confirm} initial={currentValue ?? undefined} />
         )}
         {delayed.refused && (
           <Alert type="info" showIcon title={t(AUTH_I18N_KEYS.secChangeDelayedUnavailable)} />
@@ -752,7 +636,8 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
             </Typography.Text>
             {(currentValue || addable) && (
               <Button
-                onClick={currentValue ? () => setOpen(true) : startConfirm}
+                // Unconfirmed, there is nothing to prove first: the new value alone takes a code.
+                onClick={currentValue && !unconfirmed ? () => setOpen(true) : startConfirm}
                 data-analytics="none"
                 data-analytics-reason="local-ui-open-contact-form"
               >

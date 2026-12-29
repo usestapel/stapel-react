@@ -253,6 +253,8 @@ export interface OtpRequestOptions {
   readonly forCurrentAccount?: boolean;
   /** Send this call without the session's token (core's `omitToken`). */
   readonly omitToken?: boolean;
+  /** Gives the call up (core's `signal`). */
+  readonly signal?: AbortSignal;
 }
 
 /** What a verify call may carry BESIDES the code — see

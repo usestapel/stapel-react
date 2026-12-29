@@ -29,6 +29,7 @@ import {
 import type { FlowErrorDisplay } from "@stapel/core";
 import type { FlowError } from "../flows/errors.js";
 import type {
+  AuthResponse,
   OAuthProviderInfo,
   OtpChannel,
   SignupAttribution,
@@ -468,12 +469,15 @@ export function PasswordPanel(): ReactElement {
  * account portable, it does not register/promote; see
  * `passwordRegisterFlow.ts`'s doc), password + confirm are required.
  */
-export function PasswordRegisterPanel(): ReactElement {
+export function PasswordRegisterPanel(props: {
+  /** Called with the answer just before the session takes it. */
+  onRegistered?: (result: AuthResponse) => void;
+}): ReactElement {
   const t = useT();
   const formName = useFormName("auth-register");
   const errorShown = useErrorShown();
   return (
-    <PasswordRegister>
+    <PasswordRegister onRegistered={props.onRegistered}>
       {(bag) => {
         const s = bag.state;
         if (s.step === "registered") {

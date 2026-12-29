@@ -60,11 +60,14 @@ export function isCapabilitiesRead(client: QueryClient, api: AuthApi, document: 
 }
 
 /** Login-method feature matrix — call on the sign-in page (auth-sa.md §"capabilities"). */
-export function useCapabilities(): UseQueryResult<Capabilities, StapelApiError> {
+export function useCapabilities(
+  enabled = true
+): UseQueryResult<Capabilities, StapelApiError> {
   const api = useAuthApi();
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: authQueryKeys.capabilities(),
+    enabled,
     queryFn: async () => {
       const entry = capabilitiesEntry(queryClient);
       const returned = await api.capabilities();

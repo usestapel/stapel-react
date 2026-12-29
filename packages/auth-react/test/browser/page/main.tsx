@@ -2,6 +2,7 @@
  * The sign-in panel as a host mounts it, with `?form` the code field in a form,
  * where a full row stays, or with `?contact` the email card of the settings
  * (`?contact=phone`: the phone card) for the account the backend names. `&antd` draws the cells with antd's own field.
+ * With `?sign-up` the sign-up by password, `&lang=` and `&dark` for its look.
  * The backend is the test's.
  */
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { I18nProvider, createI18n } from "@stapel/core";
 import { AuthPanel, AuthenticatorChangePanel } from "../../../src/default/index.js";
 import { OtpField } from "../../../src/default/OtpField.js";
 import { AuthProvider, createAuthRuntime, registerAuthI18n } from "../../../src/index.js";
+import { authI18nBundleRu } from "../../../src/i18n/ru.js";
 import type { StapelUser } from "../../../src/index.js";
 
 const query = new URLSearchParams(location.search);
@@ -21,8 +23,9 @@ const runtime = createAuthRuntime({
   phone: { defaultCountry: "RU" },
   codeCells: query.has("antd") ? "antd" : undefined,
 });
-const i18n = createI18n({ locale: "en" });
+const i18n = createI18n({ locale: query.get("lang") ?? "en" });
 registerAuthI18n(i18n);
+i18n.registerBundle("ru", authI18nBundleRu);
 
 function CodeForm(): ReactElement {
   const [code, setCode] = useState("");
@@ -37,8 +40,27 @@ function CodeForm(): ReactElement {
   );
 }
 
+/** The host's side of a sign-up: where it goes, and how many times it was sent there. */
+function SignUp(): ReactElement {
+  const [left, setLeft] = useState(0);
+  return (
+    <>
+      <AuthPanel
+        mode={query.has("dark") ? "dark" : "light"}
+        variant="register"
+        registrationAnchors={["password"]}
+        brand={<strong>Example</strong>}
+        legal={null}
+        onAuthenticated={() => setLeft((times) => times + 1)}
+      />
+      {left > 0 && <output>{left}</output>}
+    </>
+  );
+}
+
 async function screen(): Promise<ReactElement> {
   if (query.has("form")) return <CodeForm />;
+  if (query.has("sign-up")) return <SignUp />;
   if (!query.has("contact")) return <AuthPanel mode="light" />;
   const user = (await (await fetch("/auth/api/me/")).json()) as StapelUser;
   runtime.session.adopt({ status: "LOGGED_IN", user, tokens: { access: "a", refresh: "r" } });

@@ -230,7 +230,7 @@ Paths are relative to `/auth/api/v1/`.
 - useContactsToConfirm(enabled?: unknown) → readonly OtpChannel[]
 - useCredentialsRemoved() → CredentialsRemoved
 - usePhoneCountryDefault(options?: UsePhoneCountryDefaultOptions — 5 optional) → PhoneCountryDefault
-- useContactConfirm(channel: OtpChannel) → ContactConfirm
+- useContactConfirm(channel: OtpChannel, options?: ContactConfirmOptions — 1 optional) → ContactConfirm
 - useDelayedContactChangeRequest(channel: OtpChannel, options?: DelayedContactChangeRequestOptions — 2 optional) → DelayedContactChangeRequest
 - useAuthDoor(door: AuthDoor) → AuthDoorState
 - useDelayedContactChange(channel: OtpChannel) → DelayedContactChange
@@ -291,7 +291,7 @@ const ix = useInteraction();
 - auth.admin-staff-roles-skin → <StaffRolesPanel> [default|empty|forbidden]  demo/AdminStaffRolesSkin.demo.tsx
 - auth.admin-users-skin → <AdminUsersPanel> [default]  demo/AdminUsersSkin.demo.tsx
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx
-- auth.auth-panel-skin → <AuthPanel> [default|register|phone|already-signed-in|session-revoked]  demo/AuthPanelSkin.demo.tsx
+- auth.auth-panel-skin → <AuthPanel> [default|register|phone|already-signed-in|confirm-contact|session-revoked]  demo/AuthPanelSkin.demo.tsx
 - auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|removed|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
 - auth.contact-released-notice-skin → <ContactReleasedNotice> [default|passwordReset]  demo/ContactReleasedNoticeSkin.demo.tsx
 - auth.email-change-skin → <EmailChangePanel> [default|scheduled]  demo/EmailChangePanelSkin.demo.tsx

@@ -343,8 +343,13 @@ export interface AuthApi {
   adminAudit(query?: AdminAuditQuery): Promise<AuditPage>;
 }
 
-function tokenFor(options: OtpRequestOptions | undefined): { omitToken?: boolean } {
-  return options?.omitToken === true ? { omitToken: true } : {};
+function sentWith(
+  options: OtpRequestOptions | undefined
+): Pick<StapelRequestOptions, "omitToken" | "signal"> {
+  return {
+    ...(options?.omitToken === true && { omitToken: true }),
+    ...(options?.signal && { signal: options.signal }),
+  };
 }
 
 /** Never defaulted here: each flow states whom its code is for. */
@@ -377,7 +382,7 @@ export function createAuthApi(client: StapelClient): AuthApi {
           ...(captchaToken === undefined ? {} : { captcha_token: captchaToken }),
           ...whomFor(options),
         },
-        mutating(tokenFor(options))
+        mutating(sentWith(options))
       ),
     otpVerify: (channel, value, code, options) =>
       client.post(
@@ -388,7 +393,7 @@ export function createAuthApi(client: StapelClient): AuthApi {
           ...(options?.attribution === undefined ? {} : { attribution: options.attribution }),
           ...whomFor(options),
         },
-        mutating(tokenFor(options))
+        mutating(sentWith(options))
       ),
 
     passwordLogin: (login, password) =>
