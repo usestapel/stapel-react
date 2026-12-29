@@ -96,8 +96,9 @@ const FOUR = ["a", "b", "c", "d"].map(picture);
 const alt = ({ number, total }: { number: number; total: number }): string =>
   `Photo ${String(number)} of ${String(total)}`;
 
-/** Give the strip a geometry: slides `slide` wide, side by side. */
-function layOut(slide: number, rtl = false): ReturnType<typeof vi.fn> {
+/** Give the strip a geometry: slides `slide` wide, side by side. A scroll is
+ * measured at once, or with `atOnce` false in the next frame, as in a browser. */
+function layOut(slide: number, rtl = false, atOnce = true): ReturnType<typeof vi.fn> {
   const box = screen.getByTestId("g");
   const strip = box.querySelector<HTMLElement>("[data-stapel-carousel-strip]");
   if (strip === null) throw new Error("no strip");
@@ -113,7 +114,7 @@ function layOut(slide: number, rtl = false): ReturnType<typeof vi.fn> {
   const go = (left: number): void => {
     scrolled = rtl ? Math.max(-end, Math.min(0, left)) : Math.min(end, Math.max(0, left));
     fireEvent.scroll(strip);
-    nextFrame();
+    if (atOnce) nextFrame();
   };
   Object.defineProperty(strip, "scrollLeft", { get: () => scrolled, set: go, configurable: true });
   [...strip.children].forEach((child, i) => {
@@ -172,6 +173,25 @@ describe("<ImagePager>", () => {
     fireEvent.pointerOut(box, { pointerType: "mouse", relatedTarget: document.body });
     expect(active()).toBe("0");
     expect(seen).toEqual([2, 0]);
+  });
+
+  it.each([
+    ["the last zone", false, 150, 390, 3],
+    ["the last zone, right to left", true, 250, 10, 3],
+    ["the first zone again", false, 150, 10, 0],
+  ])("follows a mouse that reaches %s before the strip has reported the zone before", (_, rtl, first, second, zone) => {
+    render(<ImagePager images={FOUR} alt={alt} label="Photos" data-testid="g" />);
+    const scrollTo = layOut(BOX, rtl, false);
+    hover(first);
+    expect(active()).toBe("1");
+    // One frame of a browser: the mouse's move, and after it the strip's report.
+    act(() => {
+      hover(second);
+      nextFrame();
+    });
+    nextFrame();
+    expect(active()).toBe(String(zone));
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: (rtl ? -zone : zone) * BOX, behavior: "auto" });
   });
 
   it("reports a rewind once, not the photographs it passes", () => {

@@ -8,7 +8,7 @@
  * keyboard reaches, what a screen reader reads and what the dots say are the
  * strip's own.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import {
   SWIPE_AXIS_RATIO,
@@ -88,27 +88,66 @@ interface Drag {
 }
 
 /**
+ * What is on screen, and the moves this hook asked the strip for. `active` has
+ * two sources, the gestures here and the strip reporting where a scroll left
+ * it, and only the first may drive the strip: honouring the second would
+ * scroll it back under the finger.
+ */
+interface Shown {
+  readonly active: number;
+  readonly scrubbing: boolean;
+  /** The number of the last move asked for. */
+  readonly ask: number;
+  /** Make that move without an animation. */
+  readonly jump: boolean;
+}
+
+type ShownAction =
+  | {
+      readonly type: "ask";
+      readonly to: (active: number) => number;
+      readonly scrubbing?: boolean;
+      readonly jump?: boolean;
+    }
+  | {
+      readonly type: "report";
+      readonly at: number;
+      /** The last move the strip had been given when it was measured. */
+      readonly done: number;
+    };
+
+function shownReducer(state: Shown, action: ShownAction): Shown {
+  if (action.type === "report") {
+    // The strip was measured before the move asked for since: a mouse that
+    // crosses two zones in two frames is a zone ahead of the strip's report.
+    if (action.done !== state.ask || action.at === state.active) return state;
+    return { ...state, active: action.at };
+  }
+  const active = action.to(state.active);
+  const scrubbing = action.scrubbing ?? state.scrubbing;
+  if (active === state.active && scrubbing === state.scrubbing) return state;
+  return { active, scrubbing, ask: state.ask + 1, jump: action.jump ?? false };
+}
+
+/**
  * The pager gestures for a box holding `count` photographs. With one
  * photograph every handler returns immediately.
  */
 export function useImagePager(count: number, options: ImagePagerOptions = {}): ImagePagerBag {
   const { hoverScrub = true, index, onIndexChange, mirrorRtl = true, settledMoves = false } = options;
   const ref = useRef<HTMLDivElement | null>(null);
-  const [active, setActive] = useState(0);
-  const [scrubbing, setScrubbing] = useState(false);
+  const [{ active, scrubbing, ask, jump }, dispatch] = useReducer(shownReducer, {
+    active: 0,
+    scrubbing: false,
+    ask: 0,
+    jump: false,
+  });
+  /** The last move the strip was given. */
+  const done = useRef(0);
   const drag = useRef<Drag | null>(null);
-  /**
-   * The index this hook asked for. `active` has two sources: the gestures
-   * here, and the strip reporting where a native scroll left it. Only the
-   * first may drive the strip; honouring the second would scroll it back under
-   * the finger. A request is recorded here, the effect honours exactly that
-   * one and clears it.
-   */
-  const requested = useRef<number | null>(null);
   /** Whether the strip has been laid out with its first `index`; until then a
    * move is a jump and not an animation. */
   const placed = useRef(false);
-  const jump = useRef(false);
   const fine = useFinePointer();
   const many = count > 1;
 
@@ -117,12 +156,8 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
     [mirrorRtl]
   );
 
-  const request = useCallback((next: number | ((current: number) => number)): void => {
-    setActive((current) => {
-      const value = typeof next === "function" ? next(current) : next;
-      requested.current = value;
-      return value;
-    });
+  const report = useCallback((at: number): void => {
+    dispatch({ type: "report", at, done: done.current });
   }, []);
 
   /** The animated move under way, and the last place the strip reported in it. */
@@ -132,8 +167,8 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
     if (current === null) return;
     move.current = null;
     window.clearTimeout(current.timer);
-    if (current.at !== null && current.at !== current.target) setActive(current.at);
-  }, []);
+    if (current.at !== null && current.at !== current.target) report(current.at);
+  }, [report]);
   useEffect(
     () => () => {
       window.clearTimeout(move.current?.timer);
@@ -145,13 +180,13 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
   const onSlideChange = useCallback(
     (next: number): void => {
       if (move.current === null) {
-        setActive(next);
+        report(next);
         return;
       }
       move.current.at = next;
       if (next === move.current.target) endMove();
     },
-    [endMove]
+    [endMove, report]
   );
 
   useIndexReport(active, onIndexChange);
@@ -162,25 +197,17 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
     placed.current = true;
     if (index === undefined) return;
     const next = clampIndex(index, count);
-    setActive((current) => {
-      // Already there: no request is left standing for a later scroll to meet.
-      if (current !== next) {
-        requested.current = next;
-        jump.current = first;
-      }
-      return next;
-    });
+    dispatch({ type: "ask", to: () => next, jump: first });
   }, [index, count, many]);
 
   // The one place the strip is driven, and only for a move this hook asked for.
   useEffect(() => {
+    if (done.current === ask) return;
+    done.current = ask;
     const box = ref.current;
     if (box === null || !many) return;
-    if (requested.current !== active) return;
-    requested.current = null;
-    const still = jump.current || (settledMoves && prefersReducedMotion());
+    const still = jump || (settledMoves && prefersReducedMotion());
     const behavior = still ? "instant" : scrubbing ? "auto" : "smooth";
-    jump.current = false;
     if (settledMoves) {
       window.clearTimeout(move.current?.timer);
       move.current =
@@ -189,7 +216,7 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
           : null;
     }
     showSlide(box, active, behavior, mirrored());
-  }, [active, scrubbing, many, mirrored, settledMoves, endMove]);
+  }, [active, ask, jump, scrubbing, many, mirrored, settledMoves, endMove]);
 
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -199,9 +226,9 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
         const box = ref.current;
         if (box === null) return;
         const rect = box.getBoundingClientRect();
-        setScrubbing(true);
         const zone = segmentIndex(event.clientX - rect.left, rect.width, count);
-        request(mirrored() ? count - 1 - zone : zone);
+        const to = mirrored() ? count - 1 - zone : zone;
+        dispatch({ type: "ask", to: () => to, scrubbing: true });
         return;
       }
       const current = drag.current;
@@ -217,11 +244,10 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
       const step = swipeStep(dx, dy, current.width, Math.abs(velocityOf(current.samples)));
       if (step === 0) return;
       current.committed = true;
-      setScrubbing(false);
       const forward = mirrored() ? -step : step;
-      request((at) => clampIndex(at + forward, count));
+      dispatch({ type: "ask", to: (at) => clampIndex(at + forward, count), scrubbing: false });
     },
-    [count, fine, hoverScrub, many, mirrored, request]
+    [count, fine, hoverScrub, many, mirrored]
   );
 
   const onPointerDown = useCallback(
@@ -267,10 +293,9 @@ export function useImagePager(count: number, options: ImagePagerOptions = {}): I
       // was, a swipe is a choice and stays. `pointerleave` also fires for a
       // finger the moment it is lifted.
       if (event.pointerType !== "mouse" || !hoverScrub) return;
-      setScrubbing(false);
-      request(0);
+      dispatch({ type: "ask", to: () => 0, scrubbing: false });
     },
-    [hoverScrub, many, request]
+    [hoverScrub, many]
   );
 
   return {
