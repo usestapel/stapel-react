@@ -38,12 +38,14 @@ import { SecuritySettings } from "../src/default/SecuritySettings.js";
 import { AuthDoorGate } from "../src/headless/AuthDoorGate.js";
 import { ADMIN_DOOR_WAIT_MS } from "../src/default/admin/AdminScreen.js";
 import { PasswordReset } from "../src/headless/PasswordReset.js";
+import { holdClock, pass, until } from "./clock.js";
 import { BASE, capabilitiesDoc } from "./helpers.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -627,11 +629,18 @@ describe("the door's verdict over time", () => {
   it("opens on the first failed attempt instead of waiting out the host's retries", async () => {
     // Three retries, a minute apart: waiting for `status === "error"` would
     // keep the panel empty for three minutes here.
+    holdClock();
     const served = serve("failed", PASSKEY);
-    render(wrap(<PasskeysManager />, newClient(3)));
-    await waitFor(() => expect(screen.getByTestId("passkeys-manager")).toBeDefined());
+    const client = newClient(3);
+    render(wrap(<PasskeysManager />, client));
+    await until(() => expect(screen.getByTestId("passkeys-manager")).toBeDefined());
+    await until(() => expect(served.reads()).toBe(1));
+    await until(() => expect(client.isFetching()).toBe(0));
+    await pass(990);
+    expect(client.isFetching()).toBe(0);
     expect(served.capsReads()).toBe(1);
-    await waitFor(() => expect(served.reads()).toBe(1));
+    await pass(10);
+    await until(() => expect(served.capsReads()).toBe(2));
   });
 
   it.each<"on" | "off">(["on", "off"])("behaves the same under StrictMode (%s)", async (answer) => {

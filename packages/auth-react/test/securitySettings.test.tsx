@@ -4,7 +4,7 @@
  * / devices / connected accounts / audit log), each holding its widget's own
  * Card, from the pair's real hooks (no new backend surface).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -17,18 +17,21 @@ import type { AuthRuntime } from "../src/model/runtime.js";
 import { AuthProvider } from "../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../src/i18n/keys.js";
 import { SecuritySettings } from "../src/default/SecuritySettings.js";
+import { holdClock, pass, until } from "./clock.js";
 import { BASE, testUser } from "./helpers.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   server.resetHandlers();
 });
 afterAll(() => server.close());
 
-function wrap(runtime: AuthRuntime, children: ReactNode): ReactElement {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const newClient = (): QueryClient => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+function wrap(runtime: AuthRuntime, children: ReactNode, queryClient = newClient()): ReactElement {
   const i18n = createI18n({ locale: "en" });
   registerAuthI18n(i18n);
   return (
@@ -129,6 +132,7 @@ describe("<SecuritySettings/> — composed, grouped page", () => {
    * incident one level up from the list itself.
    */
   it("KEEPS the Connected-accounts group when the capabilities read FAILS, and states the failure", async () => {
+    holdClock();
     let capabilityReads = 0;
     mockEverything();
     server.use(
@@ -138,21 +142,31 @@ describe("<SecuritySettings/> — composed, grouped page", () => {
       })
     );
     const runtime = createAuthRuntime({ baseUrl: BASE });
-    render(wrap(runtime, <SecuritySettings />));
+    const client = newClient();
+    render(wrap(runtime, <SecuritySettings />, client));
 
-    await waitFor(() =>
+    await until(() =>
       expect(screen.getByRole("heading", { level: 4, name: "Connected accounts" })).toBeDefined()
     );
     expect(screen.getByTestId("oauth-links")).toBeDefined();
-    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(0));
+    await until(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(0));
     expect(screen.queryByText("No providers configured.")).toBeNull();
 
     // The section is shown BECAUSE the read failed, and an errored query
     // refetches when a new observer mounts — so the verdict must be latched,
-    // or the section would unmount/remount forever. A handful of reads at
-    // most, never a storm.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(capabilityReads).toBeLessThan(5);
+    // or the section would unmount/remount forever. One read, and one repeat
+    // when the pause of a second is over.
+    const reads = (count: number): void => {
+      expect(client.isFetching()).toBe(0);
+      expect(capabilityReads).toBe(count);
+    };
+    await until(() => reads(1));
+    await pass(990);
+    reads(1);
+    await pass(10);
+    await until(() => reads(2));
+    await pass(1_990);
+    reads(2);
   });
 
   it("hides the whole Connected-accounts group when no OAuth providers are configured", async () => {

@@ -1,5 +1,5 @@
 /** What a later read of the capabilities may not do to a person at work. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -12,6 +12,7 @@ import {
 } from "../src/default/index.js";
 import { authQueryKeys } from "../src/index.js";
 import type { Capabilities as CapabilitiesDocument } from "../src/index.js";
+import { holdClock, pass, turn, until } from "./clock.js";
 import { BASE, testUser } from "./helpers.js";
 import { document_, holdCapabilities, mount, serveTheRest } from "./capabilitiesHarness.js";
 import type { Capabilities, Mounted } from "./capabilitiesHarness.js";
@@ -24,7 +25,10 @@ beforeEach(() => {
   serveTheRest(server);
   caps = holdCapabilities(server);
 });
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  vi.useRealTimers();
+  server.resetHandlers();
+});
 
 const USER = testUser({ phone: "+15550001122", is_phone_verified: true });
 const wait = (ms: number): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -32,14 +36,19 @@ const whole = document_() as { login: object; registration: object; mfa: object;
 const cells = (): HTMLInputElement[] =>
   Array.from(document.querySelectorAll('input[autocomplete="one-time-code"]'));
 const press = async (name: string | RegExp): Promise<void> => {
-  fireEvent.click(await screen.findByRole("button", { name }));
+  fireEvent.click(await until(() => screen.getByRole("button", { name })));
 };
 async function readAgain(view: Mounted, status: number, body?: object): Promise<void> {
   const before = caps.reads();
   caps.answer(status, body);
   await act(async () => void view.client.invalidateQueries({ queryKey: authQueryKeys.capabilities() }));
-  await waitFor(() => expect(caps.reads()).toBe(before + 1));
-  await wait(60);
+  await until(() => {
+    expect(caps.reads()).toBe(before + 1);
+    expect(view.client.isFetching()).toBe(0);
+  });
+  // The page has drawn it.
+  await turn();
+  await turn();
 }
 /** The same server with everything the cards depend on turned off. */
 const nothing = {
@@ -128,34 +137,40 @@ describe("the entry of the delayed contact change", () => {
   const entry = (): HTMLElement | null => screen.queryByRole("button", { name: /No access to your/ });
 
   it("stays through a read that fails", async () => {
+    holdClock();
     caps.answer(200, delayed);
     const view = mount(<AuthenticatorChangePanel channel="email" />, { signedInAs: USER });
     await press("Change email");
-    await waitFor(() => expect(entry()).not.toBeNull());
+    await until(() => expect(entry()).not.toBeNull());
     await readAgain(view, 500);
     expect(entry()).not.toBeNull();
     // And the server's own word takes it away, asked for after the pause.
-    await wait(1_000);
+    await pass(1_000);
     await readAgain(view, 200, whole);
     expect(entry()).toBeNull();
   });
 
   it("with a document from before this session: one failure is repeated, and it comes", async () => {
+    holdClock();
     caps.answer(500);
-    mount(<AuthenticatorChangePanel channel="email" />, {
+    const { client } = mount(<AuthenticatorChangePanel channel="email" />, {
       signedInAs: USER,
       capabilities: { initial: delayed, readAt: Date.now() },
     });
     await press("Change email");
-    await waitFor(() => expect(caps.reads()).toBe(1));
-    await wait(60);
-    expect(entry()).toBeNull();
+    const nothingAsked = (): void => {
+      expect(client.isFetching()).toBe(0);
+      expect(caps.reads()).toBe(1);
+    };
+    await until(nothingAsked);
     caps.answer(200, delayed);
-    await waitFor(() => expect(entry()).not.toBeNull(), { timeout: 2_500 });
-    const reads = caps.reads();
-    expect(reads).toBeLessThanOrEqual(3);
-    await wait(1_300);
-    expect(caps.reads()).toBe(reads);
+    await pass(990);
+    nothingAsked();
+    expect(entry()).toBeNull();
+    await pass(10);
+    await until(() => expect(entry()).not.toBeNull());
+    await pass(60_000);
+    expect(caps.reads()).toBe(2);
   });
 });
 

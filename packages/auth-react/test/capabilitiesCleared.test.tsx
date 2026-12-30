@@ -16,6 +16,7 @@ import { AuthPanel } from "../src/default/index.js";
 import { AuthProvider, authQueryKeys, createAuthRuntime, useCapabilities } from "../src/index.js";
 import type { AuthRuntime } from "../src/index.js";
 import { registerAuthI18n } from "../src/i18n/keys.js";
+import { holdClock, pass, turn, until } from "./clock.js";
 import { BASE, testUser } from "./helpers.js";
 import { document_, holdCapabilities, mount, serveTheRest } from "./capabilitiesHarness.js";
 import type { Capabilities, Mounted } from "./capabilitiesHarness.js";
@@ -34,11 +35,29 @@ afterEach(() => {
 });
 
 const wait = (ms: number): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
-/** The same on a fake clock. */
-const pass = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const form = (): HTMLElement | null => screen.queryByPlaceholderText("you@example.com");
-/** Without a press; the first repeat of a failed read comes after a second. */
-const formComes = (): Promise<void> => waitFor(() => expect(form()).not.toBeNull(), { timeout: 2_500 });
+/** Without a press. */
+const formComes = (): Promise<void> => until(() => expect(form()).not.toBeNull());
+/**
+ * On a held clock, after the first read has failed: nothing is asked until the
+ * second of its pause is over, then once, and `caps` answers with the document.
+ */
+async function formComesAfterThePause(client: QueryClient): Promise<void> {
+  const nothingAsked = (): void => {
+    expect(client.isFetching({ queryKey: authQueryKeys.capabilities() })).toBe(0);
+    expect(caps.reads()).toBe(1);
+  };
+  await until(nothingAsked);
+  caps.answer(200, document_());
+  await turn();
+  await pass(990);
+  nothingAsked();
+  expect(form()).toBeNull();
+  await pass(10);
+  await formComes();
+  await pass(60_000);
+  expect(caps.reads()).toBe(2);
+}
 const removals = ["clear", "removeQueries", "resetQueries", "cancelQueries"] as const;
 const drop = (client: QueryClient, how: (typeof removals)[number]): Promise<void> =>
   act(async () => {
@@ -71,14 +90,15 @@ describe("the host clears its cache", () => {
   const MOMENTS = ["before the read starts", "in flight", "right after the answer", "right after a failure"] as const;
   describe.each(MOMENTS)("%s", (moment) => {
     it.each(["is on the screen", "comes straight after"] as const)("and the form %s", async (when) => {
+      holdClock();
       const demand = moment === "before the read starts";
       const panel = when === "is on the screen" ? <AuthPanel /> : <p />;
       const early = demand ? <p /> : panel;
       const view: Mounted = mount(early, demand ? { capabilities: { read: "demand" } } : {});
-      if (!demand) await waitFor(() => expect(caps.reads()).toBe(1));
+      if (!demand) await until(() => expect(caps.reads()).toBe(1));
       if (moment === "right after the answer" || moment === "right after a failure") {
         caps.answer(moment === "right after the answer" ? 200 : 500, moment === "right after the answer" ? document_() : undefined);
-        await waitFor(() =>
+        await until(() =>
           expect(view.client.getQueryState(authQueryKeys.capabilities())?.status).toBe(
             moment === "right after the answer" ? "success" : "error"
           )
@@ -92,32 +112,36 @@ describe("the host clears its cache", () => {
         // The document belongs to the server: nothing to wait for.
         expect(form()).not.toBeNull();
       }
+      if (moment === "right after a failure") {
+        await formComesAfterThePause(view.client);
+        return;
+      }
       caps.answer(200, document_());
       await formComes();
-      await wait(100);
-      expect(caps.reads()).toBeLessThanOrEqual(demand ? 1 : 2);
-      if (moment !== "right after a failure") expect(caps.reads()).toBe(1);
+      await pass(60_000);
+      expect(caps.reads()).toBe(1);
     });
   });
 
   it.each(removals)("%s in flight: the read goes on", async (how) => {
+    holdClock();
     const view = mount(<AuthPanel />);
-    await waitFor(() => expect(caps.reads()).toBe(1));
+    await until(() => expect(caps.reads()).toBe(1));
     await drop(view.client, how);
-    await wait(50);
+    await turn();
     caps.answer(200, document_());
     await formComes();
-    expect(caps.reads()).toBeLessThanOrEqual(2);
+    await pass(60_000);
+    expect(caps.reads()).toBe(1);
   });
 
   it.each(removals)("%s after a failure: read again, without a press", async (how) => {
+    holdClock();
     caps.answer(500);
     const view = mount(<AuthPanel />);
-    await screen.findByRole("alert");
-    caps.answer(200, document_());
+    await until(() => screen.getByRole("alert"));
     await drop(view.client, how);
-    await formComes();
-    expect(caps.reads()).toBe(2);
+    await formComesAfterThePause(view.client);
   });
 
   it("over and over after a failure: nothing is asked before the pause is over", async () => {
@@ -480,6 +504,7 @@ describe("the defaults a host sets for its queries", () => {
     { notifyOnChangeProps: ["fetchStatus"] },
   ];
   it.each(DEFAULTS)("%o: a failed read is told, and the form comes", async (queries) => {
+    holdClock();
     caps.answer(500);
     const client = new QueryClient({ defaultOptions: { queries } });
     mount(
@@ -490,14 +515,9 @@ describe("the defaults a host sets for its queries", () => {
       </Boundary>,
       { client }
     );
-    await screen.findByRole("alert");
+    await until(() => screen.getByRole("alert"));
     expect(screen.queryByText(/the host's/)).toBeNull();
-    await wait(150);
-    expect(caps.reads()).toBe(1);
-    caps.answer(200, document_());
-    await formComes();
-    await wait(100);
-    expect(caps.reads()).toBe(2);
+    await formComesAfterThePause(client);
   });
 
   it("`refetchOnMount: false` still reads a handed-in document again", async () => {
@@ -521,12 +541,12 @@ describe("an answer that is not the document counts as a failed read", () => {
     ["methods that are no list", { ...whole, methods: "email" }],
     ["login without its providers", { ...whole, login: { email: true } }],
   ])("%s", async (_name, body) => {
+    holdClock();
     caps.answer(200, body);
-    mount(<AuthPanel />);
-    await screen.findByRole("alert");
+    const { client } = mount(<AuthPanel />);
+    await until(() => screen.getByRole("alert"));
     expect(document.querySelector("input")).toBeNull();
-    caps.answer(200, document_());
-    await formComes();
+    await formComesAfterThePause(client);
   });
 
   it("nor is such a document taken from the host", async () => {

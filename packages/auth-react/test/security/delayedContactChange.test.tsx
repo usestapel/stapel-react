@@ -7,7 +7,7 @@
  * status read and the cancel, so only the two calls of the request can mean
  * "switched off". The request itself: `delayedContactChangeRequest.test.tsx`.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -30,6 +30,7 @@ import { SecuritySettings } from "../../src/default/SecuritySettings.js";
 import { registerAuthI18nEs } from "../../src/i18n/es.js";
 import { registerAuthI18nRu } from "../../src/i18n/ru.js";
 import { BASE, capabilitiesDoc, testUser } from "../helpers.js";
+import { holdClock, pass, until } from "../clock.js";
 import { cellNow } from "../codeCells.js";
 import { enterValue, typeText } from "../typing.js";
 
@@ -37,6 +38,7 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -170,8 +172,8 @@ async function settle(): Promise<void> {
 const noAccess = (channel: Channel): string => `No access to your old ${channel}?`;
 
 async function openJourney(channel: Channel): Promise<void> {
-  fireEvent.click(await screen.findByRole("button", { name: `Change ${channel}` }));
-  await screen.findByRole("button", { name: "Send code" });
+  fireEvent.click(await until(() => screen.getByRole("button", { name: `Change ${channel}` })));
+  await until(() => screen.getByRole("button", { name: "Send code" }));
 }
 
 async function openForm(channel: Channel): Promise<void> {
@@ -213,12 +215,25 @@ async function cancelPending(name = "Cancel"): Promise<void> {
   fireEvent.click(buttons[buttons.length - 1] as HTMLElement);
 }
 
-/** A failed read is repeated after a pause, not at once. */
-async function expectNoReadLoop(served: Served): Promise<void> {
-  const reads = served.caps();
-  expect(reads).toBeLessThan(5);
-  await settle();
-  expect(served.caps()).toBe(reads);
+/** On a held clock: the first read has failed, one repeat comes when its pause ends, and none before. */
+async function expectOneRepeatAfterThePause(client: QueryClient, reads: () => number): Promise<void> {
+  const failed = (): void => {
+    const state = client.getQueryState(CAPABILITIES_KEY);
+    expect([state?.status, state?.fetchStatus]).toEqual(["error", "idle"]);
+  };
+  await until(failed);
+  expect(reads()).toBe(1);
+  await pass(990);
+  // Neither answered nor on its way.
+  failed();
+  expect(reads()).toBe(1);
+  await pass(10);
+  await until(() => expect(reads()).toBe(2));
+  await until(failed);
+  // The next pause is two seconds.
+  await pass(1_990);
+  failed();
+  expect(reads()).toBe(2);
 }
 
 describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
@@ -230,16 +245,21 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
   });
 
   it.each(CLOSED)("offers neither when the axis is %s; the instant change stays", async (axis) => {
+    holdClock();
     const served = serve(axis);
-    render(wrap(<AuthenticatorChangePanel channel={channel} />));
+    const client = newClient();
+    render(wrap(<AuthenticatorChangePanel channel={channel} />, { client }));
     await openJourney(channel);
-    await settle();
+    if (axis === "failed") await expectOneRepeatAfterThePause(client, served.caps);
+    else {
+      await until(() => expect(client.isFetching()).toBe(0));
+      await pass(60_000);
+      expect(served.caps()).toBe(1);
+    }
     expectNoSurface(channel);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(served.initiate()).toBe(0);
     expect(served.status(channel)).toBe(1);
-    if (axis === "failed") await expectNoReadLoop(served);
-    else expect(served.caps()).toBe(1);
   });
 
   it.each([
@@ -509,8 +529,9 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
   });
 
   it.each([["null", null], ["a string", "nope"]])(
-    "a capabilities body of %s is no read: nothing is offered, and it is not asked again at once",
+    "a capabilities body of %s is no read: nothing is offered, and it is asked again after the pause, not before",
     async (_name, body) => {
+      holdClock();
       const served = serve("on");
       let reads = 0;
       server.use(
@@ -519,11 +540,11 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
           return HttpResponse.json(body);
         })
       );
-      render(wrap(<AuthenticatorChangePanel channel={channel} />));
+      const client = newClient();
+      render(wrap(<AuthenticatorChangePanel channel={channel} />, { client }));
       await openJourney(channel);
-      await settle();
+      await expectOneRepeatAfterThePause(client, () => reads);
       expectNoSurface(channel);
-      expect(reads).toBe(1);
       expect(served.initiate()).toBe(0);
     }
   );
@@ -556,12 +577,13 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
       ["fresh", 1_000],
       ["stale", 3_600_000],
     ])("(%s) is not trusted when the read fails", async (_name, age) => {
+      holdClock();
       const served = serve("failed");
-      render(wrap(<AuthenticatorChangePanel channel={channel} />, { client: restored(age) }));
+      const client = restored(age);
+      render(wrap(<AuthenticatorChangePanel channel={channel} />, { client }));
       await openJourney(channel);
-      await settle();
+      await expectOneRepeatAfterThePause(client, served.caps);
       expectNoSurface(channel);
-      await expectNoReadLoop(served);
     });
 
     it.each([
