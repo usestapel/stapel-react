@@ -23,6 +23,7 @@ import {
 import type { AuthRuntime, ContactToConfirm } from "../src/index.js";
 import { AuthPanel } from "../src/default/index.js";
 import { BASE, authResponse, capabilitiesDoc, testUser } from "./helpers.js";
+import { holdClock, pass, turn, until } from "./clock.js";
 import { cellNow, cellsNow } from "./codeCells.js";
 import { holdVerify } from "./heldVerify.js";
 import type { HeldVerify } from "./heldVerify.js";
@@ -33,6 +34,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -266,17 +268,28 @@ describe("the step after a sign-up", () => {
   });
 
   it("counts the wait for another code down, then sends it", async () => {
-    const { backend } = await openStep(serve({ cooldown: 2 }));
+    holdClock();
+    const backend = serve({ cooldown: 2 });
+    render(panel(runtimeOn(), vi.fn()));
+    await until(() => screen.getByLabelText("Email"));
+    await signUp();
+    await until(() => screen.getByText("Resend in 2s"));
     const requests = (): number => backend.calls.filter((call) => call.path === "request").length;
-    expect(screen.getByText("Resend in 2s")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: /Resend code/ }));
-    await settle();
+    const again = (): void => void fireEvent.click(screen.getByRole("button", { name: /Resend code/ }));
+    again();
+    await turn();
+    await pass(1_000);
+    expect(screen.getByText("Resend in 1s")).toBeDefined();
+    again();
+    await turn();
+    await pass(990);
+    expect(screen.getByText("Resend in 1s")).toBeDefined();
     expect(requests()).toBe(1);
-    await screen.findByText("Resend in 1s");
-    await waitFor(() => expect(screen.queryByText(/^Resend in/)).toBeNull(), { timeout: 5_000 });
-    fireEvent.click(screen.getByRole("button", { name: /Resend code/ }));
-    await waitFor(() => expect(requests()).toBe(2));
-    await screen.findByText("Resend in 2s");
+    await pass(10);
+    expect(screen.queryByText(/^Resend in/)).toBeNull();
+    again();
+    await until(() => expect(requests()).toBe(2));
+    await until(() => screen.getByText("Resend in 2s"));
   });
 
   it("corrects a mistyped address: the code goes to the new one, which the account then has", async () => {

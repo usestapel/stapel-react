@@ -5,10 +5,10 @@
  * auto-refresh on backend `expired`, fulfilled/rejected/error, cancel) over
  * a data layer already covered by `qrLoginFlow.test.ts`.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { I18nProvider, createI18n } from "@stapel/core";
@@ -18,10 +18,12 @@ import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { QrDeviceLinkPanel } from "../../src/default/security/QrDeviceLinkPanel.js";
 import { authQueryKeys } from "../../src/model/queryKeys.js";
+import { holdClock, pass, until } from "../clock.js";
 import { BASE } from "../helpers.js";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeEach(() => holdClock());
 afterEach(() => {
   cleanup();
   server.resetHandlers();
@@ -44,6 +46,10 @@ function wrap(runtime: AuthRuntime, children: ReactNode): ReactElement {
     </QueryClientProvider>
   );
 }
+
+/** How often the panel asks whether the code has been scanned. */
+const POLL_MS = 5_000;
+const press = (text: string): void => act(() => screen.getByText(text).click());
 
 describe("<QrDeviceLinkPanel/>", () => {
   it("renders idle with a trigger, and does not call /qr/generate/ before it's clicked", async () => {
@@ -91,11 +97,11 @@ describe("<QrDeviceLinkPanel/>", () => {
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
     expect(document.querySelector(".ant-modal")).toBeNull();
-    screen.getByText("Show QR code").click();
+    press("Show QR code");
 
-    await waitFor(() => expect(document.querySelector(".ant-modal")).not.toBeNull());
+    await until(() => expect(document.querySelector(".ant-modal")).not.toBeNull());
     expect(document.querySelector(".ant-drawer")).toBeNull();
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
   });
 
   it("opens a bottom Drawer ('sheet') at phone width — same content, different surface", async () => {
@@ -112,9 +118,9 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
+    press("Show QR code");
 
-    await waitFor(() => expect(document.querySelector(".ant-drawer")).not.toBeNull());
+    await until(() => expect(document.querySelector(".ant-drawer")).not.toBeNull());
     expect(document.querySelector(".ant-drawer")?.className).toContain("ant-drawer-bottom");
     expect(document.querySelector(".ant-modal")).toBeNull();
     setViewportWidth(1440); // restore for subsequent tests in this file
@@ -133,9 +139,9 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
+    press("Show QR code");
 
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
   });
 
   it("passes session_share + allow_unauthenticated_scanner: true + the given redirectUrl to /qr/generate/", async () => {
@@ -153,9 +159,9 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel redirectUrl="/call/room-42" />));
 
-    screen.getByText("Show QR code").click();
+    press("Show QR code");
 
-    await waitFor(() =>
+    await until(() =>
       expect(body).toMatchObject({
         type: "session_share",
         redirect_url: "/call/room-42",
@@ -177,9 +183,11 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
+    press("Show QR code");
+    await until(() => screen.getByText("Expires in 5:00"));
+    await pass(POLL_MS);
 
-    await waitFor(() => expect(screen.getByText("That device is now signed in.")).toBeDefined());
+    await until(() => expect(screen.getByText("That device is now signed in.")).toBeDefined());
   });
 
   /**
@@ -208,13 +216,17 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    press("Show QR code");
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
 
+    await pass(POLL_MS - 10);
+    expect(generateCalls).toBe(1);
+    expect(screen.getByText("Expires in 4:56")).toBeDefined();
+    await pass(10);
     // The first poll reports `expired` and the panel regenerates on its own —
     // the new key lands: a live QR again, not a spinner stuck forever.
-    await waitFor(() => expect(generateCalls).toBe(2));
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    await until(() => expect(generateCalls).toBe(2));
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
     expect(screen.queryByText("That code expired — getting you a new one…")).toBeNull();
   });
 
@@ -235,12 +247,14 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
-    await waitFor(() => expect(screen.getByText("Sign-in was declined on the other device.")).toBeDefined());
+    press("Show QR code");
+    await until(() => screen.getByText("Expires in 5:00"));
+    await pass(POLL_MS);
+    await until(() => expect(screen.getByText("Sign-in was declined on the other device.")).toBeDefined());
 
-    screen.getByText("Try again").click();
-    await waitFor(() => expect(generateCalls).toBe(2));
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    press("Try again");
+    await until(() => expect(generateCalls).toBe(2));
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
   });
 
   it("shows an error state on a network failure, with a working retry", async () => {
@@ -259,11 +273,11 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
-    await waitFor(() => expect(screen.getByRole("alert")).toBeDefined());
+    press("Show QR code");
+    await until(() => expect(screen.getByRole("alert")).toBeDefined());
 
-    screen.getByText("Try again").click();
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    press("Try again");
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
   });
 
   it("Cancel calls POST /qr/:key/reject/ and returns to idle", async () => {
@@ -284,13 +298,13 @@ describe("<QrDeviceLinkPanel/>", () => {
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <QrDeviceLinkPanel />));
 
-    screen.getByText("Show QR code").click();
-    await waitFor(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
+    press("Show QR code");
+    await until(() => expect(screen.getByText("Expires in 5:00")).toBeDefined());
 
-    screen.getByText("Cancel").click();
+    press("Cancel");
 
-    await waitFor(() => expect(rejectedKey).toBe("k1"));
-    await waitFor(() => expect(screen.getByText("Show QR code")).toBeDefined());
+    await until(() => expect(rejectedKey).toBe("k1"));
+    await until(() => expect(screen.getByText("Show QR code")).toBeDefined());
   });
 
   it("custom title/subtitle props override the i18n defaults (generic-placement contract)", () => {

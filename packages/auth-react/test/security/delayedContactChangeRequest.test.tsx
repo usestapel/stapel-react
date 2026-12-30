@@ -6,7 +6,7 @@
  */
 import { StrictMode } from "react";
 import type { ReactElement } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -15,6 +15,7 @@ import { I18nProvider, createI18n } from "@stapel/core";
 import { AuthProvider, createAuthRuntime, registerAuthI18n } from "../../src/index.js";
 import { AuthenticatorChangePanel } from "../../src/default/security/AuthenticatorChangePanel.js";
 import { BASE, capabilitiesDoc, testUser } from "../helpers.js";
+import { holdClock, pass, turn, until } from "../clock.js";
 import { cellNow, cellsNow } from "../codeCells.js";
 import { enterValue, selectAll, typeText } from "../typing.js";
 
@@ -22,6 +23,7 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -175,9 +177,9 @@ const cell = (n: number): HTMLInputElement => cellNow(n - 1);
 const blocked = (button: HTMLElement): boolean => button.getAttribute("aria-disabled") === "true";
 
 async function openForm(channel: Channel): Promise<void> {
-  fireEvent.click(await screen.findByRole("button", { name: `Change ${channel}` }));
-  fireEvent.click(await screen.findByRole("button", { name: `No access to your old ${channel}?` }));
-  await screen.findByLabelText(`New ${channel}`);
+  fireEvent.click(await until(() => screen.getByRole("button", { name: `Change ${channel}` })));
+  fireEvent.click(await until(() => screen.getByRole("button", { name: `No access to your old ${channel}?` })));
+  await until(() => screen.getByLabelText(`New ${channel}`));
 }
 
 async function sendCode(channel: Channel): Promise<void> {
@@ -188,7 +190,7 @@ async function sendCode(channel: Channel): Promise<void> {
 
 async function toCodeStep(channel: Channel): Promise<void> {
   await sendCode(channel);
-  await screen.findByText(`Enter the code sent to ${VALUE[channel]}`);
+  await until(() => screen.getByText(`Enter the code sent to ${VALUE[channel]}`));
 }
 
 function enter(digits: string): void {
@@ -199,14 +201,14 @@ function enter(digits: string): void {
 
 /** On the value step with the typed value kept. */
 async function expectValueStep(channel: Channel, message: string | RegExp): Promise<void> {
-  await screen.findByText(message);
+  await until(() => screen.getByText(message));
   expect(valueField(channel).value).toBe(SHOWN[channel]);
   expect(cellsNow()).toEqual([]);
 }
 
 /** On the code step, the field empty again. */
 async function expectCodeStep(message: string | RegExp): Promise<void> {
-  await screen.findByText(message);
+  await until(() => screen.getByText(message));
   expect(cell(1).value).toBe("");
   expect(screen.queryByRole("button", { name: /^Send code to new/ })).toBeNull();
 }
@@ -382,26 +384,32 @@ describe.each(CHANNELS)("the delayed %s change request", (channel) => {
     [422, "error.422.blocked"],
     [429, "error.429.rate_limit"],
   ])("a %i to the first send holds it for retry_after", async (status, key) => {
+    holdClock();
     const wire = serve(channel);
     wire.send = [refuse(status, key, wait(2)), ok];
     mount(channel);
     await sendCode(channel);
-    await screen.findByRole("alert");
+    await until(() => screen.getByRole("alert"));
     expect(valueField(channel).value).toBe(SHOWN[channel]);
     expect(blocked(sendButton(channel))).toBe(true);
-    expect(screen.getByText(/You can send a code in [12]s/)).toBeDefined();
+    expect(screen.getByText(/You can send a code in 2s/)).toBeDefined();
     expect(screen.queryByText(/Resend in/)).toBeNull();
     fireEvent.click(sendButton(channel));
     fireEvent.submit(valueField(channel).closest("form") as HTMLFormElement);
-    await settle();
+    await turn();
+    await pass(1_000);
+    await pass(990);
+    expect(blocked(sendButton(channel))).toBe(true);
     expect(wire.sends.length).toBe(1);
-    await waitFor(() => expect(blocked(sendButton(channel))).toBe(false), { timeout: 4000 });
+    await pass(10);
+    expect(blocked(sendButton(channel))).toBe(false);
     fireEvent.click(sendButton(channel));
-    await waitFor(() => cellNow(0));
+    await until(() => cellNow(0));
     expect(wire.sends.length).toBe(2);
   });
 
   it("the resend waits the capabilities' pause, which a wrong code does not restart", async () => {
+    holdClock();
     const wire = serve(channel, 2);
     wire.submit = [refuse(400, "error.400.invalid_code")];
     mount(channel);
@@ -409,32 +417,41 @@ describe.each(CHANNELS)("the delayed %s change request", (channel) => {
     expect(blocked(resendButton())).toBe(true);
     expect(screen.getByText("Resend in 2s")).toBeDefined();
     fireEvent.click(resendButton());
-    await screen.findByText("Resend in 1s", undefined, { timeout: 2000 });
+    await turn();
+    await pass(1_000);
+    expect(screen.getByText("Resend in 1s")).toBeDefined();
     enter(code(channel));
-    await screen.findByText("That code is incorrect.");
-    expect(screen.queryByText("Resend in 2s")).toBeNull();
-    await waitFor(() => expect(blocked(resendButton())).toBe(false), { timeout: 2000 });
+    await until(() => screen.getByText("That code is incorrect."));
+    expect(screen.getByText("Resend in 1s")).toBeDefined();
+    await pass(990);
+    expect(blocked(resendButton())).toBe(true);
+    await pass(10);
+    expect(blocked(resendButton())).toBe(false);
     expect(wire.sends.length).toBe(1);
     fireEvent.click(resendButton());
-    await screen.findByText("Resend in 2s");
+    await until(() => screen.getByText("Resend in 2s"));
     expect(wire.sends.length).toBe(2);
   });
 
   it("a 429 to a resend waits retry_after and leaves the earlier code usable", async () => {
+    holdClock();
     const wire = serve(channel);
     wire.send = [ok, refuse(429, "error.429.rate_limit", wait(90))];
     mount(channel);
     await toCodeStep(channel);
     fireEvent.click(resendButton());
-    await screen.findByText("Please wait before requesting another code.");
+    await until(() => screen.getByText("Please wait before requesting another code."));
     expect(screen.getByText("Resend in 90s")).toBeDefined();
+    await pass(1_000);
+    expect(screen.getByText("Resend in 89s")).toBeDefined();
     expect(blocked(resendButton())).toBe(true);
     enter(code(channel));
-    await screen.findByText(/Changing to n\*\*\*/);
+    await until(() => screen.getByText(/Changing to n\*\*\*/));
     expect(wire.submits).toEqual([full]);
   });
 
   it("a 422 to the submit holds both the code and the resend", async () => {
+    holdClock();
     const wire = serve(channel);
     wire.submit = [refuse(422, "error.422.blocked", wait(2))];
     mount(channel);
@@ -443,14 +460,19 @@ describe.each(CHANNELS)("the delayed %s change request", (channel) => {
     await expectCodeStep("Too many attempts. Try again in 1 min.");
     expect(blocked(resendButton())).toBe(true);
     expect(cell(1).disabled).toBe(true);
-    await waitFor(() => expect(blocked(resendButton())).toBe(false), { timeout: 4000 });
+    await pass(1_000);
+    await pass(990);
+    expect(blocked(resendButton())).toBe(true);
+    await pass(10);
+    expect(blocked(resendButton())).toBe(false);
     // The code is gone with its attempts: only a new one opens the field.
     expect(cell(1).disabled).toBe(true);
     fireEvent.click(resendButton());
-    await waitFor(() => expect(cell(1).disabled).toBe(false));
+    await until(() => expect(cell(1).disabled).toBe(false));
   });
 
   it("a 429 to the submit holds the code for retry_after, then takes it again", async () => {
+    holdClock();
     const wire = serve(channel);
     wire.submit = [refuse(429, "error.429.rate_limit", wait(1))];
     mount(channel);
@@ -458,13 +480,17 @@ describe.each(CHANNELS)("the delayed %s change request", (channel) => {
     enter(code(channel));
     await expectCodeStep("Please wait before requesting another code.");
     expect(cell(1).disabled).toBe(true);
-    await waitFor(() => expect(cell(1).disabled).toBe(false), { timeout: 3000 });
+    await pass(990);
+    expect(cell(1).disabled).toBe(true);
+    await pass(10);
+    expect(cell(1).disabled).toBe(false);
     wire.submit = [];
     enter(code(channel));
-    await screen.findByText(/Changing to n\*\*\*/);
+    await until(() => screen.getByText(/Changing to n\*\*\*/));
   });
 
   it("another value starts over: no wait after a plain send, a refusal's wait kept", async () => {
+    holdClock();
     const wire = serve(channel, 60);
     mount(channel);
     await toCodeStep(channel);
@@ -473,9 +499,9 @@ describe.each(CHANNELS)("the delayed %s change request", (channel) => {
     expect(blocked(sendButton(channel))).toBe(false);
     wire.submit = [refuse(422, "error.422.blocked", wait(90))];
     fireEvent.click(sendButton(channel));
-    await waitFor(() => cellNow(0));
+    await until(() => cellNow(0));
     enter(code(channel));
-    await screen.findByText("Resend in 90s");
+    await until(() => screen.getByText("Resend in 90s"));
     fireEvent.click(screen.getByRole("button", { name: `Use a different ${channel}` }));
     expect(blocked(sendButton(channel))).toBe(true);
     expect(wire.sends.length).toBe(2);
