@@ -252,6 +252,19 @@ describe("the sign-out request, bearer mode", () => {
     expect(session.getState()).toMatchObject({ status: "authenticated", tokens: { access: "acc_new" } });
   });
 
+  it.each([null, {}])("a renewal answered later with %o does not hold the next sign-in", async (body) => {
+    const { session, api } = signedIn(false);
+    const renewal = held();
+    server.next("/token/refresh/", renewal.answer);
+    void session.onAuthRefresh();
+    await session.logout();
+    renewal.give(json(body));
+    await pass(10);
+    await api.otpVerify("email", "a@app.example", "1234");
+    expect(server.to("/logout/")).toEqual([NAMED]);
+    expect(server.to("/email/verify/")).toHaveLength(1);
+  });
+
   it("the next person's 401 is renewed beside an unanswered renewal", async () => {
     const { session } = signedIn(false);
     server.next("/token/refresh/", hanging);

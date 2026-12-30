@@ -909,9 +909,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   }
 
   /** A renewal answered after the sign-out: what it brought is ended too. */
-  async function endRenewed(pair: AuthTokens): Promise<void> {
+  async function endRenewed(pair: AuthTokens | null | undefined): Promise<void> {
     if (!cookieMode) {
-      if (pair.access && pair.refresh) await endSession(repeatApi, repeatApi, pair);
+      if (pair?.access && pair.refresh) await endSession(repeatApi, repeatApi, pair);
       return;
     }
     // The first request has yet to leave, and carries the cookies just set.

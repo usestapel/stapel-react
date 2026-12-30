@@ -55,7 +55,9 @@ const running = new WeakMap<AuthSession, Promise<unknown>>();
 const signIns = new WeakMap<AuthSession, Set<Promise<unknown>>>();
 
 export function holdSignIns(session: AuthSession, answered: Promise<unknown>): void {
-  const all = Promise.all([running.get(session), within(answered, SIGN_IN_WAITS_MS)]);
+  // A wait and nothing else: a failure here is not the next person's.
+  const over = answered.catch(() => undefined);
+  const all = Promise.all([running.get(session), within(over, SIGN_IN_WAITS_MS)]);
   running.set(session, all);
   void all.then(() => {
     if (running.get(session) === all) running.delete(session);
