@@ -189,7 +189,7 @@ describe("on the screen", () => {
     await send(image());
     const drawn = (): string | null | undefined =>
       lines()[0]?.querySelector('[data-testid="chat-attachment-image"] img')?.getAttribute("src");
-    expect(drawn()).toMatch(/^blob:/);
+    await waitFor(() => expect(drawn()).toMatch(/^blob:/));
     await (await s.next()).refuse();
     expect(failed()).toHaveLength(1);
     expect(drawn()).toMatch(/^blob:/);

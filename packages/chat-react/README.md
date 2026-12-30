@@ -132,8 +132,16 @@ failed text is kept for five minutes, a message with files for as long as the
 page lives (at most 100 messages).
 
 A message belongs to the person who sent it. A sign-out through core's session
-manager, a guest's sign-in, another known `viewerId` in one of the panels, and
-`queryClient.clear()` end its upload, and nobody else sends or sees it.
+manager, another known `viewerId` in one of the panels, and
+`queryClient.clear()` remove it, and nobody else sends or sees it. When a guest
+signs in, or a session is lost, nothing goes out by itself any more: under the
+same `viewerId` the message stands as not sent, with "Send again"; under another
+one, or when nobody was named for it, it is removed.
+Render the panel when `viewerId` is known: a message sent before that has no
+owner to tell from the next person.
+
+`mutateAsync` of a message that was taken back rejects with an `AbortError`,
+and of one whose session was lost with `chat.message.failed`.
 
 One that had to wait (for its files, the network, a repeat) is posted only while
 its person is known to be the same:

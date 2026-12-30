@@ -34,9 +34,9 @@ interface SentKey {
   /** Pressed in this very turn: whoever pressed is there. */
   fresh: boolean;
   /** The session it was sent in, which tells of its own end. */
-  manager: SessionManager | null;
+  readonly manager: SessionManager | null;
   /** Sent where nobody was named: the stay of the chat on screen it belongs to. */
-  stay: number | null;
+  readonly stay: number | null;
 }
 
 type SendBook = Map<string, SentKey>;
@@ -73,11 +73,11 @@ function idOf({ options, state }: Send): string | null {
 }
 
 /** Why a message taken out of the outbox is over: nobody waits for its answer. */
-const ENDED = "ended";
+const ENDED: unknown = /* @__PURE__ */ new DOMException("message ended", "AbortError");
 
 /** Was this message taken out of the outbox, by hand or with its person? */
 export const isEnded = (signal: AbortSignal | undefined): boolean =>
-  signal?.aborted === true && signal.reason === ENDED;
+  signal?.reason === ENDED;
 
 /**
  * A send has left the mutation cache. One on its way is ended at once (a
@@ -226,22 +226,28 @@ export function useKnownPerson(viewerId: string | null): void {
 }
 
 /**
- * The session has ended. After a sign-out nothing is kept. A session that was
- * lost may come back to the same person: uploads end, and stand as not sent for
- * the one who is known to have sent them.
+ * The session has ended. After a sign-out nothing is kept. One that was lost, or
+ * a guest's who signs in, may go on with the same person: nothing goes out by
+ * itself any more, and each message stands as not sent for the one who is known
+ * to have sent it.
  */
 function endSession(queryClient: QueryClient, reason: SessionLogoutReason): void {
-  const book = sendBook(queryClient);
+  const cache = queryClient.getMutationCache();
   for (const mutation of sends(queryClient)) {
-    const entry = book.get(idOf(mutation) ?? "");
-    if (reason === "lost" && entry !== undefined) {
-      // The session cannot say who comes next; a panel that names them can.
-      entry.manager = null;
-      if (entry.stay !== null) entry.stay = -1;
+    const { options, state } = mutation;
+    const entry = sendBook(queryClient).get(idOf(mutation) ?? "");
+    if (reason === "lost" && entry != null && entry.person !== null) {
+      if (state.status !== "pending") continue;
+      entry.controller.abort();
+      // The attempt may be waiting for the network: a failed one takes its place.
+      cache.build(queryClient, options, {
+        ...state,
+        status: "error",
+        error: notSent("the session ended"),
+        isPaused: false,
+      });
     }
-    if (reason === "lost" && mutation.state.variables?.uploads === undefined) continue;
-    if (reason === "lost" && entry != null && entry.person !== null) entry.controller.abort();
-    else queryClient.getMutationCache().remove(mutation);
+    cache.remove(mutation);
   }
   queryClient.removeQueries({ queryKey: PERSON });
 }
@@ -255,22 +261,22 @@ function watchSession(queryClient: QueryClient): void {
   manager.registerLogoutHook((reason) => {
     endSession(queryClient, reason);
   });
-  // A guest who signs in may be anybody.
+  // A guest who signs in may be anybody, the same person included.
   let before = manager.getStatus();
   manager.subscribe((status) => {
-    if (before === "anonymous" && status === "authenticated") endSession(queryClient, "logout");
+    if (before === "anonymous" && status === "authenticated") endSession(queryClient, "lost");
     before = status;
   });
 }
 
-/** Ends with the message; a send this client did not prepare has none. */
-export function sendSignal(
-  queryClient: QueryClient,
-  conversationId: string,
-  vars: SendMessageVariables
-): AbortSignal | undefined {
-  return sendBook(queryClient).get(sentId(conversationId, vars.clientMsgId ?? ""))?.controller.signal;
-}
+const signals = new WeakMap<SendMessageVariables, AbortSignal>();
+
+/**
+ * Ends with this press of the message, whatever is sent under its key later; a
+ * send this client did not prepare has none.
+ */
+export const sendSignal = (vars: SendMessageVariables | undefined): AbortSignal | undefined =>
+  vars && signals.get(vars);
 
 /** What makes two sends the same message. The server trims the body's edges. */
 function contentOf(vars: SendMessageVariables): string {
@@ -349,7 +355,9 @@ export function prepareSend(
       if (entry.settled) book.delete(id);
     }
   }
-  return { ...vars, clientMsgId: key };
+  const ready = { ...vars, clientMsgId: key };
+  signals.set(ready, entry.controller.signal);
+  return ready;
 }
 
 /** The refusal this client gives itself; its sentence is "Not sent". */

@@ -466,25 +466,34 @@ function discardAndStay(line: ChatOutboxMessage) {
 }
 
 /**
- * Says once that a message was not sent. Where the composer has already said
- * why, nothing: that is an alert of its own.
+ * Says once for each failure that a message was not sent. Where the composer
+ * has already said why, nothing: that is an alert of its own.
  */
-function useFailureNote(list: { readonly current: HTMLElement | null }, outbox: readonly ChatOutboxMessage[]): string {
-  const [said, setSaid] = useState("");
-  const newest = outbox.filter((line) => line.status === "failed").at(-1);
-  const id = newest === undefined ? "" : `${newest.id}${String(newest.submittedAt)}`;
+function useFailureNote(
+  list: { readonly current: HTMLElement | null },
+  outbox: readonly ChatOutboxMessage[]
+): boolean {
+  const [said, setSaid] = useState(false);
+  const known = useRef(new Set<string>());
+  const failures = outbox
+    .filter((line) => line.status === "failed")
+    .map((line) => `${line.id} ${String(line.submittedAt)}`)
+    .join("\n");
   useEffect(() => {
-    setSaid("");
-    if (id === "") return;
+    if (failures === "") setSaid(false);
+    const fresh = failures.split("\n").filter((id) => id !== "" && !known.current.has(id));
+    if (fresh.length === 0) return;
     // A region is read out when it changes, not when it appears.
+    setSaid(false);
     const timer = setTimeout(() => {
+      for (const id of fresh) known.current.add(id);
       const thread = list.current?.closest('[data-testid="chat-thread"]');
-      if (thread?.querySelector('[role="alert"]') == null) setSaid(id);
+      setSaid(thread?.querySelector('[role="alert"]') == null);
     }, 100);
     return () => {
       clearTimeout(timer);
     };
-  }, [list, id]);
+  }, [list, failures]);
   return said;
 }
 
@@ -975,7 +984,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
       <JumpNote jump={jump} />
       {rendered}
       <span role="status" style={HIDDEN} data-testid="chat-outbox-announcement">
-        {failure === "" ? "" : t(CHAT_I18N_KEYS.messageFailed)}
+        {failure ? t(CHAT_I18N_KEYS.messageFailed) : ""}
       </span>
       {deletion.variables?.conversationId === conversationId ? (
         <ErrorAlert error={errorDisplay(deletion.error)} testId="chat-delete-error" />

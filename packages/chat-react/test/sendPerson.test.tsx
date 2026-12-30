@@ -5,13 +5,15 @@
  *
  * The tests without a manager come first: a manager stays active in its file.
  */
+import type { ReactElement } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MutationCache, QueryClient, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getActiveSessionManager } from "@stapel/core";
-import { MessageComposer } from "../src/index.js";
+import { MessageComposer, useSendMessage } from "../src/index.js";
 import type { MessageComposerBag } from "../src/index.js";
 import { ConversationListPanel } from "../src/default/index.js";
+import { ChatPersonContext } from "../src/model/sendBook.js";
 import { TestHarness } from "./harness.js";
 import { BUYER, SELLER } from "./fixtures.js";
 import { A, B, rooms } from "./rooms.js";
@@ -53,12 +55,12 @@ const WAITS: readonly (readonly [string, (w: ReturnType<typeof witnessed>, r: Re
   }],
   ["the pause before a repeat", async (w, r) => {
     r.fail = 1;
-    mount(w.server, store().upload, { queryClient: client({ retry: 3, retryDelay: 250 }) });
+    mount(w.server, store().upload, { queryClient: client({ retry: 3, retryDelay: 900 }) });
     await write("words");
     await waitFor(() => expect(w.senders).toHaveLength(1));
     w.senders.length = 0;
     await show({ id: null });
-    return () => pause(400);
+    return () => pause(1100);
   }],
 ];
 
@@ -193,7 +195,7 @@ describe("with a session manager", () => {
       await waitFor(() => expect(w.senders).toEqual([BUYER]));
     });
 
-    it("a guest who signs in: what was not delivered is dropped", async () => {
+    it("a guest who signs in under another id: nothing is sent, nothing is drawn", async () => {
       const manager = session("anonymous");
       const r = rooms();
       const w = witnessed(r);
@@ -208,21 +210,103 @@ describe("with a session manager", () => {
       expect(document.body.textContent).not.toContain("words");
     });
 
-    it("a lost session: nothing until the same person is named", async () => {
-      const manager = session();
-      const r = rooms();
-      const w = witnessed(r);
-      const end = await begin(w, r);
-      await act(async () => manager.sessionLost("expired"));
-      act(() => manager.markAuthenticated());
-      w.who.now = SELLER;
-      await end();
-      await pause();
-      expect(w.senders).toEqual([]);
-      await show({ id: A, viewerId: SELLER });
-      expect(w.senders).toEqual([]);
-      expect(document.body.textContent).not.toContain("words");
+    describe.each(["lost", "guest signed in"] as const)("the session: %s", (how) => {
+      const change = async (manager: ReturnType<typeof session>): Promise<void> => {
+        if (how === "lost") await act(async () => manager.sessionLost("expired"));
+        act(() => manager.markAuthenticated());
+      };
+      const begun = async () => {
+        const manager = session(how === "lost" ? "authenticated" : "anonymous");
+        const r = rooms();
+        const w = witnessed(r);
+        const end = await begin(w, r);
+        return { manager, r, w, end };
+      };
+
+      it("the same person: it stands as not sent at once, and goes once when sent again", async () => {
+        const { manager, r, w, end } = await begun();
+        await show({ id: A });
+        const before = r.posts.length;
+        await change(manager);
+        await pause();
+        expect(failed()).toHaveLength(1);
+        await end();
+        await pause(400);
+        expect(w.senders).toEqual([]);
+        expect(failed()).toHaveLength(1);
+        await press("chat-outbox-retry");
+        await waitFor(() => expect(lines()).toEqual([]), { timeout: 3000 });
+        await pause(400);
+        expect(w.senders).toEqual([BUYER]);
+        expect(r.posts).toHaveLength(before + 1);
+      });
+
+      it("another person, named late, the thread open: nothing is sent, nothing is drawn", async () => {
+        const { manager, w, end } = await begun();
+        await show({ id: A });
+        await change(manager);
+        w.who.now = SELLER;
+        await end();
+        await pause(400);
+        expect(w.senders).toEqual([]);
+        await show({ viewerId: SELLER });
+        await pause();
+        expect(w.senders).toEqual([]);
+        expect(document.body.textContent).not.toContain("words");
+      });
+
+      it("another person, the thread closed: nothing is sent, nothing is drawn", async () => {
+        const { manager, w, end } = await begun();
+        await change(manager);
+        w.who.now = SELLER;
+        await end();
+        await pause(400);
+        await show({ id: A, viewerId: SELLER });
+        expect(w.senders).toEqual([]);
+        expect(document.body.textContent).not.toContain("words");
+      });
     });
+  });
+});
+
+describe("a guest who signs in and keeps the id", () => {
+  it.each([["open", true], ["closed", false]])("the thread %s: it stands as not sent, and goes once", async (_name, open) => {
+    const manager = session("anonymous");
+    const r = rooms();
+    const s = store();
+    mount(r.server, s.upload);
+    await send(image(), "mine");
+    const upload = await s.next();
+    if (!open) await show({ id: null });
+    act(() => manager.markAuthenticated());
+    await pause();
+    expect(upload.signal.aborted).toBe(true);
+    if (!open) await show({ id: A });
+    expect(r.posts).toEqual([]);
+    expect(failed()).toHaveLength(1);
+    await press("chat-outbox-retry");
+    await (await s.next(2)).done();
+    await waitFor(() => expect(r.posts).toHaveLength(1));
+    await pause();
+    expect(r.posts).toHaveLength(1);
+    expect(lines()).toEqual([]);
+  });
+
+  it("another id, the thread open: nothing is sent, nothing is drawn", async () => {
+    const manager = session("anonymous");
+    const r = rooms();
+    const w = witnessed(r);
+    const s = store();
+    mount(w.server, s.upload);
+    await send(image(), "words");
+    const upload = await s.next();
+    act(() => manager.markAuthenticated());
+    w.who.now = SELLER;
+    await show({ viewerId: SELLER });
+    await upload.done();
+    await pause();
+    expect(w.senders).toEqual([]);
+    expect(document.body.textContent).not.toContain("words");
   });
 });
 
@@ -267,6 +351,96 @@ describe("what ends a message by hand stays here", () => {
     await act(async () => r.held.release.splice(0).forEach((go) => go()));
     await pause();
     expect(seen).toEqual([]);
+  });
+
+  it.each(["in flight", "offline", "bound to an earlier conversation"])(
+    "mutateAsync of an ended message rejects for its caller only: %s",
+    async (how) => {
+      const manager = session();
+      const { seen, queryClient } = watched();
+      const r = rooms();
+      r.held.holdSends = true;
+      type Hook = ReturnType<typeof useSendMessage>;
+      const hook: { now: Hook | null } = { now: null };
+      const Host = ({ id }: { readonly id: string }): null => {
+        hook.now = useSendMessage(id);
+        return null;
+      };
+      const tree = (id: string): ReactElement => (
+        <TestHarness server={r.server} queryClient={queryClient}>
+          <Host id={id} />
+        </TestHarness>
+      );
+      const view = render(tree(A));
+      const first = hook.now as Hook;
+      if (how === "offline") offline();
+      if (how.startsWith("bound")) view.rerender(tree(B));
+      const caught = vi.fn();
+      const onError = vi.fn();
+      await act(async () => {
+        first.mutateAsync({ body: "x" }).catch(caught);
+        first.mutate({ body: "y" }, { onError });
+      });
+      await pause();
+      await act(async () => manager.logout());
+      expect(caught).toHaveBeenCalledTimes(1);
+      expect(caught.mock.calls[0]?.[0]).toMatchObject({ name: "AbortError" });
+      await act(async () => r.held.release.splice(0).forEach((go) => go()));
+      if (how === "offline") await online();
+      await pause();
+      expect(hook.now?.isPending).toBe(false);
+      expect(caught).toHaveBeenCalledTimes(1);
+      expect(onError).not.toHaveBeenCalled();
+      expect(seen).toEqual([]);
+      expect(unhandled).toEqual([]);
+    }
+  );
+
+  it("a composer of the host's own is free again after a lost session, and its caller is told", async () => {
+    const manager = session();
+    const r = rooms();
+    const hook: { now: ReturnType<typeof useSendMessage> | null } = { now: null };
+    const Host = (): null => {
+      hook.now = useSendMessage(A);
+      return null;
+    };
+    render(
+      <TestHarness server={r.server} queryClient={client()}>
+        <ChatPersonContext.Provider value={BUYER}>
+          <Host />
+        </ChatPersonContext.Provider>
+      </TestHarness>
+    );
+    offline();
+    const caught = vi.fn();
+    await act(async () => void hook.now?.mutateAsync({ body: "x" }).catch(caught));
+    await act(async () => manager.sessionLost("expired"));
+    await pause();
+    expect(caught).toHaveBeenCalledTimes(1);
+    expect(caught.mock.calls[0]?.[0]).toMatchObject({ code: "chat.message.failed" });
+    expect(hook.now?.isPending).toBe(false);
+    await online();
+    expect(r.posts).toEqual([]);
+  });
+
+  it("the host's uploader gets an AbortError on Cancel", async () => {
+    session();
+    const reasons: unknown[] = [];
+    const begun = vi.fn();
+    mount(rooms().server, ({ signal }) =>
+      new Promise((_done, refuse) => {
+        begun();
+        signal.addEventListener("abort", () => {
+          reasons.push(signal.reason);
+          refuse(signal.reason as Error);
+        });
+      })
+    );
+    await send(image(), "x");
+    await waitFor(() => expect(begun).toHaveBeenCalled());
+    await press("chat-outbox-cancel");
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toMatchObject({ name: "AbortError" });
   });
 
   it("an onSent that throws is no unhandled rejection", async () => {
@@ -377,5 +551,36 @@ describe("after Cancel and Discard", () => {
     expect(screen.queryAllByRole("alert")).toHaveLength(0);
     expect(screen.getByTestId("chat-outbox-announcement").textContent).toBe("Not sent");
     expect(screen.getByTestId("chat-outbox-announcement").getAttribute("role")).toBe("status");
+  });
+
+  it("discarding one of two does not say the other again", async () => {
+    session();
+    const r = rooms();
+    const s = store();
+    mount(r.server, s.upload);
+    await send(image(), "one");
+    await send(image("b.png"), "two");
+    await (await s.next(1)).refuse();
+    await (await s.next(2)).refuse();
+    await show({ id: B });
+    await show({ id: A });
+    await pause(200);
+    const region = screen.getByTestId("chat-outbox-announcement");
+    expect(region.textContent).toBe("Not sent");
+    const said: (string | null)[] = [];
+    const watch = new MutationObserver(() => said.push(region.textContent));
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    fireEvent.click(screen.getAllByTestId("chat-outbox-discard")[1] as HTMLElement);
+    await pause(200);
+    expect(failed()).toHaveLength(1);
+    expect(said).toEqual([]);
+    // One that fails later is said.
+    await send(image("c.png"), "three");
+    await (await s.next(3)).refuse();
+    await show({ id: B });
+    await show({ id: A });
+    await pause(200);
+    expect(screen.getByTestId("chat-outbox-announcement").textContent).toBe("Not sent");
+    watch.disconnect();
   });
 });

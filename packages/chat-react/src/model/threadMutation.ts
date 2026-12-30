@@ -8,11 +8,23 @@ import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { MutationKey, UseMutateFunction, UseMutationOptions, UseMutationResult } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
+import { isEnded, notSent } from "./sendBook.js";
 
 export type ThreadMutationOptions<TData, TVars> = UseMutationOptions<TData, StapelApiError, TVars> & {
   /** Names the conversation; an attempt under way keeps the options it began with. */
   readonly mutationKey: MutationKey;
 };
+
+/** `sent`, or a rejection as soon as `signal` says the message was ended. */
+function untilEnded<TData>(sent: Promise<TData>, signal: AbortSignal | undefined): Promise<TData> {
+  if (signal === undefined) return sent;
+  return new Promise((resolve, reject) => {
+    sent.then(resolve, reject);
+    signal.addEventListener("abort", () => {
+      reject(isEnded(signal) ? (signal.reason as Error) : notSent("the session ended"));
+    });
+  });
+}
 
 const same = <TVars>(vars: TVars): TVars => vars;
 
@@ -24,7 +36,9 @@ export function useBoundToThread<TData, TVars>(
   options: ThreadMutationOptions<TData, TVars>,
   observed: UseMutationResult<TData, StapelApiError, TVars>,
   /** Settles the variables before the mutation exists; stable while `options` is. */
-  prepare: (vars: TVars) => TVars = same
+  prepare: (vars: TVars) => TVars = same,
+  /** What ends a prepared one from outside; stable while `options` is. */
+  signalOf?: (vars: TVars) => AbortSignal | undefined
 ): UseMutationResult<TData, StapelApiError, TVars> {
   const queryClient = useQueryClient();
   const { mutateAsync: observe } = observed;
@@ -41,9 +55,10 @@ export function useBoundToThread<TData, TVars>(
     async (vars, callbacks) => {
       const context = { client: queryClient, meta: undefined, mutationKey: options.mutationKey };
       const ready = prepare(vars);
-      if (holds.current === options) return observe(ready, callbacks);
+      const signal = signalOf?.(ready);
+      if (holds.current === options) return untilEnded(observe(ready, callbacks), signal);
       const mutation = queryClient.getMutationCache().build(queryClient, options);
-      return mutation.execute(ready).then(
+      const sent = mutation.execute(ready).then(
         (data) => {
           callbacks?.onSuccess?.(data, ready, undefined, context);
           callbacks?.onSettled?.(data, null, ready, undefined, context);
@@ -55,8 +70,9 @@ export function useBoundToThread<TData, TVars>(
           throw error;
         }
       );
+      return untilEnded(sent, signal);
     },
-    [observe, prepare, queryClient, options]
+    [observe, prepare, signalOf, queryClient, options]
   );
   const mutate = useCallback<UseMutateFunction<TData, StapelApiError, TVars>>(
     (vars, callbacks) => {

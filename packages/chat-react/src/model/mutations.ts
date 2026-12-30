@@ -26,7 +26,6 @@ import {
   ChatPersonContext,
   acceptAnswer,
   boundFailedSends,
-  isEnded,
   notSent,
   prepareSend,
   samePerson,
@@ -140,9 +139,9 @@ function useSending(
     return {
       mutationKey: chatQueryKeys.send(conversationId),
       mutationFn: async (vars) => {
-        const signal = sendSignal(queryClient, conversationId, vars);
+        const signal = sendSignal(vars);
         const goOn = (): void => {
-          if (signal?.aborted === true) throw notSent("the message was ended");
+          if (signal?.aborted) throw notSent("message ended");
         };
         try {
           goOn();
@@ -178,9 +177,9 @@ function useSending(
           );
           return acceptAnswer(queryClient, conversationId, vars, message);
         } catch (error) {
-          // Taken out by its person or with them: no failure to tell anybody,
-          // the host's own error handler included.
-          if (isEnded(signal)) await new Promise<never>(() => undefined);
+          // Taken out by its person, or over with their session: the host's own
+          // error handler is not told. Who waits is, by `mutateAsync`.
+          if (signal?.aborted) await new Promise<never>(() => undefined);
           throw error;
         }
       },
@@ -279,6 +278,11 @@ export function useFileSender(conversationId: string): FileSender {
  *
  * `mutate` sends to the conversation of the render it was taken from, also
  * when the hook is given another one, or is gone, before it is called or ends.
+ *
+ * `mutateAsync` of a message that is taken back, or removed with its person,
+ * rejects with a `DOMException` named `AbortError`; of one whose session was
+ * lost, with `chat.message.failed`. No `onError` is called for either, and
+ * `mutate` says nothing.
  */
 export function useSendMessage(
   conversationId: string
@@ -286,21 +290,17 @@ export function useSendMessage(
   const api = useChatApi();
   const post = useCallback<PostMessage>((...message) => api.sendMessage(...message), [api]);
   const { options, prepare } = useSending(conversationId, post);
-  const queryClient = useQueryClient();
   const observed = useMutation(options);
   const { variables, isPending, reset } = observed;
   // A message that was ended gets no answer: the hook is free for the next.
   useEffect(() => {
     if (!isPending) return;
-    const signal = sendSignal(queryClient, conversationId, variables);
-    const end = (): void => {
-      if (isEnded(signal)) reset();
-    };
-    end();
-    signal?.addEventListener("abort", end);
-    return () => signal?.removeEventListener("abort", end);
-  }, [queryClient, conversationId, variables, isPending, reset]);
-  return useBoundToThread(options, observed, prepare);
+    const signal = sendSignal(variables);
+    if (signal?.aborted) reset();
+    signal?.addEventListener("abort", reset);
+    return () => signal?.removeEventListener("abort", reset);
+  }, [variables, isPending, reset]);
+  return useBoundToThread(options, observed, prepare, sendSignal);
 }
 
 /**

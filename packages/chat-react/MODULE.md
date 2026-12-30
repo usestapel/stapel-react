@@ -128,9 +128,11 @@ upload too.
 Every send names the person it is from: the `viewerId` of the panel, or the last
 one a panel named. Another known id removes the sends of everybody else, and
 adopts one made while nobody was named if the chat has not been away since;
-`null` and `""` change nothing. A logout of core's session manager, and its
-`anonymous` to `authenticated`, remove every unsent message. A lost session ends
-the uploads and leaves their lines not sent for the same person.
+`null` and `""` change nothing. A logout of core's session manager removes every
+unsent message. A lost session, and `anonymous` to `authenticated`, put a failed
+mutation in the place of every pending one of a known person, and remove those
+nobody was named for. Otherwise a failed line without a name is drawn for
+everybody.
 
 `samePerson` stands before every POST. The turn of the press passes. After that
 the session manager of the press vouches until its session ends; without one,
@@ -138,8 +140,11 @@ a place on screen (`usePlace`) has to name the sender. No place that does: the
 message waits. A message nobody was named for passes while the chat has been on
 screen since the press and is refused after that.
 
-A message taken out of the outbox ends with the signal reason `"ended"`, and its
-mutation never settles: it is not a failure, so no error handler hears of it.
+A message taken out of the outbox ends with one shared `AbortError` as the
+signal's reason, compared by identity. An aborted attempt never settles, so the
+host's error handler does not hear of it; `useBoundToThread` rejects the
+caller's `mutateAsync`. The signal belongs to one press (`sendSignal`): an old
+attempt does not go on under a later press of the same key.
 `model/outbox.ts` is the view over those mutations. A loaded row with a line's
 key settles the line, whichever transport brought it.
 
