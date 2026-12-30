@@ -1,5 +1,13 @@
 # @stapel/gdpr-react
 
+## 0.4.5
+
+### Patch Changes
+
+- 4b5c05b: Requests that change something carry `X-Requested-With: XMLHttpRequest`, as in `@stapel/auth-react`: closing an account and cancelling it, asking for an export and downloading it, erasures, data requests.
+
+  Nothing to change in host code. A service on another origin has to allow the header in its CORS list; `django-cors-headers` does by default.
+
 ## 0.4.4
 
 ### Patch Changes
