@@ -353,6 +353,20 @@ describe("the sign-out request, cookie mode", () => {
     expect(await stored()).toMatchObject({ user: { id: "u_2" } });
   });
 
+  it("leaves when a sign-in sent while the hooks ran is not answered in five seconds", async () => {
+    const { session, api } = signedIn(true);
+    session.getSessionManager().registerLogoutHook(() => new Promise((resolve) => setTimeout(resolve, 4_000)));
+    server.next("/email/verify/", hanging);
+    const out = session.logout();
+    void api.otpVerify("email", "a@app.example", "1234");
+    await pass(8_999);
+    expect(server.to("/email/verify/")).toHaveLength(1);
+    expect(server.to("/logout/")).toHaveLength(0);
+    await pass(10);
+    await out;
+    expect(server.to("/logout/")).toHaveLength(1);
+  });
+
   it("does not wait for a call that was under way before the sign-out", async () => {
     const { session, api } = signedIn(true);
     server.next("/qr/key/status/", hanging);
@@ -404,6 +418,18 @@ describe("a sign-out that ended the session in part", () => {
     expect([...server.live.keys()]).toEqual(["ref_new"]);
     expect(server.cookie).toBe("ref_new");
     expect(session.getState()).toMatchObject({ status: "authenticated", tokens: { access: "acc_new" } });
+  });
+
+  it("is repeated also when the answer comes after logout() has resolved", async () => {
+    const { session } = signedIn(false);
+    const logout = held();
+    server.next("/logout/", logout.answer);
+    const out = session.logout();
+    await pass(10_000);
+    await out;
+    logout.give(refusal(503, INCOMPLETE));
+    await pass(1_010);
+    expect(server.to("/logout/").slice(1)).toEqual([{ ...NAMED, credentials: "omit" }]);
   });
 
   it("another 503 is not repeated", async () => {
@@ -498,6 +524,74 @@ describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode)
       expect(server.sent.slice(-2).map((request) => request.path)).toEqual(["/logout/", "/email/verify/"]);
       expect(server.to("/logout/")).toHaveLength(answered ? 2 : 1);
     }
+  });
+
+  it.each(["hook", "get", "del"])("the request leaves within five seconds: unfinished %s", async (what) => {
+    const order: string[] = [];
+    const never = (): Promise<never> => new Promise(() => undefined);
+    if (what !== "hook") storage = { ...storage, [what]: never };
+    const { session } = signedIn(cookieMode, { onTeardown: (reason) => void order.push(reason) });
+    session.getSessionManager().on("session:logout", () => void order.push("event"));
+    if (what === "hook") session.getSessionManager().registerLogoutHook(never);
+    let done = false;
+    void session.logout().then(() => (done = true));
+    await pass(3_999);
+    expect(server.to("/logout/")).toHaveLength(0);
+    await pass(1_001);
+    expect(server.to("/logout/")).toHaveLength(1);
+    expect(done).toBe(true);
+    expect(order).toEqual(what === "hook" ? ["logout"] : ["event", "logout"]);
+    expect(session.getSessionManager().getStatus()).toBe("unauthenticated");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("logout() resolves after ten seconds without an answer", async () => {
+    const { session } = signedIn(cookieMode);
+    server.next("/logout/", hanging);
+    let done = false;
+    void session.logout().then(() => (done = true));
+    await pass(9_999);
+    expect(done).toBe(false);
+    await pass(1);
+    expect(done).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("no timer is left once the sign-out is answered", async () => {
+    const { session } = signedIn(cookieMode);
+    await session.logout();
+    await pass(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("somebody who signs in while the hooks run stays signed in", async () => {
+    const { session } = signedIn(cookieMode);
+    session.getSessionManager().registerLogoutHook(() => new Promise((resolve) => setTimeout(resolve, 8_000)));
+    void session.logout();
+    await pass(4_000);
+    session.adopt({ ...authResponse("LOGGED_IN"), user: testUser({ id: "u_2" }) });
+    for (const pause of [1_000, 5_000]) {
+      await pass(pause);
+      expect(session.getState().user?.id).toBe("u_2");
+      expect(session.getSessionManager().getStatus()).toBe("authenticated");
+    }
+  });
+
+  it("restore() goes on after five seconds without the storage", async () => {
+    const reading = { give: (_: unknown): void => undefined };
+    const del = vi.fn(() => Promise.resolve());
+    storage = { ...storage, del, get: () => new Promise((resolve) => (reading.give = resolve)) } as PersistStorage;
+    const { session } = createAuthRuntime({ baseUrl: BASE, fetch: server.fetch, storage, cookieMode });
+    void session.restore();
+    await pass(4_999);
+    expect(session.getSessionManager().isReady()).toBe(false);
+    await pass(1);
+    expect(session.getSessionManager().getStatus()).toBe("unauthenticated");
+    reading.give({ user: testUser(), tokens: PAIR });
+    await pass(10);
+    expect(session.getState()).toMatchObject({ user: null, tokens: null });
+    expect(del).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("restore() waits for the sign-out", async () => {

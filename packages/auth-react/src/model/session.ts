@@ -10,7 +10,7 @@ import type { AuthApi } from "../api/authApi.js";
 import { knownCredentials, takeReportFromUrl } from "../api/urls.js";
 import type { SignInReport } from "../api/urls.js";
 import { RELEASE_REPORT } from "./sessionMembers.js";
-import { endByCookies, endSession, holdSignIns, runningSignOut, signInsUnderWay } from "./signOut.js";
+import { endByCookies, endSession, holdSignIns, runningSignOut, signInsUnderWay, within } from "./signOut.js";
 import { signUpStep } from "./signUpStep.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
@@ -239,6 +239,15 @@ export interface AuthSessionOptions {
 }
 
 const REFRESH_REVOKED = "error.401.refresh_revoked";
+
+/** How long a start waits for the storage. */
+const STORAGE_READ_MS = 5_000;
+/** How long a teardown waits for the stored session to go: less than for all hooks. */
+const STORAGE_DELETE_MS = 4_000;
+/** How long the sign-out request waits for the logout hooks. */
+const LOGOUT_HOOKS_MS = 5_000;
+/** How long `logout()` waits for the answer; a later one is still handled. */
+const LOGOUT_ANSWER_MS = 10_000;
 
 const HINT_COOKIE_NAME = "stapel_auth_hint";
 
@@ -644,7 +653,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     // again — and the loop only stops if a wipe happens to win a race
     // against a navigation. That is exactly what "it flickered and then
     // settled" looks like from the outside.
-    return forgetStored(signedOutId);
+    return within(forgetStored(signedOutId), STORAGE_DELETE_MS);
   });
 
   /** Deletes the stored session of `userId`: another tab may have stored another one. */
@@ -652,13 +661,14 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     const storage = options.storage;
     if (!storage) return;
     const whoever = endsStored;
+    const startedAfter = signOuts;
     let stored: PersistedSession | undefined;
     try {
       stored = (await storage.get(persistKey)) as PersistedSession | undefined;
     } catch {
       // Not readable: deleted all the same.
     }
-    if (whoever) storedPair = stored?.tokens ?? null;
+    if (whoever && tearingDown && startedAfter === signOuts) storedPair = stored?.tokens ?? null;
     // Somebody has signed in here meanwhile and stored their own.
     if (state.user !== null) return;
     if (whoever || stored?.user == null || stored.user.id === userId) await storage.del(persistKey);
@@ -861,19 +871,28 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     try {
       tearingDown = true;
       try {
-        await sessionManager.logout();
+        await within(sessionManager.logout().then(keepNewcomer), LOGOUT_HOOKS_MS);
       } finally {
         tearingDown = false;
       }
+      // Core says so itself once the last hook is done; one may never be.
+      if (state.user === null) sessionManager.markUnauthenticated();
       options.onTeardown?.("logout");
     } finally {
       // In the same task: a host may leave the page from `onTeardown`.
-      await (cookieMode
+      const ending = cookieMode
         ? endByCookies(session, resolveApi, signedIn, earlier)
-        : endPair(tokens ?? storedPair));
+        : endPair(tokens ?? storedPair);
       storedPair = null;
-      answered();
+      void ending.then(answered);
+      await within(ending, LOGOUT_ANSWER_MS);
     }
+  }
+
+  /** Core ends a teardown signed out, also when somebody signed in while the hooks ran. */
+  function keepNewcomer(): void {
+    if (state.user?.is_anonymous) sessionManager.markAnonymous();
+    else if (state.user) sessionManager.markAuthenticated();
   }
 
   function signedIn(): boolean {
@@ -987,7 +1006,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     if (storage) {
       restoring = true;
       try {
-        stored = (await storage.get(persistKey)) as PersistedSession | undefined;
+        stored = (await within(storage.get(persistKey), STORAGE_READ_MS)) as
+          | PersistedSession
+          | undefined;
       } finally {
         restoring = false;
       }

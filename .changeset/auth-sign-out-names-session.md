@@ -16,8 +16,12 @@ What a host may notice:
 
 `AuthApi.logout(tokens?)` takes the pair to end, or `null` for the cookies alone; without an argument it is sent as before. A host with its own `AuthApi` object in bearer mode passes the pair on. A session built with `createAuthSession` alone takes `signOutRepeatApi`, an API without cookies for the repeats and for the pair of a late renewal; `createAuthRuntime` sets it.
 
+- Nothing that takes too long holds a sign-out. The request leaves five seconds after its start at the latest, whether or not the logout hooks and the storage are done; in cookie mode a sign-in that was sent meanwhile gets up to five more to be answered. `logout()` resolves ten seconds after that at the latest, and a later answer is still handled.
+- `restore()` waits five seconds for the storage. Then it goes on as if nothing were stored: nothing is deleted, and a later value is not used.
+
 Known limits:
 
+- When the server does not confirm a sign-out in cookie mode, a reload may find the session again.
 - Cookie mode names a session by the cookies of the browser, which its tabs share: a sign-out ends the session they belong to at that moment. Once somebody has signed in here, nothing more is sent for the session before: not after logout hooks that took more than three seconds, nor for a renewal answered that late. The person can end that session in the session list.
 - An answer to `logout/` or to a renewal that comes after a later sign-in still changes the cookies. Three seconds is how long a sign-in waits for them.
 - A page that is left does not send the second `logout/`.

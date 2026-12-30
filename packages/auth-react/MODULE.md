@@ -186,7 +186,8 @@ cookies. A 401 is final. `error.503.logout_incomplete` is repeated in bearer mod
 renewal answered later is not stored, and a second `logout/` ends what it brought (cookie mode:
 unless somebody has signed in here). A sign-in through `runtime.api` waits for the renewal and the
 sign-out, 3 s at most from its start, and so does `restore()`. The stored session is deleted unless
-it is another account's (`model/signOut.ts`).
+it is another account's (`model/signOut.ts`). Limits: 5 s for the hooks, 10 s for the answer, 5 s for
+the storage in `restore()`.
 Session persists `{ user, tokens }` to core's
 `PersistStorage` (IndexedDB→localStorage) under `stapel-auth:session`; query
 cache persistence is per-user via core's `setPersistUser` — call

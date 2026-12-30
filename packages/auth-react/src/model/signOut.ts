@@ -10,15 +10,14 @@ const REPEAT_PAUSES_MS = [1_000, 3_000, 9_000];
 /** How long a sign-in waits for a sign-out, from its start. */
 const SIGN_IN_WAITS_MS = 3_000;
 
-/** Resolves once `promise` has settled, or after `ms`. */
-function within(promise: Promise<unknown>, ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    const settle = (): void => {
-      clearTimeout(timer);
-      resolve();
-    };
-    promise.then(settle, settle);
+/** How long the request waits for a sign-in on its way that has yet to be answered. */
+const UNANSWERED_SIGN_IN_MS = 5_000;
+
+/** `promise`, or `undefined` once it has taken `ms`. */
+export function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    void promise.finally(() => clearTimeout(timer)).then(resolve, reject);
   });
 }
 
@@ -73,7 +72,8 @@ export function signInsUnderWay(session: AuthSession): ReadonlySet<Promise<unkno
 
 /**
  * Ends the session of the cookies, unless somebody is signed in here by then: the
- * cookies are theirs. A sign-in on its way decides it, other than those in `but`.
+ * cookies are theirs. A sign-in on its way decides it, other than those in `but`;
+ * without an answer in time nobody has signed in, and the request leaves.
  */
 export async function endByCookies(
   session: AuthSession,
@@ -81,10 +81,10 @@ export async function endByCookies(
   signedIn: () => boolean,
   but: ReadonlySet<Promise<unknown>> = new Set()
 ): Promise<void> {
-  for (;;) {
+  for (const until = Date.now() + UNANSWERED_SIGN_IN_MS; Date.now() < until; ) {
     const sent = [...signInsUnderWay(session)].filter((call) => !but.has(call));
     if (sent.length === 0) break;
-    await Promise.allSettled(sent);
+    await within(Promise.allSettled(sent), until - Date.now());
     // Whoever sent it takes the answer first.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
