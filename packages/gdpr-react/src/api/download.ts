@@ -32,6 +32,7 @@
  * A helper here that accepted a `?token=` would re-open exactly that hole from
  * the client side, so no such helper exists.
  */
+import { MUTATING_HEADERS } from "./mutating.js";
 import { parseErrorEnvelope } from "@stapel/core";
 
 /** The raw-transport binding `createGdprApi` closes over. */
@@ -97,7 +98,7 @@ export async function downloadExportArchive(
   options?: { readonly signal?: AbortSignal }
 ): Promise<ExportArchive> {
   const doFetch = transport.fetch ?? globalThis.fetch;
-  const headers = new Headers({ "Content-Type": "application/json" });
+  const headers = new Headers({ ...MUTATING_HEADERS, "Content-Type": "application/json" });
   if (transport.headers) {
     for (const [key, value] of Object.entries(transport.headers)) {
       if (!headers.has(key)) headers.set(key, value);

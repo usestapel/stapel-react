@@ -1,6 +1,7 @@
 import type { StapelClient } from "@stapel/core";
 import { downloadExportArchive } from "./download.js";
 import type { ExportArchive, GdprRawTransport } from "./download.js";
+import { MUTATING_HEADERS } from "./mutating.js";
 import type {
   AccountClosure,
   DataOwnerHealth,
@@ -76,6 +77,8 @@ export interface DsarPatch {
    */
   readonly userId?: string;
 }
+
+const mutating = { headers: MUTATING_HEADERS };
 
 /**
  * The pair's typed operation surface — bound to the injected
@@ -233,10 +236,10 @@ export function createGdprApi(
 
     closureStatus: (opts) =>
       client.get("/user/account/close/status", signalOf(opts)),
-    initiateClosure: () => client.post("/user/account/close"),
-    cancelClosure: () => client.post("/user/account/cancel-close"),
+    initiateClosure: () => client.post("/user/account/close", undefined, mutating),
+    cancelClosure: () => client.post("/user/account/cancel-close", undefined, mutating),
 
-    requestExport: () => client.post("/user/data-export/request"),
+    requestExport: () => client.post("/user/data-export/request", undefined, mutating),
     exportStatus: (opts) =>
       client.get("/user/data-export/status", signalOf(opts)),
     downloadExport: (token, opts) =>
@@ -249,7 +252,7 @@ export function createGdprApi(
         ...(body.workspaceId !== undefined
           ? { workspace_id: body.workspaceId }
           : {}),
-      }),
+      }, mutating),
     // The id is a database pk (an integer on the wire), but it is still
     // interpolated through encodeURIComponent: a path segment built from a
     // value is escaped here, always, so the rule holds by shape rather than
@@ -258,7 +261,7 @@ export function createGdprApi(
       client.get(`/erasures/${encodeURIComponent(String(requestId))}`, signalOf(opts)),
     myErasures: (opts) => client.get("/me/erasures", signalOf(opts)),
 
-    submitDsar: (submission) => client.post("/dsar", dsarBody(submission)),
+    submitDsar: (submission) => client.post("/dsar", dsarBody(submission), mutating),
     dsarQueue: (opts) => client.get("/dsar", signalOf(opts)),
     dsar: (dsarId, opts) =>
       client.get(`/dsar/${encodeURIComponent(String(dsarId))}`, signalOf(opts)),
@@ -267,7 +270,7 @@ export function createGdprApi(
         ...(patch.state !== undefined ? { state: patch.state } : {}),
         ...(patch.note !== undefined ? { note: patch.note } : {}),
         ...(patch.userId !== undefined ? { user_id: patch.userId } : {}),
-      }),
+      }, mutating),
 
     ownersHealth: (opts) => client.get("/owners/health", signalOf(opts)),
   };
