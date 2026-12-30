@@ -141,6 +141,13 @@ const NAMED = {
   credentials: undefined,
 };
 
+const RENEWED = {
+  ...NAMED,
+  authorization: "Bearer acc_2",
+  body: { refresh_token: "ref_2" },
+  credentials: "omit",
+};
+
 function hostOf(runtime: AuthRuntime): (props: { children: ReactNode }) => ReactNode {
   const queryClient = new QueryClient();
   const i18n = createI18n({ locale: "en" });
@@ -210,34 +217,22 @@ describe("the sign-out request, bearer mode", () => {
     expect(await stored()).toBeUndefined();
   });
 
-  it("a renewal on its way gives the pair to end and is not stored", async () => {
+  it("a renewal answered later is not stored, and its pair is ended without cookies", async () => {
     const { session } = signedIn(false);
     const renewal = held();
     server.next("/token/refresh/", renewal.answer);
     const renewed = session.onAuthRefresh();
-    const out = session.logout();
-    await pass(10);
-    server.live.clear();
+    await session.logout();
+    expect(await renewed).toBeNull();
+    expect(server.to("/logout/")).toEqual([NAMED]);
+    await pass(60_000);
     server.live.set("ref_2", "acc_2");
     renewal.give(json({ access: "acc_2", refresh: "ref_2" }));
-    await out;
-    expect(await renewed).toBeNull();
-    expect(server.to("/logout/")).toEqual([
-      { ...NAMED, authorization: "Bearer acc_2", body: { refresh_token: "ref_2" } },
-    ]);
+    await pass(10);
+    expect(server.to("/logout/").slice(1)).toEqual([RENEWED]);
     expect(server.live.size).toBe(0);
     expect(session.getState()).toMatchObject({ user: null, tokens: null });
     expect(await stored()).toBeUndefined();
-  });
-
-  it("a renewal that does not answer holds the request for a second", async () => {
-    const { session } = signedIn(false);
-    server.next("/token/refresh/", hanging);
-    void session.onAuthRefresh();
-    const out = session.logout();
-    await pass(1_000);
-    await out;
-    expect(server.to("/logout/")).toEqual([NAMED]);
   });
 
   it("a renewal answered after the next sign-in leaves that session alone", async () => {
@@ -245,13 +240,36 @@ describe("the sign-out request, bearer mode", () => {
     const renewal = held();
     server.next("/token/refresh/", renewal.answer);
     void session.onAuthRefresh();
-    const out = session.logout();
-    await pass(1_000);
-    await out;
-    session.adopt(await api.otpVerify("email", "a@app.example", "1234") as ReturnType<typeof authResponse>);
-    renewal.give(refusal(401, "error.401.refresh_revoked"));
+    void session.logout();
+    const signIn = api.otpVerify("email", "a@app.example", "1234");
+    await pass(3_000);
+    session.adopt((await signIn) as ReturnType<typeof authResponse>);
+    server.live.set("ref_2", "acc_2");
+    renewal.give(json({ access: "acc_2", refresh: "ref_2" }));
     await pass(10);
+    expect(server.to("/logout/").slice(1)).toEqual([RENEWED]);
+    expect([...server.live.keys()]).toEqual(["ref_new"]);
     expect(session.getState()).toMatchObject({ status: "authenticated", tokens: { access: "acc_new" } });
+  });
+
+  it("the next person's 401 is renewed beside an unanswered renewal", async () => {
+    const { session } = signedIn(false);
+    server.next("/token/refresh/", hanging);
+    void session.onAuthRefresh();
+    await session.logout();
+    session.adopt({ ...authResponse("LOGGED_IN"), tokens: { access: "acc_new", refresh: "ref_new" } });
+    expect(await session.onAuthRefresh()).toBe("acc_2");
+  });
+
+  it("a sign-out while the stored session is read ends that session", async () => {
+    await storage.set("stapel-auth:session", { user: testUser(), tokens: PAIR });
+    const { session } = createAuthRuntime({ baseUrl: BASE, fetch: server.fetch, storage, cookieMode: false });
+    const restored = session.restore();
+    await session.logout();
+    await restored;
+    expect(server.to("/logout/")).toEqual([NAMED]);
+    expect(session.getState()).toMatchObject({ user: null, tokens: null });
+    expect(await stored()).toBeUndefined();
   });
 });
 
@@ -282,6 +300,65 @@ describe("the sign-out request, cookie mode", () => {
     expect(onSessionLost).not.toHaveBeenCalled();
     expect(server.to("/token/refresh/")).toEqual([]);
     expect(session.getState().status).toBe("anonymous");
+  });
+
+  it("is sent once more when a renewal is answered later", async () => {
+    const { session } = signedIn(true);
+    const renewal = held();
+    server.next("/token/refresh/", renewal.answer);
+    void session.onAuthRefresh();
+    await session.logout();
+    await pass(60_000);
+    expect(server.to("/logout/")).toHaveLength(1);
+    server.live.set("ref_2", "acc_2");
+    server.cookie = "ref_2";
+    renewal.give(json({ access: "", refresh: "" }));
+    await pass(10);
+    expect(server.to("/logout/")).toHaveLength(2);
+    expect(server.live.size).toBe(0);
+    expect(server.cookie).toBeNull();
+  });
+
+  it.each(["signed in", "signing in"])("is not sent again once somebody is %s here", async (when) => {
+    const { session, api } = signedIn(true);
+    const renewal = held();
+    const verify = held();
+    server.next("/token/refresh/", renewal.answer);
+    void session.onAuthRefresh();
+    await session.logout();
+    await pass(3_000);
+    if (when === "signing in") server.next("/email/verify/", verify.answer);
+    const signIn = api
+      .otpVerify("email", "a@app.example", "1234")
+      .then((answer) => session.adopt(answer as ReturnType<typeof authResponse>));
+    await pass(10);
+    renewal.give(json({ access: "", refresh: "" }));
+    await pass(10);
+    verify.give(json(authResponse("LOGGED_IN")));
+    await signIn;
+    await pass(10);
+    expect(server.to("/logout/")).toHaveLength(1);
+    expect(session.getState().status).toBe("authenticated");
+  });
+
+  it("is not sent when somebody has signed in while the hooks ran", async () => {
+    const { session } = signedIn(true);
+    session.getSessionManager().registerLogoutHook(() => new Promise((resolve) => setTimeout(resolve, 5_000)));
+    const out = session.logout();
+    await pass(4_000);
+    session.adopt({ ...authResponse("LOGGED_IN"), user: testUser({ id: "u_2" }) });
+    await pass(1_000);
+    await out;
+    expect(server.to("/logout/")).toEqual([]);
+    expect(await stored()).toMatchObject({ user: { id: "u_2" } });
+  });
+
+  it("does not wait for a call that was under way before the sign-out", async () => {
+    const { session, api } = signedIn(true);
+    server.next("/qr/key/status/", hanging);
+    void api.qrStatus("key");
+    await session.logout();
+    expect(server.to("/logout/")).toHaveLength(1);
   });
 
   it("is not repeated", async () => {
@@ -335,6 +412,105 @@ describe("a sign-out that ended the session in part", () => {
     await session.logout();
     await pass(60_000);
     expect(server.to("/logout/")).toHaveLength(1);
+  });
+});
+
+describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode) => {
+  it("the request leaves in the task of onTeardown, whatever renewal is under way", async () => {
+    let gone = false;
+    let atTheEnd = -1;
+    const { session } = signedIn(cookieMode, {
+      onTeardown: () =>
+        void setTimeout(() => {
+          gone = true;
+          atTheEnd = server.to("/logout/").length;
+        }, 0),
+    });
+    server.next("/token/refresh/", hanging);
+    void session.onAuthRefresh();
+    void session.logout();
+    await pass(1);
+    expect([gone, atTheEnd]).toEqual([true, 1]);
+  });
+
+  it.each(["hook", "answer"])("nothing is renewed until the next sign-in: slow %s", async (slow) => {
+    const { session } = signedIn(cookieMode);
+    const unavailable = vi.fn();
+    session.getSessionManager().on("session:refresh-unavailable", unavailable);
+    if (slow === "hook")
+      session.getSessionManager().registerLogoutHook(() => new Promise((resolve) => setTimeout(resolve, 10_000)));
+    else server.next("/logout/", hanging);
+    void session.logout();
+    for (const pause of [1, 3_500, 20_000]) {
+      await pass(pause);
+      expect(await session.onAuthRefresh()).toBeNull();
+      expect(session.getState()).toMatchObject({ user: null, tokens: null });
+      expect(await stored()).toBeUndefined();
+    }
+    expect(server.to("/token/refresh/")).toEqual([]);
+    expect(unavailable).not.toHaveBeenCalled();
+    session.adopt(authResponse("LOGGED_IN"));
+    expect(await session.onAuthRefresh()).not.toBeNull();
+  });
+
+  it("a sign-in committed before the hooks ran is cleared, and nothing is renewed", async () => {
+    const { session } = signedIn(cookieMode);
+    const out = session.logout();
+    session.adopt(authResponse("LOGGED_IN"));
+    await out;
+    expect(session.getState().user).toBeNull();
+    expect(await session.onAuthRefresh()).toBeNull();
+    expect(server.to("/token/refresh/")).toEqual([]);
+  });
+
+  it("keeps a stored session of somebody else", async () => {
+    const { session } = signedIn(cookieMode);
+    const other = { user: testUser({ id: "u_2" }), tokens: null };
+    await storage.set("stapel-auth:session", other);
+    await session.logout();
+    await session.logout();
+    expect(await stored()).toEqual(other);
+  });
+
+  it("the request leaves when onTeardown throws", async () => {
+    const { session } = signedIn(cookieMode, {
+      onTeardown: () => {
+        throw new Error("host");
+      },
+    });
+    await expect(session.logout()).rejects.toThrow("host");
+    expect(server.to("/logout/")).toHaveLength(1);
+  });
+
+  it("a sign-in waits for the renewal under way too, three seconds in all", async () => {
+    for (const answered of [true, false]) {
+      server = new FakeServer();
+      const { session, api } = signedIn(cookieMode);
+      const renewal = held();
+      server.next("/token/refresh/", renewal.answer);
+      void session.onAuthRefresh();
+      await session.logout();
+      void api.otpVerify("email", "a@app.example", "1234");
+      await pass(1_500);
+      expect(server.to("/email/verify/")).toHaveLength(0);
+      if (answered) renewal.give(json({ access: "acc_2", refresh: "ref_2" }));
+      await pass(answered ? 10 : 1_500);
+      expect(server.sent.slice(-2).map((request) => request.path)).toEqual(["/logout/", "/email/verify/"]);
+      expect(server.to("/logout/")).toHaveLength(answered ? 2 : 1);
+    }
+  });
+
+  it("restore() waits for the sign-out", async () => {
+    const { session } = signedIn(cookieMode, { bootstrapProbe: "always" });
+    const logout = held();
+    server.next("/logout/", logout.answer);
+    void session.logout();
+    void session.restore();
+    await pass(500);
+    expect(server.to("/token/refresh/")).toHaveLength(0);
+    logout.give(await signedOut());
+    await pass(10);
+    expect(server.to("/token/refresh/")).toHaveLength(1);
   });
 });
 

@@ -10,7 +10,7 @@ import type { AuthApi } from "../api/authApi.js";
 import { knownCredentials, takeReportFromUrl } from "../api/urls.js";
 import type { SignInReport } from "../api/urls.js";
 import { RELEASE_REPORT } from "./sessionMembers.js";
-import { endSession, holdSignIns, RENEWAL_WAIT_MS, within } from "./signOut.js";
+import { endByCookies, endSession, holdSignIns, runningSignOut, signInsUnderWay } from "./signOut.js";
 import { signUpStep } from "./signUpStep.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
@@ -140,8 +140,9 @@ export interface AuthSessionOptions {
    */
   readonly refreshApi?: AuthApi | (() => AuthApi);
   /**
-   * API bound to a client that sends no cookies, for repeating a sign-out the
-   * server reports as incomplete. Default: same as `api`.
+   * API bound to a client that sends no cookies, for a sign-out that may run
+   * beside the next session: a repeat, or the pair of a late renewal. Default:
+   * same as `api`.
    */
   readonly signOutRepeatApi?: AuthApi;
   /** Persist backend. Default: core's IndexedDB→localStorage→memory. */
@@ -343,12 +344,21 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   //: Nobody is signed in as far as this page knows, but the server never said
   //: so: a guest's cookies may still be there. Holds until it answers.
   let unanswered = false;
-  //: How many sign-outs have started: a renewal sent before one is not stored after it.
+  //: How many sign-outs have started: what was asked before one is not stored after it.
   let signOuts = 0;
-  //: While sign-ins wait for a sign-out (see `holdSignIns`): nothing is renewed.
-  let signingOut = false;
-  //: The renewal request on its way.
-  let renewal: Promise<AuthTokens> | null = null;
+  //: From a sign-out until the next `adopt()`, `setTokens()` or `restore()`:
+  //: nothing is renewed, however long the hooks or the answer take.
+  let signedOut = false;
+  //: The local teardown of a sign-out is under way.
+  let tearingDown = false;
+  //: The renewal on its way; `overtake` lets go of it.
+  let renewal: { readonly request: Promise<AuthTokens>; overtake(): void } | null = null;
+  //: The storage is being read by `restore()`.
+  let restoring = false;
+  //: The sign-out came before the stored session was read: it is the one to end.
+  let endsStored = false;
+  //: Its pair, once the logout hook has read it.
+  let storedPair: AuthTokens | null = null;
   //: The released-contact notice, persisted with the session.
   let releasedNotice: ReleasedNotice | undefined;
   //: How many answers or redirects have reported one.
@@ -508,12 +518,14 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
    * one is there by now, about which nothing was learnt.
    */
   function signedOutMeanwhile(): RefreshOutcome {
-    return sessionManager.getStatus() === "unauthenticated" ? null : REFRESH_UNAVAILABLE;
+    return tearingDown || sessionManager.getStatus() === "unauthenticated"
+      ? null
+      : REFRESH_UNAVAILABLE;
   }
 
   const sessionManager = createSessionManager({
     doRefresh: async () => {
-      if (signingOut) return signedOutMeanwhile();
+      if (signedOut) return signedOutMeanwhile();
       const startedAfter = signOuts;
       const refreshToken = state.tokens?.refresh ?? null;
       if (!cookieMode && refreshToken === null && !shouldRunBootstrapProbe()) {
@@ -525,11 +537,15 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         return null;
       }
       try {
-        renewal = resolveRefreshApi().tokenRefresh(
+        const request = resolveRefreshApi().tokenRefresh(
           cookieMode ? undefined : (refreshToken ?? undefined)
         );
-        const r = await renewal;
-        if (startedAfter !== signOuts) return signedOutMeanwhile();
+        // A sign-out does not wait for the answer; it takes care of it (`endRenewed`).
+        const r = await new Promise<AuthTokens | null>((resolve, reject) => {
+          renewal = { request, overtake: () => resolve(null) };
+          request.then(resolve, reject);
+        });
+        if (r === null || startedAfter !== signOuts) return signedOutMeanwhile();
         // Bearer mode lives on the pair in the body; without one nothing was
         // renewed, and what is stored stays. In cookie mode the cookies are
         // the result and the tokens in the body are not used. `length` is
@@ -610,9 +626,11 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   // inline call site. Runs on BOTH `logout()` and an involuntary `sessionLost()`.
   sessionManager.registerLogoutHook(() => {
     unanswered = false;
+    const signedOutId = state.user?.id;
+    // Also over a sign-in committed before this hook ran: it is cleared with the rest.
+    if (tearingDown) signedOut = true;
     setState({ user: null, tokens: null });
     void signUpStep.forget();
-    const storage = options.storage;
     // RETURNED, not fire-and-forget (owner-reported live incident,
     // 2026-07-26: "redirect stroboscope, /app ↔ /sign-in in a loop").
     //
@@ -626,11 +644,28 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     // again — and the loop only stops if a wipe happens to win a race
     // against a navigation. That is exactly what "it flickered and then
     // settled" looks like from the outside.
-    if (storage) return storage.del(persistKey);
+    return forgetStored(signedOutId);
   });
 
+  /** Deletes the stored session of `userId`: another tab may have stored another one. */
+  async function forgetStored(userId: string | undefined): Promise<void> {
+    const storage = options.storage;
+    if (!storage) return;
+    const whoever = endsStored;
+    let stored: PersistedSession | undefined;
+    try {
+      stored = (await storage.get(persistKey)) as PersistedSession | undefined;
+    } catch {
+      // Not readable: deleted all the same.
+    }
+    if (whoever) storedPair = stored?.tokens ?? null;
+    // Somebody has signed in here meanwhile and stored their own.
+    if (state.user !== null) return;
+    if (whoever || stored?.user == null || stored.user.id === userId) await storage.del(persistKey);
+  }
+
   function adopt(response: AuthResponse): void {
-    signingOut = false;
+    signedOut = false;
     setState(
       { user: response.user, tokens: response.tokens },
       {
@@ -691,7 +726,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   }
 
   async function setTokens(tokens: AuthTokens): Promise<RefreshOutcome> {
-    signingOut = false;
+    signedOut = false;
     const startedAfter = signOuts;
     if (state.user !== null) {
       // Known session already — ordinary token rotation (a live 401 retry,
@@ -812,26 +847,59 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     // local-state/persisted-storage clear) + the host notification run
     // FIRST — logout is instant from the user's perspective and never
     // depends on (or is raced by) the network revoke below.
-    const signOut = ++signOuts;
-    signingOut = true;
-    let tokens = cookieMode ? null : state.tokens;
-    const renewing = renewal;
+    signOuts += 1;
+    signedOut = true;
+    endsStored = restoring || sessionManager.getStatus() === "initializing";
+    const tokens = cookieMode ? null : state.tokens;
+    // One of the ended session: the request does not wait for it.
+    const earlier = signInsUnderWay(session);
+    const renewed = renewal?.request.then(endRenewed, () => undefined);
+    renewal?.overtake();
     let answered = (): void => undefined;
-    void holdSignIns(session, new Promise((resolve) => (answered = resolve))).then(() => {
-      if (signOut === signOuts) signingOut = false;
-    });
+    const first = new Promise<void>((resolve) => (answered = resolve));
+    holdSignIns(session, Promise.all([first, renewed]));
     try {
-      await sessionManager.logout();
-      options.onTeardown?.("logout");
-      if (renewing) {
-        // It replaces the pair, or the cookies, that the request goes by.
-        const renewed = await within(renewing, RENEWAL_WAIT_MS);
-        if (!cookieMode && renewed?.access && renewed.refresh) tokens = renewed;
+      tearingDown = true;
+      try {
+        await sessionManager.logout();
+      } finally {
+        tearingDown = false;
       }
-      await endSession(resolveApi, () => options.signOutRepeatApi ?? resolveApi(), tokens);
+      options.onTeardown?.("logout");
     } finally {
+      // In the same task: a host may leave the page from `onTeardown`.
+      await (cookieMode
+        ? endByCookies(session, resolveApi, signedIn, earlier)
+        : endPair(tokens ?? storedPair));
+      storedPair = null;
       answered();
     }
+  }
+
+  function signedIn(): boolean {
+    return (
+      state.user !== null || state.tokens !== null || sessionManager.getStatus() !== "unauthenticated"
+    );
+  }
+
+  const repeatApi = (): AuthApi => options.signOutRepeatApi ?? resolveApi();
+
+  /** With the cookies, to have them removed, unless they are somebody else's. */
+  function endPair(tokens: AuthTokens | null): Promise<void> {
+    return endSession(signedIn() ? repeatApi : resolveApi, repeatApi, tokens);
+  }
+
+  /** A renewal answered after the sign-out: what it brought is ended too. */
+  async function endRenewed(pair: AuthTokens): Promise<void> {
+    if (!cookieMode) {
+      if (pair.access && pair.refresh) await endSession(repeatApi, repeatApi, pair);
+      return;
+    }
+    // The first request has yet to leave, and carries the cookies just set.
+    if (tearingDown) return;
+    const ended = endByCookies(session, resolveApi, signedIn);
+    holdSignIns(session, ended);
+    await ended;
   }
 
   /**
@@ -902,6 +970,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
 
   async function restore(): Promise<void> {
     reportInUrl = takeReportFromUrl() ?? reportInUrl;
+    // Its cookies would be found again.
+    for (let signOut; (signOut = runningSignOut(session)); ) await signOut;
+    signedOut = false;
     try {
       await restoreSession();
     } finally {
@@ -911,9 +982,17 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
 
   async function restoreSession(): Promise<void> {
     const storage = options.storage;
-    const stored = storage
-      ? ((await storage.get(persistKey)) as PersistedSession | undefined)
-      : undefined;
+    const startedAfter = signOuts;
+    let stored: PersistedSession | undefined;
+    if (storage) {
+      restoring = true;
+      try {
+        stored = (await storage.get(persistKey)) as PersistedSession | undefined;
+      } finally {
+        restoring = false;
+      }
+      if (startedAfter !== signOuts) return;
+    }
     if (stored && (stored.tokens !== null || stored.user !== null)) {
       // Bearer mode: tokens are the session (and — `computeStatus`'s
       // invariant — a user must ALSO be known; a stored token pair with no

@@ -6,11 +6,20 @@
 
 What a host may notice:
 
-- The screen, the stored session, the logout hooks and `onTeardown("logout")` come first, in the same order and once, whatever the network does. Then the request goes out.
-- A 401 from `logout/` is final: the session is not renewed in order to sign out. A renewal that was on its way when the person signed out is not stored; the request waits for it up to one second and ends the pair it brought.
+- The screen, the stored session, the logout hooks and `onTeardown("logout")` come first, in the same order and once, whatever the network does. The request goes out in the task of `onTeardown`, also when `onTeardown` throws.
+- A 401 from `logout/` is final: the session is not renewed in order to sign out.
+- From a sign-out until the next `adopt()`, `setTokens()` or `restore()` nothing is renewed: a request answered with 401 rejects with it. A host that signs people in by its own calls hands the result to one of the three.
+- A renewal that was on its way is not stored, whenever it is answered. A second `logout/` ends what it brought, so a server log or a mock can see two.
+- The stored session is deleted unless another account's was stored meanwhile, by another tab for example. A host's storage sees a `get` before the `del`.
 - `error.503.logout_incomplete`, announced for a coming stapel-auth: in bearer mode the request is repeated in the background after 1, 3 and 9 seconds, without cookies. `logout()` resolves with the first answer. A page that is left meanwhile does not finish the repeats. In cookie mode nothing is repeated.
-- A sign-in through `runtime.api` during a sign-out waits for its answer, at most three seconds from the start of the sign-out. Tests in which `logout/` never answers see the sign-in request that much later.
+- A sign-in through `runtime.api`, and `restore()`, wait for a running sign-out and for the renewal it met, at most three seconds from the start of the sign-out. Tests in which `logout/` never answers see the sign-in request that much later.
 
-`AuthApi.logout(tokens?)` takes the pair to end, or `null` for the cookies alone; without an argument it is sent as before. A host with its own `AuthApi` object in bearer mode passes the pair on. A session built with `createAuthSession` alone takes `signOutRepeatApi`, an API without cookies for the repeats; `createAuthRuntime` sets it.
+`AuthApi.logout(tokens?)` takes the pair to end, or `null` for the cookies alone; without an argument it is sent as before. A host with its own `AuthApi` object in bearer mode passes the pair on. A session built with `createAuthSession` alone takes `signOutRepeatApi`, an API without cookies for the repeats and for the pair of a late renewal; `createAuthRuntime` sets it.
 
-Size caps, measured in `package.json`: index 34.5 -> 35.1 KB, default skin 87 -> 87.25 KB.
+Known limits:
+
+- Cookie mode names a session by the cookies of the browser, which its tabs share: a sign-out ends the session they belong to at that moment. Once somebody has signed in here, nothing more is sent for the session before: not after logout hooks that took more than three seconds, nor for a renewal answered that late. The person can end that session in the session list.
+- An answer to `logout/` or to a renewal that comes after a later sign-in still changes the cookies. Three seconds is how long a sign-in waits for them.
+- A page that is left does not send the second `logout/`.
+
+Size caps, measured in `package.json`: index 34.5 -> 35.5 KB, default skin 87 -> 87.25 KB.

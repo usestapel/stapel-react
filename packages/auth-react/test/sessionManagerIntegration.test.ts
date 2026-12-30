@@ -233,4 +233,37 @@ describe("SessionManager delegation — logout vs. a racing 401 (owner-diagnosed
     expect(hook.mock.calls).toEqual([["logout"]]); // teardown ran exactly once
     expect(runtime.session.getSessionManager().getStatus()).toBe("unauthenticated");
   });
+
+  it("a 401 that comes after the sign-out began sends no renewal", async () => {
+    const refresh = vi.fn(() => HttpResponse.json({ access: "acc_2", refresh: "ref_2" }));
+    server.use(
+      http.post(`${BASE}/logout/`, () => HttpResponse.json({ message: "ok" })),
+      http.get(`${BASE}/me/`, () =>
+        HttpResponse.json({ localizable_error: "auth.token.expired" }, { status: 401 })
+      ),
+      http.post(`${BASE}/token/refresh/`, refresh)
+    );
+    let releaseHook: () => void = () => {};
+    const hookGate = new Promise<void>((resolve) => {
+      releaseHook = resolve;
+    });
+    const reasons: string[] = [];
+    const onSessionLost = vi.fn();
+    const runtime = createAuthRuntime({
+      baseUrl: BASE,
+      onTeardown: (r) => reasons.push(r),
+      onSessionLost,
+    });
+    runtime.session.adopt(authResponse("LOGGED_IN"));
+    runtime.session.getSessionManager().registerLogoutHook(() => hookGate);
+
+    const logoutPromise = runtime.session.logout();
+    await expect(runtime.client.get("/me/")).rejects.toMatchObject({ status: 401 });
+    releaseHook();
+    await logoutPromise;
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(reasons).toEqual(["logout"]);
+    expect(onSessionLost).not.toHaveBeenCalled();
+  });
 });

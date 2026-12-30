@@ -7,20 +7,18 @@ import type { AuthSession } from "./session.js";
 const INCOMPLETE = "error.503.logout_incomplete";
 const REPEAT_PAUSES_MS = [1_000, 3_000, 9_000];
 
-/** How long a sign-in waits for the answer to a sign-out, from its start. */
+/** How long a sign-in waits for a sign-out, from its start. */
 const SIGN_IN_WAITS_MS = 3_000;
-/** How long the sign-out request waits for a renewal that was already sent. */
-export const RENEWAL_WAIT_MS = 1_000;
 
-/** What `promise` gives; `undefined` when it fails or takes longer than `ms`. */
-export function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+/** Resolves once `promise` has settled, or after `ms`. */
+function within(promise: Promise<unknown>, ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(undefined), ms);
-    const settle = (value?: T): void => {
+    const timer = setTimeout(resolve, ms);
+    const settle = (): void => {
       clearTimeout(timer);
-      resolve(value);
+      resolve();
     };
-    promise.then(settle, () => settle());
+    promise.then(settle, settle);
   });
 }
 
@@ -52,15 +50,45 @@ async function repeat(api: () => AuthApi, tokens: AuthTokens): Promise<void> {
   }
 }
 
-/** The sign-outs whose answer a sign-in still waits for. */
+/** The sign-outs that a sign-in still waits for. */
 const running = new WeakMap<AuthSession, Promise<unknown>>();
+/** The sign-ins on their way. */
+const signIns = new WeakMap<AuthSession, Set<Promise<unknown>>>();
 
-/** Settles with the wait: at the answer, or once it has taken too long. */
-export async function holdSignIns(session: AuthSession, answered: Promise<void>): Promise<void> {
+export function holdSignIns(session: AuthSession, answered: Promise<unknown>): void {
   const all = Promise.all([running.get(session), within(answered, SIGN_IN_WAITS_MS)]);
   running.set(session, all);
-  await all;
-  if (running.get(session) === all) running.delete(session);
+  void all.then(() => {
+    if (running.get(session) === all) running.delete(session);
+  });
+}
+
+export function runningSignOut(session: AuthSession): Promise<unknown> | undefined {
+  return running.get(session);
+}
+
+export function signInsUnderWay(session: AuthSession): ReadonlySet<Promise<unknown>> {
+  return new Set(signIns.get(session));
+}
+
+/**
+ * Ends the session of the cookies, unless somebody is signed in here by then: the
+ * cookies are theirs. A sign-in on its way decides it, other than those in `but`.
+ */
+export async function endByCookies(
+  session: AuthSession,
+  api: () => AuthApi,
+  signedIn: () => boolean,
+  but: ReadonlySet<Promise<unknown>> = new Set()
+): Promise<void> {
+  for (;;) {
+    const sent = [...signInsUnderWay(session)].filter((call) => !but.has(call));
+    if (sent.length === 0) break;
+    await Promise.allSettled(sent);
+    // Whoever sent it takes the answer first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  if (!signedIn()) await endSession(api, api, null);
 }
 
 /** The calls whose answer can set the cookies of a new session. */
@@ -85,8 +113,17 @@ const SIGN_IN_CALLS = [
  */
 export function signInAfterSignOut(api: AuthApi, session: AuthSession): AuthApi {
   const waiting: Record<string, unknown> = {};
+  const sent = new Set<Promise<unknown>>();
+  signIns.set(session, sent);
   for (const name of SIGN_IN_CALLS) {
-    const call = api[name] as (...args: unknown[]) => Promise<unknown>;
+    const request = api[name] as (...args: unknown[]) => Promise<unknown>;
+    const call = (...args: unknown[]): Promise<unknown> => {
+      const answer = request(...args);
+      const settle = (): void => void sent.delete(answer);
+      sent.add(answer);
+      answer.then(settle, settle);
+      return answer;
+    };
     waiting[name] = (...args: unknown[]): Promise<unknown> => {
       const signOut = running.get(session);
       return signOut ? signOut.then(() => call(...args)) : call(...args);
