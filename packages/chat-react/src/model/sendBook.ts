@@ -116,7 +116,10 @@ export function isSendOf(
   person: string | null
 ): boolean {
   const owner = sendBook(queryClient).get(sentId(conversationId, vars.clientMsgId ?? ""))?.person ?? null;
-  return owner === null || owner === (person ?? lastPerson(queryClient));
+  if (owner === null) return true;
+  const seen = person ?? lastPerson(queryClient);
+  // After a lost session a place that stays on screen still names its person.
+  return seen === null ? [...presenceOf(queryClient).places.values()].includes(owner) : owner === seen;
 }
 
 /** Where the chat is on screen, and whom each place names. */
