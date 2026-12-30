@@ -366,6 +366,18 @@ describe("the sign-out request, cookie mode", () => {
     expect(await stored()).toMatchObject({ user: { id: "u_2" } });
   });
 
+  it("is not sent when a sign-in was answered while the hooks ran and the host only marks it", async () => {
+    const { session, api } = signedIn(true);
+    session.getSessionManager().registerLogoutHook(() => new Promise((resolve) => setTimeout(resolve, 4_000)));
+    const out = session.logout();
+    void api.otpVerify("email", "a@app.example", "1234").then(() => session.getSessionManager().markAuthenticated());
+    await pass(4_010);
+    await out;
+    expect(server.to("/logout/")).toHaveLength(0);
+    expect(server.cookie).toBe("ref_new");
+    expect(await session.onAuthRefresh()).not.toBeNull();
+  });
+
   it("leaves when a sign-in sent while the hooks ran is not answered in five seconds", async () => {
     const { session, api } = signedIn(true);
     session.getSessionManager().registerLogoutHook(() => new Promise((resolve) => setTimeout(resolve, 4_000)));
@@ -500,6 +512,63 @@ describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode)
     expect(session.getState().user).toBeNull();
     expect(await session.onAuthRefresh()).toBeNull();
     expect(server.to("/token/refresh/")).toEqual([]);
+  });
+
+  it.each(["markAuthenticated", "markAnonymous"] as const)(
+    "a host that only calls %s() after its sign-in has its 401 renewed",
+    async (mark) => {
+      const { session } = signedIn(cookieMode, { bootstrapProbe: "always" });
+      await session.logout();
+      await pass(10);
+      session.getSessionManager()[mark]();
+      await pass(3_600_000);
+      expect(await session.onAuthRefresh()).not.toBeNull();
+      expect(server.to("/token/refresh/")).toHaveLength(1);
+    }
+  );
+
+  it.each(["onTeardown", "session:logout"])("a visitor marked anonymous from %s: the request leaves", async (when) => {
+    const mark = (): void => session.getSessionManager().markAnonymous();
+    const { session } = signedIn(cookieMode, {
+      bootstrapProbe: "always",
+      ...(when === "onTeardown" && { onTeardown: mark }),
+    });
+    if (when !== "onTeardown") session.getSessionManager().on("session:logout", mark);
+    const logout = held();
+    server.next("/logout/", logout.answer);
+    void session.logout();
+    await pass(3_500);
+    expect(server.to("/logout/")).toHaveLength(1);
+    expect(session.getSessionManager().getStatus()).toBe("anonymous");
+    // Nothing is renewed until the server has confirmed the sign-out.
+    await session.onAuthRefresh();
+    expect(server.to("/token/refresh/")).toHaveLength(0);
+    logout.give(await signedOut());
+    await pass(10);
+    expect(session.getSessionManager().getStatus()).toBe("anonymous");
+    await session.onAuthRefresh();
+    expect(server.to("/token/refresh/")).toHaveLength(1);
+  });
+
+  it("a renewal of the ended session counts for nothing, whenever it is answered", async () => {
+    for (let steps = 0; steps < 60; steps += 1) {
+      server = new FakeServer();
+      storage = memoryStorage();
+      const { session } = signedIn(cookieMode, steps % 2 ? {} : { bootstrapProbe: "always" });
+      const renewal = held();
+      server.next("/token/refresh/", renewal.answer);
+      void session.onAuthRefresh();
+      await pass(1);
+      renewal.give(json({ access: "acc_2", refresh: "ref_2" }));
+      for (let step = 0; step < steps; step += 1) await Promise.resolve();
+      server.next("/logout/", hanging);
+      void session.logout();
+      await pass(3_500);
+      expect(await session.onAuthRefresh()).toBeNull();
+      expect(server.to("/token/refresh/")).toHaveLength(1);
+      expect(session.getState()).toMatchObject({ user: null, tokens: null });
+      expect(session.getSessionManager().getStatus()).toBe("unauthenticated");
+    }
   });
 
   it("keeps a stored session of somebody else", async () => {

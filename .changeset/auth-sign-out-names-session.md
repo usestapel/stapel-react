@@ -8,7 +8,7 @@ What a host may notice:
 
 - The screen, the stored session, the logout hooks and `onTeardown("logout")` come first, in the same order and once, whatever the network does. The request goes out in the task of `onTeardown`, also when `onTeardown` throws.
 - A 401 from `logout/` is final: the session is not renewed in order to sign out.
-- From a sign-out until the next `adopt()`, `setTokens()` or `restore()` nothing is renewed: a request answered with 401 rejects with it. A host that signs people in by its own calls hands the result to one of the three.
+- From a sign-out until the next session nothing is renewed: a request answered with 401 rejects with it. The next session is any sign-in the host commits, also one it only marks on the session manager (`markAuthenticated()`, `markAnonymous()`). A visitor marked anonymous from `onTeardown` counts once the server has confirmed the sign-out.
 - A renewal that was on its way is not stored, whenever it is answered. A second `logout/` ends what it brought, so a server log or a mock can see two.
 - The stored session is deleted unless another account's was stored meanwhile, by another tab for example. A host's storage sees a `get` before the `del`.
 - `error.503.logout_incomplete`, sent by stapel-auth 0.58.6 and later: in bearer mode the request is repeated in the background after 1, 3 and 9 seconds, without cookies. `logout()` resolves with the first answer. A page that is left meanwhile does not finish the repeats. In cookie mode nothing is repeated.
@@ -26,4 +26,4 @@ Known limits:
 - An answer to `logout/` or to a renewal that comes after a later sign-in still changes the cookies: the page may then be signed out, or work with the earlier session, until the next sign-in. Three seconds is how long a sign-in waits for them.
 - A page that is left does not send the second `logout/`.
 
-Size caps, measured in `package.json`: index 34.5 -> 35.5 KB, default skin 87 -> 87.25 KB.
+Size caps, measured in `package.json`: index 34.5 -> 35.65 KB, default skin 87 -> 87.25 KB.

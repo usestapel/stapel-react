@@ -21,19 +21,24 @@ export function within<T>(promise: Promise<T>, ms: number): Promise<T | undefine
   });
 }
 
-/** Sends the sign-out and, where tokens name the session, its repeats. Never rejects. */
+/**
+ * Sends the sign-out and, where tokens name the session, its repeats. Never rejects:
+ * whether the server has confirmed it.
+ */
 export async function endSession(
   api: () => AuthApi,
   repeatApi: () => AuthApi,
   tokens: AuthTokens | null
-): Promise<void> {
+): Promise<boolean> {
   try {
     await api().logout(tokens);
+    return true;
   } catch (error) {
     // Cookies are gone with the first answer: nothing would name the session.
     if (tokens && error instanceof StapelApiError && error.code === INCOMPLETE) {
       void repeat(repeatApi, tokens);
     }
+    return false;
   }
 }
 
@@ -51,17 +56,27 @@ async function repeat(api: () => AuthApi, tokens: AuthTokens): Promise<void> {
 
 /** The sign-outs that a sign-in still waits for. */
 const running = new WeakMap<AuthSession, Promise<unknown>>();
+/** Where a sign-in was answered with a session since the last sign-out. */
+const answered = new WeakSet<AuthSession>();
 /** The sign-ins on their way. */
 const signIns = new WeakMap<AuthSession, Set<Promise<unknown>>>();
 
-export function holdSignIns(session: AuthSession, answered: Promise<unknown>): void {
+export function holdSignIns(session: AuthSession, ended: Promise<unknown>): void {
   // A wait and nothing else: a failure here is not the next person's.
-  const over = answered.catch(() => undefined);
+  const over = ended.catch(() => undefined);
   const all = Promise.all([running.get(session), within(over, SIGN_IN_WAITS_MS)]);
   running.set(session, all);
   void all.then(() => {
     if (running.get(session) === all) running.delete(session);
   });
+}
+
+export function signInAnswered(session: AuthSession): boolean {
+  return answered.has(session);
+}
+
+export function forgetSignIns(session: AuthSession): void {
+  answered.delete(session);
 }
 
 export function runningSignOut(session: AuthSession): Promise<unknown> | undefined {
@@ -82,7 +97,7 @@ export async function endByCookies(
   api: () => AuthApi,
   signedIn: () => boolean,
   but: ReadonlySet<Promise<unknown>> = new Set()
-): Promise<void> {
+): Promise<boolean> {
   for (const until = Date.now() + UNANSWERED_SIGN_IN_MS; Date.now() < until; ) {
     const sent = [...signInsUnderWay(session)].filter((call) => !but.has(call));
     if (sent.length === 0) break;
@@ -90,7 +105,7 @@ export async function endByCookies(
     // Whoever sent it takes the answer first.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  if (!signedIn()) await endSession(api, api, null);
+  return !signedIn() && (await endSession(api, api, null));
 }
 
 /** The calls whose answer can set the cookies of a new session. */
@@ -109,6 +124,12 @@ const SIGN_IN_CALLS = [
   "qrStatus",
 ] as const satisfies readonly (keyof AuthApi)[];
 
+/** A second factor or a step before the session is not one. */
+function carriesSession(answer: unknown): boolean {
+  const { tokens, access, access_token } = (answer ?? {}) as Record<string, unknown>;
+  return Boolean(tokens ?? access ?? access_token);
+}
+
 /**
  * `api` whose sign-ins wait for a running sign-out: its answer removes the
  * cookies, whosever they are by then.
@@ -121,9 +142,12 @@ export function signInAfterSignOut(api: AuthApi, session: AuthSession): AuthApi 
     const request = api[name] as (...args: unknown[]) => Promise<unknown>;
     const call = (...args: unknown[]): Promise<unknown> => {
       const answer = request(...args);
-      const settle = (): void => void sent.delete(answer);
+      const settle = (given?: unknown): void => {
+        sent.delete(answer);
+        if (carriesSession(given)) answered.add(session);
+      };
       sent.add(answer);
-      answer.then(settle, settle);
+      answer.then(settle, () => settle());
       return answer;
     };
     waiting[name] = (...args: unknown[]): Promise<unknown> => {

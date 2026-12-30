@@ -10,7 +10,16 @@ import type { AuthApi } from "../api/authApi.js";
 import { knownCredentials, takeReportFromUrl } from "../api/urls.js";
 import type { SignInReport } from "../api/urls.js";
 import { RELEASE_REPORT } from "./sessionMembers.js";
-import { endByCookies, endSession, holdSignIns, runningSignOut, signInsUnderWay, within } from "./signOut.js";
+import {
+  endByCookies,
+  endSession,
+  forgetSignIns,
+  holdSignIns,
+  runningSignOut,
+  signInAnswered,
+  signInsUnderWay,
+  within,
+} from "./signOut.js";
 import { signUpStep } from "./signUpStep.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
@@ -355,9 +364,12 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   let unanswered = false;
   //: How many sign-outs have started: what was asked before one is not stored after it.
   let signOuts = 0;
-  //: From a sign-out until the next `adopt()`, `setTokens()` or `restore()`:
-  //: nothing is renewed, however long the hooks or the answer take.
+  //: From a sign-out until the next session, however long the hooks or the answer
+  //: take: nothing is renewed. A session is one adopted, restored, or marked on the
+  //: manager by a host that signs people in itself.
   let signedOut = false;
+  //: The manager was marked signed in since the last sign-out.
+  let marked = false;
   //: The local teardown of a sign-out is under way.
   let tearingDown = false;
   //: The renewal on its way; `overtake` lets go of it.
@@ -625,8 +637,15 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       ? { refreshHandoffWindowMs: options.refreshHandoffWindowMs }
       : {}),
     ...(options.readSessionHint !== undefined
-      ? { readSessionHint: options.readSessionHint }
+      ? // Core would mark what it says, also after a sign-out.
+        { readSessionHint: () => (signedOut ? null : (options.readSessionHint?.() ?? null)) }
       : {}),
+  });
+
+  sessionManager.subscribe((status) => {
+    if (tearingDown) return;
+    marked = status !== "unauthenticated" && status !== "initializing";
+    signedOut &&= !marked;
   });
 
   // The mechanical cleanup half of §43.3: this session's own cache (local
@@ -857,8 +876,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     // local-state/persisted-storage clear) + the host notification run
     // FIRST — logout is instant from the user's perspective and never
     // depends on (or is raced by) the network revoke below.
-    signOuts += 1;
+    const signOut = ++signOuts;
     signedOut = true;
+    marked = false;
+    forgetSignIns(session);
     endsStored = restoring || sessionManager.getStatus() === "initializing";
     const tokens = cookieMode ? null : state.tokens;
     // One of the ended session: the request does not wait for it.
@@ -869,22 +890,37 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     const first = new Promise<void>((resolve) => (answered = resolve));
     holdSignIns(session, Promise.all([first, renewed]));
     try {
+      let finished = false;
       tearingDown = true;
       try {
-        await within(sessionManager.logout().then(keepNewcomer), LOGOUT_HOOKS_MS);
+        await within(
+          sessionManager.logout().then(() => {
+            finished = true;
+            keepNewcomer();
+          }),
+          LOGOUT_HOOKS_MS
+        );
       } finally {
         tearingDown = false;
       }
       // Core says so itself once the last hook is done; one may never be.
-      if (state.user === null) sessionManager.markUnauthenticated();
+      if (!finished && state.user === null) sessionManager.markUnauthenticated();
       options.onTeardown?.("logout");
     } finally {
+      // A mark set from `onTeardown` shows the visitor; it is not a sign-in.
+      marked = false;
+      signedOut = !signedIn();
       // In the same task: a host may leave the page from `onTeardown`.
       const ending = cookieMode
         ? endByCookies(session, resolveApi, signedIn, earlier)
         : endPair(tokens ?? storedPair);
       storedPair = null;
-      void ending.then(answered);
+      void ending.then((confirmed) => {
+        answered();
+        // Nothing of the ended session is left to renew: such a mark may stand.
+        if (confirmed && signOut === signOuts && sessionManager.getStatus() !== "unauthenticated")
+          signedOut = false;
+      });
       await within(ending, LOGOUT_ANSWER_MS);
     }
   }
@@ -896,15 +932,13 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   }
 
   function signedIn(): boolean {
-    return (
-      state.user !== null || state.tokens !== null || sessionManager.getStatus() !== "unauthenticated"
-    );
+    return state.user !== null || state.tokens !== null || marked || signInAnswered(session);
   }
 
   const repeatApi = (): AuthApi => options.signOutRepeatApi ?? resolveApi();
 
   /** With the cookies, to have them removed, unless they are somebody else's. */
-  function endPair(tokens: AuthTokens | null): Promise<void> {
+  function endPair(tokens: AuthTokens | null): Promise<boolean> {
     return endSession(signedIn() ? repeatApi : resolveApi, repeatApi, tokens);
   }
 

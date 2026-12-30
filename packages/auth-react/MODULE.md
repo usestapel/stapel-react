@@ -182,7 +182,8 @@ status, none, or (bearer mode) a 2xx without a token pair, it is kept, the waiti
 Sign-out clears the session first and sends `logout/` in the task of `onTeardown`: in bearer
 mode with the pair it held (header and `refresh_token` in the body), in cookie mode by the
 cookies. A 401 is final. `error.503.logout_incomplete` is repeated in bearer mode after 1, 3 and
-9 s. Nothing is renewed from a sign-out until the next `adopt()`, `setTokens()` or `restore()`; a
+9 s. Nothing is renewed from a sign-out until the next session (`adopt()`, `setTokens()`, `restore()`, or
+the manager marked signed in after `onTeardown`); a
 renewal answered later is not stored, and a second `logout/` ends what it brought (cookie mode:
 unless somebody has signed in here). A sign-in through `runtime.api` waits for the renewal and the
 sign-out, 3 s at most from its start, and so does `restore()`. The stored session is deleted unless
