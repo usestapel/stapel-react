@@ -24,7 +24,7 @@ afterAll(() => server.close());
 const ANTD: RuntimeExtras = { codeCells: "antd" };
 
 function field(props: Partial<OtpFieldProps> = {}, extras: RuntimeExtras = {}, around = (it: ReactNode) => it): void {
-  render(wrap(around(<OtpField aria-label="Code" {...props} />), extras));
+  render(wrap(around(<OtpField aria-label="Code" length={6} {...props} />), extras));
 }
 const row = (): HTMLElement => screen.getByRole("group", { name: "Code" });
 

@@ -52,19 +52,19 @@ import {
   useInitiateTotpDelayedChange,
 } from "../../model/mutations.js";
 import {
-  useCapabilities,
   useSecurityStatus,
   useTotpDelayedChangeStatus,
 } from "../../model/queries.js";
 import { authQueryKeys } from "../../model/queryKeys.js";
+import { useDoorHold } from "../../model/doorHolds.js";
+import { useTotpCodeLength } from "../../model/otpSignIn.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
+import { CardWait } from "../FormWait.js";
 import { OtpField } from "../OtpField.js";
 import { TotpCodeInput } from "../TotpCodeInput.js";
 import { SecurityCard } from "./SecurityListRow.js";
 
 const LOW_BACKUP_THRESHOLD = 3;
-/** Fallback when the backend omits `otp.totp_code_length` (stapel-auth <0.6.0). */
-const DEFAULT_TOTP_LENGTH = 6;
 /** Backend error code for a delayed-removal initiate with no verified email
  * or phone to notify (stapel-auth ≥0.9.0) — a dead end, not a retry loop. */
 const NO_VERIFIED_CONTACT_CODE = "error.400.no_verified_contact";
@@ -278,8 +278,7 @@ function SetupJourney(props: {
   const formatError = useFormatFlowError();
   const [code, setCode] = useState("");
   const [showDelayed, setShowDelayed] = useState(false);
-  const caps = useCapabilities();
-  const totpLength = caps.data?.otp?.totp_code_length ?? DEFAULT_TOTP_LENGTH;
+  const totpLength = useTotpCodeLength();
   const { bag, isReplace } = props;
   const s = bag.state;
   const started = useRef(false);
@@ -464,7 +463,7 @@ function DisableDialogBody(props: { onDisabled: () => void }): ReactElement {
  */
 export function TotpManager(): ReactElement {
   return (
-    <AuthDoorGate door="totp">
+    <AuthDoorGate door="totp" pending={<CardWait />}>
       <TotpManagerBody />
     </AuthDoorGate>
   );
@@ -477,6 +476,7 @@ function TotpManagerBody(): ReactElement {
   const queryClient = useQueryClient();
   const [setupOpen, setSetupOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
+  useDoorHold("totp", setupOpen || disableOpen);
 
   const enabled = status.data?.totp.is_enabled ?? false;
   const backupRemaining = status.data?.totp.backup_codes_remaining ?? 0;

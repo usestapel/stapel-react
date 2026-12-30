@@ -35,15 +35,21 @@ import {
   actionAvailable,
   actionBlocked,
   bothLoaded,
+  loadFailed,
+  loadLoading,
+  loadReady,
   loadStateFromQuery,
   mapLoad,
   matchList,
   useErrorDisplay,
   useT,
 } from "@stapel/core";
+import type { LoadState } from "@stapel/core";
 import type { Capabilities, LinkedOAuthAccount } from "../../api/types.js";
 import { useLinkOAuth, useUnlinkOAuth } from "../../model/mutations.js";
-import { useCapabilities, useOAuthLinks } from "../../model/queries.js";
+import { useCapabilitiesGate } from "../../model/capabilitiesGate.js";
+import type { CapabilitiesGate } from "../../model/capabilitiesGate.js";
+import { useOAuthLinks } from "../../model/queries.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import { SecurityEmptyIcon } from "./icons.js";
 import { SecurityCard, SecurityList, SecurityListRow } from "./SecurityListRow.js";
@@ -59,12 +65,17 @@ export interface OAuthLinksProps {
 
 type OAuthProvider = Capabilities["registration"]["oauth"][number];
 
+function providersOf(gate: CapabilitiesGate): LoadState<readonly OAuthProvider[]> {
+  if (gate.state === "failed") return loadFailed(gate.error);
+  return gate.state === "ready" ? loadReady(gate.document.registration?.oauth ?? []) : loadLoading();
+}
+
 /** Full connected-accounts screen: real read + unlink; link needs `getAccessToken`. */
 export function OAuthLinks(props: OAuthLinksProps): ReactElement {
   const t = useT();
   const { token } = antdTheme.useToken();
   const errorDisplay = useErrorDisplay(AUTH_I18N_KEYS.unknownError);
-  const caps = useCapabilities();
+  const gate = useCapabilitiesGate();
   const links = useOAuthLinks();
   const link = useLinkOAuth();
   const unlink = useUnlinkOAuth();
@@ -77,7 +88,7 @@ export function OAuthLinks(props: OAuthLinksProps): ReactElement {
   // same lie as an empty list standing in for a failed one.
   const rows = mapLoad(
     bothLoaded(
-      mapLoad(loadStateFromQuery(caps), (c) => c.registration?.oauth ?? []),
+      providersOf(gate),
       loadStateFromQuery(links)
     ),
     ([providers, linked]): readonly { provider: OAuthProvider; link: LinkedOAuthAccount | undefined }[] =>
@@ -120,7 +131,7 @@ export function OAuthLinks(props: OAuthLinksProps): ReactElement {
           <ErrorAlert
             error={errorDisplay(error)}
             onRetry={() => {
-              void caps.refetch();
+              if (gate.state === "failed") void gate.retry();
               void links.refetch();
             }}
           />

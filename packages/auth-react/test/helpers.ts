@@ -17,6 +17,10 @@ export function makeApi(client: StapelClient = makeClient()): AuthApi {
   return createAuthApi(client);
 }
 
+const method = (id: string, order: number, enabled: boolean, placement = "main"): object => ({
+  id, enabled, placement, order, interaction: placement === "main" ? "inline" : "modal", icon_svg: "", can_login: enabled, can_register: enabled,
+});
+
 /** A capabilities document with the passkey, SSO and TOTP doors set as given
  *  (TOTP on unless stated) — the shape stapel-auth 0.55.0's
  *  `AuthCapabilitiesService` emits. */
@@ -65,7 +69,11 @@ export function capabilitiesDoc(doors: {
       magic_link: false,
     },
     mfa: { totp: doors.totp ?? true, passkey: doors.passkey },
-    methods: [],
+    methods: [
+      method("email", 0, doors.email ?? true),
+      method("phone", 1, doors.phone ?? false),
+      method("passkey", 2, doors.passkey, "bottom"),
+    ],
   };
 }
 

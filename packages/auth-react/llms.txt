@@ -226,6 +226,7 @@ Paths are relative to `/auth/api/v1/`.
 - useVerification() → VerificationController
 - useAuthAnalytics() → Analytics | null
 - useAuthSessionState() → AuthSessionState
+- useCapabilitiesGate() → CapabilitiesGate
 - useContactReleasedNotice() → ContactReleasedNotice
 - useContactsToConfirm(enabled?: unknown) → readonly OtpChannel[]
 - useCredentialsRemoved() → CredentialsRemoved
@@ -235,9 +236,11 @@ Paths are relative to `/auth/api/v1/`.
 - useAuthDoor(door: AuthDoor) → AuthDoorState
 - useDelayedContactChange(channel: OtpChannel) → DelayedContactChange
 - usePasskeyLogin(webauthnGet?: WebauthnBinding) → PasskeyLoginBag
+- useCodeLength(channel: OtpChannel, sent: number | undefined, code?: string | number | null) → number | undefined
 - useOtpChannel(channel: OtpChannel) → OtpChannelInfo
-- useOtpCodeEntry(options: OtpCodeEntryOptions — required { length: number; error: FlowError | undefined; submitting: boolean; onSubmit: (code: string) => void }, 1 optional) → OtpCodeEntry
+- useOtpCodeEntry(options: OtpCodeEntryOptions — required { length: number | undefined; error: FlowError | undefined; submitting: boolean; onSubmit: (code: string) => void }, 1 optional) → OtpCodeEntry
 - useResendCooldown(seconds?: number) → ResendCooldown
+- useTotpCodeLength() → number | undefined
 
 ## Errors (render t(code, params); UX from remediation)
 152 keys (full catalog: manifest.json §errors). By remediation: fix_input 65 · retry 39 · reauthenticate 20 · contact_support 9 · verify 9 · wait_and_retry 9 · bug 1.
@@ -291,7 +294,7 @@ const ix = useInteraction();
 - auth.admin-staff-roles-skin → <StaffRolesPanel> [default|empty|forbidden]  demo/AdminStaffRolesSkin.demo.tsx
 - auth.admin-users-skin → <AdminUsersPanel> [default]  demo/AdminUsersSkin.demo.tsx
 - auth.audit-log-skin → <AuditLogPanel> [default|empty|failed]  demo/AuditLogPanelSkin.demo.tsx
-- auth.auth-panel-skin → <AuthPanel> [default|register|phone|already-signed-in|confirm-contact|session-revoked]  demo/AuthPanelSkin.demo.tsx
+- auth.auth-panel-skin → <AuthPanel> [default|register|loading|failed|phone|already-signed-in|confirm-contact|session-revoked]  demo/AuthPanelSkin.demo.tsx
 - auth.authenticator-change-skin → <AuthenticatorChangePanel> [default|removed|scheduled]  demo/AuthenticatorChangePanelSkin.demo.tsx
 - auth.contact-released-notice-skin → <ContactReleasedNotice> [default|passwordReset]  demo/ContactReleasedNoticeSkin.demo.tsx
 - auth.email-change-skin → <EmailChangePanel> [default|scheduled]  demo/EmailChangePanelSkin.demo.tsx

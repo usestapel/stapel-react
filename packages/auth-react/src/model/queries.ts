@@ -1,11 +1,10 @@
-import { replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient, UseQueryResult } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
 import type {
   AdminAuditQuery,
   AuditPage,
   AuthSession as AuthSessionRecord,
-  Capabilities,
   DelayedChangeStatus,
   LinkedOAuthAccount,
   OtpChannel,
@@ -19,77 +18,16 @@ import type {
   StapelUser,
   VerificationPreferences,
 } from "../api/types.js";
-import type { AuthApi } from "../api/authApi.js";
 import { useAuthApi } from "./context.js";
 import { authQueryKeys } from "./queryKeys.js";
+
+export { useCapabilities } from "./useCapabilities.js";
 
 /**
  * Read hooks over the auth API. Staleness follows core's query defaults;
  * override per call site via `options` where a page needs fresher data (e.g.
  * `sessions` after a revoke). Keys are namespaced (see `authQueryKeys`).
  */
-
-/** The document the server last returned into one cache entry, and through which api. */
-interface CapabilitiesRead {
-  readonly api: AuthApi;
-  /** As returned; `published` is set once the cache holds it. */
-  readonly returned: unknown;
-  published?: { readonly document: unknown };
-}
-
-/**
- * Keyed by the cache entry, not the client: clearing the cache drops the entry,
- * so a document restored afterwards is never taken for one that was read.
- */
-const capabilitiesReads = new WeakMap<object, CapabilitiesRead>();
-
-/** The client's current capabilities cache entry. */
-export function capabilitiesEntry(client: QueryClient): object | undefined {
-  return client.getQueryCache().find({ queryKey: authQueryKeys.capabilities() });
-}
-
-/** Is `document` what this api read from the server, not restored or read elsewhere? */
-export function isCapabilitiesRead(client: QueryClient, api: AuthApi, document: unknown): boolean {
-  const entry = capabilitiesEntry(client);
-  const read = entry && capabilitiesReads.get(entry);
-  return (
-    read?.published !== undefined &&
-    read.api === api &&
-    Object.is(read.published.document, document)
-  );
-}
-
-/** Login-method feature matrix — call on the sign-in page (auth-sa.md §"capabilities"). */
-export function useCapabilities(
-  enabled = true
-): UseQueryResult<Capabilities, StapelApiError> {
-  const api = useAuthApi();
-  const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: authQueryKeys.capabilities(),
-    enabled,
-    queryFn: async () => {
-      const entry = capabilitiesEntry(queryClient);
-      const returned = await api.capabilities();
-      if (entry) {
-        // What another api published says nothing about this one.
-        const before = capabilitiesReads.get(entry);
-        const published = before?.api === api ? before.published : undefined;
-        capabilitiesReads.set(entry, { api, returned, ...(published && { published }) });
-      }
-      return returned;
-    },
-    // The default sharing, noting which object the cache ends up holding.
-    structuralSharing: (previous: unknown, next: unknown): unknown => {
-      const document: unknown = replaceEqualDeep(previous, next);
-      const entry = capabilitiesEntry(queryClient);
-      const read = entry && capabilitiesReads.get(entry);
-      if (read && Object.is(read.returned, next)) read.published = { document };
-      return document;
-    },
-    staleTime: 5 * 60_000,
-  });
-}
 
 /**
  * Current user (auth-sa.md §14). Enabled only when a session exists.

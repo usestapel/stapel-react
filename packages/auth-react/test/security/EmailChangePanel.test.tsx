@@ -66,6 +66,9 @@ describe("<EmailChangePanel/>", () => {
 
   it("drives the instant flow: old code → new value → new code → success", async () => {
     server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false, email: true }) as object)
+      ),
       http.get(`${BASE}/me/`, () => HttpResponse.json(testUser({ email: "ada@example.com" }))),
       http.get(`${BASE}/email/change/delayed/status/`, () =>
         HttpResponse.json({ has_pending_change: false })

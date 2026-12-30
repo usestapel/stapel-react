@@ -358,6 +358,9 @@ describe("the code group is named after what it asks for", () => {
 
   it("authenticator enrolment at the first sign-in", async () => {
     server.use(
+      http.get(`${BASE}/capabilities/`, () =>
+        HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false }) as object)
+      ),
       http.post(`${BASE}/mfa/enroll/exchange/`, () =>
         HttpResponse.json({ status: "MFA_ENROLL_SESSION", access: "enroll-access", expires_in: 3600 })
       ),

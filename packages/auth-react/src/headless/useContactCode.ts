@@ -5,7 +5,7 @@ import type { OtpChannel } from "../api/types.js";
 import type { ContactCodeFlow, ContactCodeState } from "../flows/contactCodeFlow.js";
 import type { FlowError } from "../flows/errors.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
-import { useOtpChannel, useResendCooldown } from "../model/otpSignIn.js";
+import { useCodeLength, useOtpChannel, useResendCooldown } from "../model/otpSignIn.js";
 import { useCapabilities } from "../model/queries.js";
 
 const INVALID_CODE = "error.400.invalid_code";
@@ -18,8 +18,11 @@ export interface ContactCodeForm<S> {
   readonly onCodeStep: boolean;
   /** The error to show, worded with the attempts left when the server says. */
   readonly error: FlowError | undefined;
-  /** Digits in the code. */
-  readonly codeLength: number;
+  /**
+   * Digits in the code on the screen, the same for as long as it is there;
+   * `undefined` until the server has said. Draw no field then.
+   */
+  readonly codeLength: number | undefined;
   /** Delivery is mocked by the server: nothing really arrives. */
   readonly mockDelivery: boolean;
   /** May a code be sent, first or again; blocked with the seconds left. */
@@ -46,7 +49,7 @@ export function useContactCode<S extends { readonly step: string }>(
 ): ContactCodeForm<S> {
   const own = useFlow(flow.machine);
   const state = own as ContactCodeState | { readonly step: "" };
-  const { codeLength, mockDelivery } = useOtpChannel(channel);
+  const { mockDelivery } = useOtpChannel(channel);
   const resendPause = useCapabilities().data?.otp?.resend_cooldown_seconds;
 
   const wait = "wait" in state ? state.wait : undefined;
@@ -64,6 +67,11 @@ export function useContactCode<S extends { readonly step: string }>(
     state.step === "codeSent" ||
     state.step === "verifying" ||
     (state.step === "requestingCode" && state.sent > 0);
+  const codeLength = useCodeLength(
+    channel,
+    onCodeStep ? state.codeLength : undefined,
+    onCodeStep ? state.sent : null
+  );
   return {
     state: own,
     onCodeStep,

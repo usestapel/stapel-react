@@ -149,8 +149,12 @@ export type MfaEnrollSessionResponse = Omit<
   readonly status: Schemas["MfaEnrollSessionResponseStatusEnum"];
 };
 
-/** `{ message, target }` — target is the masked destination to display. */
-export type OtpRequestResponse = Schemas["OtpSentResponse"];
+/** `{ message, target }` — target is the masked destination to display. The
+ * answer to every request for a code. */
+export type OtpRequestResponse = Schemas["OtpSentResponse"] & {
+  /** Digits in the code just sent (stapel-auth ≥0.59). */
+  readonly code_length?: number;
+};
 
 /** Simple `{ status }` envelope returned by several mutations. */
 export type StatusResponse = Schemas["SimpleStatusResponse"];

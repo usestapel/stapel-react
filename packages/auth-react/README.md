@@ -368,14 +368,16 @@ two-factor group when both TOTP and passkeys are off, its contact group when
 both e-mail and phone are off, unless the session already knows that a contact was
 removed: that is still said, without a button. A failed capabilities
 read or a missing key keeps the panel — a server that does not send
-`password.*` keeps the password panel exactly as before. The panels render
-nothing until the first answer, and stop waiting after the first failed
-attempt rather than the host's retries.
+`password.*` keeps the password panel. Until the first answer
+`<SecuritySettings/>` shows its title and one placeholder, and a panel mounted on
+its own shows a placeholder card that names nothing; `<QrDeviceLinkPanel/>` shows
+nothing. The first failed read ends the wait.
 
 The delayed contact change (the "No access to your old email?" entry inside the
-two contact panels) works the other way round: it is shown only while the latest
-capabilities read, made in this session, reports it enabled, so a missing key or
-a failed read hides it. A request already pending stays visible and cancellable.
+two contact panels) works the other way round: it is shown only once a
+capabilities answer read in this session reports it enabled, so a missing key or
+a failed first read keeps it hidden. A later read that fails leaves it; an answer
+that says "off" takes it away. A request already pending stays visible and cancellable.
 The form sends a code to the new value and submits the two together.
 
 A host with its own skin must use `useDelayedContactChange(channel)`: show the
@@ -493,6 +495,66 @@ A sign-in page that shares its `onSessionLost` handler with the rest of the app
 should ignore the call while it is on screen: the stale session can end in the
 middle of a sign-in, just before the request is repeated without it.
 
+## What the server offers, before the form
+
+The sign-in methods and the code lengths come from one public request,
+`GET capabilities/`. `<AuthProvider>` sends it as it mounts, and every widget reads
+that answer: a form opened later is there at once. The answer belongs to the
+server, not to an account or a language, so it is not asked for again on a sign-in,
+a sign-out or another locale; after five minutes a newly mounted widget reads it
+again in the background.
+
+| | What is on the screen |
+|---|---|
+| no answer yet | a placeholder of the form's shape: no field, no method, no code cell |
+| the read failed, or 15 s without an answer | a message with "Try again"; it is repeated by itself after 1, 2, 4 … 60 s, when the network returns and when the tab is looked at, while a form is on the screen |
+| an answer | the form; a later read that fails or changes something does not touch a form somebody has pressed or typed in, nor a settings card somebody has started in |
+
+The answer is kept beside your `QueryClient`, with the runtime. A host that calls
+`queryClient.clear()` at a sign-out or a lost session has the sign-in form at once,
+without another request, and a read that was on its way is taken up. Create the
+runtime once: another one reads for itself. What you set in the client's
+`defaultOptions.queries` (`throwOnError`, `suspense`, `retry` …) does not change
+this query.
+
+To force a fresh read, invalidate the query; clearing or removing it does not:
+
+```ts
+void queryClient.invalidateQueries({ queryKey: authQueryKeys.capabilities() });
+```
+
+It is read again at once where a widget that needs it is mounted, otherwise by the
+next one. In the pause after a failed read nothing is asked, whoever asks and
+whatever the host clears; only "Try again" (`retry()` of `useCapabilitiesGate`), the
+network returning and the tab being looked at end the pause. An invalidation inside
+the pause is not repeated when it ends: the next look at the tab or the next widget
+that mounts reads again.
+
+An answer without `login`, `registration` or a list of `methods` is a failed read.
+
+The number of cells belongs to the code: `code_length` in the answer that sent it
+(stapel-auth 0.59+), else the capabilities. It changes with the next code only.
+
+A host that has the document already hands it in, and the first frame has the form:
+
+```tsx
+const saved = JSON.parse(localStorage.getItem("capabilities") ?? "null");
+const runtime = createAuthRuntime({
+  baseUrl: "/auth/api/v1",
+  // `readAt`: no form asks again within five minutes of it. Left out, the
+  // document is drawn at once and read again in the background.
+  capabilities: { initial: saved?.document, readAt: saved?.readAt },
+});
+```
+
+The delayed contact change alone waits for an answer read in this session, and asks
+for it until there is one. A later read that fails does not take it away.
+
+A server that renders the page passes the document the same way; the provider sends
+no request there. `capabilities: { read: "demand" }` leaves the request to the first
+widget that needs it, for an app that seldom shows one. The provider reads through
+the nearest `QueryClientProvider`; without one above it, the first widget does.
+
 ## A sign-in page in any skin
 
 The antd `AuthPanel` is one rendering of rules the root exports, so a page
@@ -500,24 +562,29 @@ written in Tailwind (or anything else) behaves the same:
 
 ```tsx
 import {
-  PasswordlessLogin, computeZones, enabledChannels, useCapabilities,
-  otpStage, useOtpChannel, useResendCooldown, useOtpCodeEntry,
+  PasswordlessLogin, computeZones, enabledChannels, useCapabilitiesGate,
+  otpStage, useCodeLength, useOtpChannel, useResendCooldown, useOtpCodeEntry,
 } from "@stapel/auth-react";
 
-const caps = useCapabilities().data;
-const zones = caps ? computeZones(enabledChannels(caps.login), caps.methods) : undefined;
+const gate = useCapabilitiesGate();
+if (gate.state === "loading") return <FormSkeleton />;        // yours: no field, no method
+if (gate.state === "failed") return <Failed onRetry={gate.retry} />; // repeated by itself too
+const caps = gate.document;
+const zones = computeZones(enabledChannels(caps.login), caps.methods);
 // zones.main → tabs, zones.bottom → icon row, zones.overflow → "more ways"
 
 <PasswordlessLogin>
   {(bag) => {
     const stage = otpStage(bag.state); // identifier | code | totp | passwordChange | mfaEnroll | alreadySignedIn | authenticated
-    // stage.kind === "code": { target, error, submitting, resendAfter }
+    // stage.kind === "code": { target, codeLength, error, submitting, resendAfter }
   }}
 </PasswordlessLogin>;
 
+// In a component mounted for one code:
+const length = useCodeLength("phone", stage.codeLength); // undefined → draw no field yet
 const info = useOtpChannel("phone");          // codeLength, mockDelivery, labelKey, placeholderKey, inputMode
 const wait = useResendCooldown(resendAfter);  // { secondsLeft, canResend, gate, restart }
-const entry = useOtpCodeEntry({ length: info.codeLength, error, submitting, onSubmit });
+const entry = useOtpCodeEntry({ length, error, submitting, onSubmit });
 ```
 
 `useResendCooldown` starts from the SERVER's `resend_cooldown_seconds` (30 only

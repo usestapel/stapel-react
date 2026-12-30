@@ -119,7 +119,7 @@ export function createContactConfirmFlow(deps: ContactConfirmFlowDeps): ContactC
         const options = next();
         await readAccount();
         options.signal.throwIfAborted();
-        await api.otpRequest(channel, value, undefined, options);
+        return api.otpRequest(channel, value, undefined, options);
       }),
     submit: async (value, code) => {
       const options = next();

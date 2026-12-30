@@ -524,18 +524,20 @@ describe.each(CHANNELS)("the delayed %s change request", (channel) => {
     await reread(client);
     expect(cell(1)).toBeDefined();
     wire.axis = false;
+    // Nothing is asked in the pause after a failed read.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1_000)));
     await reread(client);
     await waitFor(() => expect(cellsNow()).toEqual([]));
   });
 
-  it("a failed re-read closes the value step before any send", async () => {
+  it("a failed re-read leaves the value step as it is", async () => {
     const wire = serve(channel);
     const client = mount(channel);
     await openForm(channel);
     wire.capsFailures = 1;
     await reread(client);
-    await waitFor(() => expect(screen.queryByLabelText(`New ${channel}`)).toBeNull());
-    expect(screen.getByRole("button", { name: "Send code" })).toBeDefined();
+    await waitFor(() => expect(wire.capsFailures).toBe(0));
+    expect(screen.getByLabelText(`New ${channel}`)).toBeDefined();
   });
 
   it.each([

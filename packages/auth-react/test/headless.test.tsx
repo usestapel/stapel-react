@@ -89,6 +89,7 @@ describe("useCapabilities (model hook)", () => {
             passkey: false,
             magic_link: false,
           },
+          methods: [{ id: "email", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "", can_login: true, can_register: true }],
         })
       )
     );

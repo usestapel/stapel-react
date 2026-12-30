@@ -266,6 +266,10 @@ export {
   useAuthSessionState,
 } from "./model/context.js";
 export { authQueryKeys } from "./model/queryKeys.js";
+export { useCapabilitiesGate } from "./model/capabilitiesGate.js";
+export type { CapabilitiesGate } from "./model/capabilitiesGate.js";
+export type { AuthCapabilitiesOptions } from "./model/capabilities.js";
+export type { SentCode } from "./flows/codeLength.js";
 export {
   contactsToConfirm,
   useContactReleasedNotice,
@@ -391,9 +395,11 @@ export {
   DEFAULT_OTP_LENGTH,
   RESEND_COOLDOWN_FALLBACK_S,
   otpStage,
+  useCodeLength,
   useOtpChannel,
   useOtpCodeEntry,
   useResendCooldown,
+  useTotpCodeLength,
 } from "./model/otpSignIn.js";
 export type {
   OtpChannelInfo,

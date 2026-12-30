@@ -36,6 +36,9 @@ export const DEMO_BASE = "https://auth.demo.stapel.dev/auth/api";
 export type DemoResponse = unknown | readonly [number, unknown];
 export type DemoHandlers = Readonly<Record<string, DemoResponse>>;
 
+/** A handler for a request that gets no answer: the screen stays in its loading state. */
+export const NO_ANSWER = "no-answer";
+
 function statusAndBody(value: DemoResponse): [number, unknown] {
   if (
     Array.isArray(value) &&
@@ -63,6 +66,7 @@ export function mockFetch(handlers: DemoHandlers): typeof globalThis.fetch {
         break;
       }
     }
+    if (matched === NO_ANSWER) return new Promise<Response>(() => undefined);
     const [status, body] = statusAndBody(matched);
     return Promise.resolve(
       new Response(JSON.stringify(body), {

@@ -16,13 +16,13 @@ import type { AuthRuntime } from "../../src/model/runtime.js";
 import { AuthProvider } from "../../src/headless/AuthProvider.js";
 import { registerAuthI18n } from "../../src/i18n/keys.js";
 import { PasswordChangePanel } from "../../src/default/security/PasswordChangePanel.js";
-import { BASE, testUser } from "../helpers.js";
+import { BASE, capabilitiesDoc, testUser } from "../helpers.js";
 import { cellNow } from "../codeCells.js";
 
 // The panel only mounts where the server offers password management
 // (model/doors.ts); a document without `password.*` leaves it open.
 const server = setupServer(
-  http.get(`${BASE}/capabilities/`, () => HttpResponse.json({ methods: [] }))
+  http.get(`${BASE}/capabilities/`, () => HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false }) as object))
 );
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
@@ -166,6 +166,7 @@ describe("<PasswordChangePanel/>", () => {
  */
 describe("<PasswordChangePanel/> — capability caption", () => {
   const CAPS_BOTH = {
+    ...(capabilitiesDoc({ passkey: false, sso: false }) as object),
     methods: [
       { id: "password", enabled: true, can_login: true, can_register: true, placement: "overflow", order: 7, interaction: "modal", icon_svg: "" },
     ],
@@ -220,7 +221,7 @@ describe("<PasswordChangePanel/> — capability caption", () => {
       http.get(`${BASE}/password/methods/`, () =>
         HttpResponse.json({ methods: [{ method: "password" }], has_password: true })
       ),
-      http.get(`${BASE}/capabilities/`, () => HttpResponse.json({ methods: [] }))
+      http.get(`${BASE}/capabilities/`, () => HttpResponse.json(capabilitiesDoc({ passkey: false, sso: false }) as object))
     );
     const runtime = createAuthRuntime({ baseUrl: BASE });
     render(wrap(runtime, <PasswordChangePanel />));

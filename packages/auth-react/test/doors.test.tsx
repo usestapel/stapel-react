@@ -545,7 +545,7 @@ describe("<SecuritySettings/>'s groups follow their doors", () => {
 });
 
 describe("the door's verdict over time", () => {
-  it("renders nothing and requests nothing while capabilities are pending", async () => {
+  it("names nothing and requests nothing while capabilities are pending", async () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -563,7 +563,8 @@ describe("the door's verdict over time", () => {
     );
     const { container } = render(wrap(<PasskeysManager />));
     await settle();
-    expect(container.innerHTML).toBe("");
+    expect(container.textContent).toBe("Loading the form");
+    expect(screen.queryByTestId("passkeys-manager")).toBeNull();
     expect(reads).toBe(0);
     release?.();
     await waitFor(() => expect(screen.getByTestId("passkeys-manager")).toBeDefined());

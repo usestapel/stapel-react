@@ -15,6 +15,8 @@ import { asciiDigits } from "../model/asciiDigits.js";
 import { AUTH_FLOWS } from "./generated/flows.gen.js";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { sameCode, sentCode } from "./codeLength.js";
+import type { SentCode } from "./codeLength.js";
 import type { SessionAccount } from "../model/session.js";
 import { signInCall, toSignInError } from "./signInCall.js";
 
@@ -51,7 +53,7 @@ export type OtpState =
       readonly value?: string;
     }
   | { readonly step: "requesting"; readonly channel: OtpChannel; readonly value: string }
-  | {
+  | (SentCode & {
       readonly step: "codeSent";
       readonly channel: OtpChannel;
       readonly value: string;
@@ -62,8 +64,8 @@ export type OtpState =
        *  one truth, and the UI's copy is the one users obey. Undefined
        *  when a backend predates the field. */
       readonly resendAfter?: number;
-    }
-  | { readonly step: "verifying"; readonly channel: OtpChannel; readonly value: string; readonly target: string }
+    })
+  | (SentCode & { readonly step: "verifying"; readonly channel: OtpChannel; readonly value: string; readonly target: string })
   | { readonly step: "authenticated"; readonly result: AuthResponse }
   | {
       readonly step: "requestError";
@@ -71,13 +73,13 @@ export type OtpState =
       readonly value: string;
       readonly error: FlowError;
     }
-  | {
+  | (SentCode & {
       readonly step: "codeError";
       readonly channel: OtpChannel;
       readonly value: string;
       readonly target: string;
       readonly error: FlowError;
-    }
+    })
   | {
       readonly step: "locked";
       readonly channel: OtpChannel;
@@ -253,6 +255,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           channel,
           value,
           target: r.target,
+          ...sentCode(r),
           // Read defensively rather than by the client's response type:
           // the generated type for this endpoint does not carry the field
           // even though the OpenAPI schema does, so a strict cast would
@@ -302,7 +305,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
     if (s.step !== "codeSent" && s.step !== "codeError") return;
     const { channel, value, target } = s;
     await machine.run(
-      { step: "verifying", channel, value, target },
+      { step: "verifying", channel, value, target, ...sameCode(s) },
       () => {
         const attribution =
           typeof deps.attribution === "function"
@@ -342,7 +345,7 @@ export function createOtpFlow(deps: OtpFlowDeps): OtpFlow {
           if (flowError.status === LOCKED_STATUS) {
             return { step: "locked", channel, value, error: flowError };
           }
-          return { step: "codeError", channel, value, target, error: flowError };
+          return { step: "codeError", channel, value, target, ...sameCode(s), error: flowError };
         },
       }
     );

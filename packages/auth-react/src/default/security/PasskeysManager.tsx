@@ -83,6 +83,7 @@ import {
 import { fontSize } from "@stapel/tokens";
 import type { Passkey } from "../../api/types.js";
 import { PASSKEY_RENAME_SUPPORTED } from "../../api/authApi.js";
+import { useDoorHold } from "../../model/doorHolds.js";
 import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { PasskeyRegistration } from "../../headless/Passkey.js";
 import type { PasskeyRegistrationBag, WebauthnBinding } from "../../headless/Passkey.js";
@@ -91,6 +92,7 @@ import { usePasskeys } from "../../model/queries.js";
 import { useAuthDateFormat } from "../../model/formatDate.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import { isWebauthnSupported } from "../../webauthn.js";
+import { CardWait } from "../FormWait.js";
 import { SecurityEmptyIcon } from "./icons.js";
 import { SecurityCard, SecurityList, SecurityListRow } from "./SecurityListRow.js";
 
@@ -304,7 +306,7 @@ export interface PasskeysManagerProps {
  * there (`../../model/doors.ts`). */
 export function PasskeysManager(props: PasskeysManagerProps): ReactElement {
   return (
-    <AuthDoorGate door="passkey">
+    <AuthDoorGate door="passkey" pending={<CardWait />}>
       <PasskeysManagerBody {...props} />
     </AuthDoorGate>
   );
@@ -319,6 +321,7 @@ function PasskeysManagerBody(props: PasskeysManagerProps): ReactElement {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Passkey | null>(null);
   const [renaming, setRenaming] = useState<Passkey | null>(null);
+  useDoorHold("passkey", adding || removing !== null || renaming !== null);
   // A browser with no WebAuthn will never raise a prompt, so "Add" cannot
   // work here. The screen has always known that — it just used to spend the
   // knowledge AFTER the click, inside a ceremony that hangs. The reason is

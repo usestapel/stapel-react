@@ -42,6 +42,7 @@ function wrap(runtime: AuthRuntime, children: ReactNode): ReactElement {
 }
 
 const CAPS = {
+  methods: [{ id: "email", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "", can_login: true, can_register: true }],
   registration: {
     phone: false,
     email: true,

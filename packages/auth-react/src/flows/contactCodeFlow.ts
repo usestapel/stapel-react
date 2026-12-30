@@ -2,6 +2,8 @@ import { createFlowMachine } from "@stapel/core";
 import type { Analytics, FlowMachine } from "@stapel/core";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { sameCode, sentCode } from "./codeLength.js";
+import type { SentCode } from "./codeLength.js";
 
 /** The answers the flow acts on; every other one is shown and may be retried. */
 const CODE = {
@@ -27,14 +29,14 @@ export type ContactCodeState =
       readonly error: FlowError | undefined;
       readonly wait: ContactCodeWait | undefined;
     }
-  | {
+  | (SentCode & {
       readonly step: "requestingCode";
       readonly value: string;
       /** Codes sent to this value so far; above 0 this is a resend. */
       readonly sent: number;
       readonly wait: ContactCodeWait | undefined;
-    }
-  | {
+    })
+  | (SentCode & {
       readonly step: "codeSent";
       readonly value: string;
       readonly sent: number;
@@ -44,13 +46,13 @@ export type ContactCodeState =
       readonly codeUsable: boolean;
       /** The wait holds back the submit too, not only the resend. */
       readonly submitWaits: boolean;
-    }
-  | {
+    })
+  | (SentCode & {
       readonly step: "verifying";
       readonly value: string;
       readonly sent: number;
       readonly wait: ContactCodeWait | undefined;
-    };
+    });
 
 export interface ContactCodeFlow<S extends { readonly step: string }> {
   readonly machine: FlowMachine<S>;
@@ -111,12 +113,13 @@ export function createContactCodeFlow<
   ): Promise<void> {
     const sent = from?.sent ?? 0;
     await machine.run(
-      { step: "requestingCode", value, sent, wait: from?.wait },
+      { step: "requestingCode", value, sent, wait: from?.wait, ...sameCode(from ?? {}) },
       () => deps.send(value),
       {
-        resolve: (): State => ({
+        resolve: (answer): State => ({
           step: "codeSent",
           value,
+          ...sentCode(answer),
           sent: sent + 1,
           error: undefined,
           wait: { seconds: undefined, refused: false },
@@ -158,7 +161,7 @@ export function createContactCodeFlow<
       if (!s?.codeUsable) return;
       const { value, sent, wait } = s;
       await machine.run(
-        { step: "verifying", value, sent, wait },
+        { step: "verifying", value, sent, wait, ...sameCode(s) },
         () => deps.submit(value, code),
         {
           resolve: (result): State => deps.done(value, result),
@@ -175,6 +178,7 @@ export function createContactCodeFlow<
             return {
               step: "codeSent",
               value,
+              ...sameCode(s),
               sent,
               error,
               wait: blocked || limited ? refusalWait(error) : wait,

@@ -22,16 +22,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionAvailable, actionBlocked } from "@stapel/core";
 import type { ActionAvailability } from "@stapel/core";
-import type { OtpChannel, StapelUser } from "../api/types.js";
+import type { Capabilities, OtpChannel, StapelUser } from "../api/types.js";
 import type { FlowError } from "../flows/errors.js";
+import { asCodeLength, sameCode } from "../flows/codeLength.js";
+import type { SentCode } from "../flows/codeLength.js";
 import type { OtpState } from "../flows/otpFlow.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthI18nKey } from "../i18n/keys.js";
 import { useCapabilities } from "./queries.js";
 
 /**
- * Code length for a backend that sends no `otp` metadata. Every backend has
- * used 6 to date, so this is the one safe fallback, not a guess.
+ * Code length of a server whose answer has none (`otp` left out): what
+ * stapel-auth issues by default. Never a stand-in for an answer that is not
+ * there yet.
  */
 export const DEFAULT_OTP_LENGTH: number = 6;
 
@@ -53,7 +56,7 @@ export type OtpStage =
       /** What was entered so far: a field mounted on this screen starts from it. */
       readonly value: string | undefined;
     }
-  | {
+  | (SentCode & {
       readonly kind: "code";
       /** Where the code went, as the server masked it. */
       readonly target: string;
@@ -62,7 +65,7 @@ export type OtpStage =
       readonly submitting: boolean;
       /** Seconds the server says to wait before a resend, when it said. */
       readonly resendAfter: number | undefined;
-    }
+    })
   | {
       readonly kind: "totp";
       readonly error: FlowError | undefined;
@@ -117,14 +120,15 @@ export function otpStage(state: OtpState): OtpStage {
       return {
         kind: "code",
         target: state.target,
+        ...sameCode(state),
         error: undefined,
         submitting: false,
         resendAfter: state.resendAfter,
       };
     case "verifying":
-      return { kind: "code", target: state.target, error: undefined, submitting: true, resendAfter: undefined };
+      return { kind: "code", target: state.target, ...sameCode(state), error: undefined, submitting: true, resendAfter: undefined };
     case "codeError":
-      return { kind: "code", target: state.target, error: state.error, submitting: false, resendAfter: undefined };
+      return { kind: "code", target: state.target, ...sameCode(state), error: state.error, submitting: false, resendAfter: undefined };
     case "requestError":
     case "locked":
       return { kind: "identifier", error: state.error, submitting: false, value: state.value };
@@ -139,12 +143,17 @@ export function otpStage(state: OtpState): OtpStage {
 
 /** What the backend says about one OTP channel. */
 export interface OtpChannelInfo {
-  /** Digits in the code (the server's `otp.<channel>_code_length`). */
-  readonly codeLength: number;
+  /**
+   * Digits in a code of this channel (the server's `otp.<channel>_code_length`);
+   * `undefined` until the server has answered. Draw no field then. For the code
+   * on the screen use {@link useCodeLength}.
+   */
+  readonly codeLength: number | undefined;
   /**
    * Delivery is mocked server-side: the code was issued and is verifiable,
    * but nothing was sent. A page says so — "code sent" would be a lie the
-   * person waits on. The configured code itself is never shown.
+   * person waits on. The configured code itself is never shown. `false` until
+   * the server has answered.
    */
   readonly mockDelivery: boolean;
   /** i18n key of the identifier field's label ("Email" / "Phone"). */
@@ -153,8 +162,55 @@ export interface OtpChannelInfo {
   readonly placeholderKey: AuthI18nKey;
   /** The `inputMode` the identifier field takes. */
   readonly inputMode: "email" | "tel";
-  /** The capabilities are still loading; the values above are fallbacks. */
+  /** The capabilities are being read and there is no answer yet. */
   readonly loading: boolean;
+}
+
+/** One length of the document; the default only where the document came without it. */
+function lengthOf(
+  document: Capabilities | undefined,
+  key: "email_code_length" | "phone_code_length" | "totp_code_length"
+): number | undefined {
+  // Servers and mocks may send less than the type says.
+  const otp: Partial<Capabilities["otp"]> | undefined = document?.otp;
+  return document && (asCodeLength(otp?.[key]) ?? DEFAULT_OTP_LENGTH);
+}
+
+/** Digits in an authenticator code; `undefined` until the server has answered. */
+export function useTotpCodeLength(): number | undefined {
+  return useHeldLength(lengthOf(useCapabilities().data, "totp_code_length"), "");
+}
+
+/** The first length known for each `code`. Without a code on the screen it follows. */
+function useHeldLength(length: number | undefined, code: string | number | null): number | undefined {
+  const [held, setHeld] = useState({ code, length });
+  let shown = held;
+  if (
+    held.code !== code ||
+    (held.length !== length && (code === null || held.length === undefined))
+  ) {
+    shown = { code, length };
+    setHeld(shown);
+  }
+  return shown.length;
+}
+
+/**
+ * How many cells to draw for a code that was sent: what the answer that sent it
+ * said (`codeLength` of the stage or of the flow state), else what the
+ * capabilities say of the channel; `undefined` until one of them is known.
+ *
+ * It stays as it is for one code, whatever a later read says. Call it in the
+ * component that is mounted for one code, or pass as `code` a value that is
+ * another one for each code sent and `null` while there is none.
+ */
+export function useCodeLength(
+  channel: OtpChannel,
+  sent: number | undefined,
+  code: string | number | null = ""
+): number | undefined {
+  const { codeLength } = useOtpChannel(channel);
+  return useHeldLength(sent ?? codeLength, code);
 }
 
 /** {@link OtpChannelInfo} for `channel`, from the backend's capabilities. */
@@ -162,9 +218,7 @@ export function useOtpChannel(channel: OtpChannel): OtpChannelInfo {
   const caps = useCapabilities();
   const email = channel === "email";
   return {
-    codeLength:
-      (email ? caps.data?.otp?.email_code_length : caps.data?.otp?.phone_code_length) ??
-      DEFAULT_OTP_LENGTH,
+    codeLength: lengthOf(caps.data, email ? "email_code_length" : "phone_code_length"),
     mockDelivery: (email ? caps.data?.login?.email_mock : caps.data?.login?.phone_mock) ?? false,
     labelKey: email ? AUTH_I18N_KEYS.uiEmailLabel : AUTH_I18N_KEYS.uiPhoneLabel,
     placeholderKey: email ? AUTH_I18N_KEYS.uiEmailPlaceholder : AUTH_I18N_KEYS.uiPhonePlaceholder,
@@ -212,7 +266,8 @@ export function useResendCooldown(seconds?: number): ResendCooldown {
 
 /** Inputs of {@link useOtpCodeEntry}. */
 export interface OtpCodeEntryOptions {
-  readonly length: number;
+  /** Cells on the screen; another number clears them. `undefined`: none yet. */
+  readonly length: number | undefined;
   /** The last verify error; a NEW error clears the field. */
   readonly error: FlowError | undefined;
   readonly submitting: boolean;
@@ -248,6 +303,16 @@ export function useOtpCodeEntry(options: OtpCodeEntryOptions): OtpCodeEntry {
     submittedRef.current = false;
     onClearedRef.current?.();
   }, [error]);
+
+  // Digits of a code of another length are of no use.
+  const [cells, setCells] = useState(length);
+  if (cells !== length) {
+    setCells(length);
+    setCode("");
+  }
+  useEffect(() => {
+    submittedRef.current = false;
+  }, [length]);
 
   const onChange = useCallback(
     (value: string): void => {

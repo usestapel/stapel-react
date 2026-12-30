@@ -40,6 +40,7 @@ import type { QrLoginState } from "../flows/qrLoginFlow.js";
 import type { SsoState } from "../flows/ssoFlow.js";
 import {
   otpStage,
+  useCodeLength,
   useOtpChannel,
   useOtpCodeEntry,
   useResendCooldown,
@@ -52,6 +53,7 @@ import { QrLogin } from "../headless/QrLogin.js";
 import { PasskeyLogin } from "../headless/Passkey.js";
 import { MagicLink, SsoDiscovery } from "../headless/misc.js";
 import { useAuthApi } from "../model/context.js";
+import { useCapabilities } from "../model/queries.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { isWebauthnSupported } from "../webauthn.js";
 import { AlreadySignedIn } from "./AlreadySignedIn.js";
@@ -125,14 +127,16 @@ function ResendLink(props: {
  * error the cells clear and refocus so the next attempt starts clean.
  */
 function OtpCodeStep(props: {
+  channel: OtpChannel;
   target: string;
-  length: number;
+  /** Digits in this code, where the answer that sent it said so. */
+  codeLength: number | undefined;
   error: FlowError | undefined;
   submitting: boolean;
   onSubmit: (code: string) => void;
   onResend: () => void;
-  /** What the server said to wait; undefined on an older backend. */
-  resendAfter?: number;
+  /** What the server said to wait. */
+  resendAfter: number | undefined;
   /**
    * This channel's delivery is mocked server-side
    * (`capabilities.login.{email,phone}_mock`): the code was issued and is
@@ -149,8 +153,9 @@ function OtpCodeStep(props: {
   const t = useT();
   const errorShown = useErrorShown();
   const otpRef = useRef<ElementRef<typeof OtpField>>(null);
+  const length = useCodeLength(props.channel, props.codeLength);
   const { code, onChange: handleChange } = useOtpCodeEntry({
-    length: props.length,
+    length,
     error: props.error,
     submitting: props.submitting,
     onSubmit: props.onSubmit,
@@ -172,7 +177,7 @@ function OtpCodeStep(props: {
         <OtpField
           aria-label={t(AUTH_I18N_KEYS.otpEnterCode)}
           ref={otpRef}
-          length={props.length}
+          length={length}
           value={code}
           onChange={handleChange}
           autoFocus
@@ -270,7 +275,8 @@ export function OtpPanel(props: {
   const fieldError = useFieldError();
   const { channel } = props;
   const info = useOtpChannel(channel);
-  const otpLength = info.codeLength;
+  // What the server said with the code comes first.
+  const cooldown = useCapabilities().data?.otp?.resend_cooldown_seconds;
   // Mocked delivery is per channel and additive transparency, never a gate.
   const mockDelivery = info.mockDelivery;
   const labelKey = info.labelKey;
@@ -325,14 +331,15 @@ export function OtpPanel(props: {
         if (stage.kind === "code") {
           return (
             <OtpCodeStep
+              channel={channel}
               target={stage.target}
-              length={otpLength}
+              codeLength={stage.codeLength}
               error={stage.error}
               submitting={stage.submitting}
               mockDelivery={mockDelivery}
               onSubmit={(code) => bag.submitCode(code)}
               onResend={() => bag.resend()}
-              {...(stage.resendAfter !== undefined ? { resendAfter: stage.resendAfter } : {})}
+              resendAfter={stage.resendAfter ?? cooldown}
               data-analytics="flow"
             />
           );

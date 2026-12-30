@@ -7,7 +7,7 @@ import { Input } from "antd";
 import type { ComponentProps, ElementRef, ForwardRefExoticComponent, Ref, RefAttributes } from "react";
 import { forwardRef } from "react";
 import { asciiDigits } from "../model/asciiDigits.js";
-import type { OtpFieldProps, OtpFieldRef } from "./OtpField.js";
+import type { CodeCellsProps, OtpFieldRef } from "./OtpField.js";
 
 /** A row of up to 20rem; antd holds each cell to the width of its digit. */
 const STYLES = {
@@ -29,8 +29,8 @@ function digitsOnly(text: string, length: number): string {
   return digits.length < length ? ascii.replace(/[^\d ]/g, "") : digits;
 }
 
-export const AntdCodeCells: ForwardRefExoticComponent<OtpFieldProps & RefAttributes<OtpFieldRef>> =
-  forwardRef<OtpFieldRef, OtpFieldProps>(function AntdCodeCells({ antdSize, length = 6, status, ...props }, ref) {
+export const AntdCodeCells: ForwardRefExoticComponent<CodeCellsProps & RefAttributes<OtpFieldRef>> =
+  forwardRef<OtpFieldRef, CodeCellsProps>(function AntdCodeCells({ antdSize, length, status, ...props }, ref) {
     const cells = (
       <Input.OTP
         {...props}

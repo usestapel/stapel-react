@@ -5,6 +5,8 @@ import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { sameCode, sentCode } from "./codeLength.js";
+import type { SentCode } from "./codeLength.js";
 
 /**
  * Unauthenticated password reset (auth-sa.md §5). User proves ownership of an
@@ -15,13 +17,13 @@ import type { FlowError } from "./errors.js";
 export type PasswordResetState =
   | { readonly step: "idle" }
   | { readonly step: "requesting"; readonly channel: OtpChannel; readonly value: string }
-  | {
+  | (SentCode & {
       readonly step: "codeSent";
       readonly channel: OtpChannel;
       readonly value: string;
       readonly target: string;
-    }
-  | { readonly step: "verifying"; readonly channel: OtpChannel; readonly value: string; readonly target: string }
+    })
+  | (SentCode & { readonly step: "verifying"; readonly channel: OtpChannel; readonly value: string; readonly target: string })
   | { readonly step: "authenticated"; readonly result: AuthResponse }
   | {
       readonly step: "requestError";
@@ -29,13 +31,13 @@ export type PasswordResetState =
       readonly value: string;
       readonly error: FlowError;
     }
-  | {
+  | (SentCode & {
       readonly step: "codeError";
       readonly channel: OtpChannel;
       readonly value: string;
       readonly target: string;
       readonly error: FlowError;
-    };
+    });
 
 export interface PasswordResetFlow {
   readonly machine: FlowMachine<PasswordResetState>;
@@ -70,6 +72,7 @@ export function createPasswordResetFlow(
           channel,
           value,
           target: r.target,
+          ...sentCode(r),
         }),
         reject: (error): PasswordResetState => ({
           step: "requestError",
@@ -97,7 +100,7 @@ export function createPasswordResetFlow(
     if (s.step !== "codeSent" && s.step !== "codeError") return;
     const { channel, value, target } = s;
     await machine.run(
-      { step: "verifying", channel, value, target },
+      { step: "verifying", channel, value, target, ...sameCode(s) },
       () => deps.api.passwordResetVerify(channel, value, code, newPassword),
       {
         resolve: (result): PasswordResetState => {
@@ -109,6 +112,7 @@ export function createPasswordResetFlow(
           channel,
           value,
           target,
+          ...sameCode(s),
           error: toFlowError(error),
         }),
       }

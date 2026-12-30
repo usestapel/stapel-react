@@ -17,6 +17,7 @@ import type { VerificationController } from "../flows/verificationFlow.js";
 import { createAuthSession } from "./session.js";
 import type { AuthSession, TeardownReason } from "./session.js";
 import type { AuthPhoneOptions } from "./usePhoneCountry.js";
+import type { AuthCapabilitiesOptions } from "./capabilities.js";
 
 /**
  * The wired auth runtime — the one place the flagship seams are connected
@@ -46,6 +47,8 @@ export interface AuthRuntime {
   readonly phone?: AuthPhoneOptions | undefined;
   /** Who draws the one-time-code cells. See {@link CreateAuthRuntimeOptions.codeCells}. */
   readonly codeCells?: "antd" | undefined;
+  /** How the capabilities are read. See {@link CreateAuthRuntimeOptions.capabilities}. */
+  readonly capabilities?: AuthCapabilitiesOptions | undefined;
 }
 
 export interface CreateAuthRuntimeOptions {
@@ -152,6 +155,13 @@ export interface CreateAuthRuntimeOptions {
    * What antd's cells do not do: MODULE.md, "Restyling the code cells".
    */
   readonly codeCells?: "antd" | undefined;
+  /**
+   * What the server offers (`GET capabilities/`) is read once, as
+   * `<AuthProvider>` mounts, so that a form opened later is there at once.
+   * `initial` hands in a document the host has; `read: "demand"` leaves the
+   * request to the first widget that needs it, for an app that seldom shows one.
+   */
+  readonly capabilities?: AuthCapabilitiesOptions | undefined;
 }
 
 export function createAuthRuntime(
@@ -281,5 +291,5 @@ export function createAuthRuntime(
           storage: options.storage ?? defaultPersistStorage(),
         });
 
-  return { client, api, session, verification, analytics, elevation, phone: options.phone, codeCells: options.codeCells };
+  return { client, api, session, verification, analytics, elevation, phone: options.phone, codeCells: options.codeCells, capabilities: options.capabilities };
 }

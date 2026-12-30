@@ -28,9 +28,12 @@ import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { PasswordChange } from "../../headless/PasswordChange.js";
 import type { PasswordChangeBag } from "../../headless/PasswordChange.js";
 import { useAuthSessionState } from "../../model/context.js";
+import { useDoorHold } from "../../model/doorHolds.js";
+import { useCodeLength } from "../../model/otpSignIn.js";
 import { useCapabilities, usePasswordMethods } from "../../model/queries.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import type { AuthI18nKey } from "../../i18n/keys.js";
+import { CardWait } from "../FormWait.js";
 import { OtpField } from "../OtpField.js";
 import { SecurityCard } from "./SecurityListRow.js";
 
@@ -38,8 +41,6 @@ const CHANNEL_LABEL: Record<OtpChannel, AuthI18nKey> = {
   email: AUTH_I18N_KEYS.uiChannelEmail,
   phone: AUTH_I18N_KEYS.uiChannelPhone,
 };
-/** Fallback when the backend omits `otp` metadata (stapel-auth <0.6.0). */
-const DEFAULT_OTP_LENGTH = 6;
 
 /** The `"password"` tab: old password → new password + confirmation (owner
  * UX audit 2026-07-17, point 7 — the confirm field, an antd cross-field
@@ -50,6 +51,8 @@ function OldPasswordTab(props: { bag: PasswordChangeBag }): ReactElement {
   const formatError = useFormatFlowError();
   const { bag } = props;
   const s = bag.state;
+  const [typed, setTyped] = useState(false);
+  useDoorHold("passwordManagement", typed || s.step !== "idle");
   if (s.step === "changed") {
     return <Result status="success" title={t(AUTH_I18N_KEYS.secPasswordSuccess)} />;
   }
@@ -57,6 +60,7 @@ function OldPasswordTab(props: { bag: PasswordChangeBag }): ReactElement {
   return (
     <Form
       layout="vertical"
+      onValuesChange={() => setTyped(true)}
       onFinish={(v: { oldPassword?: string; newPassword?: string }) =>
         bag.changeWithPassword(v.oldPassword ?? "", v.newPassword ?? "")
       }
@@ -99,20 +103,22 @@ function OldPasswordTab(props: { bag: PasswordChangeBag }): ReactElement {
 function OtpTab(props: { bag: PasswordChangeBag; channel: OtpChannel; target: string | null | undefined }): ReactElement {
   const t = useT();
   const formatError = useFormatFlowError();
-  const caps = useCapabilities();
   const { bag, channel } = props;
   const s = bag.state;
-  const otpLength =
-    (channel === "email" ? caps.data?.otp?.email_code_length : caps.data?.otp?.phone_code_length) ??
-    DEFAULT_OTP_LENGTH;
-
-  if (s.step === "changed") {
-    return <Result status="success" title={t(AUTH_I18N_KEYS.secPasswordSuccess)} />;
-  }
+  useDoorHold("passwordManagement", s.step !== "idle");
 
   const forThisChannel =
     (s.step === "otpSent" || s.step === "verifyingOtp" || s.step === "otpError") &&
     s.method === channel;
+  const otpLength = useCodeLength(
+    channel,
+    forThisChannel ? s.codeLength : undefined,
+    forThisChannel ? "sent" : null
+  );
+
+  if (s.step === "changed") {
+    return <Result status="success" title={t(AUTH_I18N_KEYS.secPasswordSuccess)} />;
+  }
 
   if (forThisChannel && (s.step === "otpSent" || s.step === "verifyingOtp" || s.step === "otpError")) {
     const err = s.step === "otpError" ? s.error : undefined;
@@ -205,7 +211,7 @@ function PanelCard(props: { children?: ReactNode }): ReactElement {
  *  the server does not mount those routes there (`../../model/doors.ts`). */
 export function PasswordChangePanel(): ReactElement {
   return (
-    <AuthDoorGate door="passwordManagement">
+    <AuthDoorGate door="passwordManagement" pending={<CardWait />}>
       <PasswordChangeBody />
     </AuthDoorGate>
   );

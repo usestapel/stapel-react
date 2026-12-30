@@ -13,11 +13,14 @@ export interface AuthDoorGateProps {
   readonly children: ReactNode;
   /** Rendered when the server says the door is closed. Default: nothing. */
   readonly closed?: ReactNode;
+  /** Rendered until the server has answered. Default: nothing. */
+  readonly pending?: ReactNode;
 }
 
 export function AuthDoorGate(props: AuthDoorGateProps): ReactElement | null {
   const state = useAuthDoor(props.door);
   if (state === "open") return <>{props.children}</>;
   if (state === "closed" && props.closed !== undefined) return <>{props.closed}</>;
+  if (state === "pending" && props.pending !== undefined) return <>{props.pending}</>;
   return null;
 }

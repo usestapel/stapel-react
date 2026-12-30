@@ -19,7 +19,7 @@
  * in until it ends: moving the focus or the value earlier ends it early and
  * makes the keyboard send its text again.
  */
-import { Input, theme } from "antd";
+import { Input, Skeleton, theme } from "antd";
 import type { InputProps, InputRef } from "antd";
 import { useT } from "@stapel/core";
 import { controls, fontSize, spacing } from "@stapel/tokens";
@@ -34,13 +34,19 @@ import type {
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { asciiDigits } from "../model/asciiDigits.js";
+import { useCapabilitiesGate } from "../model/capabilitiesGate.js";
 import { useAuthRuntime } from "../model/context.js";
 import { AntdCodeCells } from "./AntdCodeCells.js";
+import { FormWait } from "./FormWait.js";
 
 export interface OtpFieldProps {
   /** Names the group: which code is asked for depends on the screen. */
   readonly "aria-label": string;
-  readonly length?: number;
+  /**
+   * Cells to draw; another number empties them. `undefined`: the server has not
+   * said yet, and a placeholder of the row's height stands here.
+   */
+  readonly length: number | undefined;
   /** The whole code. Setting another value replaces what is in the cells. */
   readonly value?: string;
   /** Called with the whole code each time its last missing digit is entered. */
@@ -122,20 +128,42 @@ function nextCell(cells: readonly string[]): number {
 
 export const OtpField: ForwardRefExoticComponent<
   OtpFieldProps & RefAttributes<OtpFieldRef>
-> = forwardRef<OtpFieldRef, OtpFieldProps>(function OtpField({ antdSize, ...props }, ref) {
-  return useAuthRuntime().codeCells === "antd" ? (
-    <AntdCodeCells {...props} ref={ref} antdSize={antdSize} />
+> = forwardRef<OtpFieldRef, OtpFieldProps>(function OtpField({ antdSize, length, autoFocus = false, ...props }, ref) {
+  const antd = useAuthRuntime().codeCells === "antd";
+  const wait = useRef<HTMLDivElement>(null);
+  if (length === undefined) return <CellsWait ref={wait} />;
+  // Cells that come late do not take the focus from another field.
+  const at = wait.current && document.activeElement;
+  const free = !at || at.contains(wait.current) || wait.current?.contains(at) === true;
+  const cells = { ...props, length, autoFocus: autoFocus && free };
+  return antd ? (
+    <AntdCodeCells key={length} {...cells} ref={ref} antdSize={antdSize} />
   ) : (
-    <CodeCells {...props} ref={ref} />
+    <CodeCells key={length} {...cells} ref={ref} />
   );
 });
 
-const CodeCells = forwardRef<OtpFieldRef, OtpFieldProps>(function CodeCells(
+const CellsWait = forwardRef<HTMLDivElement>(function CellsWait(_props, ref) {
+  const gate = useCapabilitiesGate();
+  const height = property("height", `${String(spacing[7])}px`);
+  return (
+    <div ref={ref}>
+      <FormWait gate={gate}>
+        <Skeleton.Input active block style={{ height }} />
+      </FormWait>
+    </div>
+  );
+});
+
+/** The field once its length is known. */
+export type CodeCellsProps = Omit<OtpFieldProps, "length"> & { readonly length: number };
+
+const CodeCells = forwardRef<OtpFieldRef, CodeCellsProps>(function CodeCells(
   {
     "aria-label": label,
     "aria-describedby": describedBy,
     "aria-invalid": invalid,
-    length = 6,
+    length,
     value = "",
     onChange,
     autoFocus,

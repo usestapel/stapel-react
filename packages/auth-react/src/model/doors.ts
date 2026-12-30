@@ -13,10 +13,10 @@
  *    mounted, so its request is never sent.
  * 2. A capabilities read that FAILED, or a document without the key, opens
  *    it: unmeasured is not "off", so the panel renders as it always did and
- *    states its own failure. The first failed attempt is enough — the door
- *    does not wait for the host's retries (see `useAuthDoor`).
- * 3. Until the first answer the door is `pending`: a caller renders nothing
- *    rather than mounting a panel whose request may be a 404.
+ *    states its own failure. The first failed read is enough (see
+ *    `useAuthDoor`).
+ * 3. Until the first answer the door is `pending`: a caller mounts no panel,
+ *    whose request may be a 404, and names no feature the server may not have.
  *
  * Door → capability (stapel-auth `urls_v1.py` gates vs `AuthCapabilitiesService`):
  *
@@ -34,11 +34,11 @@
  * | `serviceKeys` | `service-keys/*` | `AUTH_SERVICE_API_KEYS` | `admin.service_api_keys` |
  * | `delayedContactChange` | `{email,phone}/change/delayed/{request-new,initiate}/` | off by default | see `delayedContactChangeReported` |
  *
- * `delayedContactChange` is OPT-IN, the exception to rule 2: it is open only
- * while the latest capabilities read succeeded, in this session, with an
- * explicit `true`. An absent key, a failed read, a dropped cache or a document
- * restored from an earlier session keeps it from opening, and it is never
- * latched open.
+ * `delayedContactChange` is OPT-IN, the exception to rule 2: it opens only with
+ * an explicit `true` in a document read in this session. An absent key, a failed
+ * read or a document restored from an earlier session keeps it from opening. Once
+ * open, only an answer without that `true` closes it: a later read that fails or
+ * a dropped cache says nothing about the server.
  *
  * The two password doors are read only from the `password` object, never
  * derived from `login.password`: management outlives password sign-in, so a
@@ -65,9 +65,10 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Capabilities } from "../api/types.js";
-import type { AuthApi } from "../api/authApi.js";
-import { useAuthApi } from "./context.js";
-import { capabilitiesEntry, isCapabilitiesRead, useCapabilities } from "./queries.js";
+import { useAuthRuntime } from "./context.js";
+import { isCapabilitiesRead, keepReading } from "./capabilities.js";
+import { useDoorHeld } from "./doorHolds.js";
+import { useCapabilities } from "./queries.js";
 
 /** An optional route group a panel depends on. */
 export type AuthDoor =
@@ -180,59 +181,56 @@ export type CapabilitiesReadState =
   | { readonly state: "read"; readonly document: Capabilities };
 
 /**
- * The capabilities as last READ from this provider's server: a restored
- * document, or one read through another api, is `pending`, and any failed
- * attempt is `failed` even over cached data. While `active`, a document that
- * was not read here is read once: a restored one can be fresh enough that
- * nothing else would.
+ * The capabilities as READ from this provider's server. A restored document, or
+ * one read through another api, is `pending`, and `failed` once an attempt to
+ * read it here has failed. While `active` it is read here, and a failed attempt
+ * is repeated like any other; a document that was read stands while a later read
+ * fails or runs.
  */
 export function useCapabilitiesRead(active: boolean): CapabilitiesReadState {
-  const api = useAuthApi();
+  const runtime = useAuthRuntime();
   const queryClient = useQueryClient();
-  const { data, dataUpdatedAt, failureCount, fetchStatus, refetch, status } = useCapabilities();
-  const failed = status === "error" || failureCount > 0;
-  const read = data !== undefined && isCapabilitiesRead(queryClient, api, data);
-  // Once per cache entry and api, so two providers cannot keep re-reading
-  // over each other.
-  const asked = useRef<{ entry: object | undefined; api: AuthApi } | null>(null);
-  useEffect(() => {
-    if (!active || failed || read || data === undefined || fetchStatus !== "idle") return;
-    const entry = capabilitiesEntry(queryClient);
-    if (asked.current?.entry === entry && asked.current?.api === api) return;
-    asked.current = { entry, api };
-    void refetch({ cancelRefetch: false });
-  }, [active, failed, read, data, dataUpdatedAt, fetchStatus, refetch, queryClient, api]);
-  if (failed) return { state: "failed" };
-  return read ? { state: "read", document: data } : { state: "pending" };
+  const { data, failureCount, status } = useCapabilities();
+  useEffect(
+    () => (active ? keepReading(queryClient, runtime, true) : undefined),
+    [active, queryClient, runtime]
+  );
+  if (data !== undefined && isCapabilitiesRead(runtime.api, data)) return { state: "read", document: data };
+  return { state: status === "error" || failureCount > 0 ? "failed" : "pending" };
 }
 
 /**
  * Is this door mounted on the server? See the module doc for the rules.
  *
- * Fail-open on the FIRST failed attempt (`failureCount > 0`), not when the
- * host's retries run out: with TanStack's default 3 retries and exponential
- * backoff, waiting for `status === "error"` left the panel empty for ~7 s. The
- * shared capabilities query keeps its retries for every other reader; only
- * this verdict stops waiting. If a retry later succeeds, its answer wins.
+ * A door somebody is at work behind (`./doorHolds.ts`) closes when they are done.
+ *
+ * Fail-open on the first failed read. It is repeated while the panel is on the
+ * screen (`./capabilities.ts`); once a repeat succeeds, its answer wins.
  *
  * Latched: once a verdict exists, a later loading phase (a refetch, a new
  * observer) keeps it instead of flashing back to `pending` and unmounting the
  * panel; a refetch error with cached data keeps the cached answer.
  *
- * An opt-in door follows none of that: see the module doc. `pending` is only
- * its state before the first answer; afterwards, no answer means `closed`.
+ * An opt-in door has its own rules, see the module doc: `pending` until the
+ * first read of this session has ended, and `closed` where that failed.
  */
 export function useAuthDoor(door: AuthDoor): AuthDoorState {
   const caps = useCapabilities();
   const optIn = isOptIn(door);
   const read = useCapabilitiesRead(optIn);
+  const held = useDoorHeld(door);
+  const { api } = useAuthRuntime();
   const latched = useRef<AuthDoorState | null>(null);
+  // Nobody vouches for another server's opt-in door.
+  const latchedFor = useRef(api);
+  if (optIn && latchedFor.current !== api) latched.current = null;
+  latchedFor.current = api;
   let next: AuthDoorState | null;
   if (optIn) {
     if (read.state === "read") {
       next = authDoorVerdict(read.document, door) === true ? "open" : "closed";
     } else {
-      next = read.state === "failed" || latched.current !== null ? "closed" : null;
+      next = latched.current ?? (read.state === "failed" ? "closed" : null);
     }
   } else if (caps.data !== undefined) {
     next = authDoorVerdict(caps.data, door) === false ? "closed" : "open";
@@ -241,6 +239,7 @@ export function useAuthDoor(door: AuthDoor): AuthDoorState {
   } else {
     next = null;
   }
+  if (next === "closed" && latched.current === "open" && held) next = "open";
   if (next !== null) latched.current = next;
   return latched.current ?? "pending";
 }

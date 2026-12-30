@@ -106,6 +106,12 @@ export const AUTH_I18N_KEYS = {
   uiChannelMagicLink: "auth.ui.channel_magic_link",
   /** Re-run a read that failed — `ErrorAlert`'s action button. */
   uiRetry: "auth.ui.retry",
+  /** Read out while the server has not said what a form consists of. */
+  uiFormLoading: "auth.ui.form_loading",
+  /** In place of that form when the answer did not come; it is asked for again. */
+  uiFormFailed: "auth.ui.form_failed",
+  /** Read out, not shown: the form took its place and not the focus. */
+  uiFormReady: "auth.ui.form_ready",
   /** The dialog/sheet dismissal — `SkinDialog`'s `dismissLabel`, which is the
    * accessible name of the sheet's grab handle and of the modal's close
    * button. The token bridge owns no i18n, so the caller supplies the copy. */
@@ -648,6 +654,9 @@ export const authI18nBundleEn: I18nDictionary = {
   // is, a link sent to your email.
   "auth.ui.channel_magic_link": "Email link",
   "auth.ui.retry": "Try again",
+  "auth.ui.form_loading": "Loading the form",
+  "auth.ui.form_failed": "The form did not load. We keep trying.",
+  "auth.ui.form_ready": "The form is ready",
   "auth.ui.close": "Close",
   "auth.ui.passkey_failed_title": "Couldn't sign in with a passkey",
   "auth.ui.passkey_pick_another": "Use another method",

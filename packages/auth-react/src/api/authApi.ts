@@ -281,7 +281,7 @@ export interface AuthApi {
   changeInstantRequestNew(channel: OtpChannel, value: string, changeToken: string): Promise<OtpRequestResponse>;
   changeInstantVerifyNew(channel: OtpChannel, value: string, code: string, changeToken: string): Promise<AuthResponse>;
   /** Send a code to the NEW value; `changeDelayedInitiate` takes the same value with it. */
-  changeDelayedRequestNew(channel: OtpChannel, value: string): Promise<{ readonly message: string }>;
+  changeDelayedRequestNew(channel: OtpChannel, value: string): Promise<{ readonly message: string } & Pick<OtpRequestResponse, "code_length">>;
   changeDelayedInitiate(channel: OtpChannel, value: string, code?: string): Promise<DelayedChangeInitiatedResponse>;
   changeDelayedStatus(channel: OtpChannel): Promise<DelayedChangeStatus>;
   changeDelayedCancel(channel: OtpChannel, changeRequestId: string): Promise<StatusResponse>;

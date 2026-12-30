@@ -62,7 +62,7 @@ function mockEverything(
       HttpResponse.json({
         registration: { phone: false, email: true, password: false, oauth, sso: false, anonymous: false },
         login: { phone: true, email: true, password: false, oauth, sso: false, qr: true, passkey: true, magic_link: false },
-        methods: [],
+        methods: [{ id: "email", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "", can_login: true, can_register: true }],
       })
     ),
     http.get(`${BASE}/oauth/links/`, () => HttpResponse.json({ links: [] })),
@@ -175,7 +175,7 @@ describe("<SecuritySettings/> — composed, grouped page", () => {
         HttpResponse.json({
           registration: { phone: false, email: true, password: false, oauth: [], sso: false, anonymous: false },
           login: { phone: false, email: true, password: false, oauth: [], sso: false, qr: false, passkey: false, magic_link: false },
-          methods: [],
+          methods: [{ id: "email", enabled: true, placement: "main", order: 0, interaction: "inline", icon_svg: "", can_login: true, can_register: true }],
         })
       ),
       http.get(`${BASE}/passkey/`, () => {

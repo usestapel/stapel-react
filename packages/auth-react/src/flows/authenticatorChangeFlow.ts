@@ -5,6 +5,8 @@ import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { sameCode, sentCode } from "./codeLength.js";
+import type { SentCode } from "./codeLength.js";
 
 /**
  * Authenticator (email/phone) change — INSTANT strategy (auth-sa.md §9). A
@@ -17,8 +19,8 @@ import type { FlowError } from "./errors.js";
 export type AuthenticatorChangeState =
   | { readonly step: "idle" }
   | { readonly step: "requestingOld"; readonly channel: OtpChannel }
-  | { readonly step: "oldCodeSent"; readonly channel: OtpChannel; readonly target: string }
-  | { readonly step: "verifyingOld"; readonly channel: OtpChannel }
+  | (SentCode & { readonly step: "oldCodeSent"; readonly channel: OtpChannel; readonly target: string })
+  | (SentCode & { readonly step: "verifyingOld"; readonly channel: OtpChannel })
   | {
       readonly step: "oldVerified";
       readonly channel: OtpChannel;
@@ -30,19 +32,19 @@ export type AuthenticatorChangeState =
       readonly changeToken: string;
       readonly newValue: string;
     }
-  | {
+  | (SentCode & {
       readonly step: "newCodeSent";
       readonly channel: OtpChannel;
       readonly changeToken: string;
       readonly newValue: string;
       readonly target: string;
-    }
-  | {
+    })
+  | (SentCode & {
       readonly step: "verifyingNew";
       readonly channel: OtpChannel;
       readonly changeToken: string;
       readonly newValue: string;
-    }
+    })
   | { readonly step: "changed"; readonly result: AuthResponse }
   | { readonly step: "error"; readonly error: FlowError };
 
@@ -79,6 +81,7 @@ export function createAuthenticatorChangeFlow(
           step: "oldCodeSent",
           channel,
           target: r.target,
+          ...sentCode(r),
         }),
         reject: (error): AuthenticatorChangeState => ({
           step: "error",
@@ -93,7 +96,7 @@ export function createAuthenticatorChangeFlow(
     if (s.step !== "oldCodeSent") return;
     const { channel } = s;
     await machine.run(
-      { step: "verifyingOld", channel },
+      { step: "verifyingOld", channel, ...sameCode(s) },
       () => deps.api.changeInstantVerifyOld(channel, code),
       {
         resolve: (r): AuthenticatorChangeState => ({
@@ -123,6 +126,7 @@ export function createAuthenticatorChangeFlow(
           changeToken,
           newValue,
           target: r.target,
+          ...sentCode(r),
         }),
         reject: (error): AuthenticatorChangeState => ({
           step: "error",
@@ -137,7 +141,7 @@ export function createAuthenticatorChangeFlow(
     if (s.step !== "newCodeSent") return;
     const { channel, changeToken, newValue } = s;
     await machine.run(
-      { step: "verifyingNew", channel, changeToken, newValue },
+      { step: "verifyingNew", channel, changeToken, newValue, ...sameCode(s) },
       () => deps.api.changeInstantVerifyNew(channel, newValue, code, changeToken),
       {
         resolve: (result): AuthenticatorChangeState => {

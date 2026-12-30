@@ -213,7 +213,7 @@ async function cancelPending(name = "Cancel"): Promise<void> {
   fireEvent.click(buttons[buttons.length - 1] as HTMLElement);
 }
 
-/** A failed read is repeated once per mounting observer, never on its own. */
+/** A failed read is repeated after a pause, not at once. */
 async function expectNoReadLoop(served: Served): Promise<void> {
   const reads = served.caps();
   expect(reads).toBeLessThan(5);
@@ -263,16 +263,16 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
     expect(served.initiate()).toBe(0);
   });
 
-  it("renders nothing while the first capabilities read has no answer", async () => {
+  it("offers nothing while the first capabilities read has no answer", async () => {
     const served = serve("on");
     server.use(http.get(`${BASE}/capabilities/`, never));
     const { container } = render(wrap(<AuthenticatorChangePanel channel={channel} />));
     await settle();
-    expect(container.innerHTML).toBe("");
+    expect(container.textContent).toBe("Loading the form");
     expect(served.status(channel)).toBe(0);
   });
 
-  describe("an open form closes, and does not come back on its own, when", () => {
+  describe("an open form", () => {
     async function withOpenForm(): Promise<QueryClient> {
       serve("on");
       const client = newClient();
@@ -287,37 +287,39 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
       await settle();
     }
 
-    it("a later answer turns the axis off", async () => {
+    it("closes when a later answer turns the axis off", async () => {
       const client = await withOpenForm();
       serve("off");
       await reread(client);
       expectNoSurface(channel);
     });
 
-    it("a re-read answers 500 over a cached true", async () => {
+    it("stays when a re-read answers 500", async () => {
       const client = await withOpenForm();
       serve("failed");
       await reread(client);
-      expect(client.getQueryData(CAPABILITIES_KEY)).toMatchObject({
-        contact_change: { delayed: true },
-      });
-      expectNoSurface(channel);
-      // The next good answer offers the entry again, not the form.
-      serve("on");
-      await reread(client);
-      expect(screen.getByRole("button", { name: noAccess(channel) })).toBeDefined();
-      expect(screen.queryByRole("button", { name: START })).toBeNull();
+      expect(screen.getByRole("button", { name: START })).toBeDefined();
     });
 
-    it("the cache is reset and the re-read hangs", async () => {
+    it.each(["resetQueries", "clear"] as const)("stays when the cache goes (%s) and the re-read hangs", async (how) => {
       const client = await withOpenForm();
       server.use(http.get(`${BASE}/capabilities/`, never));
       await act(async () => {
-        void client.resetQueries({ queryKey: CAPABILITIES_KEY });
+        void client[how]();
         await new Promise((resolve) => setTimeout(resolve, 100));
       });
-      expect(client.getQueryData(CAPABILITIES_KEY)).toBeUndefined();
-      expectNoSurface(channel);
+      expect(screen.getByRole("button", { name: START })).toBeDefined();
+    });
+
+    it("stays when a document of another session is put in its place and the re-read fails", async () => {
+      const client = await withOpenForm();
+      serve("failed");
+      await act(async () => {
+        const document = client.getQueryData<object>(CAPABILITIES_KEY);
+        client.setQueryData(CAPABILITIES_KEY, { ...document, restored: true });
+      });
+      await reread(client);
+      expect(screen.getByRole("button", { name: START })).toBeDefined();
     });
   });
 
@@ -507,7 +509,7 @@ describe.each(CHANNELS)("<AuthenticatorChangePanel channel=%s/>", (channel) => {
   });
 
   it.each([["null", null], ["a string", "nope"]])(
-    "a capabilities body of %s counts as read, once",
+    "a capabilities body of %s is no read: nothing is offered, and it is not asked again at once",
     async (_name, body) => {
       const served = serve("on");
       let reads = 0;

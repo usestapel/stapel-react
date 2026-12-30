@@ -41,11 +41,9 @@ import { TotpSetup } from "../headless/TotpSetup.js";
 import type { TotpSetupBag } from "../headless/TotpSetup.js";
 import { PasskeyRegistration } from "../headless/Passkey.js";
 import type { WebauthnBinding } from "../headless/Passkey.js";
+import { useTotpCodeLength } from "../model/otpSignIn.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { OtpField } from "./OtpField.js";
-
-/** Fallback when the backend omits `otp.totp_code_length` metadata. */
-const DEFAULT_TOTP_LENGTH = 6;
 
 /**
  * Both first-login gates paint their own surface. They are full-screen
@@ -196,7 +194,7 @@ export interface MfaEnrollPanelProps {
    * binding"). Omitted, `navigator.credentials.create` runs on the pair's
    * built-in binding; supply one for a native bridge or a custom ceremony. */
   readonly webauthnCreate?: WebauthnBinding;
-  /** Total digits of a TOTP confirm code. Default 6. */
+  /** Total digits of a TOTP confirm code. Default: what the server says. */
   readonly totpCodeLength?: number;
 }
 
@@ -207,6 +205,8 @@ export interface MfaEnrollPanelProps {
  * the full session through the runtime (`session.setTokens`).
  */
 export function MfaEnrollPanel(props: MfaEnrollPanelProps): ReactElement {
+  const reported = useTotpCodeLength();
+  const totpCodeLength = props.totpCodeLength ?? reported;
   return (
     <SkinTheme
       {...(props.mode !== undefined ? { mode: props.mode } : {})}
@@ -224,7 +224,7 @@ export function MfaEnrollPanel(props: MfaEnrollPanelProps): ReactElement {
             {...(props.webauthnCreate !== undefined
               ? { webauthnCreate: props.webauthnCreate }
               : {})}
-            totpCodeLength={props.totpCodeLength ?? DEFAULT_TOTP_LENGTH}
+            totpCodeLength={totpCodeLength}
           />
         )}
       </MfaEnrollGate>
@@ -244,7 +244,7 @@ const METHOD_LABEL: Record<
 function MfaEnrollBody(props: {
   bag: MfaEnrollGateBag;
   webauthnCreate?: WebauthnBinding;
-  totpCodeLength: number;
+  totpCodeLength: number | undefined;
 }): ReactElement {
   const t = useT();
   const formatError = useFormatFlowError();
@@ -353,7 +353,7 @@ function MfaEnrollBody(props: {
  * confirm → one-time backup codes → finish (commit the full session). */
 function EnrollTotpJourney(props: {
   setupBag: TotpSetupBag;
-  codeLength: number;
+  codeLength: number | undefined;
   onComplete: (tokens: AuthTokens | null) => void;
 }): ReactElement {
   const t = useT();

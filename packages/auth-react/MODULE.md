@@ -161,7 +161,7 @@ request's awaited resolver, so it must always release it:
 
 ## Model hooks
 
-Queries: `useCapabilities`, `useMe`, `useSecurityStatus`, `usePasswordMethods`,
+Queries: `useCapabilities` (`useCapabilitiesGate`: loading / failed / ready), `useMe`, `useSecurityStatus`, `usePasswordMethods`,
 `useSessions`, `usePasskeys`, `useAuditLog`, `useDelayedChangeStatus`,
 `useSsoLookup`. Mutations (with invalidation): `useLogout`, `useRevokeSession`,
 `useRevokeOtherSessions`, `useConfirmSession`, `useRemovePasskey`,
@@ -342,8 +342,10 @@ auto-submit, the reference responsive alt-method sheet):
   fallback for older backends (matches stapel-auth's own defaults:
   email/phone → main, password/magic_link → overflow, the rest → bottom).
 - **`<OtpPanel/>`'s two server-authoritative numbers** — the cell count comes
-  from `capabilities().otp.{email,phone}_code_length` (fallback 6 for a
-  pre-0.6.0 backend), never from a constant here; since stapel-auth 0.25.2 that
+  from the answer that sent the code (`code_length`, stapel-auth 0.59+) or
+  `capabilities().otp.{email,phone}_code_length` (6 only where an answer came
+  without it), and is unknown until there is one: `useCodeLength` holds it for as
+  long as one code is on the screen; since stapel-auth 0.25.2 that
   number is the width the server ACTUALLY issues, so a stand with mocked OTP
   delivery reports its mock code's width and the panel follows with no change on
   this side. `capabilities().login.{email,phone}_mock` is the second: a mocked
@@ -417,10 +419,10 @@ auto-submit, the reference responsive alt-method sheet):
     timeout, so a hanging read must not leave the console empty.
   - `delayedContactChange`
     (`{email,phone}/change/delayed/{request-new,initiate}/`, one axis for both
-    channels) is OPT-IN: open only while the latest capabilities read succeeded
-    in this session with an explicit `true`; an absent key, a failed read, a
-    reset cache or a restored document does not open it, and it is never latched
-    open. `useDelayedContactChange(channel)` (`model/delayedContactChange.ts`)
+    channels) is OPT-IN: it opens only with an explicit `true` in a document read
+    in this session; an absent key, a failed read or a restored document does not
+    open it. A failed read is repeated. Once open, only an answer without that
+    `true` closes it, not a later read that fails or a cleared cache. `useDelayedContactChange(channel)` (`model/delayedContactChange.ts`)
     is the surface a skin reads: `available` gates the entry and the form (and
     is `false` while a request is pending); `canContinue` keeps a form whose
     code was already sent through a failed or running re-read, until the server
@@ -456,14 +458,25 @@ auto-submit, the reference responsive alt-method sheet):
   `useSecurityStatus`, …) stay ungated: host code calling them directly gates
   its own screen with `useAuthDoor`/`<AuthDoorGate>`.
 
-  **Pending and the host's retries.** A gated panel renders nothing until the
-  first answer. Waiting for `status === "error"` would hold it empty until the
-  host QueryClient's retries run out (~7 s with TanStack's default 3 retries
-  and exponential backoff). So the verdict opens on the first failed attempt
-  (`failureCount > 0`) and the shared capabilities query keeps its retries for
-  every other reader; a later successful retry still wins. Turning retries off
-  for the capabilities query itself was rejected: it would change how the
-  sign-in panel and every other reader react to a transient failure.
+  **Pending.** `<AuthDoorGate pending>` is what stands there until the first
+  answer (default: nothing); the default skin's cards name nothing in it. The
+  verdict opens on the first failed read and a later answer wins.
+- **One read of the capabilities** (`model/capabilities.ts`) — the query has its
+  own rules instead of the host client's defaults (`OWN_RULES` in
+  `model/useCapabilities.ts`, which also follows a client the host replaces;
+  `retry: false`, `networkMode: "always"`), fresh for 5 min.
+  The answer, the request on its way, and a failure with the pause after it are
+  kept per `AuthApi` as well, so a cleared cache is filled again from there and
+  starts no request before its time (`ask()`); an answer that is not the document
+  is a failure. `<AuthProvider>` prefetches it
+  (`createAuthRuntime({ capabilities: { initial, readAt, read } })`). A failed read is repeated in one
+  place per query client, one row of pauses per api, and only while a `useCapabilities` reader is mounted.
+  `useCapabilitiesGate` (`model/capabilitiesGate.ts`) keeps the first answer
+  through failed re-reads and a reset query. A card that was started in keeps its
+  door open until its dialog is closed, the change is finished or the page is left
+  (`useDoorHold`, `model/doorHolds.ts`). `default/FormWait.tsx` draws its
+  first two states: the form's shape and the message share one grid cell, so the
+  height does not change between them.
 - **`<AccountMenu/>`** (`default/AccountMenu.tsx`) — the top-bar account control
   (identity line, "Account" when `onOpen` is given, sign-out). It is the pair's
   shell embed `auth.account_menu` (`src/nav/manifest.ts` `navEmbeds`:

@@ -237,6 +237,16 @@
           "step": "register"
         },
         {
+          "id": "loading",
+          "description": "The server has not said yet what it offers: the form's shape, no field and no method.",
+          "step": "loading"
+        },
+        {
+          "id": "failed",
+          "description": "That read failed. It is repeated by itself; Try again repeats it at once.",
+          "step": "loadFailed"
+        },
+        {
           "id": "phone",
           "description": "Signing in by phone: the project's country supplies the + and the dial code, and any common way of writing the number is accepted.",
           "viewport": "phone",
@@ -263,7 +273,7 @@
       ],
       "source": {
         "file": "demo/AuthPanelSkin.demo.tsx",
-        "line": 186
+        "line": 203
       }
     },
     {

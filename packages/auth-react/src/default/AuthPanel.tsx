@@ -59,7 +59,7 @@ import {
   Dropdown,
   Flex,
   Result,
-  Spin,
+  Skeleton,
   Tabs,
   Typography,
 } from "antd";
@@ -70,7 +70,7 @@ import { SlotPlaceholder, useFormatFlowError, useT } from "@stapel/core";
 import { usePasskeyLogin } from "../headless/Passkey.js";
 import { passkeyFailureOf } from "../flows/errors.js";
 import { isWebauthnSupported } from "../webauthn.js";
-import { useCapabilities } from "../model/queries.js";
+import { useCapabilitiesGate } from "../model/capabilitiesGate.js";
 import { useAfterSignIn } from "./afterSignIn.js";
 import { SignedInStepShown } from "./AlreadySignedIn.js";
 import { ConfirmContactStep } from "./ConfirmContactStep.js";
@@ -88,7 +88,7 @@ import {
   resolveInteraction,
 } from "../model/channels.js";
 import type { ChannelId } from "../model/channels.js";
-import type { AuthMethodInfo, SignupAttribution } from "../api/types.js";
+import type { AuthMethodInfo, Capabilities, SignupAttribution } from "../api/types.js";
 import {
   MagicLinkPanel,
   OAuthPanel,
@@ -99,6 +99,7 @@ import {
   QrPanel,
   SsoPanel,
 } from "./panels.js";
+import { FormArrived, FormShape, FormWait } from "./FormWait.js";
 import type { PhoneFlagOverrides } from "./PhoneFlag.js";
 import { AnonymousSession } from "../headless/misc.js";
 import type { FlowError } from "../flows/errors.js";
@@ -343,13 +344,23 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   const { channelPriority = DEFAULT_CHANNEL_PRIORITY } = props;
   const t = useT();
   const formatError = useFormatFlowError();
-  const caps = useCapabilities();
+  const gate = useCapabilitiesGate();
   const onPhone = useDialogSurface() === "sheet";
   const [openChannel, setOpenChannel] = useState<ChannelId | null>(null);
   const [active, setActive] = useState<ChannelId | null>(null);
   // The channel whose panel says that the browser is signed in already. It is
   // the only thing to answer then, so every other way to sign in is left out.
   const [signedIn, setSignedIn] = useState<ChannelId | null>(null);
+  // A later read does not change the form under somebody's hands: from the first
+  // press or key in it. The focus it takes by itself is nobody's.
+  const [touched, setTouched] = useState(false);
+  const touch = (): void => setTouched(true);
+  const [offered, setOffered] = useState<Capabilities | undefined>(undefined);
+  const latest = gate.state === "ready" ? gate.document : undefined;
+  const held = touched || openChannel !== null || signedIn !== null;
+  if (offered !== latest && (offered === undefined || !held)) setOffered(latest);
+  const caps = offered ?? latest;
+  const [waited] = useState(caps === undefined);
   // The surface the person is on RIGHT NOW. `props.variant` seeds it (a host
   // routing `/register` still lands on the register surface) and the footer
   // switch moves between them without a second route.
@@ -392,9 +403,9 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
     passkey.reset();
   }
 
-  const login = caps.data?.login;
-  const registration = caps.data?.registration;
-  const methods = caps.data?.methods;
+  const login = caps?.login;
+  const registration = caps?.registration;
+  const methods = caps?.methods;
   const channels =
     variant === "register"
       ? enabledRegistrationChannels(methods, channelPriority, props.registrationAnchors)
@@ -402,6 +413,9 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
         ? enabledChannels(login, channelPriority)
         : [];
   const zones = computeZones(channels, methods);
+  // The shape to wait with: a password account is made of three fields.
+  const passwordAnchored =
+    variant === "register" && props.registrationAnchors?.includes("password") === true;
   const oauthProviders = (variant === "register" ? registration?.oauth : login?.oauth) ?? [];
 
   /** Zone-B/dialog panel for a channel. OAuth/SSO get real panels now (a
@@ -439,7 +453,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
         return variant === "register" ? (
           <PasswordRegisterPanel
             onRegistered={({ user }) => {
-              const contact = contactToConfirm(user, caps.data);
+              const contact = contactToConfirm(user, caps);
               if (contact) confirmContact(contact, user.id);
             }}
           />
@@ -525,23 +539,26 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
   }
 
   const canRegister =
-    (caps.data !== undefined &&
+    (caps !== undefined &&
       enabledRegistrationChannels(methods, channelPriority, props.registrationAnchors)
         .length > 0) ||
-    (caps.data?.registration.anonymous ?? false);
+    (caps?.registration.anonymous ?? false);
   // The switch is a real door or it is not there. It renders only when the
   // other side actually has something on it: no registration channel means no
   // "Create an account" link that leads to an empty screen.
   const showSwitch =
     !signedIn &&
+    caps !== undefined &&
     (props.showVariantSwitch ?? true) && (variant === "register" || canRegister);
+  // Its place, where a server signs up at all, which it does by default.
+  const switchWaits = caps === undefined && (props.showVariantSwitch ?? true);
   // Guest entry: the backend's capability AND the host's willingness to
   // offer it as a manual choice. See `showGuestEntry`.
   const showGuestEntry =
     !signedIn &&
     (props.showGuestEntry ?? true) &&
     variant === "login" &&
-    (caps.data?.registration.anonymous ?? false);
+    (caps?.registration.anonymous ?? false);
 
   // Who owns the frame — see the `chrome` prop. `"bare"` must render no
   // surface of ours AND no dev placeholder: an unfilled slot is a message for
@@ -580,7 +597,12 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
           )}
         </Flex>
   ) : (
-        <Flex vertical gap="large" style={{ width: "100%" }} data-testid="auth-panel">
+        <Flex
+          vertical
+          gap="large"
+          style={{ width: "100%" }}
+          data-testid="auth-panel"
+        >
           {/* Zone A — brand, title, and the single system-notice slot */}
           <Flex vertical gap="small">
             {props.brand ?? (bare ? null : <SlotPlaceholder name="brand" />)}
@@ -606,14 +628,26 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
 
           <ContactReleasedNotice />
 
+          {waited && caps !== undefined && <FormArrived />}
+
           {/* Zone B — main channels as tabs (or a lone form) */}
-          {caps.isLoading ? (
-            <Flex justify="center" role="status" aria-busy="true">
-              <Spin />
-            </Flex>
+          {caps === undefined ? (
+            <FormWait gate={gate}>
+              <FormShape fields={passwordAnchored ? 3 : 1} />
+            </FormWait>
           ) : tabs.length === 0 ? null : (
             // Kept mounted under the dialog that is on that step.
-            <div hidden={signedIn !== null && signedIn === openChannel}>
+            <div
+              hidden={signedIn !== null && signedIn === openChannel}
+              // Not in the capture phase: a render before the field has read a character loses it.
+              onInput={touch}
+              onPointerDown={touch}
+              onClick={touch}
+              // The key that brought the focus here comes up here.
+              onKeyUp={touch}
+              data-analytics="none"
+              data-analytics-reason="notes that the form is in use; its fields and buttons report themselves"
+            >
               {tabs.length === 1 ? (
                 tabs[0]?.children
               ) : (
@@ -676,7 +710,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
               sign-in ↔ register switch used to sit in the primary column at
               the same width and weight as the primary action, so "Continue as
               guest" read as loud as "Send code" (visual pass C2). */}
-          {(showSwitch || showGuestEntry || props.legal !== undefined) && (
+          {(showSwitch || switchWaits || showGuestEntry || props.legal !== undefined) && (
             <Flex vertical gap="small" style={{ width: "100%" }}>
               <Divider style={{ margin: 0 }} />
               {/* Guest entry (owner directive 2026-07-17): NOT a
@@ -721,13 +755,19 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
                   }}
                 </AnonymousSession>
               )}
+              {switchWaits && (
+                <div aria-hidden="true" style={gate.state === "failed" ? { visibility: "hidden" } : undefined}>
+                  <Skeleton.Button active block />
+                </div>
+              )}
               {showSwitch && (
                 <Button
                   block
                   type="link"
-                  onClick={() =>
-                    setPicked(variant === "register" ? "login" : "register")
-                  }
+                  onClick={() => {
+                    setTouched(false);
+                    setPicked(variant === "register" ? "login" : "register");
+                  }}
                   data-testid="auth-variant-switch"
                   data-analytics="none"
                   data-analytics-reason="local-ui-switch-auth-surface"

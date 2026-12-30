@@ -6,6 +6,8 @@ import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import { toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
+import { sameCode, sentCode } from "./codeLength.js";
+import type { SentCode } from "./codeLength.js";
 
 /**
  * Authenticated password change (auth-sa.md §4). Two host-selected paths that
@@ -20,16 +22,16 @@ export type PasswordChangeState =
   | { readonly step: "idle" }
   | { readonly step: "changing" }
   | { readonly step: "requestingOtp"; readonly method: OtpChannel }
-  | { readonly step: "otpSent"; readonly method: OtpChannel; readonly target: string }
-  | { readonly step: "verifyingOtp"; readonly method: OtpChannel; readonly target: string }
+  | (SentCode & { readonly step: "otpSent"; readonly method: OtpChannel; readonly target: string })
+  | (SentCode & { readonly step: "verifyingOtp"; readonly method: OtpChannel; readonly target: string })
   | { readonly step: "changed" }
   | { readonly step: "error"; readonly error: FlowError }
-  | {
+  | (SentCode & {
       readonly step: "otpError";
       readonly method: OtpChannel;
       readonly target: string;
       readonly error: FlowError;
-    };
+    });
 
 export interface PasswordChangeFlow {
   readonly machine: FlowMachine<PasswordChangeState>;
@@ -87,6 +89,7 @@ export function createPasswordChangeFlow(
           step: "otpSent",
           method,
           target: r.target,
+          ...sentCode(r),
         }),
         reject: (error): PasswordChangeState => ({
           step: "error",
@@ -101,7 +104,7 @@ export function createPasswordChangeFlow(
     if (s.step !== "otpSent" && s.step !== "otpError") return;
     const { method, target } = s;
     await machine.run(
-      { step: "verifyingOtp", method, target },
+      { step: "verifyingOtp", method, target, ...sameCode(s) },
       () => deps.api.passwordChangeOtpVerify(method, code, newPassword),
       {
         resolve: (r): PasswordChangeState => {
@@ -112,6 +115,7 @@ export function createPasswordChangeFlow(
           step: "otpError",
           method,
           target,
+          ...sameCode(s),
           error: toFlowError(error),
         }),
       }

@@ -21,6 +21,9 @@
  * those routes there. The password group goes with its door, the two-factor
  * group when both of its doors are off.
  *
+ * Until the server has said which doors it has, the page shows its title and one
+ * placeholder: every section appears at once.
+ *
  * Composed rather than left as ungrouped tabs because a host wiring
  * `@stapel/shell-react`'s nav needs ONE component per menu item — this reads
  * as one scrollable settings page with real section headings instead of a
@@ -41,6 +44,7 @@ import { useKnownContactsToConfirm } from "../model/contactNotices.js";
 import { useAuthDoor } from "../model/doors.js";
 import { useCapabilities } from "../model/queries.js";
 import { ContactReleasedNotice, ContactReleasedNoticePlaced } from "./ContactReleasedNotice.js";
+import { SectionsWait } from "./FormWait.js";
 import { AuditLogPanel } from "./security/AuditLogPanel.js";
 import { EmailChangePanel } from "./security/EmailChangePanel.js";
 import { OAuthLinks } from "./security/OAuthLinks.js";
@@ -192,6 +196,8 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
 
       <ContactReleasedNotice />
 
+      {emailDoor === "pending" ? <SectionsWait /> : (
+        <>
       {showContact && (
         <ContactReleasedNoticePlaced.Provider value={true}>
           <Section heading={t(AUTH_I18N_KEYS.secGroupContact)}>
@@ -246,6 +252,8 @@ export function SecuritySettings(props: SecuritySettingsProps = {}): ReactElemen
       <Section heading={t(AUTH_I18N_KEYS.secGroupAudit)}>
           <AuditLogPanel />
         </Section>
+        </>
+      )}
       </Flex>
     </SkinTheme>
   );

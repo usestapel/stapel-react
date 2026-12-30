@@ -35,6 +35,7 @@ import { useCancelDelayedChange } from "../../model/mutations.js";
 import { AuthDoorGate } from "../../headless/AuthDoorGate.js";
 import { useContactConfirm } from "../../headless/useContactConfirm.js";
 import { useDelayedContactChangeRequest } from "../../headless/useDelayedContactChangeRequest.js";
+import { useDoorHold } from "../../model/doorHolds.js";
 import { useDelayedContactChange } from "../../model/delayedContactChange.js";
 import type { DelayedContactChange } from "../../model/delayedContactChange.js";
 import {
@@ -44,6 +45,7 @@ import {
 } from "../../model/contactNotices.js";
 import { isConfirmable } from "../../model/contactToConfirm.js";
 import { useAuthSessionState } from "../../model/context.js";
+import { useCodeLength } from "../../model/otpSignIn.js";
 import { useCapabilities, useMe } from "../../model/queries.js";
 import { AUTH_I18N_KEYS } from "../../i18n/keys.js";
 import type { AuthI18nKey } from "../../i18n/keys.js";
@@ -54,6 +56,7 @@ import {
   ConfirmSessionEnded,
   ContactCodeStep,
 } from "../ContactCodeForms.js";
+import { CardWait } from "../FormWait.js";
 import { OtpField } from "../OtpField.js";
 import { PhoneField, usePhoneItem } from "../PhoneField.js";
 import { SecurityCard } from "./SecurityListRow.js";
@@ -62,8 +65,6 @@ const CHANNEL_LABEL: Record<OtpChannel, AuthI18nKey> = {
   email: AUTH_I18N_KEYS.uiChannelEmail,
   phone: AUTH_I18N_KEYS.uiChannelPhone,
 };
-/** Fallback when the backend omits `otp` metadata (stapel-auth <0.6.0). */
-const DEFAULT_OTP_LENGTH = 6;
 
 /** `j•••@x.com` — first local-part character kept, the rest collapsed. */
 function maskEmail(value: string): string {
@@ -274,15 +275,18 @@ function ChangeJourney(props: {
 }): ReactElement {
   const t = useT();
   const formatError = useFormatFlowError();
-  const caps = useCapabilities();
   const [showDelayed, setShowDelayed] = useState(false);
   const phoneItem = usePhoneItem({ required: true });
   const { bag, channel, delayed, onClose } = props;
   const s = bag.state;
   const channelLabel = t(CHANNEL_INLINE_LABEL[channel]);
-  const otpLength =
-    (channel === "email" ? caps.data?.otp?.email_code_length : caps.data?.otp?.phone_code_length) ??
-    DEFAULT_OTP_LENGTH;
+  const oldCode = s.step === "oldCodeSent" || s.step === "verifyingOld";
+  const newCode = s.step === "newCodeSent" || s.step === "verifyingNew";
+  const otpLength = useCodeLength(
+    channel,
+    oldCode || newCode ? s.codeLength : undefined,
+    oldCode ? "old" : newCode ? "new" : null
+  );
 
   // Nothing to change while a request is pending, unless a change is under way.
   const superseded = delayed.pending !== null && s.step === "idle";
@@ -439,7 +443,11 @@ function ChangeJourney(props: {
  * server removed is still named there. */
 export function AuthenticatorChangePanel(props: { readonly channel: OtpChannel }): ReactElement {
   return (
-    <AuthDoorGate door={props.channel} closed={<ClosedContact channel={props.channel} />}>
+    <AuthDoorGate
+      door={props.channel}
+      pending={<CardWait />}
+      closed={<ClosedContact channel={props.channel} />}
+    >
       <AuthenticatorChangeBody channel={props.channel} />
     </AuthDoorGate>
   );
@@ -503,6 +511,7 @@ function AuthenticatorChangeBody(props: { readonly channel: OtpChannel }): React
   const [open, setOpen] = useState(false);
   const removed = useContactsToConfirm().includes(channel);
   const [confirming, setConfirming] = useState(false);
+  useDoorHold(channel, open || confirming);
   const confirm = useContactConfirm(channel);
   const confirmStep = confirm.state.step;
   const sessionEnded = confirming && confirmStep === "sessionEnded";

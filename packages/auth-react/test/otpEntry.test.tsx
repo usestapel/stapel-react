@@ -96,7 +96,7 @@ describe("8. entering the code", () => {
       wrap(
         <Form>
           <Form.Item name="code">
-            <OtpField aria-label="Code" />
+            <OtpField aria-label="Code" length={6} />
           </Form.Item>
         </Form>
       )

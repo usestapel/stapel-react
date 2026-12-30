@@ -18,7 +18,7 @@ import { defineDemo } from "@stapel/showcase";
 import { spacing } from "@stapel/tokens";
 import { SkinTheme } from "@stapel/tokens-antd/skin";
 import { AuthPanel } from "../src/default/index.js";
-import { AuthDemoHarness } from "./_harness.js";
+import { AuthDemoHarness, NO_ANSWER } from "./_harness.js";
 import type { DemoHandlers } from "./_harness.js";
 import { AlreadySignedIn } from "../src/default/AlreadySignedIn.js";
 import { ConfirmContactStep } from "../src/default/ConfirmContactStep.js";
@@ -138,6 +138,23 @@ function AuthPanelRegisterDemo(): ReactElement {
   );
 }
 
+const loading: DemoHandlers = { ...handlers, "/capabilities/": NO_ANSWER };
+const failed: DemoHandlers = {
+  ...handlers,
+  "/capabilities/": [503, { localizable_error: "error.503.unavailable", error: "Unavailable.", params: {} }],
+};
+
+/** Before the server has said what it offers, and when it did not say. */
+function AuthPanelWaitDemo(props: { handlers: DemoHandlers }): ReactElement {
+  return (
+    <AuthDemoHarness handlers={props.handlers}>
+      <div style={{ maxWidth: 420, margin: "0 auto" }}>
+        <AuthPanel />
+      </div>
+    </AuthDemoHarness>
+  );
+}
+
 const noop = (): void => undefined;
 
 /** The step on its own: in the panel it follows a request, which a static shot never makes. */
@@ -201,6 +218,16 @@ export default defineDemo({
       description: "The registration surface: only the channels that deanonymize.",
       step: "register",
       render: () => <AuthPanelRegisterDemo />,
+    },
+    loading: {
+      description: "The server has not said yet what it offers: the form's shape, no field and no method.",
+      step: "loading",
+      render: () => <AuthPanelWaitDemo handlers={loading} />,
+    },
+    failed: {
+      description: "That read failed. It is repeated by itself; Try again repeats it at once.",
+      step: "loadFailed",
+      render: () => <AuthPanelWaitDemo handlers={failed} />,
     },
     phone: {
       description:
