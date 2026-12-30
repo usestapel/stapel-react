@@ -117,6 +117,10 @@ The audio ceilings mirror `MAX_AUDIO_SIZE` (50 MB) and
 container the engine chose decides the extension, and an AAC take is named `.m4a`
 because that — not `.mp4` — is what the audio intake accepts.
 
+The recorder asks for AAC in MP4 first (`RECORDING_CANDIDATES`), which Apple's
+players open. A browser with no AAC encoder, Firefox among them, records Opus in
+WebM or Ogg, which they do not.
+
 ## Rendering a reference somebody else uploaded
 
 ```tsx

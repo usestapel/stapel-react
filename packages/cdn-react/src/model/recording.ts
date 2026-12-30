@@ -13,10 +13,12 @@
  * chosen explicitly, from a preference order, against the engine's OWN
  * `isTypeSupported`, and the chosen string travels with the clip.
  *
- * Opus first in both containers, because it is the codec the whole point of a
- * voice message is: intelligible speech at a bitrate a phone connection can
- * push in real time. The bare containers are the fallbacks for an engine that
- * refuses a `codecs=` parameter it does support, which some do.
+ * AAC in MP4 first, because a voice message is played on other people's
+ * devices and Apple's players open it, while they do not open WebM. The codec
+ * is spelled out: asked for `audio/mp4` alone, Chromium writes Opus into it.
+ * An engine with no AAC encoder (Firefox, some Chromium builds) records Opus. The
+ * bare containers are the fallbacks for an engine that refuses a `codecs=`
+ * parameter it does support, which some do.
  *
  * ── Degradation is named, never silent ────────────────────────────────────
  *
@@ -74,12 +76,14 @@ export const RECORDING_CANDIDATES: readonly {
   readonly mimeType: string;
   readonly extension: string;
 }[] = [
+  // `.m4a`: what `ALLOWED_AUDIO_EXTENSIONS` calls an AAC-in-MP4 recording.
+  // `.mp4` is on the VIDEO list only, and the audio intake reads its own.
+  { mimeType: "audio/mp4;codecs=mp4a.40.2", extension: ".m4a" },
   { mimeType: "audio/webm;codecs=opus", extension: ".webm" },
   { mimeType: "audio/ogg;codecs=opus", extension: ".ogg" },
   { mimeType: "audio/webm", extension: ".webm" },
   { mimeType: "audio/ogg", extension: ".ogg" },
-  // `.m4a`: what `ALLOWED_AUDIO_EXTENSIONS` calls an AAC-in-MP4 recording.
-  // `.mp4` is on the VIDEO list only, and the audio intake reads its own.
+  // Last: the codec inside is the engine's choice.
   { mimeType: "audio/mp4", extension: ".m4a" },
 ];
 

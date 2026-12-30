@@ -74,6 +74,10 @@ describe("the audio ceilings mirror stapel-cdn's declared ones", () => {
     expect(asFile(new Blob(["x"], { type: "audio/mp4" }), undefined).name).toBe(
       "upload.m4a"
     );
+    const aac = asFile(new Blob(["x"], { type: "audio/mp4;codecs=mp4a.40.2" }), undefined);
+    expect(aac.name).toBe("upload.m4a");
+    expect(aac.type).toBe("audio/mp4;codecs=mp4a.40.2");
+    expect(validateFile(aac, CDN_DEFAULT_LIMITS.audio)).toBeNull();
   });
 
   it("the target names its model: `audio` on the wire and in file/exists/", () => {

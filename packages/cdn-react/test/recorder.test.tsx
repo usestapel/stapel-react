@@ -23,6 +23,7 @@ import {
   classifyMediaError,
   pickRecordingType,
   recordingExtension,
+  RECORDING_CANDIDATES,
   rmsLevel,
 } from "../src/model/recording.js";
 import { registerCdnI18n } from "../src/index.js";
@@ -141,6 +142,23 @@ describe("the recording rules", () => {
     );
   });
 
+  it("prefers AAC in MP4, then Opus, and bare `audio/mp4` last", () => {
+    expect(RECORDING_CANDIDATES.map((c) => [c.mimeType, c.extension])).toEqual([
+      ["audio/mp4;codecs=mp4a.40.2", ".m4a"],
+      ["audio/webm;codecs=opus", ".webm"],
+      ["audio/ogg;codecs=opus", ".ogg"],
+      ["audio/webm", ".webm"],
+      ["audio/ogg", ".ogg"],
+      ["audio/mp4", ".m4a"],
+    ]);
+    const ctor = FakeMediaRecorder as unknown as typeof MediaRecorder;
+    FakeMediaRecorder.supported = ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2"];
+    expect(pickRecordingType(ctor)?.mimeType).toBe("audio/mp4;codecs=mp4a.40.2");
+    // No AAC encoder: an engine that would put Opus into MP4 records WebM.
+    FakeMediaRecorder.supported = ["audio/mp4", "audio/webm;codecs=opus"];
+    expect(pickRecordingType(ctor)?.mimeType).toBe("audio/webm;codecs=opus");
+  });
+
   it("refuses only when the engine admits NONE of them", () => {
     FakeMediaRecorder.supported = [];
     expect(pickRecordingType(FakeMediaRecorder as unknown as typeof MediaRecorder)).toBeNull();
@@ -150,10 +168,11 @@ describe("the recording rules", () => {
     // "We could not ask" must not become "it does not work" — the silent
     // degradation this pair's vocabulary exists against.
     const ctor = function NoProbe(): void {} as unknown as typeof MediaRecorder;
-    expect(pickRecordingType(ctor)?.mimeType).toBe("audio/webm;codecs=opus");
+    expect(pickRecordingType(ctor)?.mimeType).toBe("audio/mp4;codecs=mp4a.40.2");
   });
 
   it("the extension follows the container the engine actually chose", () => {
+    expect(recordingExtension("audio/mp4;codecs=mp4a.40.2")).toBe(".m4a");
     expect(recordingExtension("audio/ogg;codecs=opus")).toBe(".ogg");
     expect(recordingExtension("audio/webm")).toBe(".webm");
     expect(recordingExtension("audio/flac")).toBe("");
@@ -203,6 +222,22 @@ describe("useMediaRecorder", () => {
     expect(taken.blob.size).toBe(8);
     expect(taken.extension).toBe(".webm");
     expect(taken.mimeType).toBe("audio/webm;codecs=opus");
+  });
+
+  it("where the engine writes AAC, the clip is an `.m4a` that says so", async () => {
+    FakeMediaRecorder.supported = ["audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus"];
+    const { result } = renderHook(() => useMediaRecorder());
+    await act(async () => {
+      await result.current.start();
+    });
+    let clip: Awaited<ReturnType<typeof result.current.stop>> = null;
+    await act(async () => {
+      clip = await result.current.stop();
+    });
+    const taken = clip as unknown as RecordedClip;
+    expect(taken.mimeType).toBe("audio/mp4;codecs=mp4a.40.2");
+    expect(taken.blob.type).toBe("audio/mp4;codecs=mp4a.40.2");
+    expect(taken.extension).toBe(".m4a");
   });
 
   it("releases the microphone on stop — the track is stopped, not just the recorder", async () => {
