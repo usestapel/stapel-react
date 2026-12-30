@@ -54,8 +54,10 @@ import {
   EditIcon,
   ErrorIcon,
   ReplyIcon,
+  CloseIcon,
   RetryIcon,
 } from "./icons.js";
+import { captureIsMeaningful } from "./AttachMenu.js";
 import { isMediaAttachment, MessageAttachments } from "./MessageAttachments.js";
 import { QuoteContent } from "./Quote.js";
 import { ErrorAlert } from "./ErrorAlert.js";
@@ -445,6 +447,51 @@ function outboxMessage(
   };
 }
 
+/**
+ * Takes the line out and keeps the focus in the chat: in the field, or on a
+ * touch screen, where that opens the keyboard, on the messages.
+ */
+function discardAndStay(line: ChatOutboxMessage) {
+  return (event: ReactMouseEvent<HTMLElement>): void => {
+    const thread = event.currentTarget.closest<HTMLElement>('[data-testid="chat-thread"]');
+    line.discard();
+    // The list leaves the screen with its last line.
+    setTimeout(() => {
+      const field = captureIsMeaningful() ? "chat-messages" : "chat-composer-input";
+      const target = thread?.querySelector<HTMLElement>(`[data-testid="${field}"]`) ?? thread;
+      if (target?.matches("textarea") === false) target.tabIndex = -1;
+      target?.focus({ preventScroll: true });
+    }, 0);
+  };
+}
+
+/**
+ * Says once that a message was not sent. Where the composer has already said
+ * why, nothing: that is an alert of its own.
+ */
+function useFailureNote(list: { readonly current: HTMLElement | null }, outbox: readonly ChatOutboxMessage[]): string {
+  const [said, setSaid] = useState("");
+  const newest = outbox.filter((line) => line.status === "failed").at(-1);
+  const id = newest === undefined ? "" : `${newest.id}${String(newest.submittedAt)}`;
+  useEffect(() => {
+    setSaid("");
+    if (id === "") return;
+    // A region is read out when it changes, not when it appears.
+    const timer = setTimeout(() => {
+      const thread = list.current?.closest('[data-testid="chat-thread"]');
+      if (thread?.querySelector('[role="alert"]') == null) setSaid(id);
+    }, 100);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [list, id]);
+  return said;
+}
+
+/** For a screen reader only: a point that is in the page and not seen. */
+const UNSEEN_PX = 1;
+const HIDDEN = { position: "absolute", width: UNSEEN_PX, height: UNSEEN_PX, overflow: "hidden", clipPath: "inset(50%)" } as const;
+
 /** Under a failed line: send again, and discard. */
 function FailedLine(props: { readonly line: ChatOutboxMessage }): ReactElement {
   const t = useT();
@@ -474,7 +521,7 @@ function FailedLine(props: { readonly line: ChatOutboxMessage }): ReactElement {
         type="button"
         className={`${chatClass.menuItem} ${chatClass.focusable}`}
         style={{ width: "auto", minHeight: 0, padding: "2px 6px" }}
-        onClick={line.discard}
+        onClick={discardAndStay(line)}
         data-testid="chat-outbox-discard"
         data-analytics="none"
         data-analytics-reason="business action — host app wraps with its own tracked()"
@@ -496,13 +543,14 @@ function UploadingLine(props: { readonly line: ChatOutboxMessage }): ReactElemen
       <button
         type="button"
         className={`${chatClass.menuItem} ${chatClass.focusable}`}
-        style={{ width: "auto", minHeight: 0, padding: "2px 6px" }}
-        onClick={props.line.discard}
+        style={{ width: "auto", minHeight: 0, padding: "2px 6px", color: "var(--stapel-link)" }}
+        onClick={discardAndStay(props.line)}
         data-testid="chat-outbox-cancel"
         data-analytics="none"
         data-analytics-reason="business action — host app wraps with its own tracked()"
       >
-        {t(CHAT_I18N_KEYS.messageDiscard)}
+        <CloseIcon />
+        {t(CHAT_I18N_KEYS.messageCancel)}
       </button>
     </span>
   );
@@ -728,6 +776,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
   const errorDisplay = useErrorDisplay(CHAT_I18N_KEYS.unknownError);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const floating = useFloatingDay(list);
+  const failure = useFailureNote(list, outbox);
 
   const byId = new Map(props.messages.map((message) => [message.id, message]));
   const nameOf = (
@@ -925,6 +974,9 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
       </div>
       <JumpNote jump={jump} />
       {rendered}
+      <span role="status" style={HIDDEN} data-testid="chat-outbox-announcement">
+        {failure === "" ? "" : t(CHAT_I18N_KEYS.messageFailed)}
+      </span>
       {deletion.variables?.conversationId === conversationId ? (
         <ErrorAlert error={errorDisplay(deletion.error)} testId="chat-delete-error" />
       ) : null}

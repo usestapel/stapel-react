@@ -284,6 +284,8 @@ export const CHAT_I18N_KEYS = {
   messageFailed: "chat.message.failed",
   messageRetry: "chat.message.retry",
   messageDiscard: "chat.message.discard",
+  // Ends a message whose files are on their way.
+  messageCancel: "chat.message.cancel",
   // A socket write refused for a file that is not the sender's.
   messageFileRefused: "chat.message.file_refused",
   messageQuoteMissing: "chat.message.quote_missing",
@@ -596,6 +598,7 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.message.failed": "Not sent",
   "chat.message.retry": "Send again",
   "chat.message.discard": "Discard",
+  "chat.message.cancel": "Cancel",
   "chat.message.file_refused": "Could not confirm that this file is yours. The message was not sent.",
   "chat.message.quote_missing": "Earlier message",
   "chat.message.you": "You",

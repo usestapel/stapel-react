@@ -11,7 +11,7 @@
  * break the line. Voice keeps its own
  * gesture flow: the release is the confirmation.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Button, Flex, Input, Typography } from "antd";
 import { STAPEL_UI_KEYS, useI18n, useT } from "@stapel/core";
@@ -32,6 +32,7 @@ import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { locationDescriptor, pointFromPosition } from "../model/location.js";
 import type { LocationPoint } from "../model/location.js";
 import { useSendMessage } from "../model/mutations.js";
+import { ChatPersonContext } from "../model/sendBook.js";
 import { AttachMenu } from "./AttachMenu.js";
 import type { AttachMenuItemKey } from "./AttachMenu.js";
 import { PillComposer } from "./Composer.js";
@@ -455,6 +456,16 @@ export function ThreadComposer(props: ThreadComposerProps): ReactElement {
   const close = (): void => {
     setPending(null);
   };
+  // What is about to be sent belongs to the person who chose it.
+  const person = useContext(ChatPersonContext);
+  const [chooser, setChooser] = useState(person);
+  if (person !== null && person !== chooser) {
+    setChooser(person);
+    if (chooser !== null) {
+      setPending(null);
+      setCaption("");
+    }
+  }
 
   const attach =
     draft === null && shareLocation === undefined ? null : (

@@ -45,7 +45,7 @@ function shelfOf(queryClient: QueryClient): Shelf {
   return shelf;
 }
 
-/** Tells when a message's files are all stored. */
+/** Tells when a message with files goes out. */
 export function subscribeHeldFiles(queryClient: QueryClient, listener: () => void): () => void {
   const { listeners } = shelfOf(queryClient);
   listeners.add(listener);
@@ -107,6 +107,15 @@ export function releaseFiles(queryClient: QueryClient, clientMsgId: string): voi
   held.delete(clientMsgId);
 }
 
+/** The message goes out: from here on it cannot be called back. */
+export function markPosted(queryClient: QueryClient, clientMsgId: string): void {
+  const shelf = shelfOf(queryClient);
+  const entry = shelf.held.get(clientMsgId);
+  if (entry === undefined || entry.posted) return;
+  entry.posted = true;
+  for (const listener of shelf.listeners) listener();
+}
+
 /**
  * Upload what is not stored yet and answer every reference, in the order the
  * files were chosen. What was stored stays stored: another attempt repeats only
@@ -137,10 +146,6 @@ export async function storeFiles(
     const { reason } = refused as PromiseRejectedResult;
     if (isStapelApiError(reason)) throw reason;
     throw new StapelApiError({ code: CHAT_I18N_KEYS.attachFailed, message: String(reason), status: 0 });
-  }
-  if (!signal.aborted) {
-    entry.posted = true;
-    for (const listener of shelf.listeners) listener();
   }
   return entry.files.flatMap((item) => item.stored ?? []);
 }

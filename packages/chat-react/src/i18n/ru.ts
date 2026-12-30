@@ -173,6 +173,7 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.message.failed": "Не отправлено",
   "chat.message.retry": "Отправить ещё раз",
   "chat.message.discard": "Не отправлять",
+  "chat.message.cancel": "Отменить",
   "chat.message.file_refused": "Не удалось подтвердить, что этот файл ваш. Сообщение не отправлено.",
   "chat.message.quote_missing": "Более раннее сообщение",
   "chat.quote.photo": "Фото",

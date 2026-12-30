@@ -173,6 +173,7 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.message.failed": "No enviado",
   "chat.message.retry": "Enviar de nuevo",
   "chat.message.discard": "Descartar",
+  "chat.message.cancel": "Cancelar",
   "chat.message.file_refused": "No se ha podido confirmar que este archivo sea tuyo. El mensaje no se ha enviado.",
   "chat.message.quote_missing": "Mensaje anterior",
   "chat.quote.photo": "Foto",

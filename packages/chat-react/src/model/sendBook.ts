@@ -31,6 +31,12 @@ interface SentKey {
   person: string | null;
   /** Aborted: no attempt under this entry goes out any more. */
   readonly controller: AbortController;
+  /** Pressed in this very turn: whoever pressed is there. */
+  fresh: boolean;
+  /** The session it was sent in, which tells of its own end. */
+  manager: SessionManager | null;
+  /** Sent where nobody was named: the stay of the chat on screen it belongs to. */
+  stay: number | null;
 }
 
 type SendBook = Map<string, SentKey>;
@@ -66,6 +72,13 @@ function idOf({ options, state }: Send): string | null {
   return sentId(String(conversationId), clientMsgId);
 }
 
+/** Why a message taken out of the outbox is over: nobody waits for its answer. */
+const ENDED = "ended";
+
+/** Was this message taken out of the outbox, by hand or with its person? */
+export const isEnded = (signal: AbortSignal | undefined): boolean =>
+  signal?.aborted === true && signal.reason === ENDED;
+
 /**
  * A send has left the mutation cache. One on its way is ended at once (a
  * delivered one is settled by then); a failed one may have been taken out to be
@@ -77,7 +90,7 @@ function leftOutbox(queryClient: QueryClient, mutation: Send): void {
   const entry = sendBook(queryClient).get(id);
   const end = (): void => {
     if (sends(queryClient).some((other) => other !== mutation && idOf(other) === id)) return;
-    if (entry?.settled !== true) entry?.controller.abort();
+    if (entry?.settled !== true) entry?.controller.abort(ENDED);
     releaseFiles(queryClient, mutation.state.variables?.clientMsgId ?? "");
   };
   if (mutation.state.status === "pending") end();
@@ -106,6 +119,85 @@ export function isSendOf(
   return owner === null || owner === (person ?? lastPerson(queryClient));
 }
 
+/** Where the chat is on screen, and whom each place names. */
+interface Presence {
+  readonly places: Map<object, string | null>;
+  /** Counts the times the chat has left the screen altogether. */
+  stay: number;
+  readonly listeners: Set<() => void>;
+}
+const presences = new WeakMap<QueryClient, Presence>();
+
+function presenceOf(queryClient: QueryClient): Presence {
+  let presence = presences.get(queryClient);
+  if (presence === undefined) {
+    presence = { places: new Map(), stay: 0, listeners: new Set() };
+    presences.set(queryClient, presence);
+  }
+  return presence;
+}
+
+/** This component is a part of the chat on screen, for `person` when known. */
+export function usePlace(person: string | null): void {
+  const queryClient = useQueryClient();
+  useLayoutEffect(() => {
+    const presence = presenceOf(queryClient);
+    const place = {};
+    // Settled after the commit: another conversation takes the place of one.
+    const settle = (): void =>
+      queueMicrotask(() => {
+        for (const listener of [...presence.listeners]) listener();
+      });
+    presence.places.set(place, person);
+    settle();
+    return () => {
+      presence.places.delete(place);
+      queueMicrotask(() => {
+        if (presence.places.size === 0) presence.stay += 1;
+      });
+    };
+  }, [queryClient, person]);
+}
+
+/**
+ * Is the person who is there the one who sent it? `wait`: nobody can say
+ * yet. `refuse`: nobody ever will, because the message has no name.
+ */
+function judge(queryClient: QueryClient, entry: SentKey): "same" | "wait" | "refuse" {
+  if (entry.fresh) return "same";
+  if (entry.manager !== null && entry.manager === getActiveSessionManager()) return "same";
+  const { places, stay } = presenceOf(queryClient);
+  if (entry.person !== null && [...places.values()].includes(entry.person)) return "same";
+  if (entry.stay === null || places.size === 0) return "wait";
+  return entry.stay === stay ? "same" : "refuse";
+}
+
+/** Resolves when the message may be posted, or has ended; throws when it never may. */
+export async function samePerson(
+  queryClient: QueryClient,
+  conversationId: string,
+  vars: SendMessageVariables
+): Promise<void> {
+  const entry = sendBook(queryClient).get(sentId(conversationId, vars.clientMsgId ?? ""));
+  if (entry === undefined) return;
+  const { signal } = entry.controller;
+  const { listeners } = presenceOf(queryClient);
+  while (!signal.aborted) {
+    const verdict = judge(queryClient, entry);
+    if (verdict === "same") return;
+    if (verdict === "refuse") throw notSent("nobody can say who sent this message");
+    await new Promise<void>((resolve) => {
+      const go = (): void => {
+        listeners.delete(go);
+        signal.removeEventListener("abort", go);
+        resolve();
+      };
+      listeners.add(go);
+      signal.addEventListener("abort", go);
+    });
+  }
+}
+
 /** Another KNOWN viewer ends what the one before had not got through. */
 function knowPerson(queryClient: QueryClient, person: string): void {
   if (lastPerson(queryClient) === person) return;
@@ -115,8 +207,9 @@ function knowPerson(queryClient: QueryClient, person: string): void {
   for (const mutation of sends(queryClient)) {
     const entry = book.get(idOf(mutation) ?? "");
     if (entry === undefined) continue;
-    entry.person ??= person;
-    if (entry.person !== person) queryClient.getMutationCache().remove(mutation);
+    // One without a name is theirs while the chat has not been away since.
+    if (entry.person === null && judge(queryClient, entry) === "same") entry.person = person;
+    if (entry.person !== null && entry.person !== person) queryClient.getMutationCache().remove(mutation);
   }
 }
 
@@ -126,6 +219,7 @@ function knowPerson(queryClient: QueryClient, person: string): void {
  */
 export function useKnownPerson(viewerId: string | null): void {
   const queryClient = useQueryClient();
+  usePlace(viewerId);
   useLayoutEffect(() => {
     if (viewerId !== null) knowPerson(queryClient, viewerId);
   }, [queryClient, viewerId]);
@@ -140,6 +234,11 @@ function endSession(queryClient: QueryClient, reason: SessionLogoutReason): void
   const book = sendBook(queryClient);
   for (const mutation of sends(queryClient)) {
     const entry = book.get(idOf(mutation) ?? "");
+    if (reason === "lost" && entry !== undefined) {
+      // The session cannot say who comes next; a panel that names them can.
+      entry.manager = null;
+      if (entry.stay !== null) entry.stay = -1;
+    }
     if (reason === "lost" && mutation.state.variables?.uploads === undefined) continue;
     if (reason === "lost" && entry != null && entry.person !== null) entry.controller.abort();
     else queryClient.getMutationCache().remove(mutation);
@@ -155,6 +254,12 @@ function watchSession(queryClient: QueryClient): void {
   watched.set(queryClient, manager);
   manager.registerLogoutHook((reason) => {
     endSession(queryClient, reason);
+  });
+  // A guest who signs in may be anybody.
+  let before = manager.getStatus();
+  manager.subscribe((status) => {
+    if (before === "anonymous" && status === "authenticated") endSession(queryClient, "logout");
+    before = status;
   });
 }
 
@@ -224,13 +329,20 @@ export function prepareSend(
   const before = book.get(sentId(conversationId, key));
   const own = key === "" || before?.own === true;
   if (key === "") key = chatClientMessageId();
-  book.set(sentId(conversationId, key), {
+  const entry: SentKey = {
     content,
     settled: false,
     own,
     person: before?.person ?? person ?? lastPerson(queryClient),
     controller: before?.controller.signal.aborted === false ? before.controller : new AbortController(),
-  });
+    fresh: true,
+    manager: getActiveSessionManager(),
+    stay: person === null ? presenceOf(queryClient).stay : null,
+  };
+  book.set(sentId(conversationId, key), entry);
+  setTimeout(() => {
+    entry.fresh = false;
+  }, 0);
   if (book.size > MAX_KEYS) {
     for (const [id, entry] of book) {
       if (book.size <= MAX_KEYS) break;

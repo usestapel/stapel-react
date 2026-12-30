@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   InfiniteData,
@@ -20,15 +20,18 @@ import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
 import { rereadConversationOnRefusal } from "./rooms.js";
 import type { AttachmentUpload } from "../headless/useAttachmentDraft.js";
-import { describeFiles, holdFiles, storeFiles } from "./heldFiles.js";
+import { describeFiles, holdFiles, markPosted, storeFiles } from "./heldFiles.js";
 import type { FileToSend } from "./heldFiles.js";
 import {
   ChatPersonContext,
   acceptAnswer,
   boundFailedSends,
+  isEnded,
   notSent,
   prepareSend,
+  samePerson,
   sendSignal,
+  usePlace,
 } from "./sendBook.js";
 import { useBoundToThread } from "./threadMutation.js";
 import type { ThreadMutationOptions } from "./threadMutation.js";
@@ -132,6 +135,7 @@ function useSending(
 } {
   const queryClient = useQueryClient();
   const person = useContext(ChatPersonContext);
+  usePlace(person);
   const options = useMemo((): ThreadMutationOptions<ChatMessage, SendMessageVariables> => {
     return {
       mutationKey: chatQueryKeys.send(conversationId),
@@ -140,34 +144,45 @@ function useSending(
         const goOn = (): void => {
           if (signal?.aborted === true) throw notSent("the message was ended");
         };
-        goOn();
-        const attachments = [...(vars.attachments ?? [])];
-        if (vars.uploads !== undefined) {
-          const stored =
-            signal === undefined ? null : await storeFiles(queryClient, vars.clientMsgId ?? "", signal);
+        try {
           goOn();
-          if (stored === null) throw notSent("the files of this message are gone");
-          attachments.push(...stored);
+          const attachments = [...(vars.attachments ?? [])];
+          if (vars.uploads !== undefined) {
+            const stored =
+              signal === undefined ? null : await storeFiles(queryClient, vars.clientMsgId ?? "", signal);
+            goOn();
+            if (stored === null) throw notSent("the files of this message are gone");
+            attachments.push(...stored);
+          }
+          // Whatever it waited for, it goes out as the person who sent it.
+          await samePerson(queryClient, conversationId, vars);
+          goOn();
+          markPosted(queryClient, vars.clientMsgId ?? "");
+          const message = await post(
+            conversationId,
+            {
+              body: vars.body,
+              ...(vars.clientMsgId !== undefined ? { client_msg_id: vars.clientMsgId } : {}),
+              ...(vars.replyTo !== undefined ? { reply_to: vars.replyTo } : {}),
+              // Sent only when there are any. An empty array is a DIFFERENT request
+              // from no field at all on a deployment with `ATTACHMENTS: False` —
+              // the gate reads "a non-empty attachments list", and spending a key on
+              // an empty one would be this pair asking a question it has no answer
+              // to use.
+              ...(attachments.length > 0 ? { attachments } : {}),
+              ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
+                ? { mention_ids: [...vars.mentionIds] }
+                : {}),
+            },
+            ...(signal === undefined ? [] : [{ signal }])
+          );
+          return acceptAnswer(queryClient, conversationId, vars, message);
+        } catch (error) {
+          // Taken out by its person or with them: no failure to tell anybody,
+          // the host's own error handler included.
+          if (isEnded(signal)) await new Promise<never>(() => undefined);
+          throw error;
         }
-        const message = await post(
-          conversationId,
-          {
-            body: vars.body,
-            ...(vars.clientMsgId !== undefined ? { client_msg_id: vars.clientMsgId } : {}),
-            ...(vars.replyTo !== undefined ? { reply_to: vars.replyTo } : {}),
-            // Sent only when there are any. An empty array is a DIFFERENT request
-            // from no field at all on a deployment with `ATTACHMENTS: False` —
-            // the gate reads "a non-empty attachments list", and spending a key on
-            // an empty one would be this pair asking a question it has no answer
-            // to use.
-            ...(attachments.length > 0 ? { attachments } : {}),
-            ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
-              ? { mention_ids: [...vars.mentionIds] }
-              : {}),
-          },
-          signal === undefined ? {} : { signal }
-        );
-        return acceptAnswer(queryClient, conversationId, vars, message);
       },
       onError: (error) => {
         boundFailedSends(queryClient);
@@ -229,8 +244,11 @@ export function useFileSender(conversationId: string): FileSender {
         const ready = prepare({ ...vars, uploads: files.length, descriptors });
         const key = ready.clientMsgId as string;
         holdFiles(queryClient, key, files, previews, upload);
-        // A failure is the line's to show (`useChatOutbox`).
-        start(ready).then(onSent, () => undefined);
+        // A failure is the line's to show (`useChatOutbox`); one of `onSent` is
+        // no failure of the message.
+        start(ready)
+          .then(onSent)
+          .catch(() => undefined);
         return key;
       },
       resend: (vars) => {
@@ -268,7 +286,21 @@ export function useSendMessage(
   const api = useChatApi();
   const post = useCallback<PostMessage>((...message) => api.sendMessage(...message), [api]);
   const { options, prepare } = useSending(conversationId, post);
-  return useBoundToThread(options, useMutation(options), prepare);
+  const queryClient = useQueryClient();
+  const observed = useMutation(options);
+  const { variables, isPending, reset } = observed;
+  // A message that was ended gets no answer: the hook is free for the next.
+  useEffect(() => {
+    if (!isPending) return;
+    const signal = sendSignal(queryClient, conversationId, variables);
+    const end = (): void => {
+      if (isEnded(signal)) reset();
+    };
+    end();
+    signal?.addEventListener("abort", end);
+    return () => signal?.removeEventListener("abort", end);
+  }, [queryClient, conversationId, variables, isPending, reset]);
+  return useBoundToThread(options, observed, prepare);
 }
 
 /**

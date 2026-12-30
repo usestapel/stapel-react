@@ -132,10 +132,18 @@ failed text is kept for five minutes, a message with files for as long as the
 page lives (at most 100 messages).
 
 A message belongs to the person who sent it. A sign-out through core's session
-manager, another known `viewerId` in one of the panels, and
-`queryClient.clear()` end its upload, and nobody else sends or sees it. A host
-that gives no `viewerId` and has no session manager calls `queryClient.clear()`
-on sign-out.
+manager, a guest's sign-in, another known `viewerId` in one of the panels, and
+`queryClient.clear()` end its upload, and nobody else sends or sees it.
+
+One that had to wait (for its files, the network, a repeat) is posted only while
+its person is known to be the same:
+
+- with a session manager of `@stapel/core` the session says so, and the message
+  arrives with the chat closed;
+- without one a panel with the same `viewerId` does, so it goes when the chat is
+  open again;
+- a host with neither: it goes while the chat stays on screen, otherwise it
+  stands as not sent. Such a host calls `queryClient.clear()` on sign-out.
 
 Nothing started in a conversation reaches another one: `mutate` sends to the
 conversation of the render it was taken from, whenever it is called; the thread

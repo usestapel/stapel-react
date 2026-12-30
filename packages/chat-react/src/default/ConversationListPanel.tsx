@@ -1043,7 +1043,7 @@ export function ConversationListPanel(
   const { openHref, onOpen } = props;
   const selectedId = props.selectedId ?? null;
   const viewerId =
-    props.viewerId === null || props.viewerId === undefined
+    props.viewerId === null || props.viewerId === undefined || props.viewerId === ""
       ? null
       : String(props.viewerId);
   useKnownPerson(viewerId);

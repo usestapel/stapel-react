@@ -383,7 +383,8 @@ function Composer(props: {
 export function ConversationThreadPanel(props: ConversationThreadPanelProps): ReactElement {
   const { initialText: _given, ...rest } = props;
   const seed = useSeed(props.conversationId, props.initialText);
-  const person = props.viewerId ?? null;
+  // An empty id names nobody.
+  const person = props.viewerId || null;
   useKnownPerson(person);
   return (
     <ChatPersonContext.Provider value={person}>

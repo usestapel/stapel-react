@@ -208,15 +208,48 @@
     },
     "useDeleteMessage": {
       "kind": "mutation",
-      "operation": "deleteMessage"
+      "operation": "deleteMessage",
+      "invalidates": [
+        [
+          "chat",
+          "conversations"
+        ],
+        [
+          "chat",
+          "thread",
+          "{conversationId}"
+        ]
+      ]
     },
     "useEditMessage": {
       "kind": "mutation",
-      "operation": "editMessage"
+      "operation": "editMessage",
+      "invalidates": [
+        [
+          "chat",
+          "conversations"
+        ],
+        [
+          "chat",
+          "thread",
+          "{conversationId}"
+        ]
+      ]
     },
     "useHideMessage": {
       "kind": "mutation",
-      "operation": "hideMessage"
+      "operation": "hideMessage",
+      "invalidates": [
+        [
+          "chat",
+          "conversations"
+        ],
+        [
+          "chat",
+          "thread",
+          "{conversationId}"
+        ]
+      ]
     },
     "useLeaveConversation": {
       "kind": "mutation",
@@ -285,7 +318,23 @@
     },
     "useSendMessage": {
       "kind": "mutation",
-      "operation": "sendMessage"
+      "operation": "sendMessage",
+      "invalidates": [
+        [
+          "chat",
+          "conversations"
+        ],
+        [
+          "chat",
+          "send",
+          "{conversationId}"
+        ],
+        [
+          "chat",
+          "thread",
+          "{conversationId}"
+        ]
+      ]
     },
     "useStartDirectChat": {
       "kind": "mutation",
@@ -308,7 +357,18 @@
     },
     "useUnhideMessage": {
       "kind": "mutation",
-      "operation": "unhideMessage"
+      "operation": "unhideMessage",
+      "invalidates": [
+        [
+          "chat",
+          "conversations"
+        ],
+        [
+          "chat",
+          "thread",
+          "{conversationId}"
+        ]
+      ]
     },
     "useUpdateConversation": {
       "kind": "mutation",
@@ -1217,6 +1277,7 @@
     "chat.list.tab.left",
     "chat.list.title",
     "chat.list.unread",
+    "chat.message.cancel",
     "chat.message.copy",
     "chat.message.delete",
     "chat.message.delete_confirm",

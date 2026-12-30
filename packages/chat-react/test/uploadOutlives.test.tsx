@@ -2,192 +2,27 @@
  * A message whose file is uploading belongs to its conversation and to the
  * person who sent it, not to the screen it was sent from.
  */
-import { StrictMode, useState } from "react";
+import { useState } from "react";
 import type { ReactElement } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, dehydrate, hydrate, onlineManager } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSessionManager } from "@stapel/core";
-import { CdnProvider, createCdnRuntime } from "@stapel/cdn-react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { dehydrate, hydrate, onlineManager } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CdnProvider } from "@stapel/cdn-react";
 import { chatQueryKeys, useSendMessage } from "../src/index.js";
-import type { AttachmentUpload, SendMessageVariables } from "../src/index.js";
-import {
-  ConversationListPanel,
-  ConversationSplitPanel,
-  ConversationThreadPanel,
-} from "../src/default/index.js";
+import type { SendMessageVariables } from "../src/index.js";
+import { ConversationListPanel, ConversationSplitPanel } from "../src/default/index.js";
 import { ChatServer, TestHarness, chatMessagePayload, installBrowserWebSocket } from "./harness.js";
-import type { MockServer } from "./harness.js";
 import { BUYER, SELLER, message } from "./fixtures.js";
 import { installMicrophone, sendTake, startTake } from "./recorder.js";
-import type { Microphone } from "./recorder.js";
 import { A, B, rooms } from "./rooms.js";
-import type { Rooms } from "./rooms.js";
+import {
+  cdn, client, drop, failed, image, lines, mic, mount, paper, pause, press, send, sendsIn, session, show, store, urls,
+  witnessed, write,
+} from "./uploadRig.js";
+import type { Screen } from "./uploadRig.js";
 
-const cdn = createCdnRuntime({
-  baseUrl: "https://cdn.example/x",
-  fetch: () => Promise.resolve(new Response("{}", { status: 404 })),
-  variants: { attempts: 0 },
-});
-
-const pause = (ms = 60): Promise<void> =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-  });
-
-function client(mutations: Record<string, unknown> = { retry: false }): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations } });
-}
-
-interface Upload {
-  readonly name: string;
-  readonly signal: AbortSignal;
-  done(): Promise<void>;
-  refuse(): Promise<void>;
-}
-
-/** An uploader whose answers the test gives, one by one. */
-function store(): { upload: AttachmentUpload; uploads: Upload[]; next(count?: number): Promise<Upload> } {
-  const uploads: Upload[] = [];
-  const settle = async (run: () => void): Promise<void> => {
-    await act(async () => run());
-    await pause(30);
-  };
-  return {
-    uploads,
-    upload: ({ file, type, signal }) =>
-      new Promise((resolve, reject) => {
-        uploads.push({
-          name: file.name,
-          signal,
-          done: () => settle(() => resolve({ key: `${type}/${file.name}` })),
-          refuse: () => settle(() => reject(new Error("the store said no"))),
-        });
-      }),
-    next: async (count = 1) => {
-      await waitFor(() => expect(uploads.length).toBeGreaterThanOrEqual(count));
-      return uploads[count - 1] as Upload;
-    },
-  };
-}
-
-/** Who is signed in, as the server sees each send. */
-function witnessed(r: Rooms): { server: MockServer; who: { now: string }; senders: string[]; lose: { next: number } } {
-  const who = { now: BUYER };
-  const senders: string[] = [];
-  const lose = { next: 0 };
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    const isSend = init?.method === "POST" && String(input).endsWith("/messages");
-    if (isSend) senders.push(who.now);
-    const answer = await r.server.fetch(input, init);
-    if (isSend && lose.next > 0) {
-      lose.next -= 1;
-      throw new TypeError("Failed to fetch");
-    }
-    return answer;
-  };
-  return { server: { fetch, calls: [] }, who, senders, lose };
-}
-
-interface Screen {
-  id: string | null;
-  viewerId?: string | null;
-  /** Another value mounts the panel anew. */
-  copy?: number;
-}
-
-let show: (next: Partial<Screen>) => Promise<void>;
-let drop: () => void;
-
-function mount(
-  server: MockServer,
-  upload: AttachmentUpload,
-  options: { queryClient?: QueryClient; strict?: boolean; first?: Partial<Screen>; realtime?: string; twice?: boolean } = {}
-): QueryClient {
-  const queryClient = options.queryClient ?? client();
-  const App = (): ReactElement => {
-    const [at, setAt] = useState<Screen>({ id: A, viewerId: BUYER, copy: 0, ...options.first });
-    show = async (next) => {
-      act(() => setAt((before) => ({ ...before, ...next })));
-      await pause();
-    };
-    if (at.id === null) return <p data-testid="another-section">elsewhere</p>;
-    const panel = (key: string): ReactElement => (
-      <ConversationThreadPanel
-        key={key}
-        conversationId={at.id as string}
-        {...(at.viewerId === undefined ? {} : { viewerId: at.viewerId })}
-        upload={upload}
-        voice
-        notifications={false}
-      />
-    );
-    return (
-      <>
-        {panel(`first-${String(at.copy)}`)}
-        {options.twice === true ? panel("second") : null}
-      </>
-    );
-  };
-  const tree = (
-    <TestHarness
-      server={server}
-      queryClient={queryClient}
-      {...(options.realtime === undefined ? {} : { realtime: { socketUrl: options.realtime } })}
-    >
-      <CdnProvider runtime={cdn}>
-        <App />
-      </CdnProvider>
-    </TestHarness>
-  );
-  drop = render(options.strict === true ? <StrictMode>{tree}</StrictMode> : tree).unmount;
-  return queryClient;
-}
-
-const image = (name = "a.png"): File => new File(["x"], name, { type: "image/png" });
-const paper = (name = "a.pdf"): File => new File(["%PDF"], name, { type: "application/pdf" });
-
-async function send(files: File | File[], caption?: string): Promise<void> {
-  const list = Array.isArray(files) ? files : [files];
-  const input = list[0]?.type.startsWith("image/") === true ? "chat-attach-media-input" : "chat-attach-file-input";
-  fireEvent.change((await screen.findAllByTestId(input))[0] as HTMLElement, { target: { files: list } });
-  const button = await screen.findByTestId("chat-preview-send");
-  if (caption !== undefined) {
-    fireEvent.change(screen.getByTestId("chat-preview-caption"), { target: { value: caption } });
-  }
-  await act(async () => fireEvent.click(button));
-}
-const write = async (text: string): Promise<void> => {
-  fireEvent.change(await screen.findByTestId("chat-composer-input"), { target: { value: text } });
-  await act(async () => fireEvent.click(screen.getByTestId("chat-composer-send")));
-};
-const lines = (): HTMLElement[] => screen.queryAllByTestId("chat-outbox");
-const failed = (): HTMLElement[] => screen.queryAllByTestId("chat-outbox-failed");
-const press = async (testId: string): Promise<void> => {
-  await act(async () => fireEvent.click(screen.getByTestId(testId)));
-  await pause(30);
-};
-const sendsIn = (queryClient: QueryClient): number =>
-  queryClient.getMutationCache().findAll({ mutationKey: ["chat", "send"] }).length;
-
-const urls = { made: new Set<string>(), count: 0 };
-let microphone: Microphone | null = null;
-beforeEach(() => {
-  urls.made.clear();
-  vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
-    urls.count += 1;
-    const url = `blob:chat.example/${String(urls.count)}`;
-    urls.made.add(url);
-    return url;
-  });
-  vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void urls.made.delete(url));
-});
-afterEach(() => {
-  microphone?.restore();
-  microphone = null;
-  onlineManager.setOnline(true);
-  vi.restoreAllMocks();
-});
+beforeEach(() => void session());
 
 const AWAY: readonly (readonly [string, Partial<Screen>])[] = [
   ["another conversation", { id: B }],
@@ -217,7 +52,8 @@ describe.each(AWAY)("leaving for %s during the upload", (_name, away) => {
   });
 
   it("a voice recording that was sent does too", async () => {
-    microphone = installMicrophone();
+    const microphone = installMicrophone();
+    mic.on = microphone;
     const r = rooms();
     const s = store();
     mount(r.server, s.upload);
@@ -336,6 +172,7 @@ describe("on the screen", () => {
     expect((screen.getByTestId("chat-composer-input") as HTMLTextAreaElement).value).toBe("");
     expect(screen.queryByTestId("chat-attach-chip")).toBeNull();
     expect(screen.getByTestId("chat-outbox-uploading").textContent).toContain("Uploading");
+    expect(screen.getByTestId("chat-outbox-cancel").textContent).toBe("Cancel");
     await press("chat-outbox-cancel");
     expect(upload.signal.aborted).toBe(true);
     expect(lines()).toEqual([]);
@@ -359,7 +196,8 @@ describe("on the screen", () => {
   });
 
   it("a voice message on its way says nothing about its length", async () => {
-    microphone = installMicrophone();
+    const microphone = installMicrophone();
+    mic.on = microphone;
     const r = rooms();
     const s = store();
     mount(r.server, s.upload);
@@ -524,9 +362,6 @@ describe("on the screen", () => {
 });
 
 describe("the message belongs to the person who sent it", () => {
-  const session = () =>
-    createSessionManager({ initialStatus: "authenticated", doRefresh: () => Promise.resolve(null), refreshHandoffStorage: null });
-
   /** Every way a sign-out or a change of person reaches this package. */
   const CHANGES: readonly (readonly [string, (q: QueryClient, m: ReturnType<typeof session>) => Promise<void>])[] = [
     ["another known viewer in place", async () => show({ viewerId: SELLER })],
