@@ -194,6 +194,8 @@ export function isAuthResponse(r: PasswordOtpChangeResponse): r is AuthResponse 
 
 /** Body of POST /password/change/otp/request/ (`method` = the channel name). */
 export type PasswordOtpRequestBody = Schemas["PasswordOtpRequest"];
+/** Body of `POST /logout/`: the refresh token of the session to end. */
+export type LogoutBody = Schemas["LogoutRequest"];
 
 /** Body of POST /password/change/otp/verify/. */
 export type PasswordOtpVerifyBody = Schemas["PasswordOtpVerify"];

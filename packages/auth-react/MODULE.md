@@ -179,6 +179,10 @@ status, none, or (bearer mode) a 2xx without a token pair, it is kept, the waiti
 `session:refresh-unavailable` is emitted and the next 401 renews again. A recursion guard ensures the refresh request's own
 401 does not re-enter refresh. Renewal and sign-out are `POST` requests with
 `X-Requested-With: XMLHttpRequest`; in cookie mode without a body.
+Sign-out clears the session first and then sends `logout/`: in bearer mode with the pair it
+held (header and `refresh_token` in the body), in cookie mode by the cookies. A 401 is final.
+`error.503.logout_incomplete` is repeated in bearer mode after 1, 3 and 9 s. A sign-in through
+`runtime.api` waits for a running sign-out, 3 s at most (`model/signOut.ts`).
 Session persists `{ user, tokens }` to core's
 `PersistStorage` (IndexedDB→localStorage) under `stapel-auth:session`; query
 cache persistence is per-user via core's `setPersistUser` — call

@@ -6,6 +6,7 @@ import type {
   AdminUserCreateResponse,
   AuthResponse,
   AuditPage,
+  AuthTokens,
   AuthSession,
   Capabilities,
   ChangeOldVerifiedResponse,
@@ -13,6 +14,7 @@ import type {
   DelayedChangeStatus,
   JwtStatus,
   LinkedOAuthAccount,
+  LogoutBody,
   LoginResponse,
   MfaEnrollSessionResponse,
   OtpChannel,
@@ -117,7 +119,12 @@ export interface AuthApi {
   // Capabilities & identity
   capabilities(): Promise<Capabilities>;
   me(): Promise<StapelUser>;
-  logout(): Promise<StatusResponse>;
+  /**
+   * With `tokens` the request names that session itself, in the header and the
+   * body, whatever the client holds. `null`: by the cookies alone. In both cases
+   * a 401 is final. Without an argument it is sent like any other request.
+   */
+  logout(tokens?: AuthTokens | null): Promise<StatusResponse>;
   /**
    * What the caller's own tokens say about themselves (stapel-auth 0.43.0).
    *
@@ -372,7 +379,15 @@ export function createAuthApi(client: StapelClient): AuthApi {
     capabilities: () => client.get("/capabilities/"),
     me: () => client.get("/me/"),
     jwtStatus: () => client.get("/jwt/status/"),
-    logout: () => client.post("/logout/", undefined, mutating()),
+    logout: (tokens) =>
+      client.post(
+        "/logout/",
+        tokens?.refresh ? ({ refresh_token: tokens.refresh } satisfies LogoutBody) : undefined,
+        mutating({
+          ...(tokens !== undefined && { omitToken: true }),
+          ...(tokens?.access && { headers: { Authorization: `Bearer ${tokens.access}` } }),
+        })
+      ),
 
     otpRequest: (channel, value, captchaToken, options) =>
       client.post(

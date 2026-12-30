@@ -214,14 +214,13 @@ describe("SessionManager delegation — logout vs. a racing 401 (owner-diagnosed
     runtime.session.adopt(authResponse("LOGGED_IN"));
     runtime.session.getSessionManager().registerLogoutHook(hook);
 
-    // Explicit logout — its local teardown is stalled mid-flight on `hook`.
-    const logoutPromise = runtime.session.logout();
-
-    // A parallel authenticated request races in while teardown is still
-    // pending, gets a 401, and retries via a refresh the server has
-    // already revoked.
+    // A parallel authenticated request gets a 401 and its refresh is on its
+    // way: one that would start during the sign-out is not sent (signOut.test.tsx).
     const racedRequest = runtime.client.get("/me/");
     await refreshReceivedPromise;
+
+    // Explicit logout — its local teardown is stalled mid-flight on `hook`.
+    const logoutPromise = runtime.session.logout();
 
     // Let both stalls resolve together and let everything settle.
     releaseRefresh();

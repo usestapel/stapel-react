@@ -38,7 +38,7 @@ import { authQueryKeys } from "./queryKeys.js";
  * permits, while call-expression type arguments do not.
  */
 
-/** Explicit logout: revoke server-side, tear down the session, drop auth caches. */
+/** Explicit logout: tear down the session, end it server-side, drop auth caches. */
 export function useLogout(): UseMutationResult<void, StapelApiError, void> {
   const session = useAuthSession();
   const queryClient = useQueryClient();

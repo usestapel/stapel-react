@@ -16,6 +16,7 @@ import {
 import type { VerificationController } from "../flows/verificationFlow.js";
 import { createAuthSession } from "./session.js";
 import type { AuthSession, TeardownReason } from "./session.js";
+import { signInAfterSignOut } from "./signOut.js";
 import type { AuthPhoneOptions } from "./usePhoneCountry.js";
 import type { AuthCapabilitiesOptions } from "./capabilities.js";
 
@@ -226,9 +227,22 @@ export function createAuthRuntime(
   });
   const refreshApi = createAuthApi(refreshClient);
 
+  // A repeated sign-out may meet the next session's cookies: it carries none.
+  const signOutRepeatApi = createAuthApi(
+    createStapelClient({
+      baseUrl: options.baseUrl,
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      credentials: "omit",
+      ...(options.defaultHeaders !== undefined
+        ? { defaultHeaders: options.defaultHeaders }
+        : {}),
+    })
+  );
+
   const session = createAuthSession({
     api: getApi,
     refreshApi,
+    signOutRepeatApi,
     ...(options.storage !== undefined ? { storage: options.storage } : {}),
     cookieMode,
     ...(options.bootstrapProbe !== undefined
@@ -273,7 +287,7 @@ export function createAuthRuntime(
     onAuthRefresh: () => session.onAuthRefresh(),
     onVerificationChallenge: verification.handler,
   });
-  const api = createAuthApi(client);
+  const api = signInAfterSignOut(createAuthApi(client), session);
   holder.current = api;
 
   // Built off `getApi` rather than `api` for the same lazy-holder reason as
