@@ -378,7 +378,7 @@ export type { ConversationListBag } from "./headless/ConversationList.js";
 export { ConversationThread } from "./headless/ConversationThread.js";
 export type { ConversationThreadBag } from "./headless/ConversationThread.js";
 export { MessageComposer } from "./headless/MessageComposer.js";
-export type { MessageComposerBag } from "./headless/MessageComposer.js";
+export type { MessageComposerBag, SendFilesOptions } from "./headless/MessageComposer.js";
 export {
   StartDirectChat,
   CHAT_ELEVATION_ACTIONS,

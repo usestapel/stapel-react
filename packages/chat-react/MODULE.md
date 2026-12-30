@@ -115,8 +115,21 @@ answer: a row that is clearly another message makes the send a failed one, and
 sending it again takes a new key.
 Sends, read markers and older pages go through `model/threadMutation.ts`, which
 binds `mutate` to the conversation of its render; the other writes name their
-conversation in their variables. A failed send is kept for five minutes (the
-library's `gcTime`) and is not tied to a person.
+conversation in their variables. A failed text is kept for five minutes (the
+library's `gcTime`).
+
+A message with files is sent before they are stored. `useFileSender` starts its
+mutation at the press, with no component observing it, and the mutation uploads
+first (`model/heldFiles.ts` keeps the files under the message's key) and then
+posts. A retry uploads what is not stored. The files, their object URLs and the
+upload go when the mutation leaves the cache, so `queryClient.clear()` ends an
+upload too.
+
+Every send names the person it is from: the `viewerId` of the panel, or the last
+one a panel named. Another known id removes the sends of everybody else, and
+adopts one made while nobody was named; `null` changes nothing. A logout of
+core's session manager removes every unsent message. A lost session ends the
+uploads and leaves their lines "Not sent" for the same person.
 `model/outbox.ts` is the view over those mutations. A loaded row with a line's
 key settles the line, whichever transport brought it.
 

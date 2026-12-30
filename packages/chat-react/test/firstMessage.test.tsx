@@ -79,7 +79,8 @@ describe("a thread without messages", () => {
     expect(alert.textContent).not.toBe("");
     await become(later);
     expect(screen.queryByRole("alert")).not.toBeNull();
-    expect(screen.queryByTestId("chat-thread-empty")).not.toBeNull();
+    expect(screen.queryByTestId("chat-outbox-failed")).not.toBeNull();
+    expect(screen.queryByTestId("chat-thread-empty")).toBeNull();
   });
 
   it.each(VIEWERS)("says why a file was not sent: %s", async (_name, first, later) => {

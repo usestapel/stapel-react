@@ -114,6 +114,7 @@ import {
 import { inboxFilterActive } from "../model/inboxQuery.js";
 import type { ChatInboxView } from "../model/inboxQuery.js";
 import { conversationLeftAt } from "../model/membership.js";
+import { useKnownPerson } from "../model/sendBook.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { ErrorAlert } from "./ErrorAlert.js";
@@ -1045,6 +1046,7 @@ export function ConversationListPanel(
     props.viewerId === null || props.viewerId === undefined
       ? null
       : String(props.viewerId);
+  useKnownPerson(viewerId);
   const [search, setSearch] = useControlledValue(
     props.search,
     props.defaultSearch ?? "",

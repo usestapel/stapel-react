@@ -231,10 +231,15 @@ function Picture(props: {
   const alt = t(ALT_KEY[props.attachment.type] ?? CHAT_I18N_KEYS.attachmentImageAlt);
   const aspect = tileAspect(props.attachment, null);
 
-  if (image.url === "") {
+  // A picture read from the person's own disk has no measured shape, which
+  // `<Image>` needs to choose a rung: the frame gives it one.
+  const local = props.unsent && aspect === null && image.url !== "";
+  if (image.url === "" || local) {
     return (
       <LinklessFrame {...props} aspect={aspect} testId="chat-attachment-image">
-        {image.preview_b64 == null ? null : (
+        {local ? (
+          <img src={image.url} alt={alt} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        ) : image.preview_b64 == null ? null : (
           <Image meta={image} alt={alt} fit="cover" style={{ width: "100%", height: "100%", display: "block" }} />
         )}
       </LinklessFrame>
@@ -515,7 +520,10 @@ function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement
           </div>
           <Typography.Text type="secondary" style={{ fontSize: "var(--stapel-font-size-xs)" }} data-testid="chat-attachment-duration">
             {clock === null
-              ? t(CHAT_I18N_KEYS.attachmentDurationUnmeasured)
+              ? // Nobody was asked for the length of a clip that is on its way.
+                props.unsent
+                ? null
+                : t(CHAT_I18N_KEYS.attachmentDurationUnmeasured)
               : playing || positionMs > 0
                 ? `${elapsed} / ${clock}`
                 : clock}

@@ -485,6 +485,29 @@ function FailedLine(props: { readonly line: ChatOutboxMessage }): ReactElement {
   );
 }
 
+/** Under a line whose files are on their way: what it waits for, and the way out. */
+function UploadingLine(props: { readonly line: ChatOutboxMessage }): ReactElement {
+  const t = useT();
+  return (
+    <span className={chatClass.failed} style={{ color: "var(--stapel-text-muted)" }}>
+      <span role="status" data-testid="chat-outbox-uploading">
+        {t(CHAT_I18N_KEYS.attachUploading)}
+      </span>
+      <button
+        type="button"
+        className={`${chatClass.menuItem} ${chatClass.focusable}`}
+        style={{ width: "auto", minHeight: 0, padding: "2px 6px" }}
+        onClick={props.line.discard}
+        data-testid="chat-outbox-cancel"
+        data-analytics="none"
+        data-analytics-reason="business action — host app wraps with its own tracked()"
+      >
+        {t(CHAT_I18N_KEYS.messageDiscard)}
+      </button>
+    </span>
+  );
+}
+
 interface RowGestures {
   readonly onReply: (() => void) | null;
   readonly onMenu: (() => void) | null;
@@ -881,6 +904,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
           }
         />
         {status === "failed" ? <FailedLine line={line} /> : null}
+        {line.uploading === true ? <UploadingLine line={line} /> : null}
         {/* No composer to say why (read-only thread): say it on the line. */}
         {status === "failed" && props.onReply === undefined ? (
           <ErrorAlert error={errorDisplay(line.error)} testId="chat-outbox-error" />

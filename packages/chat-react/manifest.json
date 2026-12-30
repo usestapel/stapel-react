@@ -285,18 +285,7 @@
     },
     "useSendMessage": {
       "kind": "mutation",
-      "operation": "sendMessage",
-      "invalidates": [
-        [
-          "chat",
-          "conversations"
-        ],
-        [
-          "chat",
-          "send",
-          "{conversationId}"
-        ]
-      ]
+      "operation": "sendMessage"
     },
     "useStartDirectChat": {
       "kind": "mutation",
@@ -1729,6 +1718,7 @@
       "RoomState",
       "Schemas",
       "SendAttachment",
+      "SendFilesOptions",
       "SendMessageRequest",
       "SendMessageVariables",
       "StartCallBag",

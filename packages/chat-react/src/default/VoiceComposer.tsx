@@ -13,8 +13,8 @@
  *
  * A take shorter than 300 ms is dropped. Hitting the length limit or leaving
  * the page mid-take yields a draft (play / delete / send), never an auto-send.
- * A sent take is staged on the draft as `audio` and the message is posted the
- * moment its upload settles — no second press.
+ * A sent take is a message from the release: the outbox uploads it as `audio`
+ * and posts it — no second press.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -28,6 +28,7 @@ import { useActionGate, useT } from "@stapel/core";
 import type { ActionAvailability } from "@stapel/core";
 import { CDN_I18N_KEYS, useMediaRecorder, voiceFileName } from "@stapel/cdn-react";
 import type { RecordedClip, RecorderFailure } from "@stapel/cdn-react";
+import type { MessageComposerBag } from "../headless/MessageComposer.js";
 import type { AttachmentDraftBag } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { CHAT_GEOMETRY, VOICE_GESTURE, chatClass } from "./chatSkin.js";
@@ -67,6 +68,12 @@ export interface UseVoiceComposerOptions {
   readonly draft: AttachmentDraftBag;
   /** Post the composer's message (the staged take is all it carries). */
   readonly send: () => void;
+  /**
+   * `MessageComposerBag.sendFiles`: a sent take is a message of its own from
+   * the release. Absent, or when it answers `false`, the take is staged on the
+   * draft and `send` is called once it is stored.
+   */
+  readonly sendFiles?: MessageComposerBag["sendFiles"];
   /** Length limit; reaching it yields a draft. */
   readonly maxMs: number;
   /** Whether a take may start now, and why not (the draft is full). */
@@ -105,7 +112,7 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
   const startedAt = useRef(0);
   const releasedEarly = useRef(false);
   const stopping = useRef(false);
-  const { draft, send } = options;
+  const { draft, send, sendFiles } = options;
 
   // A sent take is posted the moment its upload settles.
   useEffect(() => {
@@ -129,10 +136,12 @@ export function useVoiceComposer(options: UseVoiceComposerOptions): VoiceCompose
 
   const deliver = useCallback(
     (clip: RecordedClip): void => {
-      draft.add([clipFile(clip)], { type: "audio" });
+      const file = clipFile(clip);
+      if (sendFiles?.([file], { type: "audio" }) === true) return;
+      draft.add([file], { type: "audio" });
       setArmed(true);
     },
-    [draft]
+    [draft, sendFiles]
   );
 
   const finish = useCallback(

@@ -9,7 +9,7 @@ import {
 } from "@stapel/core";
 import type { ActionAvailability } from "@stapel/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSendMessage } from "../model/mutations.js";
+import { useFileSender, useSendMessage } from "../model/mutations.js";
 import type { SendMessageVariables } from "../model/mutations.js";
 import { useConfirmed, useOutboxLines } from "../model/outbox.js";
 import {
@@ -19,9 +19,9 @@ import {
   sameSendContent,
   useSeed,
 } from "../model/sendBook.js";
-import { CHAT_DEFAULT_MAX_BODY_LENGTH } from "../model/limits.js";
+import { CHAT_DEFAULT_MAX_ATTACHMENTS, CHAT_DEFAULT_MAX_BODY_LENGTH } from "../model/limits.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
-import { useAttachmentDraft } from "./useAttachmentDraft.js";
+import { attachmentTypeForFile, useAttachmentDraft } from "./useAttachmentDraft.js";
 import type {
   AttachmentDraftBag,
   AttachmentUpload,
@@ -105,6 +105,13 @@ export interface MessageComposerBag {
    */
   send(): void;
   /**
+   * SEND THESE FILES NOW, as one message of their own. It is in the outbox from
+   * this call (`useChatOutbox`), uploads there and is posted once every file is
+   * stored, also when the composer is gone by then. `false`: nothing was taken,
+   * because there is no upload seam or `body` or the person may not be sent.
+   */
+  sendFiles?(files: readonly File[], options?: SendFilesOptions): boolean;
+  /**
    * Back to an untouched composer: no text, no attachments, pristine. What a
    * skin calls after it used the text for something other than a send (an
    * edit saved through `useEditMessage`).
@@ -118,6 +125,13 @@ export interface MessageComposerBag {
    * the mirror from refusing a message the backend would have accepted.
    */
   readonly length: number;
+}
+
+export interface SendFilesOptions {
+  /** The text that goes with them, taken over from the box, which is emptied. */
+  readonly body?: string;
+  /** Force the registry type (a recording is `audio`, whatever its MIME). */
+  readonly type?: string;
 }
 
 export interface MessageComposerProps {
@@ -308,10 +322,13 @@ function ConversationBox(props: MessageComposerProps): ReactNode {
   const { mutate, isPending } = send;
   const queryClient = useQueryClient();
   const { conversationId } = props;
+  /** The message with files this composer sent last, until it sends a text. */
+  const [filesKey, setFilesKey] = useState<string | null>(null);
   const latest = props.clearOnSubmit === true ? send.variables : box.current?.vars;
+  const latestKey = filesKey ?? latest?.clientMsgId;
   const error: unknown =
     useOutboxLines(conversationId).find(
-      (line) => line.status === "failed" && line.variables.clientMsgId === latest?.clientMsgId
+      (line) => line.status === "failed" && line.variables.clientMsgId === latestKey
     )?.error ?? null;
   const items = useMemo(() => draft.items.map((item) => item.id), [draft.items]);
   const { remove: removeItem } = draft;
@@ -357,6 +374,7 @@ function ConversationBox(props: MessageComposerProps): ReactNode {
       return;
     }
     if (isPending && props.clearOnSubmit !== true) return;
+    setFilesKey(null);
     const keys = attachments?.payload ?? [];
     const descriptors =
       attachments?.items.map(
@@ -424,6 +442,32 @@ function ConversationBox(props: MessageComposerProps): ReactNode {
     props.replyTo,
   ]);
 
+  const { sendFiles: start } = useFileSender(conversationId);
+  const { upload, maxAttachments = CHAT_DEFAULT_MAX_ATTACHMENTS } = props;
+  const replyTo = props.replyTo ?? null;
+  const sendFiles = (files: readonly File[], options: SendFilesOptions = {}): boolean => {
+    const body = options.body ?? "";
+    if (upload === undefined || files.length === 0) return false;
+    if (!mandateGate.available || [...body].length > maxLength) return false;
+    setFilesKey(
+      start(
+        { body: body.trim(), ...(replyTo !== null ? { replyTo } : {}) },
+        files
+          .slice(0, maxAttachments)
+          .map((file) => ({ file, type: options.type ?? attachmentTypeForFile(file) })),
+        upload,
+        (message) => onSent?.(message.seq)
+      )
+    );
+    if (options.body !== undefined) {
+      if (box.current !== null) box.current.edited = true;
+      setValue("");
+      setInteracted(false);
+    }
+    onSubmit?.();
+    return true;
+  };
+
   const reset = useCallback((): void => {
     if (box.current !== null) box.current.edited = true;
     setValue("");
@@ -446,6 +490,7 @@ function ConversationBox(props: MessageComposerProps): ReactNode {
     error,
     attachments,
     send: doSend,
+    sendFiles,
     reset,
     maxLength,
     length,

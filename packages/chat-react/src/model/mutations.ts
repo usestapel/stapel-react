@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   InfiniteData,
@@ -15,13 +15,20 @@ import type {
   SendAttachment,
   SubjectRef,
 } from "../api/types.js";
+import type { ChatApi } from "../api/chatApi.js";
 import { useChatApi } from "./context.js";
 import { chatQueryKeys } from "./queryKeys.js";
 import { rereadConversationOnRefusal } from "./rooms.js";
+import type { AttachmentUpload } from "../headless/useAttachmentDraft.js";
+import { describeFiles, holdFiles, storeFiles } from "./heldFiles.js";
+import type { FileToSend } from "./heldFiles.js";
 import {
+  ChatPersonContext,
   acceptAnswer,
   boundFailedSends,
+  notSent,
   prepareSend,
+  sendSignal,
 } from "./sendBook.js";
 import { useBoundToThread } from "./threadMutation.js";
 import type { ThreadMutationOptions } from "./threadMutation.js";
@@ -70,9 +77,9 @@ export interface SendMessageVariables {
   readonly replyTo?: string;
   /**
    * Stored attachments, as `{key, type}` — the key being the OPAQUE CDN ref
-   * the bytes already live under. This pair never uploads from here: by the
-   * time a send happens the bytes are stored and all that travels is the
-   * reference (`headless/useAttachmentDraft.ts` owns the waiting). A map
+   * the bytes already live under. `mutate` uploads nothing: the bytes are
+   * stored and all that travels is the reference. A message whose files are
+   * not stored yet goes through `sendFiles` of `MessageComposer`. A map
    * point (`locationDescriptor`) travels with no key at all.
    *
    * A message may carry attachments and NO body — that is the
@@ -105,6 +112,132 @@ export interface SendMessageVariables {
    * drawn with its pictures while the persisted row has not arrived.
    */
   readonly descriptors?: readonly Partial<Attachment>[];
+  /**
+   * How many files this client uploads before the message is posted. Set by
+   * `MessageComposerBag.sendFiles`; the files themselves are in memory under
+   * `clientMsgId`, and a message whose files are gone is not sent without them.
+   */
+  readonly uploads?: number;
+}
+
+type PostMessage = ChatApi["sendMessage"];
+
+/** A send with its key, its person and the options every way of sending shares. */
+function useSending(
+  conversationId: string,
+  post: PostMessage
+): {
+  readonly options: ThreadMutationOptions<ChatMessage, SendMessageVariables>;
+  readonly prepare: (vars: SendMessageVariables) => SendMessageVariables;
+} {
+  const queryClient = useQueryClient();
+  const person = useContext(ChatPersonContext);
+  const options = useMemo((): ThreadMutationOptions<ChatMessage, SendMessageVariables> => {
+    return {
+      mutationKey: chatQueryKeys.send(conversationId),
+      mutationFn: async (vars) => {
+        const signal = sendSignal(queryClient, conversationId, vars);
+        const goOn = (): void => {
+          if (signal?.aborted === true) throw notSent("the message was ended");
+        };
+        goOn();
+        const attachments = [...(vars.attachments ?? [])];
+        if (vars.uploads !== undefined) {
+          const stored =
+            signal === undefined ? null : await storeFiles(queryClient, vars.clientMsgId ?? "", signal);
+          goOn();
+          if (stored === null) throw notSent("the files of this message are gone");
+          attachments.push(...stored);
+        }
+        const message = await post(
+          conversationId,
+          {
+            body: vars.body,
+            ...(vars.clientMsgId !== undefined ? { client_msg_id: vars.clientMsgId } : {}),
+            ...(vars.replyTo !== undefined ? { reply_to: vars.replyTo } : {}),
+            // Sent only when there are any. An empty array is a DIFFERENT request
+            // from no field at all on a deployment with `ATTACHMENTS: False` —
+            // the gate reads "a non-empty attachments list", and spending a key on
+            // an empty one would be this pair asking a question it has no answer
+            // to use.
+            ...(attachments.length > 0 ? { attachments } : {}),
+            ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
+              ? { mention_ids: [...vars.mentionIds] }
+              : {}),
+          },
+          signal === undefined ? {} : { signal }
+        );
+        return acceptAnswer(queryClient, conversationId, vars, message);
+      },
+      onError: (error) => {
+        boundFailedSends(queryClient);
+        rereadConversationOnRefusal(queryClient, conversationId, error);
+      },
+      onSuccess: (message, vars) => {
+        absorbMessage(queryClient, conversationId, message);
+        // Delivered: nothing is left to keep.
+        const cache = queryClient.getMutationCache();
+        for (const mutation of cache.findAll({ mutationKey: chatQueryKeys.send(conversationId) })) {
+          if (mutation.state.variables === vars) cache.remove(mutation);
+        }
+        // The list orders by `updated_at` and carries the unread badge; both
+        // just moved.
+        void queryClient.invalidateQueries({
+          queryKey: chatQueryKeys.conversations(),
+        });
+      },
+    };
+  }, [queryClient, post, conversationId]);
+  const prepare = useCallback(
+    (vars: SendMessageVariables) => prepareSend(queryClient, conversationId, vars, person),
+    [queryClient, conversationId, person]
+  );
+  return { options, prepare };
+}
+
+export interface FileSender {
+  /** Send files as one message; answers its key. */
+  readonly sendFiles: (
+    vars: Pick<SendMessageVariables, "body" | "replyTo">,
+    files: readonly FileToSend[],
+    upload: AttachmentUpload,
+    onSent?: (message: ChatMessage) => void
+  ) => string;
+  /** Send such a message again: the variables of a failed one. */
+  readonly resend: (vars: SendMessageVariables) => void;
+}
+
+/**
+ * Messages that take their files along. The mutation is the message from the
+ * press: it uploads, then posts, and hangs on no component. While it is not
+ * delivered it is kept as long as the page lives.
+ */
+export function useFileSender(conversationId: string): FileSender {
+  const api = useChatApi();
+  const queryClient = useQueryClient();
+  const post = useCallback<PostMessage>((...message) => api.sendMessage(...message), [api]);
+  const { options, prepare } = useSending(conversationId, post);
+  return useMemo(() => {
+    const start = (ready: SendMessageVariables): Promise<ChatMessage> =>
+      queryClient
+        .getMutationCache()
+        .build(queryClient, { ...options, gcTime: Infinity })
+        .execute(ready);
+    return {
+      sendFiles: (vars, files, upload, onSent) => {
+        const { descriptors, previews } = describeFiles(files);
+        const ready = prepare({ ...vars, uploads: files.length, descriptors });
+        const key = ready.clientMsgId as string;
+        holdFiles(queryClient, key, files, previews, upload);
+        // A failure is the line's to show (`useChatOutbox`).
+        start(ready).then(onSent, () => undefined);
+        return key;
+      },
+      resend: (vars) => {
+        start(prepare(vars)).catch(() => undefined);
+      },
+    };
+  }, [queryClient, options, prepare]);
 }
 
 /**
@@ -133,52 +266,8 @@ export function useSendMessage(
   conversationId: string
 ): UseMutationResult<ChatMessage, StapelApiError, SendMessageVariables> {
   const api = useChatApi();
-  const queryClient = useQueryClient();
-  const options = useMemo((): ThreadMutationOptions<ChatMessage, SendMessageVariables> => {
-    return {
-      mutationKey: chatQueryKeys.send(conversationId),
-      mutationFn: async (vars) => {
-        const message = await api.sendMessage(conversationId, {
-          body: vars.body,
-          ...(vars.clientMsgId !== undefined ? { client_msg_id: vars.clientMsgId } : {}),
-          ...(vars.replyTo !== undefined ? { reply_to: vars.replyTo } : {}),
-          // Sent only when there are any. An empty array is a DIFFERENT request
-          // from no field at all on a deployment with `ATTACHMENTS: False` —
-          // the gate reads "a non-empty attachments list", and spending a key on
-          // an empty one would be this pair asking a question it has no answer
-          // to use.
-          ...(vars.attachments !== undefined && vars.attachments.length > 0
-            ? { attachments: [...vars.attachments] }
-            : {}),
-          ...(vars.mentionIds !== undefined && vars.mentionIds.length > 0
-            ? { mention_ids: [...vars.mentionIds] }
-            : {}),
-        });
-        return acceptAnswer(queryClient, conversationId, vars, message);
-      },
-      onError: (error) => {
-        boundFailedSends(queryClient);
-        rereadConversationOnRefusal(queryClient, conversationId, error);
-      },
-      onSuccess: (message, vars) => {
-        absorbMessage(queryClient, conversationId, message);
-        // Delivered: nothing is left to keep.
-        const cache = queryClient.getMutationCache();
-        for (const mutation of cache.findAll({ mutationKey: chatQueryKeys.send(conversationId) })) {
-          if (mutation.state.variables === vars) cache.remove(mutation);
-        }
-        // The list orders by `updated_at` and carries the unread badge; both
-        // just moved.
-        void queryClient.invalidateQueries({
-          queryKey: chatQueryKeys.conversations(),
-        });
-      },
-    };
-  }, [queryClient, api, conversationId]);
-  const prepare = useCallback(
-    (vars: SendMessageVariables) => prepareSend(queryClient, conversationId, vars),
-    [queryClient, conversationId]
-  );
+  const post = useCallback<PostMessage>((...message) => api.sendMessage(...message), [api]);
+  const { options, prepare } = useSending(conversationId, post);
   return useBoundToThread(options, useMutation(options), prepare);
 }
 

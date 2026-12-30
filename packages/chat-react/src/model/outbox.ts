@@ -4,22 +4,25 @@
  *
  * It is a view of the send mutations (`chatQueryKeys.send`), so a line lives
  * exactly as long as its mutation and survives the thread being closed and
- * opened again. It lives in memory: a page reload forgets it, and a failed one
- * is kept for five minutes.
+ * opened again. It lives in memory: a page reload forgets it. A failed one is
+ * kept for five minutes, one with files of its own as long as the page lives.
  *
  * A line leaves when its message is confirmed, by the answer to the send or by
  * the thread itself: a loaded row that carries the line's `client_msg_id` IS
  * the message, whichever transport brought it.
  *
- * A failed line is not tied to a person: `queryClient.clear()` on sign-out.
+ * A line belongs to the person who sent it, as far as anybody has said who
+ * that is (`viewerId` of the panels): it is shown to nobody else, and another
+ * known viewer, a sign-out or `queryClient.clear()` ends it.
  */
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import type { ChatMessage } from "../api/types.js";
-import { useSendMessage } from "./mutations.js";
+import { isUploading, subscribeHeldFiles } from "./heldFiles.js";
+import { useFileSender, useSendMessage } from "./mutations.js";
 import type { SendMessageVariables } from "./mutations.js";
 import { chatQueryKeys } from "./queryKeys.js";
-import { dropFailedSend, rowIsMessage } from "./sendBook.js";
+import { ChatPersonContext, dropFailedSend, isSendOf, rowIsMessage } from "./sendBook.js";
 import type { ChatThreadWindow } from "./threadWindow.js";
 
 /** A send as the mutation cache holds it. */
@@ -29,6 +32,7 @@ export interface OutboxLine {
   readonly variables: SendMessageVariables;
   readonly submittedAt: number;
   readonly error: unknown;
+  readonly uploading: boolean;
 }
 
 /** One unconfirmed message. */
@@ -43,9 +47,14 @@ export interface ChatOutboxMessage {
   readonly submittedAt: number;
   /** Why it failed; `null` while pending. */
   readonly error: unknown;
+  /**
+   * Its files are on their way and nothing of it is on the server:
+   * {@link discard} calls it back. Absent and `false` are the same.
+   */
+  readonly uploading?: boolean;
   /** Send the same message again, under the same key. */
   retry(): void;
-  /** Forget it. */
+  /** Forget it: a failed one, or one that is {@link uploading}. */
   discard(): void;
 }
 
@@ -77,8 +86,18 @@ export function useConfirmed(conversationId: string): ReadonlyMap<string, ChatMe
  * `useMutationState` answers for its earlier filter until the cache moves.)
  */
 function useSends(conversationId: string): readonly OutboxLine[] {
-  const cache = useQueryClient().getMutationCache();
-  const subscribe = useCallback((onChange: () => void) => cache.subscribe(notifyManager.batchCalls(onChange)), [cache]);
+  const queryClient = useQueryClient();
+  const cache = queryClient.getMutationCache();
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const batched = notifyManager.batchCalls(onChange);
+      const ends = [cache.subscribe(batched), subscribeHeldFiles(queryClient, batched)];
+      return () => {
+        for (const end of ends) end();
+      };
+    },
+    [cache, queryClient]
+  );
   const read = (): OutboxLine[] =>
     cache.findAll({ mutationKey: chatQueryKeys.send(conversationId) }).flatMap(({ mutationId, state }) =>
       (state.status !== "pending" && state.status !== "error") || state.variables === undefined
@@ -90,11 +109,16 @@ function useSends(conversationId: string): readonly OutboxLine[] {
               variables: state.variables as SendMessageVariables,
               submittedAt: state.submittedAt,
               error: state.status === "pending" ? null : state.error,
+              uploading:
+                state.status === "pending" &&
+                isUploading(queryClient, (state.variables as SendMessageVariables).clientMsgId),
             },
           ]
     );
   const stamp = (): string =>
-    read().map((line) => `${String(line.mutationId)}${line.status}${String(line.submittedAt)}`).join();
+    read()
+      .map((line) => `${String(line.mutationId)}${line.status}${String(line.submittedAt)}${String(line.uploading)}`)
+      .join();
   const now = useSyncExternalStore(subscribe, stamp, stamp);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `now` stands for what `read` finds
   return useMemo(read, [cache, conversationId, now]);
@@ -104,7 +128,10 @@ function useSends(conversationId: string): readonly OutboxLine[] {
 export function useOutboxLines(conversationId: string): readonly OutboxLine[] {
   const queryClient = useQueryClient();
   const confirmed = useConfirmed(conversationId);
-  const sends = useSends(conversationId);
+  const person = useContext(ChatPersonContext);
+  const sends = useSends(conversationId).filter((line) =>
+    isSendOf(queryClient, conversationId, line.variables, person)
+  );
   // A row under this key is this message only if it says the same.
   const isConfirmed = (vars: SendMessageVariables): boolean => {
     const row = vars.clientMsgId === undefined ? undefined : confirmed.get(vars.clientMsgId);
@@ -138,14 +165,19 @@ export function useChatOutbox(conversationId: string): readonly ChatOutboxMessag
   const lines = useOutboxLines(conversationId);
   // Sends to this conversation, also once the screen is gone.
   const { mutate: send } = useSendMessage(conversationId);
+  const { resend } = useFileSender(conversationId);
 
-  return lines.map(({ mutationId, status, variables, submittedAt, error }) => {
-    const forget = (): boolean => {
+  return lines.map(({ mutationId, status, variables, submittedAt, error, uploading }) => {
+    const forget = (callBack = false): boolean => {
       const cache = queryClient.getMutationCache();
       const mutation = cache
-        .findAll({ mutationKey: chatQueryKeys.send(conversationId), status: "error" })
-        .find((failed) => failed.mutationId === mutationId);
+        .findAll({ mutationKey: chatQueryKeys.send(conversationId) })
+        .find((held) => held.mutationId === mutationId);
       if (mutation === undefined) return false;
+      // Asked at the press: the message may have gone out since the render.
+      if (mutation.state.status !== "error" && !(callBack && isUploading(queryClient, variables.clientMsgId))) {
+        return false;
+      }
       cache.remove(mutation);
       return true;
     };
@@ -155,12 +187,15 @@ export function useChatOutbox(conversationId: string): readonly ChatOutboxMessag
       variables,
       submittedAt,
       error,
+      uploading,
       retry: () => {
         // A second press finds the line gone and sends nothing.
-        if (forget()) send(variables);
+        if (!forget()) return;
+        if (variables.uploads === undefined) send(variables);
+        else resend(variables);
       },
       discard: () => {
-        forget();
+        forget(true);
       },
     };
   });

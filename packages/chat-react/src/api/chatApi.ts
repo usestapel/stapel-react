@@ -140,7 +140,8 @@ export interface ChatApi {
   /** Append a message. Resolves with the persisted row, carrying its `seq`. */
   sendMessage(
     conversationId: string,
-    body: SendMessageRequest
+    body: SendMessageRequest,
+    options?: { readonly signal?: AbortSignal }
   ): Promise<ChatMessage>;
   /**
    * Advance the caller's read marker. The server never moves it backwards
@@ -271,11 +272,11 @@ export function createChatApi(client: StapelClient): ChatApi {
         query: pageQuery(params),
       }),
 
-    sendMessage: (conversationId, body) =>
+    sendMessage: (conversationId, body, options) =>
       client.post(
         `${conversationPath(conversationId)}/messages`,
         body,
-        mutating()
+        { ...mutating(), ...options }
       ),
 
     markRead: (conversationId, uptoSeq) =>

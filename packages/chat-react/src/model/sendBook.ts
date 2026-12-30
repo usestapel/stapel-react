@@ -1,13 +1,18 @@
 /**
  * What this client knows about its own sends, beyond the mutation cache: what
- * each message key was sent with. One book per `QueryClient`, in memory only.
+ * each message key was sent with, who sent it, and how to end it. One book per
+ * `QueryClient`, in memory only.
  */
-import { useState } from "react";
-import type { QueryClient } from "@tanstack/react-query";
-import { StapelApiError } from "@stapel/core";
+import { createContext, useLayoutEffect, useState } from "react";
+import type { Context } from "react";
+import type { Mutation, QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { StapelApiError, getActiveSessionManager } from "@stapel/core";
+import type { SessionLogoutReason, SessionManager } from "@stapel/core";
 import type { ChatMessage } from "../api/types.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { chatClientMessageId } from "../realtime/frames.js";
+import { releaseFiles } from "./heldFiles.js";
 import type { SendMessageVariables } from "./mutations.js";
 import { chatQueryKeys } from "./queryKeys.js";
 
@@ -22,9 +27,14 @@ interface SentKey {
   settled: boolean;
   /** Made here, for one content: whatever row carries it is that message. */
   readonly own: boolean;
+  /** Who sent it; `null` while nobody has said who the viewer is. */
+  person: string | null;
+  /** Aborted: no attempt under this entry goes out any more. */
+  readonly controller: AbortController;
 }
 
 type SendBook = Map<string, SentKey>;
+type Send = Mutation<unknown, unknown, SendMessageVariables>;
 const books = new WeakMap<QueryClient, SendBook>();
 
 function sendBook(queryClient: QueryClient): SendBook {
@@ -32,16 +42,129 @@ function sendBook(queryClient: QueryClient): SendBook {
   if (known !== undefined) return known;
   const book: SendBook = new Map();
   books.set(queryClient, book);
+  queryClient.getMutationCache().subscribe((event) => {
+    if (event.type === "removed") leftOutbox(queryClient, event.mutation as Send);
+  });
   return book;
 }
 
 const sentId = (conversationId: string, key: string): string => `${conversationId}\n${key}`;
 
-function sends(queryClient: QueryClient, conversationId?: string) {
+const ALL_SENDS = chatQueryKeys.send("").slice(0, 2);
+
+function sends(queryClient: QueryClient, conversationId?: string): readonly Send[] {
   return queryClient.getMutationCache().findAll({
-    mutationKey:
-      conversationId === undefined ? chatQueryKeys.send("").slice(0, 2) : chatQueryKeys.send(conversationId),
+    mutationKey: conversationId === undefined ? ALL_SENDS : chatQueryKeys.send(conversationId),
+  }) as readonly Send[];
+}
+
+/** The book's id of a send, or `null` for a mutation that is not one. */
+function idOf({ options, state }: Send): string | null {
+  const [root, kind, conversationId] = options.mutationKey ?? [];
+  const clientMsgId = state.variables?.clientMsgId;
+  if (clientMsgId === undefined || root !== ALL_SENDS[0] || kind !== ALL_SENDS[1]) return null;
+  return sentId(String(conversationId), clientMsgId);
+}
+
+/**
+ * A send has left the mutation cache. One on its way is ended at once (a
+ * delivered one is settled by then); a failed one may have been taken out to be
+ * sent again under the same key, and then its files stay.
+ */
+function leftOutbox(queryClient: QueryClient, mutation: Send): void {
+  const id = idOf(mutation);
+  if (id === null) return;
+  const entry = sendBook(queryClient).get(id);
+  const end = (): void => {
+    if (sends(queryClient).some((other) => other !== mutation && idOf(other) === id)) return;
+    if (entry?.settled !== true) entry?.controller.abort();
+    releaseFiles(queryClient, mutation.state.variables?.clientMsgId ?? "");
+  };
+  if (mutation.state.status === "pending") end();
+  queueMicrotask(end);
+}
+
+/** Who writes in the part of the screen below, when the host names them. */
+export const ChatPersonContext: Context<string | null> = createContext<string | null>(null);
+
+/** In the query cache, so that `clear()` forgets the person with the rest. */
+const PERSON = ["chat", "person"] as const;
+
+/** The viewer named last on this client. */
+export function lastPerson(queryClient: QueryClient): string | null {
+  return queryClient.getQueryData<string>(PERSON) ?? null;
+}
+
+/** Whether `person` may see a send: it is theirs, or nobody's in particular. */
+export function isSendOf(
+  queryClient: QueryClient,
+  conversationId: string,
+  vars: SendMessageVariables,
+  person: string | null
+): boolean {
+  const owner = sendBook(queryClient).get(sentId(conversationId, vars.clientMsgId ?? ""))?.person ?? null;
+  return owner === null || owner === (person ?? lastPerson(queryClient));
+}
+
+/** Another KNOWN viewer ends what the one before had not got through. */
+function knowPerson(queryClient: QueryClient, person: string): void {
+  if (lastPerson(queryClient) === person) return;
+  queryClient.setQueryDefaults(PERSON, { gcTime: Infinity });
+  queryClient.setQueryData(PERSON, person);
+  const book = sendBook(queryClient);
+  for (const mutation of sends(queryClient)) {
+    const entry = book.get(idOf(mutation) ?? "");
+    if (entry === undefined) continue;
+    entry.person ??= person;
+    if (entry.person !== person) queryClient.getMutationCache().remove(mutation);
+  }
+}
+
+/**
+ * Tells the client who is looking. An unknown viewer says nothing: a host may
+ * not know for a moment who has been there all along.
+ */
+export function useKnownPerson(viewerId: string | null): void {
+  const queryClient = useQueryClient();
+  useLayoutEffect(() => {
+    if (viewerId !== null) knowPerson(queryClient, viewerId);
+  }, [queryClient, viewerId]);
+}
+
+/**
+ * The session has ended. After a sign-out nothing is kept. A session that was
+ * lost may come back to the same person: uploads end, and stand as not sent for
+ * the one who is known to have sent them.
+ */
+function endSession(queryClient: QueryClient, reason: SessionLogoutReason): void {
+  const book = sendBook(queryClient);
+  for (const mutation of sends(queryClient)) {
+    const entry = book.get(idOf(mutation) ?? "");
+    if (reason === "lost" && mutation.state.variables?.uploads === undefined) continue;
+    if (reason === "lost" && entry != null && entry.person !== null) entry.controller.abort();
+    else queryClient.getMutationCache().remove(mutation);
+  }
+  queryClient.removeQueries({ queryKey: PERSON });
+}
+
+const watched = new WeakMap<QueryClient, SessionManager>();
+
+function watchSession(queryClient: QueryClient): void {
+  const manager = getActiveSessionManager();
+  if (manager === null || watched.get(queryClient) === manager) return;
+  watched.set(queryClient, manager);
+  manager.registerLogoutHook((reason) => {
+    endSession(queryClient, reason);
   });
+}
+
+/** Ends with the message; a send this client did not prepare has none. */
+export function sendSignal(
+  queryClient: QueryClient,
+  conversationId: string,
+  vars: SendMessageVariables
+): AbortSignal | undefined {
+  return sendBook(queryClient).get(sentId(conversationId, vars.clientMsgId ?? ""))?.controller.signal;
 }
 
 /** What makes two sends the same message. The server trims the body's edges. */
@@ -51,6 +174,7 @@ function contentOf(vars: SendMessageVariables): string {
     vars.replyTo ?? null,
     vars.attachments ?? [],
     vars.mentionIds ?? [],
+    vars.uploads ?? 0,
   ]);
 }
 
@@ -83,21 +207,30 @@ export function dropFailedSend(
 export function prepareSend(
   queryClient: QueryClient,
   conversationId: string,
-  vars: SendMessageVariables
+  vars: SendMessageVariables,
+  person: string | null = null
 ): SendMessageVariables {
+  watchSession(queryClient);
   const book = sendBook(queryClient);
   const content = contentOf(vars);
   // As the server stores it: stripped, at most 64 characters.
   let key = (vars.clientMsgId ?? "").trim().slice(0, 64);
   if (key !== "") {
     const failed = dropFailedSend(queryClient, conversationId, key);
-    const before = book.get(sentId(conversationId, key));
-    const known = before !== undefined ? before.content : failed && contentOf(failed);
+    const sent = book.get(sentId(conversationId, key));
+    const known = sent !== undefined ? sent.content : failed && contentOf(failed);
     if (known !== undefined && known !== content) key = "";
   }
-  const own = key === "" || book.get(sentId(conversationId, key))?.own === true;
+  const before = book.get(sentId(conversationId, key));
+  const own = key === "" || before?.own === true;
   if (key === "") key = chatClientMessageId();
-  book.set(sentId(conversationId, key), { content, settled: false, own });
+  book.set(sentId(conversationId, key), {
+    content,
+    settled: false,
+    own,
+    person: before?.person ?? person ?? lastPerson(queryClient),
+    controller: before?.controller.signal.aborted === false ? before.controller : new AbortController(),
+  });
   if (book.size > MAX_KEYS) {
     for (const [id, entry] of book) {
       if (book.size <= MAX_KEYS) break;

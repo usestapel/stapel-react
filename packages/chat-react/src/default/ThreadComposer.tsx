@@ -5,8 +5,8 @@
  * Nothing leaves without a preview: a picture opens full size with a caption
  * field (and an Edit button when the host plugged an editor in), a clip shows
  * its first frame, a document its row, a location its map — each with Cancel
- * and Send. Send stages the files on the draft, puts the caption in the box,
- * and posts the message the moment the uploads settle. The caption field keeps
+ * and Send. Send is the message: it goes to the outbox with its files and the
+ * caption, uploads there, and the composer is free. The caption field keeps
  * the composer keymap (`@stapel/core/dom`): Enter is Send, Ctrl/⌘/Shift+Enter
  * break the line. Voice keeps its own
  * gesture flow: the release is the confirmation.
@@ -477,9 +477,11 @@ export function ThreadComposer(props: ThreadComposerProps): ReactElement {
       onCancel={close}
       onSend={(files) => {
         if (draft === null) return;
+        setPending(null);
+        if (bag.sendFiles?.(files, { body: caption }) === true) return;
+        // Not taken: it stays in the box, which says why.
         draft.add(files);
         bag.setValue(caption);
-        setPending(null);
         arm();
       }}
       onSendLocation={(point) => {
@@ -515,6 +517,7 @@ function VoicePill(props: {
   const voice = useVoiceComposer({
     draft: props.draft,
     send: props.base.bag.send,
+    ...(props.base.bag.sendFiles === undefined ? {} : { sendFiles: props.base.bag.sendFiles }),
     maxMs: props.maxMs,
     availability: props.draft.canAdd,
   });

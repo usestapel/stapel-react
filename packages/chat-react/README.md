@@ -107,31 +107,43 @@ it is mounted and never moves backwards. Sending is REST — the persisted row
 comes back with its `seq` and is folded into the window.
 
 Every send carries a `client_msg_id`, made when the message is and repeated by
-every retry, so a lost answer never becomes a second message. A send the server
-refused keeps its text and files as a failed line in a thread that has messages;
-in one without, the reason is over the composer (a refused location is not shown
-there). `useChatOutbox` is that list for
-a host with its own skin:
+every retry, so a lost answer never becomes a second message. A send that did
+not get through keeps its text and files as a line marked not sent, with "Send again"
+and "Discard", in a thread with messages and in one without. `useChatOutbox` is
+that list for a host with its own skin:
 
 ```tsx
 const outbox = useChatOutbox(conversationId);
 // line.status        "pending" | "failed"
+// line.uploading     its files are on their way; discard() ends that
 // line.variables     the text, the attachments, the key
 // line.retry()       the same message under the same key
 // line.discard()
 ```
 
-The list is in memory: a page reload forgets a message that was not delivered,
-and a failed one is kept for five minutes. It is not tied to a person: on
-sign-out unmount the chat screen and call `queryClient.clear()`.
+A picture, a file or a voice message is in the list from the moment it is sent,
+and its upload belongs to it: the person can open another conversation or leave
+the chat, and the message reaches its own conversation. "Send again" uploads
+only the files that are not stored yet. A host with its own skin sends that way
+with `sendFiles(files, { body })` of the `MessageComposer` bag.
+
+The list is in memory: a page reload forgets a message that was not delivered. A
+failed text is kept for five minutes, a message with files for as long as the
+page lives (at most 100 messages).
+
+A message belongs to the person who sent it. A sign-out through core's session
+manager, another known `viewerId` in one of the panels, and
+`queryClient.clear()` end its upload, and nobody else sends or sees it. A host
+that gives no `viewerId` and has no session manager calls `queryClient.clear()`
+on sign-out.
 
 Nothing started in a conversation reaches another one: `mutate` sends to the
 conversation of the render it was taken from, whenever it is called; the thread
 bag's `socket` writes to its own thread only, and kept past it, it writes nothing
 and answers `sent: false`. `ConversationThreadPanel` and
 `MessageComposer` start anew for another `conversationId`, with or without a
-`key`. An unsent draft, a file still uploading and a running recording are
-dropped when the conversation is left.
+`key`. An unsent draft and a running recording are dropped when the conversation
+is left.
 
 Chat is also the substrate's ONE documented socket-write exception. The bag's
 `socket` (`ChatSocketWrites`) emits `send`/`edit`/`delete`/`read`/`delivered`/
@@ -396,8 +408,8 @@ function Thread({ id }: { id: string }) {
 ```
 
 `voice` (or `voice={{ maxMs, interaction: "hold" }}`) draws `@stapel/cdn-react`'s
-`<VoiceRecordButton>` beside the pickers; a take becomes an `audio` chip on the
-same list as a photo and goes through `upload` to `POST /upload/audio/`
+`<VoiceRecordButton>` beside the pickers; a sent take is a message of its own at
+once and goes through `upload` to `POST /upload/audio/`
 (stapel-cdn 0.21.0, `@stapel/cdn-react` >= 0.6.0). The bubble on the other side
 is a player: play/pause, the length the server measured (or the sentence that
 says nobody did), and a playhead over the waveform the CDN rendered, in a row

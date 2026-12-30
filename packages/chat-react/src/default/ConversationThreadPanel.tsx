@@ -23,7 +23,7 @@ import { ConversationThread } from "../headless/ConversationThread.js";
 import { MessageComposer } from "../headless/MessageComposer.js";
 import { useMessageJump } from "../headless/useMessageJump.js";
 import { useChatOutbox } from "../model/outbox.js";
-import { useSeed } from "../model/sendBook.js";
+import { ChatPersonContext, useKnownPerson, useSeed } from "../model/sendBook.js";
 import { useChatNotifications } from "../model/notifications.js";
 import { useConversation } from "../model/queries.js";
 import { conversationWriteNoticeKey } from "../model/rooms.js";
@@ -377,17 +377,22 @@ function Composer(props: {
 /**
  * One conversation on screen. Another `conversationId` is another screen: a
  * draft, an open dialog and a recording belong to the thread they were started
- * in and end with it, whether or not the host gives a `key`.
+ * in and end with it, whether or not the host gives a `key`. A message that was
+ * sent belongs to the outbox and outlives the screen.
  */
 export function ConversationThreadPanel(props: ConversationThreadPanelProps): ReactElement {
   const { initialText: _given, ...rest } = props;
   const seed = useSeed(props.conversationId, props.initialText);
+  const person = props.viewerId ?? null;
+  useKnownPerson(person);
   return (
-    <ThreadScreen
-      key={props.conversationId}
-      {...rest}
-      {...(seed !== undefined ? { initialText: seed } : {})}
-    />
+    <ChatPersonContext.Provider value={person}>
+      <ThreadScreen
+        key={props.conversationId}
+        {...rest}
+        {...(seed !== undefined ? { initialText: seed } : {})}
+      />
+    </ChatPersonContext.Provider>
   );
 }
 
@@ -466,7 +471,35 @@ function ThreadScreen(props: ConversationThreadPanelProps): ReactElement {
               and not only the counterparties. Two scopes would be two batches
               for one screen. */}
           <PeopleScope userIds={peopleIds}>
-            {(directory) => (
+            {(directory) => {
+              const drawn = (messages: readonly ChatMessage[]): ReactElement => (
+                <ThreadMessages
+                  conversationId={props.conversationId}
+                  messages={messages}
+                  conversation={conversation}
+                  viewerId={viewerId}
+                  locale={locale}
+                  directory={directory}
+                  renderSystemMessage={props.renderSystemMessage}
+                  jump={jump}
+                  outbox={outbox}
+                  {...(writeNotice === null
+                    ? {
+                        onReply: (message: ChatMessage) => {
+                          setEditing(null);
+                          setReplyTo(message);
+                        },
+                        onEdit: (message: ChatMessage) => {
+                          setReplyTo(null);
+                          setEditing(message);
+                        },
+                      }
+                    : {})}
+                />
+              );
+              // A thread without rows draws the messages that wait to be its first.
+              const waiting = outbox.length === 0 ? null : drawn([]);
+              return (
               <>
           {/* The header WRAPS, and the tag's own text wraps inside it. The
               degradation copy is a full sentence ("Live messages stopped —
@@ -508,7 +541,12 @@ function ThreadScreen(props: ConversationThreadPanelProps): ReactElement {
           ) : null}
 
           {matchList(state, {
-            loading: () => <Spin />,
+            loading: () => (
+              <>
+                <Spin />
+                {waiting}
+              </>
+            ),
             failed: (error) => (
               <div data-testid="chat-thread-error">
                 <ErrorAlert error={errorDisplay(error)} />
@@ -520,9 +558,10 @@ function ThreadScreen(props: ConversationThreadPanelProps): ReactElement {
                 >
                   {t(CHAT_I18N_KEYS.threadRetry)}
                 </Button>
+                {waiting}
               </div>
             ),
-            empty: () => (
+            empty: () => waiting ?? (
               <Empty
                 data-testid="chat-thread-empty"
                 description={t(
@@ -549,29 +588,7 @@ function ThreadScreen(props: ConversationThreadPanelProps): ReactElement {
                     {t(CHAT_I18N_KEYS.threadBeginning)}
                   </Typography.Text>
                 )}
-                <ThreadMessages
-                  conversationId={props.conversationId}
-                  messages={messages}
-                  conversation={conversation}
-                  viewerId={viewerId}
-                  locale={locale}
-                  directory={directory}
-                  renderSystemMessage={props.renderSystemMessage}
-                  jump={jump}
-                  outbox={outbox}
-                  {...(writeNotice === null
-                    ? {
-                        onReply: (message: ChatMessage) => {
-                          setEditing(null);
-                          setReplyTo(message);
-                        },
-                        onEdit: (message: ChatMessage) => {
-                          setReplyTo(null);
-                          setEditing(message);
-                        },
-                      }
-                    : {})}
-                />
+                {drawn(messages)}
               </Space>
             ),
           })}
@@ -609,7 +626,8 @@ function ThreadScreen(props: ConversationThreadPanelProps): ReactElement {
             )}
           </div>
               </>
-            )}
+              );
+            }}
           </PeopleScope>
 
           </Card>
