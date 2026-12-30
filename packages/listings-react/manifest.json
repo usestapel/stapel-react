@@ -160,11 +160,65 @@
   "hooks": {
     "useArchiveListing": {
       "kind": "mutation",
-      "operation": "archive"
+      "operation": "archive",
+      "invalidates": [
+        [
+          "listings",
+          "my",
+          "listings"
+        ],
+        [
+          "listings",
+          "detail",
+          "{id}"
+        ],
+        [
+          "listings",
+          "my",
+          "counters"
+        ],
+        [
+          "listings",
+          "status",
+          "{id}"
+        ],
+        [
+          "listings",
+          "validate-draft",
+          "{id}"
+        ]
+      ]
     },
     "useCompleteListing": {
       "kind": "mutation",
-      "operation": "complete"
+      "operation": "complete",
+      "invalidates": [
+        [
+          "listings",
+          "my",
+          "listings"
+        ],
+        [
+          "listings",
+          "detail",
+          "{id}"
+        ],
+        [
+          "listings",
+          "my",
+          "counters"
+        ],
+        [
+          "listings",
+          "status",
+          "{id}"
+        ],
+        [
+          "listings",
+          "validate-draft",
+          "{id}"
+        ]
+      ]
     },
     "useCreateDraft": {
       "kind": "mutation",
@@ -188,6 +242,31 @@
       "invalidates": [
         [
           "listings"
+        ],
+        [
+          "listings",
+          "my",
+          "listings"
+        ],
+        [
+          "listings",
+          "detail",
+          "{id}"
+        ],
+        [
+          "listings",
+          "my",
+          "counters"
+        ],
+        [
+          "listings",
+          "status",
+          "{id}"
+        ],
+        [
+          "listings",
+          "validate-draft",
+          "{id}"
         ]
       ]
     },
@@ -280,7 +359,34 @@
     },
     "usePublishListing": {
       "kind": "mutation",
-      "operation": "publish"
+      "operation": "publish",
+      "invalidates": [
+        [
+          "listings",
+          "my",
+          "listings"
+        ],
+        [
+          "listings",
+          "detail",
+          "{id}"
+        ],
+        [
+          "listings",
+          "my",
+          "counters"
+        ],
+        [
+          "listings",
+          "status",
+          "{id}"
+        ],
+        [
+          "listings",
+          "validate-draft",
+          "{id}"
+        ]
+      ]
     },
     "useSaveDraft": {
       "kind": "mutation",
@@ -288,14 +394,66 @@
       "invalidates": [
         [
           "listings",
+          "my",
+          "listings"
+        ],
+        [
+          "listings",
+          "detail",
+          "{id}"
+        ],
+        [
+          "listings",
           "draft",
+          "{id}"
+        ],
+        [
+          "listings",
+          "my",
+          "counters"
+        ],
+        [
+          "listings",
+          "status",
+          "{id}"
+        ],
+        [
+          "listings",
+          "validate-draft",
           "{id}"
         ]
       ]
     },
     "useTransitionListing": {
       "kind": "mutation",
-      "operation": "transition"
+      "operation": "transition",
+      "invalidates": [
+        [
+          "listings",
+          "my",
+          "listings"
+        ],
+        [
+          "listings",
+          "detail",
+          "{id}"
+        ],
+        [
+          "listings",
+          "my",
+          "counters"
+        ],
+        [
+          "listings",
+          "status",
+          "{id}"
+        ],
+        [
+          "listings",
+          "validate-draft",
+          "{id}"
+        ]
+      ]
     },
     "useValidateDraft": {
       "kind": "query",

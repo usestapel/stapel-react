@@ -281,7 +281,13 @@
   "hooks": {
     "useAddToCart": {
       "kind": "mutation",
-      "operation": "addLine"
+      "operation": "addLine",
+      "invalidates": [
+        [
+          "orders",
+          "cart"
+        ]
+      ]
     },
     "useCancelOrder": {
       "kind": "mutation",
@@ -327,7 +333,13 @@
     },
     "useClearCart": {
       "kind": "mutation",
-      "operation": "clearCart"
+      "operation": "clearCart",
+      "invalidates": [
+        [
+          "orders",
+          "cart"
+        ]
+      ]
     },
     "useOrder": {
       "kind": "query",
@@ -340,11 +352,23 @@
     },
     "useRemoveCartLine": {
       "kind": "mutation",
-      "operation": "removeLine"
+      "operation": "removeLine",
+      "invalidates": [
+        [
+          "orders",
+          "cart"
+        ]
+      ]
     },
     "useUpdateCartLine": {
       "kind": "mutation",
-      "operation": "updateLine"
+      "operation": "updateLine",
+      "invalidates": [
+        [
+          "orders",
+          "cart"
+        ]
+      ]
     }
   },
   "errors": {

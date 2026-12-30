@@ -325,6 +325,15 @@
           "post",
           "{postId}",
           "assignments"
+        ],
+        [
+          "posts",
+          "list"
+        ],
+        [
+          "posts",
+          "post",
+          "{postId}"
         ]
       ]
     },
@@ -376,6 +385,15 @@
           "post",
           "{postId}",
           "history"
+        ],
+        [
+          "posts",
+          "list"
+        ],
+        [
+          "posts",
+          "post",
+          "{postId}"
         ]
       ]
     },
@@ -441,6 +459,15 @@
           "post",
           "{postId}",
           "history"
+        ],
+        [
+          "posts",
+          "list"
+        ],
+        [
+          "posts",
+          "post",
+          "{postId}"
         ]
       ]
     },
@@ -469,6 +496,10 @@
       "kind": "mutation",
       "operation": "update",
       "invalidates": [
+        [
+          "posts",
+          "list"
+        ],
         [
           "posts",
           "post",

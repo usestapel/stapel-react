@@ -340,6 +340,10 @@
         [
           "workspaces",
           "list"
+        ],
+        [
+          "workspaces",
+          "me"
         ]
       ]
     },
@@ -383,6 +387,10 @@
       "kind": "mutation",
       "operation": "cancelMyJoinRequest",
       "invalidates": [
+        [
+          "workspaces",
+          "me"
+        ],
         [
           "workspaces",
           "me",
@@ -690,6 +698,10 @@
       "kind": "mutation",
       "operation": "submitJoinRequest",
       "invalidates": [
+        [
+          "workspaces",
+          "me"
+        ],
         [
           "workspaces",
           "me",

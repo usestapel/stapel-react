@@ -379,7 +379,30 @@
     },
     "useAddColumn": {
       "kind": "mutation",
-      "operation": "addColumn"
+      "operation": "addColumn",
+      "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "boards"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ]
+      ]
     },
     "useAddComment": {
       "kind": "mutation",
@@ -395,12 +418,35 @@
     },
     "useArchiveBoard": {
       "kind": "mutation",
-      "operation": "archiveBoard"
+      "operation": "archiveBoard",
+      "invalidates": [
+        [
+          "tasks",
+          "boards"
+        ]
+      ]
     },
     "useArchiveTask": {
       "kind": "mutation",
       "operation": "archiveTask",
       "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ],
         [
           "tasks",
           "task",
@@ -413,6 +459,23 @@
       "kind": "mutation",
       "operation": "assign",
       "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ],
         [
           "tasks",
           "task",
@@ -473,11 +536,36 @@
     },
     "useCreateBoard": {
       "kind": "mutation",
-      "operation": "createBoard"
+      "operation": "createBoard",
+      "invalidates": [
+        [
+          "tasks",
+          "boards"
+        ]
+      ]
     },
     "useCreateTaskMutation": {
       "kind": "mutation",
-      "operation": "createTask"
+      "operation": "createTask",
+      "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ]
+      ]
     },
     "useMoveTask": {
       "kind": "mutation",
@@ -485,7 +573,30 @@
     },
     "useReorderColumns": {
       "kind": "mutation",
-      "operation": "reorderColumns"
+      "operation": "reorderColumns",
+      "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "boards"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ]
+      ]
     },
     "useSetChecklistState": {
       "kind": "mutation",
@@ -517,12 +628,52 @@
     },
     "useUpdateBoard": {
       "kind": "mutation",
-      "operation": "updateBoard"
+      "operation": "updateBoard",
+      "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "boards"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ]
+      ]
     },
     "useUpdateTask": {
       "kind": "mutation",
       "operation": "updateTask",
       "invalidates": [
+        [
+          "tasks",
+          "board",
+          "{boardId}",
+          "{…}"
+        ],
+        [
+          "tasks",
+          "cards",
+          "{boardId}"
+        ],
+        [
+          "tasks",
+          "columns",
+          "{boardId}",
+          "{…}"
+        ],
         [
           "tasks",
           "task",

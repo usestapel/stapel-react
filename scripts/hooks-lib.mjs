@@ -170,6 +170,20 @@ function containsCallTo(node, calleeName) {
   return found;
 }
 
+/**
+ * The bodies a hook's keys are read from: its own, and those of the file's
+ * non-exported functions it calls, directly or through one another.
+ */
+function bodiesOf(stmt, locals) {
+  const seen = new Set([stmt]);
+  for (const fn of seen) {
+    for (const [name, local] of locals) {
+      if (containsCallTo(fn.body, name)) seen.add(local);
+    }
+  }
+  return [...seen].map((fn) => fn.body);
+}
+
 /** The `queryKey` property initializer inside a hook body, if it is a factory ref. */
 function queryKeyFactoryMethod(fnNode, factoryName) {
   let method = null;
@@ -205,6 +219,17 @@ function queryKeyFactoryMethod(fnNode, factoryName) {
 export function extractHooks(source, fileName, factoryName) {
   const sf = sourceFile(source, fileName);
   const hooks = [];
+  const locals = new Map(
+    sf.statements
+      .filter(
+        (stmt) =>
+          ts.isFunctionDeclaration(stmt) &&
+          stmt.name &&
+          stmt.body &&
+          (ts.getCombinedModifierFlags(stmt) & ts.ModifierFlags.Export) === 0
+      )
+      .map((stmt) => [stmt.name.text, stmt])
+  );
   for (const stmt of sf.statements) {
     if (
       !ts.isFunctionDeclaration(stmt) ||
@@ -234,7 +259,7 @@ export function extractHooks(source, fileName, factoryName) {
 
     if (isMutation) {
       const refs = [];
-      factoryRefs(stmt.body, factoryName, refs);
+      for (const body of bodiesOf(stmt, locals)) factoryRefs(body, factoryName, refs);
       const invalidateMethods = [...new Set(refs)].sort();
       if (invalidateMethods.length > 0) hook.invalidateMethods = invalidateMethods;
     } else {

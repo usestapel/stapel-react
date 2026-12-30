@@ -145,7 +145,22 @@
     },
     "useMarkInboxRead": {
       "kind": "mutation",
-      "operation": "markInboxRead"
+      "operation": "markInboxRead",
+      "invalidates": [
+        [
+          "notifications",
+          "inbox"
+        ],
+        [
+          "notifications",
+          "inbox-unread",
+          "{…}"
+        ],
+        [
+          "notifications",
+          "inbox-unread"
+        ]
+      ]
     },
     "useNotificationFeed": {
       "kind": "query",

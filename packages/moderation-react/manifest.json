@@ -168,15 +168,99 @@
     },
     "useClaimCase": {
       "kind": "mutation",
-      "operation": "claim"
+      "operation": "claim",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     },
     "useIssueSanction": {
       "kind": "mutation",
-      "operation": "issueSanction"
+      "operation": "issueSanction",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     },
     "useLiftSanction": {
       "kind": "mutation",
-      "operation": "liftSanction"
+      "operation": "liftSanction",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     },
     "usePolicy": {
       "kind": "query",
@@ -189,15 +273,99 @@
     },
     "useReleaseCase": {
       "kind": "mutation",
-      "operation": "release"
+      "operation": "release",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     },
     "useRescanCase": {
       "kind": "mutation",
-      "operation": "rescan"
+      "operation": "rescan",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     },
     "useResolveAppeal": {
       "kind": "mutation",
-      "operation": "resolveAppeal"
+      "operation": "resolveAppeal",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     },
     "useSanctionsQuery": {
       "kind": "query",
@@ -238,7 +406,35 @@
     },
     "useSubmitVerdict": {
       "kind": "mutation",
-      "operation": "verdict"
+      "operation": "verdict",
+      "invalidates": [
+        [
+          "moderation",
+          "appealQueue"
+        ],
+        [
+          "moderation",
+          "case",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "caseEvents",
+          "{caseId}"
+        ],
+        [
+          "moderation",
+          "cases"
+        ],
+        [
+          "moderation",
+          "sanctions"
+        ],
+        [
+          "moderation",
+          "stats"
+        ]
+      ]
     }
   },
   "errors": {

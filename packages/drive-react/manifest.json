@@ -413,6 +413,18 @@
       "invalidates": [
         [
           "drive"
+        ],
+        [
+          "drive",
+          "children"
+        ],
+        [
+          "drive",
+          "recents"
+        ],
+        [
+          "drive",
+          "starred"
         ]
       ]
     }

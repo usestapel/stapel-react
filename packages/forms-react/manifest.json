@@ -146,15 +146,30 @@
   "hooks": {
     "useCreateForm": {
       "kind": "mutation",
-      "operation": "createForm"
+      "operation": "createForm",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useDeleteForm": {
       "kind": "mutation",
-      "operation": "deleteForm"
+      "operation": "deleteForm",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useDeleteSubmission": {
       "kind": "mutation",
-      "operation": "deleteSubmission"
+      "operation": "deleteSubmission",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useFieldKinds": {
       "kind": "query",
@@ -206,7 +221,12 @@
     },
     "usePublishForm": {
       "kind": "mutation",
-      "operation": "publish"
+      "operation": "publish",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useResendSubmission": {
       "kind": "mutation",
@@ -214,15 +234,30 @@
     },
     "useRotateLink": {
       "kind": "mutation",
-      "operation": "rotateLink"
+      "operation": "rotateLink",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useSaveDraft": {
       "kind": "mutation",
-      "operation": "putDraft"
+      "operation": "putDraft",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useSetFormState": {
       "kind": "mutation",
-      "operation": "setState"
+      "operation": "setState",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     },
     "useSubmission": {
       "kind": "query",
@@ -249,7 +284,12 @@
     },
     "useUpdateForm": {
       "kind": "mutation",
-      "operation": "patchForm"
+      "operation": "patchForm",
+      "invalidates": [
+        [
+          "forms"
+        ]
+      ]
     }
   },
   "errors": {

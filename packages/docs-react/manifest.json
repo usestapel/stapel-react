@@ -374,15 +374,30 @@
     },
     "useCreateDocument": {
       "kind": "mutation",
-      "operation": "createDocument"
+      "operation": "createDocument",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useCreateFolder": {
       "kind": "mutation",
-      "operation": "createFolder"
+      "operation": "createFolder",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useCreateRevision": {
       "kind": "mutation",
-      "operation": "createRevision"
+      "operation": "createRevision",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useDocument": {
       "kind": "query",
@@ -493,7 +508,12 @@
     },
     "useRestoreRevision": {
       "kind": "mutation",
-      "operation": "restoreRevision"
+      "operation": "restoreRevision",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useRevisionContent": {
       "kind": "query",
@@ -538,7 +558,12 @@
     },
     "useSaveContent": {
       "kind": "mutation",
-      "operation": "putContent"
+      "operation": "putContent",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useSharedDocument": {
       "kind": "query",
@@ -577,23 +602,48 @@
         "emptyTrash",
         "restoreDocument",
         "restoreFolder"
+      ],
+      "invalidates": [
+        [
+          "docs"
+        ]
       ]
     },
     "useTrashDocument": {
       "kind": "mutation",
-      "operation": "deleteDocument"
+      "operation": "deleteDocument",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useTrashFolder": {
       "kind": "mutation",
-      "operation": "deleteFolder"
+      "operation": "deleteFolder",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useUpdateDocument": {
       "kind": "mutation",
-      "operation": "patchDocument"
+      "operation": "patchDocument",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useUpdateFolder": {
       "kind": "mutation",
-      "operation": "patchFolder"
+      "operation": "patchFolder",
+      "invalidates": [
+        [
+          "docs"
+        ]
+      ]
     },
     "useUpload": {
       "kind": "mutation",
@@ -603,6 +653,11 @@
         "getDocument",
         "putContent",
         "uploadToPutUrl"
+      ],
+      "invalidates": [
+        [
+          "docs"
+        ]
       ]
     }
   },
