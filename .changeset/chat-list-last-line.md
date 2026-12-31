@@ -4,7 +4,7 @@
 
 The last line of a conversation in the list says what the message was.
 
-**Upgrade first:** the new words need a stapel-chat that sends `body` and
+**Upgrade first:** the new words need stapel-chat 0.21.7, which sends `body` and
 `attachment_kind` in `last_message`. With an older one the list keeps the labels
 it had ("System message", "Attachment"). The accepted backend range does not
 change. To have the call codes worded, upgrade `@stapel/video-react` too,
