@@ -423,12 +423,12 @@ describe("the message belongs to the person who sent it", () => {
       const m = session();
       const r = rooms();
       const w = witnessed(r);
-      r.fail = 10;
+      r.fail = Infinity;
       const s = store();
-      const q = mount(w.server, s.upload, { queryClient: client({ retry: 5, retryDelay: 200 }) });
+      const q = mount(w.server, s.upload, { queryClient: client({ retry: true, retryDelay: 200 }) });
       await send(image(), "mine");
       await (await s.next()).done();
-      await waitFor(() => expect(w.senders).toHaveLength(1));
+      await waitFor(() => expect(w.senders.length).toBeGreaterThan(0));
       await change(q, m);
       w.who.now = SELLER;
       const before = w.senders.length;
