@@ -554,6 +554,28 @@ describe("what happens during the wait", () => {
     await passed(0);
     expect(one.doRefresh).toHaveBeenCalledTimes(2);
   });
+
+  it("who signs in during the clean-up is kept, also when the waiting refresh follows that of an earlier session", async () => {
+    const [one, two] = [await page(), await page()];
+    void two.manager.refresh();
+    await passed(0);
+    void one.manager.refresh();
+    await two.manager.logout();
+    two.manager.markAuthenticated();
+    void two.manager.refresh();
+    await passed(0);
+    // The turn is the other page's; the second refresh of this one waits.
+    expect(one.doRefresh).toHaveBeenCalledTimes(1);
+    expect(two.doRefresh).toHaveBeenCalledTimes(1);
+    let cleaned = (): void => {};
+    two.manager.registerLogoutHook(() => new Promise<void>((resolve) => (cleaned = resolve)));
+    const out = two.manager.logout();
+    await passed(0);
+    two.manager.markAuthenticated();
+    cleaned();
+    await out;
+    expect(two.manager.getStatus()).toBe("authenticated");
+  });
 });
 
 describe("who asked is told when `false` is no verdict", () => {
