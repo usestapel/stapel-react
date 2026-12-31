@@ -1,21 +1,26 @@
 /**
  * The raw-bytes half of the stapel-docs surface — hand-authored api/ carve-out
- * (mirrors recordings-react's `uploadRecordingBlob` precedent, the one legal
- * home of `fetch` per `stapel/no-raw-fetch`). `GET/PUT /documents/:id/content`,
- * `GET /documents/:id/export`, revision content, and the presigned upload PUT
- * are NOT JSON operations: the payload is the document's raw bytes, and the
- * optimistic-concurrency handshake lives in HTTP headers (`If-Match`,
- * `X-Docs-Head-Seq`, `ETag`) that core's `StapelClient.request` — a JSON
- * body parser — cannot surface. So these ops speak `fetch` directly, bound to
- * the runtime's base URL / credentials / default headers by `createDocsApi`.
+ * (the one legal home of `fetch`, `stapel/no-raw-fetch`). `GET/PUT
+ * /documents/:id/content`, `GET /documents/:id/export` and revision content
+ * carry the document's raw bytes, and the optimistic-concurrency handshake
+ * lives in HTTP headers (`If-Match`, `X-Docs-Head-Seq`, `ETag`).
  *
- * Auth: standard pairs authenticate via the `stapel_jwt` cookie (build the
- * runtime with `credentials: "include"` for a cross-origin API) or via
- * `defaultHeaders` — both are forwarded here. The bearer-refresh and
- * verification-403 seams of `createStapelClient` do NOT run on this raw
- * surface (v1 limitation; a 401 here throws like any other error status).
+ * Both directions run through `@stapel/core`'s client, so the registered auth
+ * seam, the one refresh on a 401, the step-up handler and the error envelope
+ * apply here as they do to the JSON operations. A save is a plain
+ * `client.request`. A read cannot be: `request` consumes the body as text and
+ * returns neither bytes nor headers, so {@link requestResponse} runs a core
+ * client whose `fetch` keeps the successful `Response` for the caller.
+ *
+ * The one request that stays a bare `fetch` is {@link uploadToPutUrl}: its
+ * target is the object store, not the API.
  */
-import { parseErrorEnvelope } from "@stapel/core";
+import {
+  createStapelClient,
+  getAuthSeam,
+  isStapelApiError,
+} from "@stapel/core";
+import type { StapelClient } from "@stapel/core";
 import type {
   DocumentContent,
   SaveContentOk,
@@ -84,33 +89,41 @@ export function revisionContentUrl(
   );
 }
 
-function rawInit(
+/**
+ * `GET` through a core client, resolving to the `Response` itself. Non-2xx
+ * throws `StapelApiError`, after the client's own 401 and 403 handling.
+ */
+async function requestResponse(
   transport: DocsRawTransport,
-  init: RequestInit & { headers: Headers }
-): RequestInit {
-  if (transport.headers) {
-    for (const [key, value] of Object.entries(transport.headers)) {
-      if (!init.headers.has(key)) init.headers.set(key, value);
-    }
-  }
-  if (transport.credentials !== undefined) {
-    init.credentials = transport.credentials;
-  }
-  return init;
-}
-
-async function parseJsonBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.length === 0) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-async function throwEnvelope(response: Response): Promise<never> {
-  throw parseErrorEnvelope(response.status, await parseJsonBody(response));
+  path: string,
+  signal: AbortSignal | undefined
+): Promise<Response> {
+  const doFetch = transport.fetch ?? globalThis.fetch;
+  let received: Response | undefined;
+  const client = createStapelClient({
+    baseUrl: transport.baseUrl,
+    ...(transport.credentials !== undefined
+      ? { credentials: transport.credentials }
+      : {}),
+    ...(transport.headers !== undefined
+      ? { defaultHeaders: transport.headers }
+      : {}),
+    getToken: () => getAuthSeam()?.getToken() ?? null,
+    onAuthRefresh: async () => (await getAuthSeam()?.onAuthRefresh()) ?? null,
+    onVerificationChallenge: async (challenge) =>
+      (await getAuthSeam()?.onVerificationChallenge?.(challenge)) ?? {
+        retry: false,
+      },
+    fetch: async (input, init) => {
+      const response = await doFetch(input, init);
+      if (!response.ok) return response;
+      // Hand the client an empty success so it leaves the body unread.
+      received = response;
+      return new Response(null, { status: 204 });
+    },
+  });
+  await client.request(path, signal !== undefined ? { signal } : {});
+  return received as Response;
 }
 
 function headSeqOf(response: Response): number | null {
@@ -130,16 +143,11 @@ export async function getDocumentContent(
   documentId: string,
   signal?: AbortSignal
 ): Promise<DocumentContent> {
-  const doFetch = transport.fetch ?? globalThis.fetch;
-  const response = await doFetch(
-    rawUrl(transport, `/documents/${encodeURIComponent(documentId)}/content`),
-    rawInit(transport, {
-      method: "GET",
-      headers: new Headers(),
-      ...(signal !== undefined ? { signal } : {}),
-    })
+  const response = await requestResponse(
+    transport,
+    `/documents/${encodeURIComponent(documentId)}/content`,
+    signal
   );
-  if (!response.ok) await throwEnvelope(response);
   return {
     blob: await response.blob(),
     headSeq: headSeqOf(response),
@@ -148,68 +156,75 @@ export async function getDocumentContent(
   };
 }
 
+/** The server's error key for "someone saved past your head sequence". */
+const SEQ_CONFLICT_CODE = "error.409.docs_seq_conflict";
+
 /**
  * `PUT /documents/:id/content` with `If-Match: <head_seq>` — the snapshot
- * save. A 409 (someone saved past our seq; body `{head_seq, saved_by,
- * saved_at}`) and a bare 412 are folded into the `"conflict"` arm of
- * {@link SaveContentResult} — a conflict is a STATE the editor renders, not
- * an exception. Every other error status throws `StapelApiError`.
+ * save. The version conflict (409 `error.409.docs_seq_conflict`, params
+ * `{head_seq, saved_by, saved_at}`) and a 412 are folded into the
+ * `"conflict"` arm of {@link SaveContentResult} — a conflict is a STATE the
+ * editor renders, not an exception. Every other refusal, any other 409
+ * included, throws `StapelApiError`.
  */
 export async function putDocumentContent(
-  transport: DocsRawTransport,
+  client: StapelClient,
   documentId: string,
   body: BodyInit,
   options: PutContentOptions
 ): Promise<SaveContentResult> {
-  const doFetch = transport.fetch ?? globalThis.fetch;
-  const headers = new Headers({
+  const headers: Record<string, string> = {
     "If-Match": String(options.ifMatchSeq),
     // CSRF rule for cookie-authenticated browser clients (mirrors the JSON
     // ops' `mutating()` helper): always sent, harmless for header-token hosts.
     "X-Requested-With": "XMLHttpRequest",
-  });
+  };
   if (options.contentType !== undefined) {
-    headers.set("Content-Type", options.contentType);
+    headers["Content-Type"] = options.contentType;
   }
-  const response = await doFetch(
-    rawUrl(transport, `/documents/${encodeURIComponent(documentId)}/content`),
-    rawInit(transport, {
-      method: "PUT",
-      body,
-      headers,
-      ...(options.signal !== undefined ? { signal: options.signal } : {}),
-    })
-  );
-  if (response.ok) {
-    const ok = (await parseJsonBody(response)) as SaveContentOk;
+  try {
+    const ok = await client.request<SaveContentOk>(
+      `/documents/${encodeURIComponent(documentId)}/content`,
+      {
+        method: "PUT",
+        // The client would JSON-encode a byte view; a buffer goes out as is.
+        body: ArrayBuffer.isView(body)
+          ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice()
+              .buffer
+          : body,
+        headers,
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+      }
+    );
     return {
       status: "saved",
       headSeq: ok.head_seq,
       revisionId: ok.revision_id ?? null,
     };
-  }
-  if (response.status === 409) {
-    const conflictBody = (await parseJsonBody(response)) as {
+  } catch (error) {
+    if (
+      !isStapelApiError(error) ||
+      !(
+        error.status === 412 ||
+        (error.status === 409 && error.code === SEQ_CONFLICT_CODE)
+      )
+    ) {
+      throw error;
+    }
+    const params = error.params as {
       readonly head_seq?: number;
       readonly saved_by?: string | null;
       readonly saved_at?: string | null;
-    } | undefined;
+    };
     return {
       status: "conflict",
       conflict: {
-        headSeq: conflictBody?.head_seq ?? null,
-        savedBy: conflictBody?.saved_by ?? null,
-        savedAt: conflictBody?.saved_at ?? null,
+        headSeq: params.head_seq ?? null,
+        savedBy: params.saved_by ?? null,
+        savedAt: params.saved_at ?? null,
       },
     };
   }
-  if (response.status === 412) {
-    return {
-      status: "conflict",
-      conflict: { headSeq: null, savedBy: null, savedAt: null },
-    };
-  }
-  return throwEnvelope(response);
 }
 
 /**
@@ -222,19 +237,11 @@ export async function exportDocument(
   format: string,
   signal?: AbortSignal
 ): Promise<Blob> {
-  const doFetch = transport.fetch ?? globalThis.fetch;
-  const response = await doFetch(
-    rawUrl(
-      transport,
-      `/documents/${encodeURIComponent(documentId)}/export?format=${encodeURIComponent(format)}`
-    ),
-    rawInit(transport, {
-      method: "GET",
-      headers: new Headers(),
-      ...(signal !== undefined ? { signal } : {}),
-    })
+  const response = await requestResponse(
+    transport,
+    `/documents/${encodeURIComponent(documentId)}/export?format=${encodeURIComponent(format)}`,
+    signal
   );
-  if (!response.ok) await throwEnvelope(response);
   return response.blob();
 }
 
@@ -247,19 +254,11 @@ export async function getRevisionContent(
   revisionId: string,
   signal?: AbortSignal
 ): Promise<Blob> {
-  const doFetch = transport.fetch ?? globalThis.fetch;
-  const response = await doFetch(
-    rawUrl(
-      transport,
-      `/documents/${encodeURIComponent(documentId)}/revisions/${encodeURIComponent(revisionId)}/content`
-    ),
-    rawInit(transport, {
-      method: "GET",
-      headers: new Headers(),
-      ...(signal !== undefined ? { signal } : {}),
-    })
+  const response = await requestResponse(
+    transport,
+    `/documents/${encodeURIComponent(documentId)}/revisions/${encodeURIComponent(revisionId)}/content`,
+    signal
   );
-  if (!response.ok) await throwEnvelope(response);
   return response.blob();
 }
 
@@ -281,16 +280,11 @@ export async function getSharedContent(
   token: string,
   signal?: AbortSignal
 ): Promise<DocumentContent> {
-  const doFetch = transport.fetch ?? globalThis.fetch;
-  const response = await doFetch(
-    rawUrl(transport, `/shared/${encodeURIComponent(token)}/content`),
-    rawInit(transport, {
-      method: "GET",
-      headers: new Headers(),
-      ...(signal !== undefined ? { signal } : {}),
-    })
+  const response = await requestResponse(
+    transport,
+    `/shared/${encodeURIComponent(token)}/content`,
+    signal
   );
-  if (!response.ok) await throwEnvelope(response);
   return {
     blob: await response.blob(),
     headSeq: headSeqOf(response),

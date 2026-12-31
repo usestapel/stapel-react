@@ -187,9 +187,13 @@ describe("<DocEditor> + builtin TextEditor (snapshot If-Match discipline)", () =
           // Someone saved past our seq while we were editing.
           return HttpResponse.json(
             {
-              head_seq: state.seq,
-              saved_by: "u-2",
-              saved_at: "2026-08-02T10:00:00Z",
+              localizable_error: "error.409.docs_seq_conflict",
+              error: "A newer version was saved by someone else",
+              params: {
+                head_seq: state.seq,
+                saved_by: "u-2",
+                saved_at: "2026-08-02T10:00:00Z",
+              },
             },
             { status: 409 }
           );

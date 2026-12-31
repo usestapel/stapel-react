@@ -270,7 +270,7 @@ export function createDocsApi(
     getContent: (documentId, signal) =>
       getDocumentContent(transport, documentId, signal),
     putContent: (documentId, body, putOptions) =>
-      putDocumentContent(transport, documentId, body, putOptions),
+      putDocumentContent(client, documentId, body, putOptions),
     getDownloadUrl: (documentId) =>
       client.get(`${documentPath(documentId)}/download`),
     documentContentUrl: (documentId) =>
