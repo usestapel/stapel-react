@@ -1,6 +1,6 @@
 {
   "package": "@stapel/drive-react",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "entries": [
     {
       "id": "drive.home",

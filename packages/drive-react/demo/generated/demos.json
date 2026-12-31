@@ -1,7 +1,7 @@
 {
   "$generated": "by scripts/gen-demos.mjs — do not edit; drift-gated (pnpm gen:demos:check)",
   "package": "@stapel/drive-react",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "demos": [
     {
       "id": "drive.archiveSheet",
