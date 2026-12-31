@@ -201,6 +201,26 @@ describe("unsaved text ends with its session", () => {
     expect(written).not.toHaveBeenCalled();
   });
 
+  it("a sign-out counts from its start, while other cleanup is still running", async () => {
+    const manager = session("authenticated");
+    const page = setup();
+    render(page.ui("a"));
+    await page.shows("a", "A");
+    page.type("a", "unsaved");
+    const [wait, release] = held();
+    manager.registerLogoutHook(() => wait);
+    let done!: Promise<void>;
+    await act(async () => {
+      done = manager.logout();
+    });
+    expect(manager.getStatus()).toBe("authenticated");
+    await page.shows("a", "A");
+    await act(async () => {
+      release();
+      await done;
+    });
+  });
+
   it("a session that settles for the first time ends nothing", async () => {
     const manager = createSessionManager({ doRefresh: () => Promise.resolve(null) });
     const { queryClient } = setup();

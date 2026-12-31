@@ -83,7 +83,7 @@ function renew(book: Book, session: DocsSession): void {
 function personIn(token: unknown): string | null {
   try {
     const { user_id: id, sub } = JSON.parse(
-      atob((token as string).split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))
+      atob(String(token).split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/") ?? "")
     ) as { user_id?: unknown; sub?: unknown };
     return String(id ?? sub ?? "") || null;
   } catch {
