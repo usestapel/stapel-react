@@ -1,5 +1,23 @@
 # @stapel/cdn-react
 
+## 0.11.4
+
+### Patch Changes
+
+- 2d2a3ef: Upgrade: `CdnErrorCode` gains two members, so a host's own exhaustive `Record<CdnErrorCode, …>` needs entries for them. Nothing else to change.
+
+  The pair declares stapel-cdn `>=0.35 <0.39`. The requests it makes are the same from 0.35 to 0.38. The error catalog adds `error.503.video_not_processed` (the upload can be repeated) and `error.503.video_tool_unavailable` (the server cannot take videos), with English, Russian and Spanish texts.
+
+  With stapel-cdn 0.38 a new video is private until a holder shows it: its links are signed and expire, so read them again instead of storing them.
+
+- c0112ea: A video recording passed without a name is now named after what its container
+  can hold. `video/webm` with H.264 or HEVC in its codecs, and `video/x-matroska`,
+  are named `upload.mkv`: stapel-cdn 0.38.0 answers 400 to those codecs in a
+  `.webm`. `video/webm` with VP8, VP9, AV1 or no codecs stays `upload.webm`.
+
+  `video/quicktime` and `video/3gpp` blobs are now named `upload.mov` and
+  `upload.3gp`; before, they got no extension and were refused.
+
 ## 0.11.3
 
 ### Patch Changes
