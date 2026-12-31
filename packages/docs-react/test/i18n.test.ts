@@ -15,9 +15,11 @@ import { createI18n } from "@stapel/core";
 import {
   DOCS_ERROR_CODES,
   DOCS_I18N_KEYS,
+  docsErrorBundleEn,
   docsI18nBundleEn,
   registerDocsI18n,
 } from "../src/index.js";
+import * as generated from "../src/i18n/generated/errors.gen.js";
 import { docsI18nBundleRu, registerDocsI18nRu } from "../src/i18n/ru.js";
 import { docsI18nBundleEs, registerDocsI18nEs } from "../src/i18n/es.js";
 
@@ -34,6 +36,11 @@ function engineFor(locale: "en" | "ru" | "es") {
 }
 
 describe("the backend registry actually reaches the pair", () => {
+  it("is the generated registry, code for code and sentence for sentence", () => {
+    expect(DOCS_ERROR_CODES).toEqual(generated.DOCS_ERROR_CODES);
+    expect(docsErrorBundleEn).toEqual(generated.docsErrorBundleEn);
+  });
+
   it("carries all 98 codes, including the ones only this module raises", () => {
     expect(DOCS_ERROR_CODES.length).toBe(98);
     expect(DOCS_OWNED.length).toBe(54);

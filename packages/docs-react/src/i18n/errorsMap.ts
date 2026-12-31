@@ -14,11 +14,20 @@
 import { DOCS_ERRORS } from "./generated/errors.gen.js";
 import type { DocsErrorCode, Remediation } from "./generated/errors.gen.js";
 
-export {
-  DOCS_ERRORS,
-  DOCS_ERROR_CODES,
-  docsErrorBundleEn,
-} from "./generated/errors.gen.js";
+// Read out of DOCS_ERRORS: shipping the generated copies as well would carry
+// every code three times and every sentence twice.
+
+/** Every code of {@link DOCS_ERRORS}, in its order. */
+export const DOCS_ERROR_CODES: readonly DocsErrorCode[] =
+  /* @__PURE__ */ Object.keys(DOCS_ERRORS) as DocsErrorCode[];
+
+/** The generated English floor. */
+export const docsErrorBundleEn: Record<DocsErrorCode, string> =
+  /* @__PURE__ */ Object.fromEntries(
+    /* @__PURE__ */ Object.entries(DOCS_ERRORS).map(([code, { en }]) => [code, en])
+  ) as Record<DocsErrorCode, string>;
+
+export { DOCS_ERRORS } from "./generated/errors.gen.js";
 export type {
   DocsErrorCode,
   DocsErrorSpec,

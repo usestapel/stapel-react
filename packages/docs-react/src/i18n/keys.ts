@@ -219,11 +219,10 @@ export type DocsI18nKey = (typeof DOCS_I18N_KEYS)[keyof typeof DOCS_I18N_KEYS];
  * the generated floor exists — spread FIRST so a `StapelApiError.code` never
  * renders as a raw key; empty today, see `errorsMap.ts`). Hand-polished copy
  * below overrides the generated English for the keys users see most.
+ * Marked pure so that an editor subpath, which needs a few keys, does not
+ * carry every sentence.
  */
-export const docsI18nBundleEn: I18nDictionary = {
-  // Backend error codes — the generated en floor (all 84).
-  ...docsErrorBundleEn,
-
+export const docsI18nBundleEn: I18nDictionary = /* @__PURE__ */ Object.assign({}, docsErrorBundleEn, {
   // docs-react UI
   "docs.error.unknown": "Something went wrong. Please try again.",
   "docs.list.loading": "Loading documents…",
@@ -371,7 +370,7 @@ export const docsI18nBundleEn: I18nDictionary = {
   "docs.shared.loading": "Opening the shared document…",
   "docs.nav.files": "Documents",
   "docs.nav.document": "Document",
-};
+});
 
 /**
  * Register docs-react's key bundle into a core i18n engine (call once at
