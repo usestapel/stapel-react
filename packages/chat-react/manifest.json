@@ -1210,6 +1210,7 @@
     "chat.attachment.open_map",
     "chat.attachment.pause",
     "chat.attachment.play",
+    "chat.attachment.play_failed",
     "chat.attachment.play_video",
     "chat.attachment.processing",
     "chat.attachment.progress",

@@ -189,7 +189,8 @@ function toVariantMeta(variant: Readonly<Record<string, unknown>>): VariantMeta 
 }
 
 /**
- * A descriptor → what `<Image>` consumes.
+ * A descriptor → what `<Image>` consumes. `base` is the chat runtime's
+ * `baseUrl`; see {@link resolveAttachmentHref}.
  *
  * The display URL is the ladder's `original` rung when there is one and the
  * largest rung otherwise. An audio row and a document have NEITHER, so `url` is
@@ -198,7 +199,14 @@ function toVariantMeta(variant: Readonly<Record<string, unknown>>): VariantMeta 
  * instead would be this pair inventing addresses for an opaque reference, the
  * one thing the whole CDN seam refuses to do.
  */
-export function attachmentToImage(attachment: Attachment): StapelImage {
+export function attachmentToImage(
+  attachment: Attachment,
+  base?: string | null
+): StapelImage {
+  // Ladder and poster addresses follow the rule of `href`.
+  const absolute = (url: string): string =>
+    url === "" ? url : resolveAttachmentHref(url, base);
+  const poster = attachment.poster_url;
   const rungs = Array.isArray(attachment.variants)
     ? attachment.variants
         .filter(
@@ -206,6 +214,7 @@ export function attachmentToImage(attachment: Attachment): StapelImage {
             typeof variant === "object" && variant !== null
         )
         .map(toVariantMeta)
+        .map((variant) => ({ ...variant, url: absolute(variant.url) }))
         .filter((variant) => variant.url !== "")
     : [];
   const original = rungs.find((variant) => variant.tier === "original");
@@ -231,7 +240,7 @@ export function attachmentToImage(attachment: Attachment): StapelImage {
     kind: attachment.type,
     preview_kind: attachment.preview_kind ?? null,
     duration_ms: attachment.duration_ms ?? null,
-    poster_url: attachment.poster_url ?? null,
+    poster_url: typeof poster === "string" ? absolute(poster) : null,
     ...(attachment.meta_status === "ok" ||
     attachment.meta_status === "partial" ||
     attachment.meta_status === "missing"
@@ -292,7 +301,7 @@ export function attachmentSource(
   if (typeof href === "string" && href !== "") {
     return resolveAttachmentHref(href, base);
   }
-  const image = attachmentToImage(attachment);
+  const image = attachmentToImage(attachment, base);
   if (image.url !== "") return image.url;
   return null;
 }

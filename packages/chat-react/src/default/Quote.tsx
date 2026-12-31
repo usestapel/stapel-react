@@ -10,6 +10,7 @@ import { attachmentToImage } from "../model/attachments.js";
 import { chatQuoteLine } from "../model/quotes.js";
 import type { ChatQuote } from "../model/quotes.js";
 import { chatClass } from "./chatSkin.js";
+import { useApiBase } from "./useApiBase.js";
 
 export function QuoteContent(props: {
   readonly quote: ChatQuote;
@@ -18,6 +19,7 @@ export function QuoteContent(props: {
 }): ReactElement {
   const t = useT();
   const tPlural = useTPlural();
+  const base = useApiBase();
   const { quote } = props;
   const line = chatQuoteLine(quote, t, tPlural);
   return (
@@ -25,7 +27,7 @@ export function QuoteContent(props: {
       {quote.thumbnail === null ? null : (
         <span className={chatClass.quoteThumb} data-testid="chat-quote-thumb" aria-hidden="true">
           <Image
-            meta={attachmentToImage(quote.thumbnail)}
+            meta={attachmentToImage(quote.thumbnail, base)}
             alt=""
             fit="cover"
             style={{ width: "100%", height: "100%", display: "block" }}

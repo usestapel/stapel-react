@@ -147,6 +147,7 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.attachment.download": "Descargar",
   "chat.attachment.no_link": "Este archivo no tiene enlace para abrirlo",
   "chat.attachment.play": "Reproducir",
+  "chat.attachment.play_failed": "No se pudo reproducir este archivo",
   "chat.attachment.pause": "Pausa",
   "chat.attachment.duration_unmeasured": "No se ha medido la duración",
   "chat.attachment.progress": "Posición de reproducción",

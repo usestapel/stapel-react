@@ -147,6 +147,7 @@ export const chatI18nBundleRu: I18nDictionary = {
   "chat.attachment.download": "Скачать",
   "chat.attachment.no_link": "У этого файла нет ссылки для открытия",
   "chat.attachment.play": "Воспроизвести",
+  "chat.attachment.play_failed": "Не удалось воспроизвести этот файл",
   "chat.attachment.pause": "Пауза",
   "chat.attachment.duration_unmeasured": "Длительность не измерена",
   "chat.attachment.progress": "Позиция воспроизведения",

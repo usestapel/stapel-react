@@ -39,7 +39,7 @@
  * backend's `meta_reason` is a code: it goes to `data-reason` and never to the
  * screen. Ten attachments with one broken ref still render ten.
  */
-import { useCallback, useContext, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Flex, Typography } from "antd";
 import { Image } from "@stapel/image";
@@ -72,16 +72,8 @@ import { LocationTile } from "./LocationTile.js";
 import { CHAT_GEOMETRY, chatClass } from "./chatSkin.js";
 import { FileIcon, PauseIcon, PlayIcon } from "./icons.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
-import { ChatRuntimeContext } from "../model/context.js";
-
-/**
- * The chat API base, when a runtime is mounted: `href` is a server path and is
- * resolved against it. A skin rendered outside `<ChatProvider>` (a catalogue
- * frame) resolves against the page instead.
- */
-function useApiBase(): string | null {
-  return useContext(ChatRuntimeContext)?.client.baseUrl ?? null;
-}
+import { useApiBase } from "./useApiBase.js";
+import { useMediaRecovery } from "./useMediaRecovery.js";
 
 /** How wide an attachment draws before the bubble constrains it. */
 export const ATTACHMENT_MAX_WIDTH_PX = 320;
@@ -227,7 +219,7 @@ function Picture(props: {
 }): ReactElement {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const image = attachmentToImage(props.attachment);
+  const image = attachmentToImage(props.attachment, useApiBase());
   const alt = t(ALT_KEY[props.attachment.type] ?? CHAT_I18N_KEYS.attachmentImageAlt);
   const aspect = tileAspect(props.attachment, null);
 
@@ -306,6 +298,33 @@ function Picture(props: {
   );
 }
 
+/** A file the player gave up on, in words, with the file itself to take. */
+function PlayFailed(props: { attachment: Attachment }): ReactElement {
+  const t = useT();
+  const href = attachmentUrl(props.attachment, useApiBase());
+  return (
+    <span data-testid="chat-attachment-play-failed" role="status">
+      <Typography.Text type="secondary">{t(CHAT_I18N_KEYS.attachmentPlayFailed)}</Typography.Text>
+      {href === null ? null : (
+        <>
+          {" "}
+          <Typography.Link
+            href={href}
+            download={props.attachment.name ?? true}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="chat-attachment-play-failed-download"
+            data-analytics="none"
+            data-analytics-reason="business action — host app wraps with its own tracked()"
+          >
+            {t(CHAT_I18N_KEYS.attachmentDownload)}
+          </Typography.Link>
+        </>
+      )}
+    </span>
+  );
+}
+
 /**
  * video — the poster with a play disc and the length; the player mounts on
  * the tap, so a thread with six clips pulls no video to draw six stills.
@@ -319,8 +338,10 @@ function Clip(props: {
   const t = useT();
   const { attachment } = props;
   const [playing, setPlaying] = useState(false);
-  const poster = attachment.poster_url ?? undefined;
-  const source = attachmentSource(attachment, useApiBase());
+  const base = useApiBase();
+  const poster = attachmentToImage(attachment, base).poster_url || undefined;
+  const source = attachmentSource(attachment, base);
+  const media = useMediaRecovery(source);
   const aspect = tileAspect(attachment, 16 / 9) ?? 16 / 9;
   const clock = attachmentClock(attachment.duration_ms);
   const frame: CSSProperties = {
@@ -344,7 +365,7 @@ function Clip(props: {
       </LinklessFrame>
     );
   }
-  if (playing) {
+  if (playing && !media.failed) {
     return (
       <video
         controls
@@ -355,6 +376,27 @@ function Clip(props: {
         src={source}
         aria-label={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
         style={{ ...frame, display: "block" }}
+        onPlay={media.want}
+        onPause={(event) => {
+          media.pause(event.currentTarget);
+        }}
+        onSeeking={(event) => {
+          media.seeking(event.currentTarget);
+        }}
+        onRateChange={(event) => {
+          media.rateChange(event.currentTarget);
+        }}
+        onLoadedMetadata={(event) => {
+          media.loadedMetadata(event.currentTarget);
+        }}
+        onTimeUpdate={(event) => {
+          media.timeUpdate(event.currentTarget);
+        }}
+        onEnded={media.ended}
+        onError={(event) => {
+          // Both put the tile back: paused, its play button is the next try.
+          if (media.error(event.currentTarget) !== "reloading") setPlaying(false);
+        }}
         data-testid="chat-attachment-video-player"
       />
     );
@@ -369,7 +411,7 @@ function Clip(props: {
           data-testid="chat-attachment-video-poster"
         />
       )}
-      {clock === null ? null : (
+      {media.failed || clock === null ? null : (
         <span
           className={chatClass.badge}
           style={{ left: CHAT_GEOMETRY.mediaBadgeOffset, top: CHAT_GEOMETRY.mediaBadgeOffset }}
@@ -378,25 +420,42 @@ function Clip(props: {
           {clock}
         </span>
       )}
-      <button
-        type="button"
-        className={`${chatClass.playDisc} ${chatClass.focusable}`}
-        style={{
-          position: "absolute",
-          left: "50%",
-          top: "50%",
-          transform: "translate(-50%, -50%)",
-        }}
-        onClick={() => {
-          setPlaying(true);
-        }}
-        aria-label={t(CHAT_I18N_KEYS.attachmentPlayVideo)}
-        data-testid="chat-attachment-video-play"
-        data-analytics="none"
-        data-analytics-reason="business action — host app wraps with its own tracked()"
-      >
-        <PlayIcon />
-      </button>
+      {media.failed ? (
+        <div
+          style={{
+            position: "absolute",
+            insetInline: spacing[3],
+            top: spacing[3],
+            padding: `${String(spacing[1])}px ${String(spacing[2])}px`,
+            borderRadius: radii.sm,
+            background: cssVar("surface-raised"),
+            textAlign: "center",
+          }}
+        >
+          <PlayFailed attachment={attachment} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={`${chatClass.playDisc} ${chatClass.focusable}`}
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: "50%",
+            transform: "translate(-50%, -50%)",
+          }}
+          onClick={() => {
+            media.want();
+            setPlaying(true);
+          }}
+          aria-label={t(CHAT_I18N_KEYS.attachmentPlayVideo)}
+          data-testid="chat-attachment-video-play"
+          data-analytics="none"
+          data-analytics-reason="business action — host app wraps with its own tracked()"
+        >
+          <PlayIcon />
+        </button>
+      )}
     </div>
   );
 }
@@ -430,6 +489,7 @@ function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement
   const [positionMs, setPositionMs] = useState(0);
   const [decodedMs, setDecodedMs] = useState<number | null>(null);
   const source = attachmentSource(attachment, useApiBase());
+  const media = useMediaRecovery(source);
   const measuredMs =
     typeof attachment.duration_ms === "number" && attachment.duration_ms > 0
       ? attachment.duration_ms
@@ -451,7 +511,13 @@ function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement
   const toggle = useCallback((): void => {
     const element = audio.current;
     if (element === null) return;
-    if (element.paused) {
+    if (element.paused || element.error) {
+      media.want();
+      // An element that failed plays nothing until it is loaded again.
+      if (element.error) {
+        media.reload(element);
+        return;
+      }
       void element.play().catch(() => {
         // Autoplay policy, a decode failure, a source that 404s: not playing.
         setPlaying(false);
@@ -459,7 +525,7 @@ function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement
     } else {
       element.pause();
     }
-  }, []);
+  }, [media]);
 
   const elapsed = attachmentClock(positionMs) ?? "0:00";
 
@@ -536,19 +602,33 @@ function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement
           src={source}
           preload="none"
           onPlay={() => {
+            media.want();
             setPlaying(true);
           }}
-          onPause={() => {
+          onPause={(event) => {
+            media.pause(event.currentTarget);
             setPlaying(false);
           }}
           onEnded={() => {
+            media.ended();
             setPlaying(false);
             setPositionMs(0);
           }}
+          onSeeking={(event) => {
+            media.seeking(event.currentTarget);
+          }}
+          onRateChange={(event) => {
+            media.rateChange(event.currentTarget);
+          }}
+          onError={(event) => {
+            if (media.error(event.currentTarget) !== "reloading") setPlaying(false);
+          }}
           onTimeUpdate={(event) => {
+            if (!media.timeUpdate(event.currentTarget)) return;
             setPositionMs(Math.round(event.currentTarget.currentTime * 1000));
           }}
           onLoadedMetadata={(event) => {
+            media.loadedMetadata(event.currentTarget);
             // The element's decoded length — the denominator for a clip the
             // server never measured; never written over the server's number.
             const seconds = event.currentTarget.duration;
@@ -559,6 +639,7 @@ function Voice(props: { attachment: Attachment; unsent: boolean }): ReactElement
           data-testid="chat-attachment-audio-element"
         />
       )}
+      {media.failed ? <PlayFailed attachment={attachment} /> : null}
       {props.unsent ? null : <MetaNote attachment={attachment} linked={source !== null} roomForTime />}
     </Flex>
   );
