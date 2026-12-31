@@ -26,6 +26,7 @@ import {
   idbStorage,
   localStorageAdapter,
   memoryStorage,
+  reachableLocalStorage,
 } from "./storage.js";
 import type { PersistStorage } from "./storage.js";
 import {
@@ -35,7 +36,11 @@ import {
 import type { SessionManager } from "./session.js";
 
 export interface RepositoryOptions {
-  /** Preferred backend; falls back gracefully like `defaultPersistStorage()`. */
+  /**
+   * Preferred backend. A named one that is missing or blocked falls back, down
+   * to memory. Left out: `defaultPersistStorage()`, which throws where the
+   * browser blocks storage.
+   */
   readonly storage?: "local" | "indexeddb";
   /**
    * `"user"` — wiped on logout/session-loss, no opt-out, encrypted by
@@ -100,18 +105,20 @@ async function decryptValue(key: CryptoKey, blob: EncryptedBlob): Promise<unknow
   return JSON.parse(new TextDecoder().decode(plainBuf)) as unknown;
 }
 
+/** False where there is no IndexedDB, or reading it throws (blocked). */
+function indexedDbReachable(): boolean {
+  try {
+    return typeof indexedDB !== "undefined";
+  } catch {
+    return false;
+  }
+}
+
 function backendFor(storage: RepositoryOptions["storage"]): PersistStorage {
-  if (storage === "local") {
-    return typeof localStorage !== "undefined"
-      ? localStorageAdapter(localStorage)
-      : memoryStorage();
-  }
-  if (storage === "indexeddb") {
-    if (typeof indexedDB !== "undefined") return idbStorage();
-    if (typeof localStorage !== "undefined") return localStorageAdapter(localStorage);
-    return memoryStorage();
-  }
-  return defaultPersistStorage();
+  if (storage === undefined) return defaultPersistStorage();
+  if (storage === "indexeddb" && indexedDbReachable()) return idbStorage();
+  const area = reachableLocalStorage();
+  return area !== undefined ? localStorageAdapter(area) : memoryStorage();
 }
 
 /**

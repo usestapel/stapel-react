@@ -1,7 +1,8 @@
 // With cookies blocked, or in a sandboxed third-party frame, the browser's
 // `localStorage` (and `indexedDB`) getter throws `SecurityError`: even
-// `typeof localStorage` throws. The /me cache persister degrades to nothing; the persist store and
-// repositories throw so their callers can say they run unpersisted.
+// `typeof localStorage` throws. The /me cache persister degrades to nothing; a
+// repository that names a backend falls back to memory; the default persist store
+// throws so its callers can say they run unpersisted.
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMeCachePersister } from "../src/query.js";
@@ -36,10 +37,22 @@ describe("blocked storage", () => {
 
   // The throw is a contract: createCatalogStore turns it into its "running
   // unpersisted" warning. Callers that must not fail (analytics) catch it.
-  it("defaultPersistStorage and createRepository throw, so a caller can say it runs unpersisted", () => {
+  it("defaultPersistStorage throws, and so does a repository that names no backend", () => {
     expect(() => defaultPersistStorage()).toThrow();
-    expect(() => createRepository("blocked", { scope: "app", storage: "local" })).toThrow();
+    expect(() => createRepository("blocked", { scope: "app" })).toThrow();
   });
+
+  it.each(["local", "indexeddb"] as const)(
+    "a repository that asks for %s keeps its values in memory",
+    async (storage) => {
+      const repo = createRepository<string>("blocked", { scope: "app", storage });
+      await repo.set("k", "v");
+      await expect(repo.get("k")).resolves.toBe("v");
+      await expect(repo.keys()).resolves.toEqual(["k"]);
+      await repo.clear();
+      await expect(repo.get("k")).resolves.toBeUndefined();
+    }
+  );
 
   it("the /me cache persister reads, writes and clears nothing, without throwing", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
