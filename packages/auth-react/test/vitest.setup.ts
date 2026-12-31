@@ -6,7 +6,7 @@
 // timing assumption without slowing green tests — `waitFor` still resolves
 // the instant the assertion passes. (vitest's own per-test budgets are
 // raised alongside in vitest.config.ts.)
-import { afterEach } from "vitest";
+import { afterAll, afterEach } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -19,7 +19,30 @@ configure({ asyncUtilTimeout: 10_000 });
 // after a suite whose tests all passed (profiles-react, 2026-08-13).
 afterEach(() => {
   cleanup();
+  // The files of one process share a browser: neither a sign-out that was not
+  // confirmed nor the hint of a session is the next test's.
+  if (typeof document === "undefined") return;
+  localStorage.clear();
+  document.cookie = "stapel_auth_hint=; path=/; max-age=0";
 });
+
+// The pages a file has opened go with it: one that still listens would answer the
+// sign-outs of the next file.
+if (typeof window !== "undefined") {
+  const heard = ["storage", "pageshow", "online", "visibilitychange"];
+  for (const target of [window, document]) {
+    const add = target.addEventListener;
+    const added: Parameters<typeof add>[] = [];
+    target.addEventListener = (...args: Parameters<typeof add>): void => {
+      if (heard.includes(args[0])) added.push(args);
+      add.apply(target, args);
+    };
+    afterAll(() => {
+      target.addEventListener = add;
+      for (const [type, listener, options] of added) target.removeEventListener(type, listener, options);
+    });
+  }
+}
 
 // jsdom ships neither `matchMedia` nor `ResizeObserver`; Ant Design (the §54
 // default-skin suite) reads both on mount. Minimal no-op polyfills so the DOM

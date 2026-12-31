@@ -26,6 +26,7 @@ import type {
 } from "../api/types.js";
 import { useAuthApi, useAuthSession } from "./context.js";
 import { authQueryKeys } from "./queryKeys.js";
+import type { SignOutOutcome } from "./session.js";
 
 /**
  * Write hooks with cache invalidation (frontend-standard §2 — mutations
@@ -39,10 +40,10 @@ import { authQueryKeys } from "./queryKeys.js";
  */
 
 /** Explicit logout: tear down the session, end it server-side, drop auth caches. */
-export function useLogout(): UseMutationResult<void, StapelApiError, void> {
+export function useLogout(): UseMutationResult<SignOutOutcome, StapelApiError, void> {
   const session = useAuthSession();
   const queryClient = useQueryClient();
-  const options: UseMutationOptions<void, StapelApiError, void> = {
+  const options: UseMutationOptions<SignOutOutcome, StapelApiError, void> = {
     mutationFn: () => session.logout(),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: authQueryKeys.all });

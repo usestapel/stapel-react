@@ -96,7 +96,7 @@ describe("qr login: stale poll guard (key identity, not just step)", () => {
       status: "fulfilled",
       access_token: "acc",
       refresh_token: "ref",
-    } as QrStatusResponse);
+    } satisfies QrStatusResponse);
     await tick();
     expect(flow.machine.getState()).toMatchObject({
       step: "fulfilled",
@@ -241,7 +241,7 @@ describe("qr login: a delivered grant the session refuses is not a success", () 
       status: "fulfilled",
       access_token: "acc",
       refresh_token: "ref",
-    } as QrStatusResponse);
+    } satisfies QrStatusResponse);
     await tick();
 
     const state = flow.machine.getState();
@@ -266,9 +266,55 @@ describe("qr login: a delivered grant the session refuses is not a success", () 
       status: "fulfilled",
       access_token: "acc",
       refresh_token: "ref",
-    } as QrStatusResponse);
+    } satisfies QrStatusResponse);
     await tick();
 
     expect(flow.machine.getState().step).toBe("fulfilled");
+  });
+
+  const fulfilled = {
+    status: "fulfilled",
+    access_token: "acc",
+    refresh_token: "ref",
+  } satisfies QrStatusResponse;
+
+  it("a person the server did not name is no success: the same tokens are asked about again, then a new code", async () => {
+    vi.useFakeTimers();
+    const { api, pending } = makeQrApi();
+    const onAuthenticated = vi
+      .fn()
+      .mockResolvedValueOnce("unavailable")
+      .mockResolvedValueOnce("unavailable")
+      .mockResolvedValueOnce("authenticated");
+    const flow = createQrLoginFlow({ api, pollIntervalMs: 1000, onAuthenticated });
+    await flow.start("login_request", "/app");
+    await vi.advanceTimersByTimeAsync(1000);
+    pending.get("qr_1")?.[0]?.resolve(fulfilled);
+    await tick();
+    expect(flow.machine.getState()).toMatchObject({ step: "error", error: { code: "auth.error.no_answer" } });
+
+    await flow.start("login_request", "/app");
+    expect(flow.machine.getState()).toMatchObject({ step: "error", error: { code: "auth.error.no_answer" } });
+    await flow.start("login_request", "/app");
+    expect(flow.machine.getState().step).toBe("fulfilled");
+    expect(onAuthenticated.mock.calls).toEqual(Array(3).fill([{ access: "acc", refresh: "ref" }]));
+    expect(api.qrGenerate).toHaveBeenCalledTimes(1);
+
+    await flow.start("login_request", "/app");
+    expect(api.qrGenerate).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["login_request", "error"],
+    ["session_share", "fulfilled"],
+  ] as const)("fulfilled without tokens is for %s: %s", async (type, step) => {
+    vi.useFakeTimers();
+    const { api, pending } = makeQrApi();
+    const flow = createQrLoginFlow({ api, pollIntervalMs: 1000 });
+    await flow.start(type, "/app");
+    await vi.advanceTimersByTimeAsync(1000);
+    pending.get("qr_1")?.[0]?.resolve({ status: "fulfilled" } satisfies QrStatusResponse);
+    await tick();
+    expect(flow.machine.getState().step).toBe(step);
   });
 });

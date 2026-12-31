@@ -9,4 +9,4 @@ One request instead of two after a 401 that answers what was sent.
 - Every other 401 is refreshed and repeated once, as before.
 - A `ReadableStream` body is not sent a second time: after a refresh the call ends with its 401, and where a step-up is asked for it ends with its 403, without `onVerificationChallenge`.
 
-Nothing to change in host code for this. `@stapel/auth-react` up to and including 0.39.1 does not set the option: with it the codes of the first point apply.
+Nothing to change in host code for this. `@stapel/auth-react` up to and including 0.40.0 does not set the option: with it the codes of the first point apply.

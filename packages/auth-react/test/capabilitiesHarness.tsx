@@ -121,11 +121,13 @@ export function mount(
     readonly signedInAs?: StapelUser;
     /** Stands in for the request, for a test with a fake clock. */
     readonly read?: () => Promise<CapabilitiesDocument>;
+    /** In place of one made from the options. */
+    readonly ready?: AuthRuntime;
   } = {}
 ): Mounted {
   // A host's own client, with TanStack's defaults.
-  const { client = new QueryClient(), signedInAs, read, ...extras } = options;
-  const real = createAuthRuntime({ baseUrl: BASE, ...extras });
+  const { client = new QueryClient(), signedInAs, read, ready, ...extras } = options;
+  const real = ready ?? createAuthRuntime({ baseUrl: BASE, ...extras });
   const runtime = read ? { ...real, api: { ...real.api, capabilities: read } } : real;
   if (signedInAs) {
     runtime.session.adopt({ status: "LOGGED_IN", user: signedInAs, tokens: { access: "a", refresh: "r" } });

@@ -13,9 +13,12 @@ import { I18nProvider, createI18n } from "@stapel/core";
 import { AuthPanel, PasswordChangePanel } from "../src/default/index.js";
 import { AuthProvider, authQueryKeys, createAuthRuntime, useCapabilitiesGate, useOtpChannel } from "../src/index.js";
 import type { Capabilities as CapabilitiesDocument } from "../src/index.js";
+import type { AuthApi } from "../src/api/authApi.js";
+import { keepReading } from "../src/model/capabilities.js";
 import { FormWait } from "../src/default/FormWait.js";
 import { registerAuthI18n } from "../src/i18n/keys.js";
 import { BASE, testUser } from "./helpers.js";
+import { evenPauses } from "./clock.js";
 import { document_, holdCapabilities, mount, serveTheRest, watchCells } from "./capabilitiesHarness.js";
 import type { Capabilities } from "./capabilitiesHarness.js";
 
@@ -24,6 +27,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterAll(() => server.close());
 let caps: Capabilities;
 beforeEach(() => {
+  evenPauses();
   serveTheRest(server);
   caps = holdCapabilities(server);
 });
@@ -322,6 +326,186 @@ describe("a read that fails", () => {
     answer(given);
     await pass(0);
     expect(email()).toBeTruthy();
+  });
+});
+
+describe("Try again over a read that hangs", () => {
+  interface Sent {
+    readonly signal: AbortSignal | undefined;
+    answer(document: CapabilitiesDocument): void;
+    fail(): void;
+  }
+  /** The first read fails at once, and its repeat a second later gets no answer. */
+  async function hung(): Promise<Sent[]> {
+    vi.useFakeTimers();
+    const sent: Sent[] = [];
+    const read = (options?: { readonly signal?: AbortSignal }): Promise<CapabilitiesDocument> =>
+      new Promise((resolve, reject) => {
+        sent.push({ signal: options?.signal, answer: resolve, fail: () => reject(new TypeError("Failed to fetch")) });
+      });
+    mount(<AuthPanel />, { read });
+    await pass(0);
+    sent[0]?.fail();
+    await pass(1_500);
+    expect(sent).toHaveLength(2);
+    return sent;
+  }
+  const button = (): HTMLElement => screen.getByRole("button", { name: /Try again/ });
+  const press = async (): Promise<void> => {
+    fireEvent.click(button());
+    await pass(0);
+  };
+
+  it("ends it and sends one more; the button says so at once, and more presses send nothing", async () => {
+    const sent = await hung();
+    fireEvent.click(button());
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    expect(screen.getAllByRole("status").some((status) => status.textContent !== "")).toBe(true);
+    await pass(0);
+    expect(sent).toHaveLength(3);
+    expect(sent.map(({ signal }) => signal?.aborted)).toEqual([false, true, false]);
+    for (let presses = 0; presses < 5; presses += 1) await press();
+    expect(sent).toHaveLength(3);
+    sent[2]?.answer(given);
+    await pass(0);
+    expect(email()).toBeTruthy();
+  });
+
+  it("the late answer of the ended one is dropped", async () => {
+    const sent = await hung();
+    await press();
+    sent[1]?.answer(given);
+    await pass(0);
+    expect(screen.queryByPlaceholderText("you@example.com")).toBeNull();
+    sent[2]?.answer(given);
+    await pass(0);
+    expect(email()).toBeTruthy();
+  });
+
+  it("the new one has its own 15 seconds, and is repeated by itself after its pause", async () => {
+    const sent = await hung();
+    await pass(10_000);
+    await press();
+    await pass(14_900);
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    await pass(200);
+    expect(button().getAttribute("aria-busy")).toBe("false");
+    expect(sent).toHaveLength(3);
+    // Until it is 45 s old, and its pause of 2 s.
+    await pass(31_800);
+    expect(sent).toHaveLength(3);
+    await pass(200);
+    expect(sent).toHaveLength(4);
+  });
+
+  it("one that counts as failed and is still out is ended too", async () => {
+    const sent = await hung();
+    await pass(15_100);
+    expect(sent).toHaveLength(2);
+    await press();
+    expect(sent.map(({ signal }) => signal?.aborted)).toEqual([false, true, false]);
+  });
+
+  it("so does the repeat by itself: one request on the wire, and its late answer counts until then", async () => {
+    const sent = await hung();
+    const open = (): number => sent.slice(1).filter(({ signal }) => signal?.aborted !== true).length;
+    const at: number[] = [];
+    for (let waited = 500; waited <= 120_000; waited += 500) {
+      const before = sent.length;
+      await pass(500);
+      expect(open()).toBe(1);
+      if (sent.length > before) at.push(waited);
+    }
+    // Each 45 s after the one before it, and the pauses of 2 and 4 s.
+    expect(at).toEqual([46_500, 95_500]);
+    // Failed by its 15 s, and not 45 s old.
+    sent.at(-1)?.answer(given);
+    await pass(0);
+    expect(email()).toBeTruthy();
+  });
+
+  it("the network returning and a look at the tab do not end it before its 45 s, and do end the pause after them", async () => {
+    const sent = await hung();
+    await pass(18_500);
+    fireEvent(window, new Event("online"));
+    fireEvent(document, new Event("visibilitychange"));
+    await pass(25_900);
+    expect(sent).toHaveLength(2);
+    await pass(200);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("refused after its 15 s: repeated after the pause alone", async () => {
+    const sent = await hung();
+    await pass(18_500);
+    sent[1]?.fail();
+    await pass(1_900);
+    expect(sent).toHaveLength(2);
+    await pass(200);
+    expect(sent).toHaveLength(3);
+  });
+});
+
+describe("a slow server", () => {
+  /** Each read is answered after `ms`, unless it is ended. */
+  function slow(ms: number): { read: (options?: { readonly signal?: AbortSignal }) => Promise<CapabilitiesDocument>; sent: () => number } {
+    let sent = 0;
+    return {
+      sent: () => sent,
+      read: (options) =>
+        new Promise((resolve, reject) => {
+          sent += 1;
+          const timer = setTimeout(() => resolve(given), ms);
+          options?.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new Error("ended"));
+          });
+        }),
+    };
+  }
+
+  it.each([16_500, 20_000, 25_000])("that answers after %i ms: the form is there at that moment, by one request", async (ms) => {
+    vi.useFakeTimers();
+    const { read, sent } = slow(ms);
+    mount(<AuthPanel />, { read });
+    await pass(ms - 100);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await pass(100);
+    // The page draws it.
+    await pass(1);
+    expect(email()).toBeTruthy();
+    await pass(120_000);
+    expect(sent()).toBe(1);
+  });
+
+  it("a press after 20 s sends at once", async () => {
+    vi.useFakeTimers();
+    const { read, sent } = slow(25_000);
+    mount(<AuthPanel />, { read });
+    await pass(20_000);
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    await pass(0);
+    expect(sent()).toBe(2);
+    await pass(24_900);
+    expect(screen.queryByPlaceholderText("you@example.com")).toBeNull();
+    await pass(100);
+    // The page draws it.
+    await pass(1);
+    expect(email()).toBeTruthy();
+  });
+
+  it("its late answer replaces the document of somebody else", async () => {
+    vi.useFakeTimers();
+    const { read, sent } = slow(20_000);
+    const client = new QueryClient();
+    const api = { capabilities: read } as unknown as AuthApi;
+    client.setQueryData(authQueryKeys.capabilities(), { ...given, methods: given.methods?.slice(0, 1) });
+    const stop = keepReading(client, { api }, true);
+    await pass(20_000);
+    expect(client.getQueryData(authQueryKeys.capabilities())).toEqual(given);
+    await pass(120_000);
+    expect(sent()).toBe(1);
+    stop();
   });
 });
 

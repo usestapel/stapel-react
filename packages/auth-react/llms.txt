@@ -193,7 +193,7 @@ Paths are relative to `/auth/api/v1/`.
 - useInitiateDelayedChange (mutation) → changeDelayedInitiate : UseMutationResult<DelayedChangeInitiatedResponse, StapelApiError, string>
 - useInitiateTotpDelayedChange (mutation) → totpChangeDelayedInitiate : UseMutationResult< DelayedChangeInitiatedResponse, StapelApiError, string | undefined >
 - useLinkOAuth (mutation) → oauthLink : UseMutationResult< readonly LinkedOAuthAccount[], StapelApiError, { provider: string; accessToken: string } >
-- useLogout (mutation) → logout : UseMutationResult<void, StapelApiError, void>
+- useLogout (mutation) → logout : UseMutationResult<SignOutOutcome, StapelApiError, void>
 - useMe (query) → me : UseQueryResult<StapelUser, StapelApiError>
 - useOAuthLinks (query) → oauthLinks : UseQueryResult< readonly LinkedOAuthAccount[], StapelApiError >
 - usePasskeys (query) → passkeys : UseQueryResult< readonly Passkey[], StapelApiError >

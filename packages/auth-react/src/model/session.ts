@@ -1,4 +1,4 @@
-import { createSessionManager, REFRESH_UNAVAILABLE, StapelApiError } from "@stapel/core";
+import { createSessionManager, errorCodePredicate, REFRESH_UNAVAILABLE, StapelApiError } from "@stapel/core";
 import type {
   PersistStorage,
   RefreshOutcome,
@@ -15,11 +15,28 @@ import {
   endSession,
   forgetSignIns,
   holdSignIns,
+  onNamed,
   runningSignOut,
   signInAnswered,
   signInsUnderWay,
   within,
 } from "./signOut.js";
+import type { SignOutAnswer } from "./signOut.js";
+import {
+  RENEWAL_LIVES_MS,
+  SIGN_OUT_KEY,
+  askEnded,
+  createSignOutNotes,
+  idOf,
+  isOf,
+  refused,
+  repeatSignOut,
+  sessionOf,
+  signInBegun,
+  stateOf,
+  verdictOn,
+} from "./signOutNote.js";
+import type { CheckResult, CurrentSession, SignOutNote } from "./signOutNote.js";
 import { signUpStep } from "./signUpStep.js";
 import type { AuthResponse, AuthTokens, StapelUser } from "../api/types.js";
 
@@ -57,7 +74,49 @@ export interface AuthSessionState {
    * that carried it, until it is dismissed. Never empty.
    */
   readonly credentialsRemoved?: readonly string[];
+  /**
+   * The start of the page did not find out who is signed in, or the account is
+   * refused. Absent once somebody is signed in or the server says nobody is.
+   * `restore()` asks again.
+   */
+  readonly startProblem?: SessionStartProblem;
+  /**
+   * Nobody is signed in here, and the server has not confirmed the end of the
+   * session that was. Goes with its answer, or with the next sign-in.
+   */
+  readonly signOut?: SignOutState;
 }
+
+/**
+ * `no_answer`: `retrySignOut()` asks again. `incomplete`: the server ended the
+ * session in part and nothing is left here to repeat it with; `dismissSignOut()`.
+ * `refused`: the server will not do it, nothing is repeated; `dismissSignOut()`.
+ * `unknown`: it cannot be told whether the session that is there is the one signed out
+ * of; the person decides, `finishSignOut()` or `staySignedIn()`.
+ */
+export interface SignOutState {
+  readonly reason: "no_answer" | "incomplete" | "refused" | "unknown";
+  /** A repeat is on its way. */
+  readonly retrying?: boolean;
+}
+
+/** A host's own `logout(): Promise<void>` says nothing. */
+// eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- `Promise<void>` of a host's object is to stay assignable
+export type SignOutOutcome = SignOutResult | void;
+
+/** What `logout()` came to. This page is signed out either way. */
+export type SignOutResult =
+  | { readonly confirmed: true }
+  | { readonly confirmed: false; readonly reason: SignOutState["reason"] };
+
+/**
+ * `no_answer`: nobody is known to be signed in or out, a sign-in form would be a
+ * guess. `refused`: the server knows the account and does not let it in; `error`
+ * carries its words.
+ */
+export type SessionStartProblem =
+  | { readonly reason: "no_answer" }
+  | { readonly reason: "refused"; readonly error: StapelApiError };
 
 /** The account signed in, if this page knows one; a guest is not an account. */
 export function signedInUser(state: AuthSessionState): StapelUser | null {
@@ -73,6 +132,10 @@ interface PersistedSession {
   readonly releasedNotice?: ReleasedNotice;
   /** Empty: dismissed. */
   readonly removedCredentials?: readonly string[];
+  /** The server's time, in ms, at which the session was last known to be there. */
+  readonly seen?: number;
+  /** This device's clock then. */
+  readonly seenAt?: number | undefined;
 }
 
 /**
@@ -114,9 +177,23 @@ export interface AuthSession {
   setTokens(tokens: AuthTokens): Promise<RefreshOutcome>;
   /**
    * Explicit logout: tears down locally at once, then ends the session on the
-   * server. Resolves with the first answer, whatever it is; never holds the screen.
+   * server. Resolves with what the first answer, or its absence, says about that;
+   * never holds the screen.
    */
-  logout(): Promise<void>;
+  logout(): Promise<SignOutOutcome>;
+  /** Ask again for a sign-out that was not confirmed (`getState().signOut`). */
+  retrySignOut?(): Promise<void>;
+  /** The notice of an `incomplete` or a `refused` sign-out was read. */
+  dismissSignOut?(): void;
+  /** `unknown`: ends the session that is here. For a press of the person only. */
+  finishSignOut?(): Promise<void>;
+  /** `unknown`: nothing is ended, and the session that is here is taken up. */
+  staySignedIn?(): Promise<void>;
+  /**
+   * A sign-in leaves this page, or is sent by the host's own code: an unconfirmed
+   * sign-out is not repeated over it. Returns how to say that it was refused.
+   */
+  signInStarts?(): () => void;
   /** Load a persisted session (call once on mount). */
   restore(): Promise<void>;
   /**
@@ -154,10 +231,23 @@ export interface AuthSessionOptions {
    * same as `api`.
    */
   readonly signOutRepeatApi?: AuthApi;
+  /**
+   * The server's clock, where it is known; tells a newer session from the one signed
+   * out. `any`: also by an answer that may come from a cache, so it may be early or late.
+   */
+  readonly serverTime?: (any?: boolean) => number | undefined;
+  /** How far, in ms, that clock was ahead of the device's at the latest answer. */
+  readonly serverAhead?: () => number | undefined;
   /** Persist backend. Default: core's IndexedDB→localStorage→memory. */
   readonly storage?: PersistStorage;
   /** Persist key. Default `"stapel-auth:session"`. */
   readonly persistKey?: string;
+  /**
+   * `localStorage` key of the note of an unconfirmed sign-out, the same in all
+   * applications of the origin that share a session. Default `"stapel.sign-out"`.
+   * One with a session of its own there needs another.
+   */
+  readonly signOutKey?: string;
   /**
    * Cookie mode: the backend sets httponly JWT cookies, so no bearer token is
    * attached and refresh uses `POST /token/refresh/` without a body (cookie, `credentials:
@@ -249,6 +339,16 @@ export interface AuthSessionOptions {
 
 const REFRESH_REVOKED = "error.401.refresh_revoked";
 
+/** The answers that know the account and refuse it: another sign-in changes nothing. */
+const isRefusedAccount = errorCodePredicate(
+  "error.401.account_disabled",
+  "error.403.mfa_enrollment_required",
+  "error.403.password_change_required"
+);
+
+/** How long `me/`, or the renewal a start looks for a session with, may take. */
+const ANSWER_MS = 15_000;
+
 /** How long a start waits for the storage. */
 const STORAGE_READ_MS = 5_000;
 /** How long a teardown waits for the stored session to go: less than for all hooks. */
@@ -257,6 +357,14 @@ const STORAGE_DELETE_MS = 4_000;
 const LOGOUT_HOOKS_MS = 5_000;
 /** How long `logout()` waits for the answer; a later one is still handled. */
 const LOGOUT_ANSWER_MS = 10_000;
+/** How long the page of the press has to finish it before another page does. */
+const OTHERS_FINISH_MS = 30_000;
+/** How long a renewal is out at a confirmed sign-out before the page says so. */
+const RENEWAL_SHOWN_MS = 3_000;
+/** A `Date` header has whole seconds: what it dates may be this much later. */
+const DATE_STEP_MS = 1_000;
+/** An answer is a present one if it agrees with the device's clock this far. */
+const CLOCKS_AGREE_MS = 10_000;
 
 const HINT_COOKIE_NAME = "stapel_auth_hint";
 
@@ -270,28 +378,13 @@ function isRenewalVerdict(error: unknown): boolean {
 }
 
 /**
- * The same question about `me/`, asked who a new token pair belongs to: there
- * every 4xx except 408 and 429 is a verdict.
- *
- * Did this failure actually tell us the credential is dead? (owner-reported
- * live incident, 2026-07-26: the stand was mid-redeploy, the browser got a
- * 502 out of nginx, and the app threw a signed-in user onto the sign-in page
- * — a failed refresh is not a reason to tear down the session.)
- *
- * Only the auth service itself can retire a credential, and only by
- * answering. Everything else — fetch threw, DNS/TLS failed, the request timed
- * out, a proxy replied 502/503/504 because the upstream was restarting, or a
- * 5xx from the service's own crash — says nothing about whether the session is
- * valid, so the session must survive it untouched (see
- * `REFRESH_UNAVAILABLE`).
- *
- * 401/403 are the verdicts. 429 is NOT: being rate-limited is a "come back
- * later", and logging the user out for it is exactly backwards.
+ * Did `me/`, asked who a new token pair belongs to, say that it is nobody's? A
+ * 401 does, and so do the refusals of the account. Anything else says nothing
+ * about the credential: no answer, a 5xx, a proxy's page, a rate limit, a 403 or
+ * 404 of something in between. The session survives those untouched.
  */
 function isAuthVerdict(error: unknown): boolean {
-  if (!(error instanceof StapelApiError)) return false; // transport failure
-  const { status } = error;
-  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return error instanceof StapelApiError && (error.status === 401 || isRefusedAccount(error));
 }
 
 /** SSR-safe: `document` is undefined outside a browser — never a hint there. */
@@ -301,6 +394,30 @@ function hasAuthHintCookie(): boolean {
     .split(";")
     .some((c) => c.trim().startsWith(`${HINT_COOKIE_NAME}=`));
 }
+
+interface RefreshRun {
+  probe: boolean;
+  /**
+   * Begun before there was a session: one that is there by its end is not what it asked
+   * about, unless it went with that one's cookies.
+   */
+  cold: boolean;
+  /** How many renewals had been taken over when it was sent. */
+  after: number;
+}
+
+interface RenewalAsked {
+  readonly id: string;
+  readonly request: Promise<AuthTokens>;
+  readonly turn: number;
+  readonly since: number;
+  /** Its answer came after the screen had given up: the next renewal reads it. */
+  late?: boolean;
+  /** A sign-out takes care of what it brings: the answer to the second `logout/`. */
+  ending?: Promise<SignOutAnswer | undefined>;
+}
+
+const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function createAuthSession(options: AuthSessionOptions): AuthSession {
   const persistKey = options.persistKey ?? "stapel-auth:session";
@@ -355,15 +472,26 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     tokens: null,
     status: "anonymous",
   };
-  //: True only while `bootstrapProbe()` is in flight. A probe is a SEARCH
-  //: for a session, not a check of one — so its failure must never be
-  //: reported as a loss (see `settleRefreshFailure`).
-  let probing = false;
+  //: The renewal under way. `probe`: a SEARCH for a session began or joined it, not a
+  //: check of one — so its failure must never be reported as a loss (see
+  //: `settleRefreshFailure`), however long after the search it is answered.
+  let run: RefreshRun | null = null;
+  //: The one begun last, over or not.
+  let latest: RefreshRun | null = null;
+  //: How many renewals have been taken over.
+  let renewals = 0;
+  //: A search has asked for a renewal that has not begun yet.
+  let searching = false;
   //: Nobody is signed in as far as this page knows, but the server never said
   //: so: a guest's cookies may still be there. Holds until it answers.
   let unanswered = false;
+  //: What the search for a session at the start ran into.
+  let startProblem: SessionStartProblem | undefined;
   //: How many sign-outs have started: what was asked before one is not stored after it.
   let signOuts = 0;
+  //: Moves with every change of the session here: an answer asked for before one
+  //: says nothing about the session after it, though the account be the same.
+  let turn = 0;
   //: From a sign-out until the next session, however long the hooks or the answer
   //: take: nothing is renewed. A session is one adopted, restored, or marked on the
   //: manager by a host that signs people in itself.
@@ -372,8 +500,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   let marked = false;
   //: The local teardown of a sign-out is under way.
   let tearingDown = false;
-  //: The renewal on its way; `overtake` lets go of it.
-  let renewal: { readonly request: Promise<AuthTokens>; overtake(): void } | null = null;
+  //: The core's renewal waits for its answer; `overtake` lets go of it.
+  let renewal: { overtake(): void } | null = null;
+  //: The renewal request that has no answer yet, whoever still waits for it.
+  let asked: RenewalAsked | null = null;
   //: The storage is being read by `restore()`.
   let restoring = false;
   //: The sign-out came before the stored session was read: it is the one to end.
@@ -389,8 +519,44 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   //: The page was opened by a redirect that reported either; raised once
   //: `restore()` finds the session.
   let reportInUrl: SignInReport | undefined;
-  //: Dismissals are stored one after another: each rewrites the stored session.
+  //: `PersistedSession.seen` of the session here.
+  let seen: number | undefined;
+  let seenAt: number | undefined;
+  //: This page has stored one.
+  let seenStored = false;
+  //: These changes are stored one after another: each rewrites the stored session.
   let storing: Promise<void> = Promise.resolve();
+  //: The sign-out that is not confirmed yet, across reloads and tabs.
+  const notes = createSignOutNotes(options.signOutKey ?? SIGN_OUT_KEY, options.storage);
+  //: The note this page lives by: nobody is signed in here because of it.
+  let ownNote: string | null = null;
+  //: What that note last said. A host may clear the storage, while it signs out or later:
+  //: the page goes on by this one, and never stores it again.
+  let kept: SignOutNote | null = null;
+  //: This page itself has found it gone: nobody else can settle it any more.
+  let alone = false;
+  //: The outcome of a press on this page is not known yet: only this page tells it.
+  let pressing = false;
+  //: Bearer mode: the pair of that session, for as long as the page is there.
+  let ownPair: AuthTokens | null = null;
+  let signOut: SignOutState | undefined;
+  let repeating: Promise<void> | null = null;
+  //: The sign-out whose local teardown is under way, and the turn it is of.
+  let leaving: { readonly turn: number; readonly result: Promise<SignOutResult> } | null = null;
+  let checking: Promise<void> | null = null;
+  //: Another page is at the sign-out: when this one says so, and when it takes over.
+  let waits: ReturnType<typeof setTimeout>[] = [];
+  //: The note whose `logout/` was answered 200 while a renewal was out.
+  let endedId: string | undefined;
+  //: When a sign-in was last begun on this page.
+  let begunHere: number | undefined;
+  //: The refused ones of this page, each with the one the note named before it.
+  const refusedSignIns = new Map<number, number | undefined>();
+  //: A refused request of the visitor waits to know whose session the cookies are of.
+  let asksWhose = false;
+  //: Cookie mode: the id of the session here, by the latest answer that is about it.
+  //: The stored user's may be of an earlier one.
+  let pageSid: string | undefined;
   const listeners = new Set<() => void>();
 
   function notify(): void {
@@ -420,7 +586,10 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     next: { user: StapelUser | null; tokens: AuthTokens | null },
     reported?: SignInReport
   ): void {
-    if (next.user !== null) unanswered = false;
+    if (next.user !== null) {
+      unanswered = false;
+      startProblem = undefined;
+    }
     // The notices belong to one account.
     if (state.user !== null && state.user.id !== next.user?.id) {
       releasedNotice = undefined;
@@ -448,8 +617,21 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       ...(removedCredentials?.length && status === "authenticated"
         ? { credentialsRemoved: removedCredentials }
         : {}),
+      ...(startProblem !== undefined ? { startProblem } : {}),
+      ...(signOut !== undefined && next.user === null ? { signOut } : {}),
     };
     notify();
+  }
+
+  /** Only a search ends in one: a sign-in that fails says so where it was made. */
+  function settleSearch(mine: RefreshRun | undefined, problem?: SessionStartProblem): void {
+    if (!mine?.probe || (problem === undefined && startProblem === undefined)) return;
+    startProblem = problem;
+    setState(state);
+  }
+
+  function refusal(error: unknown): SessionStartProblem | undefined {
+    return error instanceof StapelApiError && isRefusedAccount(error) ? { reason: "refused", error } : undefined;
   }
 
   function persist(): void {
@@ -467,7 +649,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         tokens: cookieMode ? null : state.tokens,
         ...(releasedNotice !== undefined ? { releasedNotice } : {}),
         ...(removedCredentials !== undefined ? { removedCredentials } : {}),
+        ...(seen !== undefined ? { seen, seenAt } : {}),
       });
+      seenStored = seen !== undefined;
     }
   }
 
@@ -497,8 +681,8 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
    * the logout's own `onTeardown('logout')`, on a session the user
    * deliberately ended.
    */
-  async function settleRefreshFailure(reason: TeardownReason): Promise<void> {
-    if (probing) {
+  async function settleRefreshFailure(reason: TeardownReason, mine?: RefreshRun): Promise<void> {
+    if (mine?.probe || mine?.cold) {
       // A BOOTSTRAP probe came back negative — "we looked for a session and
       // found none", which is not the same fact as "the session you had just
       // ended". You cannot lose what you never had, so this settles quietly
@@ -531,102 +715,139 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     const tornDown = await sessionManager.sessionLost(
       reason === "revoked" ? "revoked" : "expired"
     );
+    keepNewcomer();
     if (tornDown) options.onTeardown?.(reason);
   }
 
   /**
-   * The outcome of a renewal that a sign-out overtook: no session, unless another
-   * one is there by now, about which nothing was learnt.
+   * The outcome of a renewal that another session, or a sign-out, overtook: nothing
+   * was learnt about the session that is there by now, if one is.
    */
-  function signedOutMeanwhile(): RefreshOutcome {
+  function overtaken(): RefreshOutcome {
     return tearingDown || sessionManager.getStatus() === "unauthenticated"
       ? null
       : REFRESH_UNAVAILABLE;
   }
 
+  /** The outcome of a renewal when a later one has begun or been taken over. */
+  function renewedSince(mine: RefreshRun): RefreshOutcome {
+    const status = sessionManager.getStatus();
+    return mine.after !== renewals && (status === "authenticated" || status === "anonymous") ? status : overtaken();
+  }
+
+  async function refreshSession(mine: RefreshRun): Promise<RefreshOutcome> {
+    // Signed out in another tab, whose word has not come through yet.
+    void heedNote();
+    if (signedOut) await askWhose();
+    if (signedOut) return overtaken();
+    // Together: a session may have been taken up during the wait.
+    const startedIn = turn;
+    mine.after = renewals;
+    const refreshToken = state.tokens?.refresh ?? null;
+    if (!cookieMode && refreshToken === null && !mine.probe && !shouldRunBootstrapProbe()) {
+      // Bearer mode, nothing stored locally, and policy says don't bother
+      // (see `AuthSessionOptions.bootstrapProbe`) — a stored refresh
+      // token is normally the only way to have a session in bearer mode;
+      // give up immediately without a network call.
+      await settleRefreshFailure("expired", mine);
+      return overtaken();
+    }
+    try {
+      const request = renew();
+      // A sign-out does not wait for the answer; it takes care of it (`endRenewed`).
+      const answer = new Promise<AuthTokens | null>((resolve, reject) => {
+        renewal = { overtake: () => resolve(null) };
+        request.then(resolve, reject);
+      });
+      // A page that looks for a session is waiting to be shown.
+      const looking = mine.probe || sessionManager.getStatus() === "initializing";
+      const r = await (looking ? within(answer, ANSWER_MS) : answer);
+      if (r === undefined) throw new Error("no answer to token/refresh/");
+      if (r === null || startedIn !== turn || heedNote()) return overtaken();
+      // A later one has brought a newer pair.
+      if (mine.after !== renewals) return renewedSince(mine);
+      // Bearer mode lives on the pair in the body; without one nothing was
+      // renewed, and what is stored stays. In cookie mode the cookies are
+      // the result and the tokens in the body are not used. `length` is
+      // missing on anything but a string and throws on an absent token.
+      if (!cookieMode && !(r.access.length && r.refresh.length)) throw new Error("no tokens");
+      // `setTokens` (LAYER B) already resolved — or, on a failed
+      // resolution, cleared — `state.user` and marked the core
+      // `SessionManager` itself; it reports what it actually landed on
+      // rather than this hardcoding `"authenticated"` (which used to
+      // unconditionally override a guest's `markAnonymous()`, and would
+      // now also override a failed user-resolution's
+      // `markUnauthenticated()`, moments later). Its `"unavailable"` rides
+      // straight through for the same reason it does below: a `me()` that
+      // never reached the server is not a verdict either.
+      return await commitTokens({ access: r.access, refresh: r.refresh }, mine);
+    } catch (error) {
+      // Whatever it says, it says it about a session that is not there.
+      if (startedIn !== turn) return overtaken();
+      // The later one decides.
+      if (mine !== latest || mine.after !== renewals) return renewedSince(mine);
+      if (!isRenewalVerdict(error)) {
+        // The backend never rendered a verdict — it was unreachable, or it
+        // answered something other than 401/403. The credential may well
+        // still be good, so the session is left exactly as it is: no
+        // teardown, no `onTeardown`, no host redirect to /sign-in (see
+        // `isRenewalVerdict` and core's `REFRESH_UNAVAILABLE`).
+        //
+        // The one case that still has to settle is a COLD start: the
+        // bootstrap probe below is what resolves `"initializing"`, and
+        // leaving it unresolved hangs every query hook gated on
+        // `whenReady()` forever. There we settle quietly
+        // (`markUnauthenticated()`, no banner) — the app renders signed-out
+        // and a reload once the backend is back finds the cookie session.
+        console.warn(
+          "stapel-auth: session refresh got no verdict (neither 401 nor 403) — keeping the session",
+          error
+        );
+        if (sessionManager.getStatus() === "initializing") {
+          unanswered = state.user === null;
+          sessionManager.markUnauthenticated();
+        }
+        settleSearch(mine, { reason: "no_answer" });
+        return REFRESH_UNAVAILABLE;
+      }
+      unanswered = false;
+      settleSearch(mine, refusal(error));
+      const code = error instanceof StapelApiError ? error.code : "";
+      const reason: TeardownReason = code === REFRESH_REVOKED ? "revoked" : "expired";
+      // A start that joins while the loss is told finds a renewal that is answered.
+      const wasProbe = mine.probe;
+      await settleRefreshFailure(reason, mine);
+      if (wasProbe) {
+        // `null` is core's "the credential is dead" signal, and core acts
+        // on it — `refresh()` calls `sessionLost()` itself as a fallback
+        // net. That net is right for a live 401 and wrong for a probe: a
+        // SEARCH that found nothing must not tear down a session someone
+        // else established (the /me-answered-200 race in the strobe
+        // incident). Reporting the status the probe settled on leaves
+        // core's `setStatus` a no-op and skips the net entirely.
+        const settled = sessionManager.getStatus();
+        return settled === "initializing" ? "unauthenticated" : settled;
+      }
+      return overtaken();
+    } finally {
+      if (mine === latest) renewal = null;
+    }
+  }
+
   const sessionManager = createSessionManager({
     doRefresh: async () => {
-      if (signedOut) return signedOutMeanwhile();
-      const startedAfter = signOuts;
-      const refreshToken = state.tokens?.refresh ?? null;
-      if (!cookieMode && refreshToken === null && !shouldRunBootstrapProbe()) {
-        // Bearer mode, nothing stored locally, and policy says don't bother
-        // (see `AuthSessionOptions.bootstrapProbe`) — a stored refresh
-        // token is normally the only way to have a session in bearer mode;
-        // give up immediately without a network call.
-        await settleRefreshFailure("expired");
-        return null;
-      }
+      const mine: RefreshRun = {
+        probe: searching,
+        cold: sessionManager.getStatus() === "initializing",
+        after: renewals,
+      };
+      run = latest = mine;
+      searching = false;
       try {
-        const request = resolveRefreshApi().tokenRefresh(
-          cookieMode ? undefined : (refreshToken ?? undefined)
-        );
-        // A sign-out does not wait for the answer; it takes care of it (`endRenewed`).
-        const r = await new Promise<AuthTokens | null>((resolve, reject) => {
-          renewal = { request, overtake: () => resolve(null) };
-          request.then(resolve, reject);
-        });
-        if (r === null || startedAfter !== signOuts) return signedOutMeanwhile();
-        // Bearer mode lives on the pair in the body; without one nothing was
-        // renewed, and what is stored stays. In cookie mode the cookies are
-        // the result and the tokens in the body are not used. `length` is
-        // missing on anything but a string and throws on an absent token.
-        if (!cookieMode && !(r.access.length && r.refresh.length)) throw new Error("no tokens");
-        // `setTokens` (LAYER B) already resolved — or, on a failed
-        // resolution, cleared — `state.user` and marked the core
-        // `SessionManager` itself; it reports what it actually landed on
-        // rather than this hardcoding `"authenticated"` (which used to
-        // unconditionally override a guest's `markAnonymous()`, and would
-        // now also override a failed user-resolution's
-        // `markUnauthenticated()`, moments later). Its `"unavailable"` rides
-        // straight through for the same reason it does below: a `me()` that
-        // never reached the server is not a verdict either.
-        return await setTokens({ access: r.access, refresh: r.refresh });
-      } catch (error) {
-        // Whatever it says, it says it about a session that was signed out.
-        if (startedAfter !== signOuts) return signedOutMeanwhile();
-        if (!isRenewalVerdict(error)) {
-          // The backend never rendered a verdict — it was unreachable, or it
-          // answered something other than 401/403. The credential may well
-          // still be good, so the session is left exactly as it is: no
-          // teardown, no `onTeardown`, no host redirect to /sign-in (see
-          // `isRenewalVerdict` and core's `REFRESH_UNAVAILABLE`).
-          //
-          // The one case that still has to settle is a COLD start: the
-          // bootstrap probe below is what resolves `"initializing"`, and
-          // leaving it unresolved hangs every query hook gated on
-          // `whenReady()` forever. There we settle quietly
-          // (`markUnauthenticated()`, no banner) — the app renders signed-out
-          // and a reload once the backend is back finds the cookie session.
-          console.warn(
-            "stapel-auth: session refresh got no verdict (neither 401 nor 403) — keeping the session",
-            error
-          );
-          if (sessionManager.getStatus() === "initializing") {
-            unanswered = state.user === null;
-            sessionManager.markUnauthenticated();
-          }
-          return REFRESH_UNAVAILABLE;
-        }
-        unanswered = false;
-        const code = error instanceof StapelApiError ? error.code : "";
-        const reason: TeardownReason = code === REFRESH_REVOKED ? "revoked" : "expired";
-        const wasProbe = probing;
-        await settleRefreshFailure(reason);
-        if (wasProbe) {
-          // `null` is core's "the credential is dead" signal, and core acts
-          // on it — `refresh()` calls `sessionLost()` itself as a fallback
-          // net. That net is right for a live 401 and wrong for a probe: a
-          // SEARCH that found nothing must not tear down a session someone
-          // else established (the /me-answered-200 race in the strobe
-          // incident). Reporting the status the probe settled on leaves
-          // core's `setStatus` a no-op and skips the net entirely.
-          const settled = sessionManager.getStatus();
-          return settled === "initializing" ? "unauthenticated" : settled;
-        }
-        return null;
+        return await refreshSession(mine);
       } finally {
-        renewal = null;
+        if (run === mine) run = null;
+        if (asked?.late) asked = null;
       }
     },
     ...(options.onSessionLost !== undefined
@@ -642,11 +863,46 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       : {}),
   });
 
-  sessionManager.subscribe((status) => {
-    if (tearingDown) return;
-    marked = status !== "unauthenticated" && status !== "initializing";
-    signedOut &&= !marked;
-  });
+  /**
+   * A visitor marked from `onTeardown` may have got a session of their own since: a
+   * mark that changes nothing is not told. The check of the sign-out finds it.
+   */
+  async function askWhose(): Promise<void> {
+    if (tearingDown || !visitorShown() || ownState() !== "unconfirmed") return;
+    asksWhose = true;
+    try {
+      await retrySignOut();
+    } finally {
+      asksWhose = false;
+    }
+  }
+
+  /**
+   * The renewal request: the one under way, if there is one for this session. A
+   * second with the same token would be a replay to a server that has rotated it.
+   */
+  function renew(): Promise<AuthTokens> {
+    if (asked?.turn === turn && performance.now() - asked.since < RENEWAL_LIVES_MS) return asked.request;
+    const request = resolveRefreshApi().tokenRefresh(cookieMode ? undefined : (state.tokens?.refresh ?? undefined));
+    const mine: RenewalAsked = { id: newId(), request, turn, since: performance.now() };
+    asked = mine;
+    notes.renewals.add(mine.id);
+    const answered = (): void => {
+      if (!mine.ending) notes.renewals.remove(mine.id);
+      if (asked !== mine) return;
+      const late = renewal === null && mine.turn === turn && state.user === null;
+      if (late && startProblem?.reason === "no_answer" && !signedOut) {
+        // The screen has given up on it: it is read like any other.
+        mine.late = true;
+        void look();
+        return;
+      }
+      asked = null;
+      if (late && ownNote !== null && repeating === null) void retrySignOut();
+    };
+    request.then(answered, answered);
+    return request;
+  }
 
   // The mechanical cleanup half of §43.3: this session's own cache (local
   // state + persisted storage) is registered on the SAME logout-hook
@@ -654,9 +910,14 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   // inline call site. Runs on BOTH `logout()` and an involuntary `sessionLost()`.
   sessionManager.registerLogoutHook(() => {
     unanswered = false;
+    startProblem = undefined;
+    seen = undefined;
+    pageSid = undefined;
     const signedOutId = state.user?.id;
     // Also over a sign-in committed before this hook ran: it is cleared with the rest.
     if (tearingDown) signedOut = true;
+    // Ended by the manager: what was asked for before counts for nothing.
+    else turn += 1;
     setState({ user: null, tokens: null });
     void signUpStep.forget();
     // RETURNED, not fire-and-forget (owner-reported live incident,
@@ -693,7 +954,33 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     if (whoever || stored?.user == null || stored.user.id === userId) await storage.del(persistKey);
   }
 
+  /** Another session is here from now on. */
+  function newTurn(): void {
+    turn += 1;
+    seen = undefined;
+    pageSid = undefined;
+    searching = false;
+    renewal?.overtake();
+  }
+
+  /** It only grows. */
+  function seeAt(server: number, device: number | undefined): void {
+    if (server <= (seen ?? 0)) return;
+    seen = server;
+    seenAt = device;
+  }
+
+  /** The server has just answered as to somebody with this session. */
+  function see(): void {
+    const server = options.serverTime?.();
+    if (server !== undefined) seeAt(Math.floor(server) + DATE_STEP_MS, Date.now());
+  }
+
   function adopt(response: AuthResponse): void {
+    newTurn();
+    see();
+    pageSid = sessionOf(response.user, response.tokens);
+    dropNote();
     signedOut = false;
     setState(
       { user: response.user, tokens: response.tokens },
@@ -710,28 +997,40 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     }
   }
 
+  /** `me/`, asked in the turn `askedIn`, was answered. Stored once by a page: a renewal stores it as well. */
+  function named(user: StapelUser, askedIn: number): void {
+    // Of another account: the id here stays, so that a sign-out does not end that session.
+    if (askedIn !== turn || state.user?.id !== user.id) return;
+    pageSid = user.session_id;
+    see();
+    if (seenStored || seen === undefined) return;
+    seenStored = true;
+    storeInto({ seen, seenAt });
+  }
+
   function dismissContactReleased(): void {
     if (releasedNotice !== "shown") return;
     releasedNotice = "dismissed";
     setState(state);
-    storeDismissal({ releasedNotice });
+    storeInto({ releasedNotice });
   }
 
   function dismissCredentialsRemoved(): void {
     if (!removedCredentials?.length) return;
     removedCredentials = [];
     setState(state);
-    storeDismissal({ removedCredentials });
+    storeInto({ removedCredentials });
   }
 
-  /** Only the dismissal: another tab may have stored a newer session by now. */
-  function storeDismissal(dismissal: Partial<PersistedSession>): void {
+  /** Only the change: another tab may have stored a newer session by now. */
+  function storeInto(change: Partial<PersistedSession>): void {
     const storage = options.storage;
-    const dismissedBy = state.user?.id;
+    const account = state.user?.id;
     const store = async (): Promise<void> => {
       const stored = (await storage?.get(persistKey)) as PersistedSession | undefined;
-      if (stored?.user == null || stored.user.id !== dismissedBy) return;
-      await storage?.set(persistKey, { ...stored, ...dismissal });
+      if (stored?.user == null || stored.user.id !== account) return;
+      const grown = (stored.seen ?? 0) > (change.seen ?? 0) ? { seen: stored.seen, seenAt: stored.seenAt } : {};
+      await storage?.set(persistKey, { ...stored, ...change, ...grown });
     };
     storing = storing.then(store, store);
   }
@@ -751,12 +1050,25 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
    * header plumbing needed, and no `stapel/no-string-paths` bypass either.
    */
   async function resolveUserAfterTokens(): Promise<StapelUser> {
-    return resolveRefreshApi().me();
+    const user = await within(resolveRefreshApi().me(), ANSWER_MS);
+    if (user === undefined) throw new Error("no answer to me/");
+    return user;
   }
 
-  async function setTokens(tokens: AuthTokens): Promise<RefreshOutcome> {
+  function setTokens(tokens: AuthTokens): Promise<RefreshOutcome> {
+    newTurn();
+    dropNote();
+    return commitTokens(tokens);
+  }
+
+  async function commitTokens(tokens: AuthTokens, mine?: RefreshRun): Promise<RefreshOutcome> {
     signedOut = false;
-    const startedAfter = signOuts;
+    const startedIn = turn;
+    const taken = (renewals += 1);
+    const isOver = (): boolean => startedIn !== turn || taken !== renewals;
+    see();
+    // The cookies may be of another account by now: like `me/` about one, it says nothing here.
+    if (state.user === null || isOf(state.user.id, tokens)) pageSid = sessionOf(null, tokens);
     if (state.user !== null) {
       // Known session already — ordinary token rotation (a live 401 retry,
       // or any refresh where the user is already resolved). No need to
@@ -785,7 +1097,9 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     setState({ user: null, tokens }); // held, not yet authenticated — see computeStatus
     try {
       const user = await resolveUserAfterTokens();
-      if (startedAfter !== signOuts) return signedOutMeanwhile();
+      if (isOver()) return overtaken();
+      see();
+      pageSid = user.session_id;
       setState({ user, tokens });
       persist();
       if (user.is_anonymous) {
@@ -795,7 +1109,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       sessionManager.markAuthenticated();
       return "authenticated";
     } catch (error) {
-      if (startedAfter !== signOuts) return signedOutMeanwhile();
+      if (isOver()) return overtaken();
       if (!isAuthVerdict(error)) {
         // `me()` never reached a verdict (backend down mid-redeploy, 5xx,
         // timeout — see `isAuthVerdict`). The tokens we were just handed are
@@ -811,6 +1125,7 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         if (sessionManager.getStatus() === "initializing") {
           sessionManager.markUnauthenticated();
         }
+        settleSearch(mine, { reason: "no_answer" });
         return REFRESH_UNAVAILABLE;
       }
       // The server ANSWERED that these tokens are no good — the
@@ -824,10 +1139,11 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
         error
       );
       unanswered = false;
+      settleSearch(mine, refusal(error));
       setState({ user: null, tokens: null });
       persist();
-      await settleRefreshFailure("expired");
-      return null;
+      await settleRefreshFailure("expired", mine);
+      return overtaken();
     }
   }
 
@@ -869,63 +1185,603 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
    *
    * The teardown erases the pair, so it is taken first and the request names the
    * session with it. In cookie mode the pair in memory may be older than the
-   * cookies: they alone name the session.
+   * cookies: they alone name the session. Called again during the teardown, it is
+   * the same sign-out.
    */
-  async function logout(): Promise<void> {
+  function logout(): Promise<SignOutResult> {
+    if (tearingDown && leaving?.turn === turn) return leaving.result;
+    const result = signOutHere();
+    leaving = { turn, result };
+    return result;
+  }
+
+  async function signOutHere(): Promise<SignOutResult> {
+    // First of all: the page may be left at any moment from here.
+    const nobody = isNobody();
+    const id = nobody ? storedId() : noteSignOut();
+    if (!nobody) pressing = true;
     // Mechanical cleanup (the registered hook, incl. this session's own
     // local-state/persisted-storage clear) + the host notification run
     // FIRST — logout is instant from the user's perspective and never
     // depends on (or is raced by) the network revoke below.
     const signOut = ++signOuts;
+    turn += 1;
     signedOut = true;
-    marked = false;
-    forgetSignIns(session);
     endsStored = restoring || sessionManager.getStatus() === "initializing";
-    const tokens = cookieMode ? null : state.tokens;
+    const tokens = cookieMode ? null : (state.tokens ?? ownPair);
+    const sessionId = pageSid;
     // One of the ended session: the request does not wait for it.
     const earlier = signInsUnderWay(session);
-    const renewed = renewal?.request.then(endRenewed, () => undefined);
+    const renewed = endAsked(id, Promise.resolve());
+    const renewing = renewed !== undefined || notes.renewals.out() > 0;
     renewal?.overtake();
     let answered = (): void => undefined;
     const first = new Promise<void>((resolve) => (answered = resolve));
     holdSignIns(session, Promise.all([first, renewed]));
+    let result: SignOutResult;
     try {
-      let finished = false;
-      tearingDown = true;
-      try {
-        await within(
-          sessionManager.logout().then(() => {
-            finished = true;
-            keepNewcomer();
-          }),
-          LOGOUT_HOOKS_MS
-        );
-      } finally {
-        tearingDown = false;
-      }
+      await tearDown();
+    } finally {
+      // In the same task: a host may leave the page from `onTeardown`.
+      const pair = tokens ?? storedPair;
+      storedPair = null;
+      if (id !== undefined && ownNote === id) ownPair = pair;
+      // Neither a pair nor cookies of this mode: a 200 is about no session.
+      const nameless = !cookieMode && pair === null && nobody && id !== undefined;
+      const ending =
+        id !== undefined && ownState(id) === "incomplete"
+          ? Promise.resolve<SignOutAnswer>("incomplete")
+          : cookieMode
+            ? endByCookies(session, resolveApi, () => signedIn() || !stands(id, begunHere), earlier, sessionId)
+            : endPair(pair, () => void settleSignOut(id, "ended"));
+      const checked = renewing ? ending.then((answer) => checkEnded(id, answer, begunHere)) : ending;
+      const settled = checked.then((answer) =>
+        answer === "newer" ? settleMismatch(id) : settleSignOut(id, nameless && answer === "ended" ? "no_answer" : answer)
+      );
+      void ending.then(answered);
+      void settled.then(({ confirmed }) => confirmed && signOut === signOuts && renewVisitor());
+      result = (await within(settled, LOGOUT_ANSWER_MS)) ?? settleSignOut(id, "no_answer");
+      // A sign-in in another tab has taken the note away meanwhile.
+      if (pressing && ownNote !== null && !notes.read() && !noteHere(ownNote)) settledElsewhere();
+      if (signOut === signOuts) pressing = false;
+      // Pressed in another tab at the same time.
+      void heedNote();
+    }
+    return result;
+  }
+
+  async function tearDown(): Promise<void> {
+    let finished = false;
+    tearingDown = true;
+    marked = false;
+    forgetSignIns(session);
+    try {
+      await within(
+        sessionManager.logout().then(() => {
+          finished = true;
+          keepNewcomer();
+        }),
+        LOGOUT_HOOKS_MS
+      );
       // Core says so itself once the last hook is done; one may never be.
       if (!finished && state.user === null) sessionManager.markUnauthenticated();
       options.onTeardown?.("logout");
     } finally {
       // A mark set from `onTeardown` shows the visitor; it is not a sign-in.
-      marked = false;
+      tearingDown = false;
       signedOut = !signedIn();
-      // In the same task: a host may leave the page from `onTeardown`.
-      const ending = cookieMode
-        ? endByCookies(session, resolveApi, signedIn, earlier)
-        : endPair(tokens ?? storedPair);
-      storedPair = null;
-      void ending.then((confirmed) => {
-        answered();
-        // Nothing of the ended session is left to renew: such a mark may stand.
-        if (confirmed && signOut === signOuts && sessionManager.getStatus() !== "unauthenticated")
-          signedOut = false;
-      });
-      await within(ending, LOGOUT_ANSWER_MS);
     }
   }
 
-  /** Core ends a teardown signed out, also when somebody signed in while the hooks ran. */
+  /** `onTeardown` marked a visitor, or there is none. */
+  function visitorShown(): boolean {
+    const status = sessionManager.getStatus();
+    return status === "authenticated" || status === "anonymous";
+  }
+
+  /** Nothing of the ended session is left to renew: the mark of a visitor may stand. */
+  function renewVisitor(): void {
+    if (!tearingDown && visitorShown()) signedOut = false;
+  }
+
+  const isNobody = (): boolean =>
+    state.user === null && state.tokens === null && sessionManager.getStatus() === "unauthenticated";
+
+  /** What an earlier sign-out left. */
+  function storedId(): string | undefined {
+    const note = notes.read() ?? noteHere(ownNote);
+    return note ? idOf(note) : undefined;
+  }
+
+  /**
+   * The note with this `id`; where none is stored, the one this page lives by, as it
+   * last knew it. A press over which another page has begun a sign-in has no more to say.
+   */
+  function noteHere(id: string | null | undefined): SignOutNote | null {
+    const note = notes.read();
+    if (note) return idOf(note) === id ? note : null;
+    if (!kept || id !== ownNote || idOf(kept) !== id) return null;
+    if (pressing && kept.signIn !== begunHere && signInBegun(kept)) return null;
+    alone = true;
+    return kept;
+  }
+
+  /** Changes the note with this `id`: one that is not stored any more, on this page only. */
+  function rewrite(id: string, next: SignOutNote): void {
+    const stored = notes.read();
+    if (stored && idOf(stored) === id) notes.write(next);
+    if (ownNote === id) kept = next;
+  }
+
+  /** What the note says, if it is the one with this `id`. */
+  function ownState(id: string | null = ownNote): ReturnType<typeof stateOf> | undefined {
+    const note = noteHere(id);
+    return note ? stateHere(note) : undefined;
+  }
+
+  /** `incomplete` of a page without the pair says nothing about the pair here. */
+  function stateHere(note: SignOutNote): ReturnType<typeof stateOf> {
+    return stateOf(ownPair && signOut?.reason !== "incomplete" ? { ...note, incomplete: undefined } : note);
+  }
+
+  /** The id of the session on this page, if it is known. */
+  function sidHere(): string | undefined {
+    return cookieMode ? pageSid : sessionOf(state.user, state.tokens);
+  }
+
+  /** Writes the note of the session on this page. */
+  function noteSignOut(): string {
+    const named = sidHere();
+    // A session is not dated later than it was seen; the next one begins after this.
+    const here = options.serverTime?.();
+    const known = seen ?? here;
+    // `seen` alone, or with an answer that may be cached: another session may have begun
+    // since. Such an answer is a present one if the two clocks are as far apart as then.
+    const apart = (options.serverAhead?.() ?? NaN) - ((seen ?? NaN) - (seenAt ?? NaN));
+    const tells = here !== undefined || Math.abs(apart) < CLOCKS_AGREE_MS;
+    const at = known && tells ? Math.floor(Math.max(known, here ?? options.serverTime?.(true) ?? 0)) : undefined;
+    const id = newId();
+    kept = {
+      id,
+      account: state.user?.id ?? null,
+      ...(named !== undefined ? { sid: named } : {}),
+      ...(at !== undefined ? { at } : { at: Date.now(), device: true }),
+      begun: true,
+    };
+    alone = false;
+    notes.write(kept);
+    notes.claim(id);
+    ownNote = id;
+    return id;
+  }
+
+  function showSignOut(next: SignOutState | undefined): void {
+    if (signOut?.reason === next?.reason && signOut?.retrying === next?.retrying) return;
+    signOut = next;
+    if (next?.reason === "no_answer" && typeof window !== "undefined")
+      window.addEventListener("online", onOnline, { once: true });
+    setState(state);
+  }
+
+  const onOnline = (): void => void retrySignOut();
+
+  /** This page lives by no note any more. */
+  function leaveNote(): void {
+    ownNote = null;
+    alone = pressing = false;
+    ownPair = null;
+    stopWaiting();
+    if (typeof window !== "undefined") window.removeEventListener("online", onOnline);
+    showSignOut(undefined);
+  }
+
+  /** Another page has had the answer: a visitor here may renew again. */
+  function settledElsewhere(): void {
+    const wasAsked = signOut?.reason === "unknown";
+    if (!notes.read()) renewVisitor();
+    leaveNote();
+    if (!wasAsked) return;
+    // The question was one for all tabs. Whose session is there now, if one is, the server
+    // says; the tab of the answer may be renewing it.
+    // In turn: every tab that asked hears of it at the same moment. The form is there meanwhile.
+    const askedIn = turn;
+    const lookNow = (): Promise<void> =>
+      notes.renewals.none().then(() => {
+        const signingIn = signInsUnderWay(session).size > 0;
+        if (askedIn === turn && isNobody() && !signingIn && !notes.read()) return showSession();
+      });
+    void inTurn(lookNow, RENEWAL_LIVES_MS);
+  }
+
+  /** Once, one tab after the other. A page that may not lock, or is not let in within `ms`, goes on without. */
+  async function inTurn<T>(act: () => Promise<T>, ms: number): Promise<T> {
+    const locks = typeof navigator === "undefined" ? undefined : (navigator as Partial<Navigator>).locks;
+    let acting: Promise<T> | undefined;
+    const once = (): Promise<T> => (acting ??= act());
+    if (locks) {
+      const locked = new Promise<void>((resolve) => {
+        const run = (): Promise<T> => {
+          resolve();
+          return once();
+        };
+        locks.request(notes.key, run).catch(() => resolve());
+      });
+      await within(locked, ms);
+    }
+    return once();
+  }
+
+  /** Answered, or somebody has signed in here. */
+  function dropNote(): void {
+    notes.write(null);
+    kept = null;
+    leaveNote();
+  }
+
+  /**
+   * No other note is there and no sign-in has begun since, in any tab; `but` is one that
+   * was waited for. Asked anew before each request. That none is there says nothing: a
+   * host has cleared it, here or in another tab, and the session is still to be ended.
+   */
+  function stands(id: string | undefined, but?: number): boolean {
+    const note = notes.read() ?? kept;
+    return id === undefined || (note !== null && idOf(note) === id && (note.signIn === but || !signInBegun(note)));
+  }
+
+  /**
+   * What the renewal on its way brings is ended too, once it is there and `ready`:
+   * until then the note stays, for the next page as well.
+   */
+  function endAsked(id: string | undefined, ready: Promise<unknown>): Promise<SignOutAnswer | undefined> | undefined {
+    const mine = asked;
+    if (!mine) return undefined;
+    let dead = false;
+    const sid = noteHere(id)?.sid;
+    const ending = Promise.all([mine.request, ready]).then(
+      ([pair]) => endRenewed(pair, id, sid),
+      (error: unknown) => void (dead = refused(error))
+    );
+    mine.ending = ending.then(async (answer) => {
+      // It brought nothing: the first answer holds.
+      const last = answer ?? (id !== undefined && endedId === id ? "ended" : undefined);
+      // Refused: the server itself says that there is no such session.
+      if (last === "newer") await settleMismatch(id);
+      else if (last !== undefined) settleSignOut(id, dead ? last : await checkEnded(id, last, undefined, mine.id), mine.id);
+      notes.renewals.remove(mine.id);
+      return answer;
+    });
+    return mine.ending;
+  }
+
+  /**
+   * With a renewal out at the press the cookies may have changed under the request:
+   * its 200 is checked. While another one is out it confirms nothing anyway.
+   */
+  async function checkEnded(
+    id: string | undefined,
+    said: SignOutAnswer,
+    but?: number,
+    renewal?: string
+  ): Promise<SignOutAnswer> {
+    const note = noteHere(id);
+    if (said !== "ended" || !cookieMode || !note || notes.renewals.out(renewal) > 0) return said;
+    const found = await askEnded(note, resolveRefreshApi(), () => stands(id, but));
+    return found === "overtaken" ? "no_answer" : found;
+  }
+
+  /**
+   * The cookies are of another session than the one named at the press. It may be the
+   * same person's, begun since this page last heard: then they are asked.
+   */
+  async function settleMismatch(id: string | undefined): Promise<SignOutResult> {
+    const note = noteHere(id);
+    if (!cookieMode || !note || id === undefined) return settleSignOut(id, "newer");
+    // The note of the session named goes. This one names none and its time compares with
+    // none, so whoever reads it has to ask; what was still to be sent for the first is not.
+    const next = {
+      ...note,
+      id: newId(),
+      sid: undefined,
+      at: Date.now(),
+      device: true,
+      begun: undefined,
+      renewal: undefined,
+    };
+    rewrite(id, next);
+    notes.claim(next.id);
+    if (ownNote === id) ownNote = next.id;
+    const user = await within(resolveRefreshApi().me(), ANSWER_MS).catch(() => undefined);
+    return settleSignOut(next.id, user && verdictOn(next, whose(user, undefined)) === "other" ? "newer" : "unknown");
+  }
+
+  /** Another tab's renewal is out: that tab ends what it brings, or is closed. */
+  function checkOnceSettled(): Promise<void> {
+    return (checking ??= notes.renewals.none().then(() => {
+      checking = null;
+      return retrySignOut();
+    }));
+  }
+
+  function settleSignOut(id: string | undefined, said: SignOutAnswer | "unknown", renewal?: string): SignOutResult {
+    const note = noteHere(id);
+    const told = note && stateHere(note);
+    let answer = said;
+    if (said === "ended" && note && notes.renewals.out(renewal) > 0) {
+      // A renewal that is out can still bring the session back.
+      answer = "no_answer";
+      endedId = id;
+      void checkOnceSettled();
+      if (signOut === undefined && note.begun) {
+        // Most are answered at once: nothing to tell anybody.
+        void within(notes.renewals.none(), RENEWAL_SHOWN_MS).then(() => {
+          if (ownNote === id && signOut === undefined && ownState(id)) settleSignOut(id, "no_answer");
+        });
+        return { confirmed: false, reason: "no_answer" };
+      }
+    }
+    // What another page has heard for good meanwhile counts for more than nothing heard here.
+    if ((answer === "no_answer" || answer === "unknown") && (told === "incomplete" || told === "refused")) answer = told;
+    const reason = answer === "incomplete" || answer === "refused" || answer === "unknown" ? answer : "no_answer";
+    if (note && id !== undefined) {
+      if (answer === "ended" || answer === "newer") {
+        if (ownNote === id) renewVisitor();
+        dropNote();
+      } else {
+        // Another tab may still have the pair to repeat it with.
+        const silent = reason === "incomplete" && !cookieMode && ownPair === null;
+        const flag = !silent && (reason === "incomplete" || reason === "refused") ? { [reason]: true } : {};
+        rewrite(id, { ...note, begun: undefined, ...flag });
+        if (ownNote === id) showSignOut({ reason });
+      }
+    }
+    return answer === "ended" ? { confirmed: true } : { confirmed: false, reason };
+  }
+
+  function retrySignOut(sure?: boolean): Promise<void> {
+    if (repeating) return repeating;
+    const mine: Promise<void> = repeatNoted(sure).finally(() => {
+      if (repeating === mine) repeating = null;
+    });
+    return (repeating = mine);
+  }
+
+  async function finishSignOut(): Promise<void> {
+    if (signOut?.reason !== "unknown") return;
+    const id = ownNote;
+    // A check under way asks for less.
+    await repeating;
+    // The person was asked about this sign-out, not about one noted since.
+    if (ownNote === id) await retrySignOut(true);
+  }
+
+  async function staySignedIn(): Promise<void> {
+    if (signOut?.reason !== "unknown") return;
+    // Told before the note goes: the other tabs renew after this one.
+    const id = newId();
+    notes.renewals.add(id);
+    dropNote();
+    try {
+      await showSession();
+    } finally {
+      notes.renewals.remove(id);
+    }
+  }
+
+  /** The person or `me/` has said that there is one: no hint is asked for. */
+  async function showSession(): Promise<void> {
+    signedOut = false;
+    unanswered = true;
+    await look();
+  }
+
+  function stopWaiting(): void {
+    waits.forEach(clearTimeout);
+    waits = [];
+  }
+
+  /** Lives by a note that another page has written, or this one before a reload. */
+  function follow(note: SignOutNote): void {
+    const said = stateHere(note);
+    if (said === "begun") {
+      if (waits.length > 0) return;
+      waits = [
+        setTimeout(() => signOut ?? showSignOut({ reason: "no_answer" }), LOGOUT_ANSWER_MS),
+        setTimeout(finishForOthers, OTHERS_FINISH_MS),
+      ];
+    } else if (said === "unconfirmed") {
+      const waited = waits.length > 0;
+      stopWaiting();
+      if (signOut === undefined) showSignOut({ reason: "no_answer" });
+      else if (!waited) return;
+      waits = [setTimeout(finishForOthers, 0)];
+    } else {
+      stopWaiting();
+      showSignOut({ reason: said });
+    }
+  }
+
+  function finishForOthers(): void {
+    waits = [];
+    // Without its pair a bearer page has nothing to finish it with.
+    if (!cookieMode && ownPair === null) return;
+    void (notes.renewals.out() > 0 ? checkOnceSettled() : retrySignOut());
+  }
+
+  async function repeatNoted(sure?: boolean): Promise<void> {
+    const id = ownNote;
+    const said = ownState();
+    if (id === null || said === undefined || said === "incomplete") return;
+    // Gone before this began: cleared by the host. Gone meanwhile: another tab has had
+    // the answer, whose word may come later than this look.
+    const stored = notes.read() !== null;
+    const look = (): SignOutNote | null => (stored && !notes.read() ? null : noteHere(id));
+    stopWaiting();
+    // A refused one is not sent again: only whose session is there is asked.
+    if (said !== "refused") showSignOut({ reason: sure ? "unknown" : "no_answer", retrying: true });
+    let result = await inTurn(() => repeatOnce(id, look, sure), ANSWER_MS);
+    if (ownNote !== id) return;
+    // Another tab has had the answer.
+    if (!look()) return settledElsewhere();
+    // Another page has heard meanwhile that it was ended in part: that took the cookies.
+    if (ownState(id) === "incomplete" && (result === "over" || result === "ended")) result = "incomplete";
+    // The cookies are not of the account stored here, if it is another one than the note's.
+    if (cookieMode && !["newer", "no_answer", "overtaken"].includes(result)) void options.storage?.del(persistKey);
+    if (result === "newer") {
+      dropNote();
+      // A renewal that waits for this goes on by itself.
+      if (asksWhose) signedOut = false;
+      else {
+        // The check is over: the renewal, once it has its turn, may have to ask for another.
+        repeating = null;
+        await showSession();
+      }
+    } else if (result === "over") {
+      // Bearer mode: that was about cookies, and the pair went with its page.
+      settleSignOut(id, cookieMode ? "ended" : "incomplete");
+    } else if (said !== "refused") {
+      settleSignOut(id, result === "overtaken" ? "no_answer" : result);
+    }
+  }
+
+  /** Under the lock: another tab may have settled it meanwhile. */
+  function repeatOnce(id: string, look: () => SignOutNote | null, sure?: boolean): Promise<CheckResult> {
+    const note = look();
+    if (!note) return Promise.resolve("overtaken");
+    if (stateHere(note) === "incomplete") return Promise.resolve("incomplete");
+    if (ownPair && note.refused) return Promise.resolve("refused");
+    if (ownPair) {
+      const ended = (): void => void settleSignOut(id, "ended");
+      const answer = endSession(repeatApi, repeatApi, ownPair, ended);
+      return within(answer, ANSWER_MS).then((said) => {
+        // The pair names the session: a late 200 is about it as well.
+        if (said === undefined) void answer.then((late) => late === "ended" && ended());
+        return said ?? "no_answer";
+      });
+    }
+    return repeatSignOut(note, {
+      api: resolveRefreshApi(),
+      stands: () => {
+        // Whoever signs in on this page takes the note away.
+        const current = look();
+        return current !== null && current.signIn === note.signIn;
+      },
+      // Another page's is out: a second one with the same cookies would be a replay.
+      renew: () => {
+        const joins = asked?.turn === turn ? asked.id : undefined;
+        if (notes.renewals.out(joins) === 0) return renew();
+        void checkOnceSettled();
+        return Promise.reject(new Error("a renewal is on its way"));
+      },
+      end: (sessionId) => endSession(resolveRefreshApi, resolveRefreshApi, null, undefined, sessionId),
+      hold: (request) => holdSignIns(session, request),
+    }, sure);
+  }
+
+  function dismissSignOut(): void {
+    const note = notes.read() ?? noteHere(ownNote);
+    if (note?.incomplete || note?.refused || signOut?.reason === "incomplete") dropNote();
+  }
+
+  function signInStarts(): () => void {
+    const note = notes.read() ?? noteHere(ownNote);
+    if (!note) return () => undefined;
+    const id = idOf(note);
+    // One of its own, also within the millisecond of another.
+    const signIn = Date.now() + (note.signIn === Date.now() ? 1 : 0);
+    begunHere = signIn;
+    rewrite(id, { ...note, signIn });
+    return () => {
+      refusedSignIns.set(signIn, note.signIn);
+      const current = noteHere(id);
+      if (current?.signIn !== signIn) return;
+      // The one before it may have been refused meanwhile.
+      let before = note.signIn;
+      while (before !== undefined && refusedSignIns.has(before)) {
+        const earlier = refusedSignIns.get(before);
+        refusedSignIns.delete(before);
+        before = earlier;
+      }
+      rewrite(id, { ...current, signIn: before });
+    };
+  }
+
+  // Another page signed out, or got its answer.
+  notes.onWritten((note, removed) => {
+    if (note && idOf(note) === ownNote) kept = note;
+    // A start and a teardown read it themselves.
+    if (tearingDown || sessionManager.getStatus() === "initializing") return;
+    if (note === null) {
+      if (ownNote !== null && !pressing && (removed || !alone)) settledElsewhere();
+    } else if (idOf(note) === ownNote) follow(note);
+    else void heedNote(note);
+  });
+
+  /** With cookies the stored user's may be of an earlier session. */
+  function storedSid(stored: PersistedSession | undefined): string | undefined {
+    return cookieMode || !stored ? undefined : sessionOf(stored.user, stored.tokens);
+  }
+
+  /** A session of this browser, as far as the page knows. */
+  function whose(user: StapelUser | null, sid: string | undefined): CurrentSession | null {
+    return user && { account: user.id, sid: sid ?? null, created_at: null };
+  }
+
+  /**
+   * A note of another page, whose word may not have come through yet: unless the
+   * session here is known to be another one, this page is signed out as well.
+   */
+  function heedNote(note = notes.read()): Promise<void> | undefined {
+    if (!note || tearingDown || idOf(note) === ownNote) return undefined;
+    // Its cookies are gone: those a page finds are of another session.
+    if (state.user === null && note.incomplete) return undefined;
+    // Settled already, and nobody is shown here.
+    if (!notes.read() && !isShown()) return undefined;
+    const verdict = verdictOn(note, whose(state.user, sidHere()));
+    if (verdict === "other") return undefined;
+    return signOutWith(note, !cookieMode && verdict === "applies" ? state.tokens : null);
+  }
+
+  const isShown = (): boolean =>
+    state.user !== null || state.tokens !== null || sessionManager.getStatus() === "authenticated";
+
+  /** The session was signed out of elsewhere: that page sends the request, or this one later. */
+  async function signOutWith(note: SignOutNote, pair: AuthTokens | null): Promise<void> {
+    const id = idOf(note);
+    const status = sessionManager.getStatus();
+    signOuts += 1;
+    leaveNote();
+    signedOut = true;
+    ownNote = id;
+    kept = note;
+    ownPair = pair;
+    // Where nobody is shown there is nothing to tear down.
+    const shown = isShown();
+    const tornDown = shown ? tearDown() : Promise.resolve();
+    if (!shown && status === "initializing") sessionManager.markUnauthenticated();
+    void endAsked(id, tornDown);
+    newTurn();
+    await tornDown;
+    if (ownNote !== id) return;
+    const left = notes.read();
+    if (left && idOf(left) === id) follow(left);
+    else settledElsewhere();
+  }
+
+  // A host that signs in by its own code tells only the core manager.
+  let statusBefore = sessionManager.getStatus();
+  sessionManager.subscribe((status) => {
+    const before = statusBefore;
+    statusBefore = status;
+    if (tearingDown) return;
+    // At a start it is no other session: it is the one being looked for.
+    if (before !== "initializing" && !searching && !run?.probe) turn += 1;
+    marked = visitorShown();
+    if (!marked) return;
+    signedOut = false;
+    if (ownNote !== null) dropNote();
+  });
+
+  /** The manager ends a teardown signed out, also when somebody signed in while the hooks ran. */
   function keepNewcomer(): void {
     if (state.user?.is_anonymous) sessionManager.markAnonymous();
     else if (state.user) sessionManager.markAuthenticated();
@@ -938,21 +1794,24 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
   const repeatApi = (): AuthApi => options.signOutRepeatApi ?? resolveApi();
 
   /** With the cookies, to have them removed, unless they are somebody else's. */
-  function endPair(tokens: AuthTokens | null): Promise<boolean> {
-    return endSession(signedIn() ? repeatApi : resolveApi, repeatApi, tokens);
+  function endPair(tokens: AuthTokens | null, ended: () => void): Promise<SignOutAnswer> {
+    return endSession(signedIn() ? repeatApi : resolveApi, repeatApi, tokens, ended);
   }
 
   /** A renewal answered after the sign-out: what it brought is ended too. */
-  async function endRenewed(pair: AuthTokens | null | undefined): Promise<void> {
+  async function endRenewed(
+    pair: AuthTokens | null | undefined,
+    id: string | undefined,
+    sid: string | undefined
+  ): Promise<SignOutAnswer | undefined> {
     if (!cookieMode) {
-      if (pair?.access && pair.refresh) await endSession(repeatApi, repeatApi, pair);
-      return;
+      return pair?.access && pair.refresh ? endSession(repeatApi, repeatApi, pair) : undefined;
     }
     // The first request has yet to leave, and carries the cookies just set.
-    if (tearingDown) return;
-    const ended = endByCookies(session, resolveApi, signedIn);
+    if (tearingDown) return undefined;
+    const ended = endByCookies(session, resolveApi, () => signedIn() || !stands(id), undefined, sid);
     holdSignIns(session, ended);
-    await ended;
+    return ended;
   }
 
   /**
@@ -992,7 +1851,8 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
    * legitimate "there was never a session" answer.
    */
   async function bootstrapProbe(): Promise<void> {
-    if (!shouldRunBootstrapProbe()) {
+    // A search without an answer is made again as it was.
+    if (startProblem?.reason !== "no_answer" && !shouldRunBootstrapProbe()) {
       // Policy declines (see `shouldRunBootstrapProbe`) — no hint cookie, or
       // `"off"`. Nothing to try; settle definitively, no network call. A hint
       // nobody followed up still leaves the account open.
@@ -1002,17 +1862,33 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     }
     // `sessionManager.refresh()` → `doRefresh` above NEVER throws — every
     // failure path (401, revoked, a raw network/transport error) is caught
-    // there and settles via `settleRefreshFailure`. The `probing` flag tells
+    // there and settles via `settleRefreshFailure`. The run's `probe` flag tells
     // that function this was a SEARCH for a session rather than a check of
     // one, so a negative answer settles quietly and never tears anything
     // down — even if something else (a host's own /me call) marked the
     // manager authenticated while the probe was in flight.
-    probing = true;
-    try {
-      await sessionManager.refresh();
-    } finally {
-      probing = false;
-    }
+    await look();
+  }
+
+  async function look(): Promise<void> {
+    if (run) run.probe = true;
+    else searching = true;
+    const askedIn = turn;
+    // Its renewal has yet to begin: core waits for that of another page, or has let go of it.
+    const waits = (): boolean => searching && askedIn === turn && state.user === null && !signedOut;
+    const ended = sessionManager.refresh().then(async (found) => {
+      // `false` may come before the renewal it is about has ended, or begun. Let go of, it is
+      // asked for once more, but not beside a sign-in, whose cookies it could replace.
+      const again = !found && waits() && isNobody() && signInsUnderWay(session).size === 0;
+      if (found || (again && (await sessionManager.refresh()))) searching = false;
+      void heedNote();
+    });
+    // The screen waits for the other page no longer than for an answer.
+    if ((await within(ended.then(() => true), ANSWER_MS)) || !waits()) return ended;
+    unanswered = true;
+    startProblem = { reason: "no_answer" };
+    if (sessionManager.getStatus() === "initializing") sessionManager.markUnauthenticated();
+    setState(state);
   }
 
   function getAccount(): SessionAccount {
@@ -1025,17 +1901,49 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     reportInUrl = takeReportFromUrl() ?? reportInUrl;
     // Its cookies would be found again.
     for (let signOut; (signOut = runningSignOut(session)); ) await signOut;
-    signedOut = false;
+    const found = notes.load();
+    const noted = (found instanceof Promise ? await found : found) !== null;
+    // Under a note of this page nothing is renewed while the storage is read.
+    if (!noteHere(ownNote)) signedOut = false;
     try {
-      await restoreSession();
+      await restoreSession(noted);
+      // Written by another tab while this one was looking.
+      await heedNote();
     } finally {
       reportInUrl = undefined;
     }
   }
 
-  async function restoreSession(): Promise<void> {
+  /** The page starts signed out; whoever it was, the sign-out is repeated first. */
+  async function restoreSignedOut(note: SignOutNote, stored: PersistedSession | undefined): Promise<void> {
+    ownNote = idOf(note);
+    kept = note;
+    // Another account stays stored until the server has said whose the cookies are.
+    if (stored?.user && (note.incomplete || verdictOn(note, whose(stored.user, storedSid(stored))) !== "other"))
+      void options.storage?.del(persistKey);
+    if (note.incomplete) {
+      showSignOut({ reason: "incomplete" });
+      // Its cookies went with the answer: any that are there are of a newer session.
+      await bootstrapProbe();
+      return;
+    }
+    signedOut = true;
+    if (!cookieMode) ownPair = stored?.tokens ?? ownPair;
+    // The page of the press was this tab's: nobody else is at it.
+    const others = note.begun && !notes.isOwn(note);
+    if (note.refused || others) follow(note);
+    const before = sessionManager.getStatus();
+    // Back from a provider, say: whose page it is comes first.
+    if (note.signIn !== undefined) await retrySignOut();
+    else if (note.refused || !others) void retrySignOut();
+    // Unless the host has marked somebody meanwhile.
+    if (state.user === null && sessionManager.getStatus() === before) sessionManager.markUnauthenticated();
+  }
+
+  async function restoreSession(noted: boolean): Promise<void> {
     const storage = options.storage;
     const startedAfter = signOuts;
+    const startedIn = turn;
     let stored: PersistedSession | undefined;
     if (storage) {
       restoring = true;
@@ -1046,8 +1954,26 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       } finally {
         restoring = false;
       }
-      if (startedAfter !== signOuts) return;
+      // Somebody has signed in meanwhile: what was read is of the one before.
+      if (startedAfter !== signOuts || (startedIn !== turn && state.user !== null)) return;
     }
+    signedOut = false;
+    // Read after the wait: another page may have written or settled it meanwhile.
+    // Gone from the browser's storage, this page's own still stands.
+    const held = notes.read();
+    const note = held ?? noteHere(ownNote);
+    if (note) {
+      // With cookies the stored account may be older than the session: the server is asked.
+      // Under a note that is not stored another pair than this page's was stored since:
+      // a newcomer's, unless it names the session that was signed out of.
+      const verdict = verdictOn(note, whose(stored?.user ?? null, storedSid(stored)));
+      const newcomer =
+        !cookieMode &&
+        (verdict === "other" ||
+          (!held && verdict !== "applies" && !!stored?.tokens && stored.tokens.refresh !== ownPair?.refresh));
+      if (!newcomer) return restoreSignedOut(note, stored);
+      dropNote();
+    } else if (noted) stored = undefined;
     if (stored && (stored.tokens !== null || stored.user !== null)) {
       // Bearer mode: tokens are the session (and — `computeStatus`'s
       // invariant — a user must ALSO be known; a stored token pair with no
@@ -1068,7 +1994,12 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
       )
         removedCredentials = known;
       const raised = [releasedNotice, removedCredentials];
+      if (state.user !== null && state.user.id !== stored.user?.id) newTurn();
+      const storedSeen: unknown = stored.seen;
+      if (typeof storedSeen === "number") seeAt(storedSeen, stored.seenAt);
       setState({ user: stored.user, tokens: stored.tokens });
+      // The renewal under way went with this session's cookies: its refusal is about it.
+      if (authenticated && cookieMode && run) run.cold = false;
       if (releasedNotice !== raised[0] || removedCredentials !== raised[1]) persist();
       if (authenticated) {
         if (stored.user?.is_anonymous) {
@@ -1101,8 +2032,17 @@ export function createAuthSession(options: AuthSessionOptions): AuthSession {
     dismissCredentialsRemoved,
     setTokens,
     logout,
+    retrySignOut: () => retrySignOut(),
+    finishSignOut,
+    staySignedIn,
+    dismissSignOut,
+    signInStarts,
     restore,
     getSessionManager: () => sessionManager,
   };
+  onNamed.set(session, () => {
+    const askedIn = turn;
+    return (user) => named(user, askedIn);
+  });
   return session;
 }

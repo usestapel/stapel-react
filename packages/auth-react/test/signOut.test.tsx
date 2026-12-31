@@ -83,8 +83,11 @@ class FakeServer {
           tokens: { access: "acc_new", refresh: "ref_new" },
         });
       case "/token/refresh/":
+        if (init.credentials === "include") this.cookie = "ref_2";
         return json({ access: "acc_2", refresh: "ref_2" });
       case "/me/":
+        // Neither a token nor cookies: nobody.
+        if (!request.authorization && !cookie) return refusal(401, "error.401.unauthorized");
         return json(testUser());
       case "/capabilities/":
         return json(capabilitiesDoc({ passkey: false, sso: false }));
@@ -603,7 +606,9 @@ describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode)
       expect(server.to("/email/verify/")).toHaveLength(0);
       if (answered) renewal.give(json({ access: "acc_2", refresh: "ref_2" }));
       await pass(answered ? 10 : 1_500);
-      expect(server.sent.slice(-2).map((request) => request.path)).toEqual(["/logout/", "/email/verify/"]);
+      // By the cookies alone, the second 200 is checked: `me/` names nobody.
+      const last = [...(cookieMode && answered ? ["/logout/", "/me/"] : ["/logout/"]), "/email/verify/"];
+      expect(server.sent.slice(-last.length).map((request) => request.path)).toEqual(last);
       expect(server.to("/logout/")).toHaveLength(answered ? 2 : 1);
     }
   });
@@ -624,6 +629,8 @@ describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode)
     expect(done).toBe(true);
     expect(order).toEqual(what === "hook" ? ["logout", "event"] : ["event", "logout"]);
     expect(session.getSessionManager().getStatus()).toBe("unauthenticated");
+    // jsdom tells of a stored item in a task of its own.
+    await pass(1);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -636,6 +643,8 @@ describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode)
     expect(done).toBe(false);
     await pass(1);
     expect(done).toBe(true);
+    // jsdom tells of a stored item in a task of its own.
+    await pass(1);
     expect(vi.getTimerCount()).toBe(0);
   });
 

@@ -47,6 +47,8 @@ export type StapelUser = Omit<Schemas["User"], "contacts_to_confirm"> & {
    * stapel-auth 0.57. Read it through `contactsToConfirm`.
    */
   readonly contacts_to_confirm?: readonly OtpChannel[];
+  /** In the answer of `me/`: the id of the session that asked. A server may not send it. */
+  readonly session_id?: string;
 };
 
 /** Access/refresh JWT pair returned in the body (also set as cookies). */
@@ -194,8 +196,11 @@ export function isAuthResponse(r: PasswordOtpChangeResponse): r is AuthResponse 
 
 /** Body of POST /password/change/otp/request/ (`method` = the channel name). */
 export type PasswordOtpRequestBody = Schemas["PasswordOtpRequest"];
-/** Body of `POST /logout/`: the refresh token of the session to end. */
-export type LogoutBody = Schemas["LogoutRequest"];
+/**
+ * Body of `POST /logout/`: the refresh token of the session to end, and its id,
+ * against which a stapel-auth whose `me/` carries `session_id` holds the session of the cookies.
+ */
+export type LogoutBody = Schemas["LogoutRequest"] & { session_id?: string };
 
 /** Body of POST /password/change/otp/verify/. */
 export type PasswordOtpVerifyBody = Schemas["PasswordOtpVerify"];

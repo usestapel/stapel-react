@@ -93,13 +93,17 @@ export function SsoDiscovery(props: {
     () => createSsoFlow({ api, analytics }),
     [api, analytics]
   );
+  const session = useAuthSession();
   const state = useFlow(flow.machine);
   return props.children({
     state,
     lookup: (domain) => {
       void flow.lookup(domain);
     },
-    beginLogin: flow.beginLogin,
+    beginLogin: (orgSlug) => {
+      session.signInStarts?.();
+      flow.beginLogin(orgSlug);
+    },
     reset: flow.reset,
   });
 }

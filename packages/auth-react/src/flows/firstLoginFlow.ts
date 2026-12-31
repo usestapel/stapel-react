@@ -1,5 +1,5 @@
 import type { Analytics } from "@stapel/core";
-import { createFlowMachine } from "@stapel/core";
+import { REFRESH_UNAVAILABLE, createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
 import type { AuthApi } from "../api/authApi.js";
 import type {
@@ -9,7 +9,8 @@ import type {
 } from "../api/types.js";
 import { isFirstLoginChallenge, isTotpChallenge } from "../api/types.js";
 import { AUTH_FLOWS } from "./generated/flows.gen.js";
-import { toFlowError } from "./errors.js";
+import { AUTH_I18N_KEYS } from "../i18n/keys.js";
+import { NO_ANSWER, toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
 
 /**
@@ -141,7 +142,9 @@ export type MfaEnrollState =
   | { readonly step: "exchangeError"; readonly error: FlowError }
   /** `complete()` was called without the full-session pair the enroll-mode
    * confirm/complete endpoint always returns — a wiring error, not a user
-   * mistake. Terminal (log in again; the factor itself may well be active). */
+   * mistake. Terminal (log in again; the factor itself may well be active).
+   * Or the session did not take the pair. With `auth.error.no_answer` nobody
+   * said whose it is: `complete()` with the same pair tries again. */
   | { readonly step: "completeError"; readonly error: FlowError };
 
 export interface MfaEnrollFlow {
@@ -162,8 +165,11 @@ export interface MfaEnrollFlowDeps {
   /** The `challenge_token` from `FIRST_LOGIN_REQUIRED` (requires=mfa_enroll). */
   readonly challengeToken: string;
   readonly analytics?: Analytics | null;
-  /** Commit the full session (wire to `session.setTokens`). */
-  readonly onAuthenticated?: (tokens: AuthTokens) => void;
+  /**
+   * Commit the full session (wire to `session.setTokens`). A promise is waited
+   * for: `null` and `"unavailable"` are no sign-in.
+   */
+  readonly onAuthenticated?: (tokens: AuthTokens) => unknown;
 }
 
 /** Fallback key rendered when `complete()` lacked the token pair. */
@@ -175,6 +181,9 @@ export function createMfaEnrollFlow(deps: MfaEnrollFlowDeps): MfaEnrollFlow {
     initial: { step: "idle" },
     analytics: deps.analytics ?? null,
   });
+
+  /** The enrolment whose person the server has yet to name. */
+  let unnamed: MfaEnrollSessionResponse | null = null;
 
   async function exchange(): Promise<void> {
     const s = machine.getState();
@@ -194,23 +203,30 @@ export function createMfaEnrollFlow(deps: MfaEnrollFlowDeps): MfaEnrollFlow {
 
   function complete(tokens: AuthTokens | null | undefined): void {
     const s = machine.getState();
-    if (s.step !== "enrolling") return;
+    const session = s.step === "enrolling" ? s.session : s.step === "completeError" ? unnamed : null;
+    if (session === null) return;
     if (!tokens) {
-      machine.to({
-        step: "completeError",
-        error: {
-          code: ENROLL_INCOMPLETE_KEY,
-          params: {},
-          status: undefined,
-          message: undefined,
-          language: undefined,
-        },
-      });
+      machine.to({ step: "completeError", error: { ...NO_ANSWER, code: ENROLL_INCOMPLETE_KEY } });
       return;
     }
-    machine.to({ step: "completing", session: s.session });
-    deps.onAuthenticated?.(tokens);
-    machine.to({ step: "authenticated", tokens });
+    unnamed = null;
+    const completing: MfaEnrollState = { step: "completing", session };
+    machine.to(completing);
+    const settle = (outcome: unknown): void => {
+      if (machine.getState() !== completing) return;
+      if (outcome !== null && outcome !== REFRESH_UNAVAILABLE) {
+        machine.to({ step: "authenticated", tokens });
+        return;
+      }
+      if (outcome !== null) unnamed = session;
+      machine.to({
+        step: "completeError",
+        error: outcome === null ? { ...NO_ANSWER, code: AUTH_I18N_KEYS.signInFailed } : NO_ANSWER,
+      });
+    };
+    const taken = deps.onAuthenticated?.(tokens);
+    if (taken instanceof Promise) void taken.then(settle, () => settle(REFRESH_UNAVAILABLE));
+    else settle(undefined);
   }
 
   function reset(): void {

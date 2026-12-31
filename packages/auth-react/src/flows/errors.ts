@@ -18,6 +18,15 @@ export function toFlowError(error: unknown): FlowError {
   return coreToFlowError(error, "auth.error.unknown");
 }
 
+/** The server took a sign-in and then did not say whose it is: to be tried again. */
+export const NO_ANSWER: FlowError = {
+  code: AUTH_I18N_KEYS.noAnswer,
+  params: {},
+  status: undefined,
+  message: undefined,
+  language: undefined,
+};
+
 /** For a call that needed a refresh which got no answer: to be tried again. */
 export function unavailableError(): StapelApiError {
   const code = "stapel.http.503";

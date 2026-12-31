@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "key": "stapel.sign-out",
+  "samples": [
+    {
+      "name": "just pressed, nobody known here",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"begun\":true}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "begun"
+    },
+    {
+      "name": "left unfinished, nobody known here",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the same account, a session begun before the press",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767096400000
+      },
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the same account, a session begun after the press",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767100030000
+      },
+      "verdict": "other",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "another account",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-2",
+        "sid": null,
+        "created_at": 1767096400000
+      },
+      "verdict": "other",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "sid equal on both sides, whatever the times say",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"sid\":\"s-1\"}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": "s-1",
+        "created_at": 1767100030000
+      },
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "another sid, the same account",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"sid\":\"s-1\"}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": "s-2",
+        "created_at": 1767096400000
+      },
+      "verdict": "other",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "sid in the note only",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"sid\":\"s-1\"}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767096400000
+      },
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "sid in the session only, begun later",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": "s-2",
+        "created_at": 1767100030000
+      },
+      "verdict": "other",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the account of the note is not known",
+      "text": "{\"account\":null,\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767096400000
+      },
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the account of the note is not known, the session is newer",
+      "text": "{\"account\":null,\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767100030000
+      },
+      "verdict": "other",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the time is the device's, the same account",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"device\":true}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767100030000
+      },
+      "verdict": "unknown",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the time is the device's, another account",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"device\":true}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-2",
+        "sid": null,
+        "created_at": 1767096400000
+      },
+      "verdict": "other",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the time is the device's, sid equal",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"device\":true,\"sid\":\"s-1\"}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": "s-1",
+        "created_at": 1767096400000
+      },
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "the session does not say when it began",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": null
+      },
+      "verdict": "unknown",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "incomplete, written by the other side",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"incomplete\":true}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "incomplete"
+    },
+    {
+      "name": "refused, written by the other side",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"refused\":true}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "refused"
+    },
+    {
+      "name": "several flags",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"begun\":true,\"refused\":true,\"incomplete\":true}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "incomplete"
+    },
+    {
+      "name": "false equals absent",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"begun\":false,\"incomplete\":false,\"refused\":false,\"device\":false}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": null,
+        "created_at": 1767096400000
+      },
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "unknown fields are kept",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"mark\":\"m-1\",\"later\":{\"a\":[1]}}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "unconfirmed",
+      "rewritten": {
+        "account": "u-1",
+        "at": 1767100000000,
+        "mark": "m-1",
+        "later": {
+          "a": [
+            1
+          ]
+        },
+        "incomplete": true
+      }
+    },
+    {
+      "name": "a sign-in was begun",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"signIn\":1767100005000}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "older than 90 days",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000}",
+      "now": 1774962400000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "no time",
+      "text": "{\"account\":\"u-1\"}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "no account field",
+      "text": "{\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "an account of a wrong type",
+      "text": "{\"account\":7,\"at\":1767100000000}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "not an object",
+      "text": "\"1\"",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "not JSON",
+      "text": "{account",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "unreadable",
+      "state": null
+    },
+    {
+      "name": "written after a 409 for the same account, nobody known here yet: ask the status before logout/",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"device\":true,\"id\":\"n-2\"}",
+      "now": 1767100060000,
+      "current": null,
+      "verdict": "applies",
+      "state": "unconfirmed"
+    },
+    {
+      "name": "written after a 409 for the same account, the status names the same person",
+      "text": "{\"account\":\"u-1\",\"at\":1767100000000,\"device\":true,\"id\":\"n-2\"}",
+      "now": 1767100060000,
+      "current": {
+        "account": "u-1",
+        "sid": "s-2",
+        "created_at": 1767096400000
+      },
+      "verdict": "unknown",
+      "state": "unconfirmed"
+    }
+  ]
+}

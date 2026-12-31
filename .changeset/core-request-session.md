@@ -10,7 +10,7 @@ Versions up to and including 0.41.0 repeat a request without this comparison; up
 
 **New, all optional**
 
-- `getAccountId` and `onAccountMismatch`, in `StapelClientOptions` and `AuthSeam`. They belong together. `@stapel/auth-react` up to and including 0.39.1 does not give them: with it they go into a client you make yourself with `createStapelClient`.
+- `getAccountId` and `onAccountMismatch`, in `StapelClientOptions` and `AuthSeam`. They belong together. `@stapel/auth-react` up to and including 0.40.0 does not give them: with it they go into a client you make yourself with `createStapelClient`.
   - `getAccountId`: the user id of the person the screen belongs to, `null` while it is not known. Requests to the page's own origin name it as `X-Stapel-Expected-Account`; not named are requests to another origin (see `accountHeader`), a renewal (a path that ends in `/token/refresh/`, with or without the last slash) and those with `omitToken`, `omitAccount` or an `Authorization` header of their own. A request is not sent once the id is another one, and not repeated once it is another one or `null`.
   - `onAccountMismatch`: who is signed in now. Asked once for all waiting requests when a server answers 409 `error.409.account_mismatch`. The same person: the request is repeated once, unless its body is a `ReadableStream`. Anybody else: `SessionChangedError`; refetch what ended this way. It has to let the session refresh, and its own call needs `omitAccount`: without it the call waits for itself, until the limit of 15 seconds.
   - A named read that is refused twice, or ends in a 401 that is not the answer to what was sent, is asked once more without credentials, so what is public is still answered. Otherwise the refusal stands. A write is never asked that way.
@@ -66,6 +66,8 @@ New, all optional:
 - `<StapelProvider baseUrl>` makes a client that follows the auth seam, without `accountHeader` and `requestedWithHeader`; pass a `client` to set them.
 - `whenReady()` stays pending while the first refresh of a page has had no verdict.
 - A page that is loaded anew while its renewal is out does not know the outcome, and may renew again before the first answer is there. The same after a page is closed while its renewal is out.
+- `@stapel/auth-react` 0.40.0 lets go of a start's renewal after 15 seconds, and of any at a sign-out; the next page may then renew while that request is out.
+- `@stapel/auth-react` up to and including 0.40.0 cannot pass on a `refreshLockName`: with it two independent sessions on one origin take turns with each other, and the renewal of one waits for that of the other.
 - A page that is suspended while it holds the lock, also in the back-forward cache, costs each other page one wait of 120 seconds, and once more when that page is loaded anew.
 - When a guest becomes a member while the guest's own refresh is out, and that ends with the guest's status, the request that waits for it gets a 401, also when the account keeps its id. When the accounts were merged it gets one in any case.
 - A `doRefresh` that finds the other kind of session (a guest who is a member) should return that status. When it calls `markAuthenticated()` or `markAnonymous()` itself, a 401 between the mark and its end starts another refresh.

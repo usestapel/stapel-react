@@ -338,6 +338,15 @@ export const AUTH_I18N_KEYS = {
   qrConfirmDeclined: "auth.qr.confirm.declined",
   qrConfirmNoKey: "auth.qr.confirm.no_key",
   qrErrorSessionNotAdopted: "auth.qr.error.session_not_adopted",
+  noAnswer: "auth.error.no_answer",
+  signOutUnconfirmed: "auth.sign_out.unconfirmed",
+  signOutIncomplete: "auth.sign_out.incomplete",
+  /** Only where the host has a list of sessions to look at. */
+  signOutIncompleteCheck: "auth.sign_out.incomplete_check",
+  signOutRefused: "auth.sign_out.refused",
+  signOutUnknown: "auth.sign_out.unknown",
+  signOutFinish: "auth.sign_out.finish",
+  signOutStay: "auth.sign_out.stay",
 
   // First-login enforcement (org-program §C2, stapel-auth ≥0.12.0) — the
   // FIRST_LOGIN_REQUIRED intermediates: forced password change
@@ -898,6 +907,15 @@ export const authI18nBundleEn: I18nDictionary = {
   "auth.qr.confirm.declined": "Sign-in declined. Nothing was shared.",
   "auth.qr.confirm.no_key":
     "This link has no sign-in code in it. Scan the QR code again.",
+  "auth.error.no_answer": "The server did not answer. Try again.",
+  "auth.sign_out.unconfirmed": "The server has not confirmed the sign-out yet.",
+  "auth.sign_out.incomplete": "You are signed out in this browser. The server did not confirm the sign-out.",
+  "auth.sign_out.incomplete_check":
+    "To check, sign in again and look at the list of sessions: if the old one is still there, end it.",
+  "auth.sign_out.refused": "The server refused to end the session. It may still be open in this browser.",
+  "auth.sign_out.unknown": "This browser is still signed in, perhaps with the session you signed out of.",
+  "auth.sign_out.finish": "Finish signing out",
+  "auth.sign_out.stay": "Stay in the account",
   "auth.qr.error.session_not_adopted":
     "The other device approved the sign-in, but this one couldn't take the session. Try the code again.",
 

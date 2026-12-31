@@ -185,12 +185,94 @@ cookies. A 401 is final. `error.503.logout_incomplete` is repeated in bearer mod
 9 s. Nothing is renewed from a sign-out until the next session (`adopt()`, `setTokens()`, `restore()`, or
 the manager marked signed in after `onTeardown`); a
 renewal answered later is not stored, and a second `logout/` ends what it brought (cookie mode:
-unless somebody has signed in here). A sign-in through `runtime.api` waits for the renewal and the
+unless somebody has signed in, or begun to, in any tab). A sign-in through `runtime.api` waits for the renewal and the
 sign-out, 3 s at most from its start, and so does `restore()`. The stored session is deleted unless
 it is another account's (`model/signOut.ts`). Limits: 5 s for the hooks, 10 s for the answer, 5 s for
 the storage in `restore()`.
-Session persists `{ user, tokens }` to core's
-`PersistStorage` (IndexedDB→localStorage) under `stapel-auth:session`; query
+
+**A sign-out the server has not confirmed** (`model/signOutNote.ts`). `logout()` first writes the shared note
+(below). The server's answer removes it, and so does any sign-in here: `adopt()`, `setTokens()`, a host's
+`markAuthenticated()` / `markAnonymous()` on the core manager, except from `onTeardown`: that shows a visitor.
+`logout()` resolves with `{ confirmed: true }` or `{ confirmed: false, reason }`, and `getState().signOut` holds
+the reason:
+- `no_answer`: `retrySignOut()`; repeated by itself at the next start and when the network returns.
+- `incomplete`: the server ended part of it and nothing is left here to repeat it with; `dismissSignOut()`.
+- `refused`: a 4xx other than 401, 408, 409 `session_mismatch`, 425 and 429. Not sent again; the account is not
+  shown until `dismissSignOut()`, though its session is still there.
+- `unknown`: it cannot be told whether the session that is there is the one signed out of. Nothing is sent until
+  the person decides: `finishSignOut()` ends it, `staySignedIn()` keeps it and shows it. Call either on a press only.
+
+In cookie mode the session is named by the latest answer about it: the sign-in, `me/`, a renewal whose token states
+the same account (`user_id`); never by the stored user. The second `logout/`, after a renewal that was out at the press, names the same one. A `logout/` answered 409 `session_mismatch` ended nothing. If the session that is there is of another account, it
+stays and nobody is asked. Otherwise the note is replaced by one without `sid`, `begun` and `renewal` and with `device: true`, which reads as
+`unknown`. The question is one for all tabs: when the note goes, a tab that shows the question looks whose session is
+there, one tab after the other (a Web Lock), and not while a sign-in is on its way in it.
+
+**A host with its own sign-in screen** has to draw `signOut.reason === "unknown"` with both of these buttons,
+`refused` with one that calls `dismissSignOut()`, and `startProblem` (below). Without the first a person back from a
+provider with the same account is not let in, without the second the account stays hidden. `session_id`
+in `me/`, or the server's time at the press, avoids the question; an API on another origin has to expose `Date` for
+the time (`Access-Control-Expose-Headers`). `onTeardown("logout")` runs in every open tab of the account.
+
+A page that finds a note shows nobody and asks whose session the cookies are of before it sends anything:
+`me/`, then the session's id (`session_id` of `me/`, else the current row of `sessions/`), else that row's
+`created_at` against the time of the press. `verdictOn()` decides, with one addition: a page may have named an earlier
+session of the account and never heard the 409, so another `sid` of the same account is a newer session only if its row
+in `sessions/` was begun after the press (`at`, unless `device`); if not, or if that cannot be learnt, it is `unknown`. Another account or a newer session: signed in,
+whatever `bootstrapProbe` and the hint cookie say; the same after `staySignedIn()`. `signInStarts()` before a sign-in that leaves the page or that the host sends itself keeps the repeat
+off it for 5 minutes, except for `finishSignOut()`; the package's own doors call it, a poll of a QR sign-in once it is answered with a session. A return from a provider with
+the same account is `unknown` too where the times cannot be compared: the person is asked.
+
+In cookie mode a page cannot see whether the cookies went along with `logout/`. After a 200 to a repeated one it asks
+`me/` once more, without a renewal: a 401 confirms the sign-out; the same session, or no answer, keeps the note
+(`no_answer`); another session is taken over. The request of the press is checked so only if a renewal was out at
+the press; otherwise its 200 is enough. In bearer mode the pair names the session, and nothing is asked. In both modes a
+repeated `logout/` gets 15 s.
+
+**The shared note.** `localStorage["stapel.sign-out"]`, bare JSON, one for every application of the origin that
+shares the session, whatever it is built with; `signOutKey` sets another key, the same in all of them, and a host
+with two independent sessions on one origin has to. Without `localStorage`: the host's `storage`, else memory.
+Fields: `account` (id or `null`), `at` (ms, the server's clock by the `Date` and `Age` headers of the auth API's answers below 500,
+never set back, and not before `seen` of the stored session; an API on another origin has to expose them), `device`
+(`true`: `at` is this device's clock and is never compared), `id`, `sid` (the session's id),
+`signIn` (ms), and the flags `begun`, `incomplete`, `refused`. A bearer page without the pair does not write
+`incomplete`: another tab may have it, and that one goes by its pair whatever the note says. An `id` or `sid` that is no string is as if absent. Unknown fields are kept in a rewrite; a note without
+`account` or `at`, or older than 90 days, is none. Never a token, a code or a contact. The samples in
+`test/sign-out-note.samples.json` are the contract, the same file for every writer.
+`device: true` is written where the page has had no answer, or only one of `capabilities/`. That one may be cached,
+so it counts only if it agrees within 10 s with `seen` and `seenAt` of the stored session.
+An open page reads it at a `storage` event, `pageshow`, `visibilitychange` and before a renewal. Unless its session
+is known to be another one, the page signs out too and starts no renewal. A note that is `begun` is left
+to its page for 30 s, then finished here; one that is not, at once. The next page of the same browser tab does
+not wait either: `sessionStorage["stapel.sign-out.own"]` (`<signOutKey>.own`) holds the note's `id`; without
+`sessionStorage` it waits like any other. A renewal without an answer, in any tab,
+can still set live cookies: until it has one, or for 120 s from its start
+(`localStorage["stapel.sign-out.renewals.<id>"]`, one key each), a 200 to `logout/` does not remove the note. The
+tab that sent it ends what it brings; if that tab is gone, another one or the next page does.
+A host may clear the storage at any point of a sign-out, except while a repeat is on its way. The page keeps what the
+note last said: its requests, its outcome and the buttons of its notice go by that, unless another note is stored or
+another tab has begun a sign-in. It does not store the note again. A removal by another tab after the press has its
+outcome counts as the answer there. Limit: so does a clearing by the page's own host while a repeat is on its way. The
+notice goes and nothing more is sent, though the session may still be there; after `finishSignOut()` the account may
+be shown.
+
+**The start** (`getState().startProblem`): the renewal and `me/` get 15 s each, and so does the wait for the renewal of
+another page before them, where core has the pages renew in turn (one lock for all sessions of the origin, also for
+independent ones: its name cannot be passed on yet). After that wait the page asks by itself once it has its turn. A
+start whose first wait ends while a sign-in is on its way does not; a later wait does not look for one. If somebody
+has signed in, what is renewed is their session. `no_answer`: nobody is known to be signed in or out, the default
+screen offers to ask again (`restore()`) in place of a form nobody has begun to use, and once that has
+not helped, the form too. The limit is the screen's: the renewal request goes on, asking again joins it (a second one within 120 s would be a replay to a
+server that rotates), and its late answer is taken over unless somebody has signed in. `refused`: the
+account is known and not let in (`error.401.account_disabled`, `error.403.mfa_enrollment_required`,
+`error.403.password_change_required`); the form shows with the server's words. For `me/` only a 401 and these
+codes count as an answer. An answer to a renewal or to `me/` that was asked for by an earlier session is
+dropped, also when the account is the same; so is a refusal of a renewal that began before there was a session (in
+cookie mode an account restored from the storage meanwhile does end: the renewal went with its cookies), or
+after which a later one has begun.
+Session persists `{ user, tokens, seen, seenAt }` to core's
+`PersistStorage` (IndexedDB→localStorage) under `stapel-auth:session` (`seen`: the server's time in ms at which the
+session was last known to be there: a sign-in, a renewal, the first `me/` of a page; `seenAt`: the device's then); query
 cache persistence is per-user via core's `setPersistUser` — call
 `purgePersistedCache()` from `onTeardown` for GDPR-grade logout.
 
@@ -480,7 +562,13 @@ auto-submit, the reference responsive alt-method sheet):
   starts no request before its time (`ask()`); an answer that is not the document
   is a failure. `<AuthProvider>` prefetches it
   (`createAuthRuntime({ capabilities: { initial, readAt, read } })`). A failed read is repeated in one
-  place per query client, one row of pauses per api, and only while a `useCapabilities` reader is mounted.
+  place per query client, one row of pauses per api, and only while a `useCapabilities` reader is mounted
+  in a visible tab. The pauses vary by a fifth, the first is never below a second, and `Retry-After` of a 429 or
+  503 is respected up to 60 s (`model/answerHeaders.ts`; another origin has to expose the header).
+  A request without an answer counts as failed after 15 s and stays the only one until it is 45 s old: a late
+  answer is taken, a late refusal starts its pause, and no repeat by itself ends it earlier.
+  A press of "Try again" (`retryCapabilities()`) ends the pause and a request that hangs, whose late answer is
+  dropped, and sends one; while that one is on its way a press sends nothing.
   `useCapabilitiesGate` (`model/capabilitiesGate.ts`) keeps the first answer
   through failed re-reads and a reset query. A card that was started in keeps its
   door open until its dialog is closed, the change is finished or the page is left

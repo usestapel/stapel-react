@@ -52,7 +52,7 @@ import { PasswordRegister } from "../headless/PasswordRegister.js";
 import { QrLogin } from "../headless/QrLogin.js";
 import { PasskeyLogin } from "../headless/Passkey.js";
 import { MagicLink, SsoDiscovery } from "../headless/misc.js";
-import { useAuthApi } from "../model/context.js";
+import { useAuthApi, useAuthSession } from "../model/context.js";
 import { useCapabilities } from "../model/queries.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import { isWebauthnSupported } from "../webauthn.js";
@@ -750,6 +750,7 @@ export function OAuthPanel(props: {
   iconOverrides?: Readonly<Record<string, ReactNode>>;
 }): ReactElement {
   const api = useAuthApi();
+  const session = useAuthSession();
   const redirectUri =
     props.redirectUri ??
     (typeof window !== "undefined" ? window.location.href : "/");
@@ -778,6 +779,7 @@ export function OAuthPanel(props: {
             key={provider.id}
             block
             href={href}
+            onClick={() => void session.signInStarts?.()}
             icon={icon}
             data-analytics="flow"
           >

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { createStapelClient } from "@stapel/core";
+import { REFRESH_UNAVAILABLE, createStapelClient } from "@stapel/core";
 import { useFlow } from "@stapel/core";
 import { createAuthApi } from "../api/authApi.js";
+import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthTokens } from "../api/types.js";
 import {
   createForcedPasswordChangeFlow,
@@ -125,6 +126,8 @@ export interface MfaEnrollGateBag {
    * through the runtime (`session.setTokens`) and settles `authenticated`.
    */
   complete(tokens: AuthTokens | null | undefined): void;
+  /** There when the pair was taken and the server did not say whose it is: ask again. */
+  readonly retry?: (() => void) | undefined;
   reset(): void;
 }
 
@@ -160,6 +163,7 @@ export function MfaEnrollGate(props: {
   const session = useAuthSession();
   const { challengeToken, onAuthenticated } = props;
   const [active, setActive] = useState<MfaEnrollMethod | null>(null);
+  const given = useRef<AuthTokens | null>(null);
 
   const flow = useMemo(
     () =>
@@ -167,11 +171,14 @@ export function MfaEnrollGate(props: {
         api: runtime.api,
         analytics,
         challengeToken,
-        onAuthenticated: (tokens) => {
+        onAuthenticated: async (tokens) => {
           // Commit through the runtime: `setTokens` resolves the user via
           // `me()` and settles "authenticated" — the full-session canon for
           // token-pair-only responses (same path as the QR fulfilment).
-          void session.setTokens(tokens).then(() => onAuthenticated?.(tokens));
+          given.current = tokens;
+          const outcome = await session.setTokens(tokens);
+          if (outcome !== null && outcome !== REFRESH_UNAVAILABLE) onAuthenticated?.(tokens);
+          return outcome;
         },
       }),
     [runtime.api, analytics, session, challengeToken, onAuthenticated]
@@ -208,6 +215,9 @@ export function MfaEnrollGate(props: {
         complete: (tokens) => {
           flow.complete(tokens);
         },
+        ...(state.step === "completeError" && state.error.code === AUTH_I18N_KEYS.noAnswer
+          ? { retry: () => flow.complete(given.current) }
+          : {}),
         reset: () => {
           setActive(null);
           flow.reset();

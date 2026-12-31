@@ -13,6 +13,7 @@
 import { hashKey, replaceEqualDeep } from "@tanstack/react-query";
 import type { FetchQueryOptions, Query, QueryClient } from "@tanstack/react-query";
 import type { StapelApiError } from "@stapel/core";
+import { askedToWait } from "./answerHeaders.js";
 import type { AuthApi } from "../api/authApi.js";
 import type { Capabilities } from "../api/types.js";
 import { authQueryKeys } from "./queryKeys.js";
@@ -43,9 +44,11 @@ interface CapabilitiesSource {
 }
 
 const FRESH_MS = 5 * 60_000;
-/** A read without an answer counts as failed after this; a later answer is still taken. */
+/** A read without an answer counts as failed after this; its answer is taken until the next read starts. */
 const ANSWER_WAIT_MS = 15_000;
-/** Pauses before each repeat of a failed read; the last one stays. */
+/** Only a person ends a request without an answer before it is this old: a slow server may still answer. */
+const HANGING_MS = 45_000;
+/** Pauses before each repeat of a failed read, give or take a fifth; the last one stays. */
 const PAUSES_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000] as const;
 
 /** Counts the requests, to tell an older one that is answered late. */
@@ -58,10 +61,25 @@ interface Failure {
   readonly times: number;
   /** On the clock of `performance`, which nobody sets back. */
   readonly until: number;
+  /** The server asked for this pause (`Retry-After`): only a person ends it early. */
+  readonly asked: boolean;
+  /** Until then the request may still be answered, and only a person ends it; 0 where it is over. */
+  readonly open: number;
 }
 const failures = new WeakMap<AuthApi, Failure>();
 /** The request on its way, for everybody who asks meanwhile. */
-const underway = new WeakMap<AuthApi, Promise<Capabilities>>();
+const underway = new WeakMap<AuthApi, Underway>();
+interface Underway {
+  readonly request: Promise<Capabilities>;
+  /** Sends it anew, for the same callers. */
+  readonly start: () => void;
+  /** A person asked for it. */
+  pressed: boolean;
+}
+/** Where a person has asked for the read that is about to start. */
+const pressed = new WeakSet<AuthApi>();
+/** How to end the request without an answer, also one that counts as failed. */
+const hanging = new WeakMap<AuthApi, Set<() => void>>();
 /** Which apis read a document from their server, as answered and as the cache holds it. */
 const readBy = new WeakMap<object, Set<AuthApi>>();
 /** The cache entry an api had its last answer for. */
@@ -98,45 +116,85 @@ export function capabilitiesPause(api: AuthApi): number {
   return left > 5 ? left : 0;
 }
 
-/** Let the next read start at once: a person asked, the network or the tab is back. */
-function endPause(api: AuthApi): void {
-  const failure = failures.get(api);
-  if (failure) failures.set(api, { ...failure, until: 0 });
+/**
+ * The pause after the failure number `times`, spread so that browsers which
+ * failed together do not come back together. The first is a second or more.
+ */
+function pauseAfter(times: number): number {
+  const spread = 0.2 * (2 * Math.random() - 1);
+  return (PAUSES_MS[Math.min(times, PAUSES_MS.length - 1)] ?? 0) * (1 + (times === 0 ? Math.abs(spread) : spread));
 }
 
+/** Let the next read start at once: a person asked, the network or the tab is back. */
+function endPause(api: AuthApi, person = false): void {
+  const failure = failures.get(api);
+  if (failure && (person || !failure.asked)) failures.set(api, { ...failure, until: person ? 0 : failure.open });
+}
+
+/** Of every reader: look again, as a request that counted as failed is over. */
+const looks = new Set<() => void>();
+
+type Send = (signal: AbortSignal) => Promise<Capabilities>;
+
 /** One request for all who ask while it is on its way, and none in the pause after a failed one. */
-function ask(api: AuthApi, send: () => Promise<Capabilities>, late: (document: Capabilities) => void): Promise<Capabilities> {
+function ask(api: AuthApi, send: Send, late: (document: Capabilities) => void): Promise<Capabilities> {
   const before = underway.get(api);
-  if (before) return before;
+  if (before) return before.request;
   const failure = failures.get(api);
   if (failure && capabilitiesPause(api) > 0) return Promise.reject(failure.error as Error);
-  const number = ++requests;
+  let start = (): void => undefined;
   const request = new Promise<Capabilities>((resolve, reject) => {
     let over = false;
-    const fail = (error: unknown): void => {
-      if (over) return;
-      over = true;
+    start = () => {
+      const number = ++requests;
+      const wire = new AbortController();
+      let ended = false;
       const times = failures.get(api)?.times ?? 0;
-      const pause = PAUSES_MS[Math.min(times, PAUSES_MS.length - 1)] ?? 0;
-      failures.set(api, { error, times: times + 1, until: performance.now() + pause });
-      reject(error as Error);
+      const own = pauseAfter(times);
+      // Also for one that has counted as failed and is refused later: its pause starts then.
+      const fail = (error: unknown, open = 0): void => {
+        if (ended) return;
+        const wanted = askedToWait(api, error);
+        const until = Math.max(open, performance.now()) + Math.max(own, wanted);
+        failures.set(api, { error, times: times + 1, until, asked: wanted > own, open });
+        reject(error as Error);
+      };
+      const timer = setTimeout(() => {
+        fail(new Error("no answer to the capabilities read"), performance.now() + HANGING_MS - ANSWER_WAIT_MS);
+        over = true;
+      }, ANSWER_WAIT_MS);
+      const sent = hanging.get(api) ?? new Set();
+      // One on the wire at a time: a server that does not answer gets no pile of them.
+      for (const endEarlier of [...sent]) endEarlier();
+      const end = (): void => {
+        ended = true;
+        clearTimeout(timer);
+        sent.delete(end);
+        wire.abort();
+      };
+      hanging.set(api, sent.add(end));
+      send(wire.signal)
+        .then((answer) => {
+          if (ended) return;
+          if (!isDocument(answer)) throw new Error("the capabilities answer is not the document");
+          if ((known.get(api)?.request ?? 0) > number) return;
+          readBy.set(answer, new Set([api]));
+          known.set(api, { document: answer, at: Date.now(), request: number });
+          failures.delete(api);
+          if (over) late(answer);
+          else resolve(answer);
+        })
+        .catch((error: unknown) => fail(error))
+        .finally(() => {
+          clearTimeout(timer);
+          sent.delete(end);
+          if (over && !ended) for (const look of [...looks]) look();
+        });
     };
-    const timer = setTimeout(() => fail(new Error("no answer to the capabilities read")), ANSWER_WAIT_MS);
-    send()
-      .then((answer) => {
-        if (!isDocument(answer)) throw new Error("the capabilities answer is not the document");
-        if ((known.get(api)?.request ?? 0) > number) return;
-        readBy.set(answer, new Set([api]));
-        known.set(api, { document: answer, at: Date.now(), request: number });
-        failures.delete(api);
-        if (over) late(answer);
-        else resolve(answer);
-      })
-      .catch(fail)
-      .finally(() => clearTimeout(timer));
+    start();
   });
   const done = (): void => void underway.delete(api);
-  underway.set(api, request);
+  underway.set(api, { request, start, pressed: pressed.delete(api) });
   request.then(done, done);
   return request;
 }
@@ -149,7 +207,7 @@ function ask(api: AuthApi, send: () => Promise<Capabilities>, late: (document: C
 export function capabilitiesQuery(
   client: QueryClient,
   { api, capabilities: given }: CapabilitiesSource,
-  send: () => Promise<Capabilities> = () => api.capabilities()
+  send: Send = (signal) => api.capabilities({ signal })
 ): FetchQueryOptions<Capabilities, StapelApiError> & {
   readonly initialData: () => Capabilities | undefined;
   readonly initialDataUpdatedAt: number;
@@ -163,7 +221,8 @@ export function capabilitiesQuery(
     queryFn: async () => {
       const entry = capabilitiesEntry(client);
       const document = await ask(api, send, (answer) => {
-        if (client.getQueryData(queryKey) === undefined) client.setQueryData(queryKey, answer);
+        const document = client.getQueryData<Capabilities>(queryKey);
+        if (document === undefined || !isCapabilitiesRead(api, document)) client.setQueryData(queryKey, answer);
       });
       if (entry) answeredFor.set(api, entry);
       return document;
@@ -197,10 +256,23 @@ export function readCapabilities(client: QueryClient, source: CapabilitiesSource
   return client.prefetchQuery({ ...capabilitiesQuery(client, source), staleTime });
 }
 
-/** Read them at once, for a person who does not want to wait for the pause to end. */
-export function retryCapabilities(client: QueryClient, source: CapabilitiesSource): Promise<void> {
-  endPause(source.api);
-  return readCapabilities(client, source);
+/**
+ * Read them at once, for a person who does not want to wait: neither for the pause to
+ * end nor for a request that hangs, which is ended. Nothing more while a read that a
+ * person asked for is on its way.
+ */
+export async function retryCapabilities(client: QueryClient, source: CapabilitiesSource): Promise<void> {
+  const { api } = source;
+  const running = underway.get(api);
+  if (!running?.pressed) {
+    endPause(api, true);
+    if (running) {
+      running.pressed = true;
+      running.start();
+    } else pressed.add(api);
+  }
+  await readCapabilities(client, source);
+  pressed.delete(api);
 }
 
 /** Put the failure back into an entry the host has emptied, so that every widget tells it. */
@@ -297,6 +369,10 @@ function startReader(client: QueryClient): Reader {
       soon();
     }
   });
+  const over = (): void => {
+    if (visible()) look();
+  };
+  looks.add(over);
   window.addEventListener("online", back);
   document.addEventListener("visibilitychange", seen);
   return {
@@ -305,6 +381,7 @@ function startReader(client: QueryClient): Reader {
     stop: () => {
       clearTimeout(timer);
       unsubscribe();
+      looks.delete(over);
       window.removeEventListener("online", back);
       document.removeEventListener("visibilitychange", seen);
     },

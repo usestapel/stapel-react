@@ -322,10 +322,27 @@ describe("answers to the other session requests", () => {
   afterEach(() => vi.restoreAllMocks());
 
   // The renewal succeeded; what is refused is the question whose pair it is.
-  it.each([400, 401, 403, 404])("me/ answering %i for a new pair clears it", async (status) => {
+  it.each([400, 403, 404, 429, 503])("me/ answering %i for a new pair keeps it: nobody said whose it is", async (status) => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     serve(pair);
     server.use(http.get(`${BASE}/me/`, () => refusal(status, `error.${status}.any`)));
+    const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe: "always" });
+
+    await runtime.session.restore();
+
+    expect(runtime.session.getState()).toMatchObject({ user: null, startProblem: { reason: "no_answer" } });
+    expect(runtime.session.getState().tokens).not.toBeNull();
+    expect(runtime.session.getAccount()).toBe("unknown");
+  });
+
+  it.each([
+    [401, "error.401.unauthorized"],
+    [401, "error.401.account_disabled"],
+    [403, "error.403.password_change_required"],
+  ])("me/ answering %i %s for a new pair clears it", async (status, code) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    serve(pair);
+    server.use(http.get(`${BASE}/me/`, () => refusal(status, code)));
     const runtime = createAuthRuntime({ baseUrl: BASE, bootstrapProbe: "always" });
 
     await runtime.session.restore();
@@ -376,5 +393,33 @@ describe("answers to the other session requests", () => {
     expect(runtime.session.getSessionManager().getStatus()).toBe("unauthenticated");
     expect(runtime.session.getAccount()).toBe(account);
     expect(onTeardown).not.toHaveBeenCalled();
+  });
+
+  describe.each([true, false])("a request before the start has settled, refused and its renewal too (cookie mode: %s)", (cookieMode) => {
+    it.each(["no restore()", "a restore() that is reading the storage"])("%s: one renewal, no second call", async (when) => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { seen, items } = serve(() => refusal(401, "error.401.refresh_invalid"));
+      let read!: () => void;
+      const reading = new Promise<undefined>((resolve) => (read = () => resolve(undefined)));
+      const storage = { get: () => reading, set: async () => undefined, del: async () => undefined } as PersistStorage;
+      const onTeardown = vi.fn();
+      const onSessionLost = vi.fn();
+      const runtime = createAuthRuntime({ baseUrl: BASE, cookieMode, bootstrapProbe: "off", storage, onTeardown, onSessionLost });
+      const manager = runtime.session.getSessionManager();
+      const refreshed = vi.fn();
+      manager.on("session:refreshed", refreshed);
+      const start = when === "no restore()" ? undefined : runtime.session.restore();
+
+      await expect(runtime.client.get("/items/")).rejects.toMatchObject({ status: 401 });
+      read();
+      await start;
+
+      expect(items()).toBe(1);
+      expect(seen.map((r) => r.path)).toEqual(cookieMode ? ["/token/refresh/"] : []);
+      expect(refreshed).not.toHaveBeenCalled();
+      expect(onTeardown).not.toHaveBeenCalled();
+      expect(onSessionLost).not.toHaveBeenCalled();
+      expect(manager.getStatus()).toBe("unauthenticated");
+    });
   });
 });

@@ -81,7 +81,7 @@ export function useCapabilities(
   );
   const result = useQuery({
     // The key and the call are spelled here for the manifest, which reads them from this hook.
-    ...capabilitiesQuery(queryClient, runtime, () => api.capabilities()),
+    ...capabilitiesQuery(queryClient, runtime, (signal) => api.capabilities({ signal })),
     ...OWN_RULES,
     queryKey: authQueryKeys.capabilities(),
     // Nor does a new cache entry start a read of its own in the pause after a failed one.

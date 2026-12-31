@@ -75,6 +75,8 @@ import { useAfterSignIn } from "./afterSignIn.js";
 import { SignedInStepShown } from "./AlreadySignedIn.js";
 import { ConfirmContactStep } from "./ConfirmContactStep.js";
 import { ContactReleasedNotice } from "./ContactReleasedNotice.js";
+import { SignOutNotice, StartRefused, StartUnanswered } from "./StartNotice.js";
+import { useAuthSessionState } from "../model/context.js";
 import { contactToConfirm } from "../model/contactToConfirm.js";
 import { AUTH_I18N_KEYS } from "../i18n/keys.js";
 import type { AuthI18nKey } from "../i18n/keys.js";
@@ -160,6 +162,11 @@ export interface AuthPanelProps {
   readonly registrationAnchors?: readonly ChannelId[];
   /** Optional zone-A system notice (session revoked, link expired, …). */
   readonly notice?: AuthPanelNotice;
+  /**
+   * The app shows a list of the account's sessions: a sign-out the server ended
+   * only in part may point there. Default `false`.
+   */
+  readonly sessionsScreen?: boolean;
   /**
    * Replace a channel's bottom-row / overflow-menu icon (keyed by
    * `ChannelId`). Takes precedence over the backend's `methods[].icon_svg`.
@@ -371,6 +378,11 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
     props.afterSignInHref
   );
   const { onSetPassword } = props;
+  const [formAnyway, setFormAnyway] = useState(false);
+  const noAnswer = useAuthSessionState().startProblem?.reason === "no_answer";
+  // A form somebody is at stays: a code asked for, a field filled.
+  if (noAnswer && held && !formAnyway) setFormAnyway(true);
+  const startUnanswered = noAnswer && !formAnyway;
 
   // ── Passkey: the system prompt IS the first screen ──────────────────────
   //
@@ -596,6 +608,11 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
             />
           )}
         </Flex>
+  ) : startUnanswered ? (
+        <Flex vertical gap="large" style={{ width: "100%" }} data-testid="auth-panel">
+          {props.brand}
+          <StartUnanswered onSignIn={() => setFormAnyway(true)} />
+        </Flex>
   ) : (
         <Flex
           vertical
@@ -627,6 +644,8 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
           )}
 
           <ContactReleasedNotice />
+          <StartRefused />
+          <SignOutNotice sessionsScreen={props.sessionsScreen} />
 
           {waited && caps !== undefined && <FormArrived />}
 
@@ -787,7 +806,7 @@ export function AuthPanel(props: AuthPanelProps): ReactElement {
 
   /** The dialogs ride beside the zones under BOTH chromes — they portal out
    * of the layout anyway, so the chrome owns nothing about them. */
-  const dialogs = after !== null ? null : (
+  const dialogs = after !== null || startUnanswered ? null : (
     <>
       {/* The alt-method dialog (owner directive point 1): picking anything
           from the bottom row or the overflow menu (other than a direct OAuth

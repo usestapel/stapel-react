@@ -4,7 +4,7 @@
  * not come, a message with "Try again".
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
 import { Button, Flex, Form, Skeleton } from "antd";
 import { ErrorAlert } from "@stapel/tokens-antd/skin";
 import { useT } from "@stapel/core";
@@ -23,21 +23,8 @@ const FOCUSABLE =
 const nowhere = (): boolean =>
   document.activeElement === null || document.activeElement === document.body;
 
-export function FormWait(props: {
-  gate: CapabilitiesGate;
-  /** The form's shape, see {@link FormShape}. */
-  children: ReactNode;
-}): ReactElement {
-  const t = useT();
-  const { gate } = props;
-  const failed = gate.state === "failed";
-  const box = useRef<HTMLDivElement>(null);
-  const [retrying, setRetrying] = useState(false);
-  // Said once: a live region is read when its text changes after it is there.
-  const [said, setSaid] = useState("");
-  const loading = t(AUTH_I18N_KEYS.uiFormLoading);
-  useEffect(() => setSaid(failed ? "" : loading), [failed, loading]);
-  // Focus that stood on "Try again" goes to the form that takes this place.
+/** Focus that stands in `box` goes to what takes its place: the form after "Try again". */
+export function useFocusHandedOver(box: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const held = box.current;
     return () => {
@@ -58,7 +45,24 @@ export function FormWait(props: {
         }
       });
     };
-  }, []);
+  }, [box]);
+}
+
+export function FormWait(props: {
+  gate: CapabilitiesGate;
+  /** The form's shape, see {@link FormShape}. */
+  children: ReactNode;
+}): ReactElement {
+  const t = useT();
+  const { gate } = props;
+  const failed = gate.state === "failed";
+  const box = useRef<HTMLDivElement>(null);
+  const [retrying, setRetrying] = useState(false);
+  // Said once: a live region is read when its text changes after it is there.
+  const [said, setSaid] = useState("");
+  const loading = t(AUTH_I18N_KEYS.uiFormLoading);
+  useEffect(() => setSaid(failed && !retrying ? "" : loading), [failed, retrying, loading]);
+  useFocusHandedOver(box);
 
   async function retry(): Promise<void> {
     if (gate.state !== "failed" || retrying) return;
@@ -84,6 +88,7 @@ export function FormWait(props: {
               <Button
                 size="small"
                 loading={retrying}
+                aria-busy={retrying}
                 onClick={() => void retry()}
                 data-analytics="none"
                 data-analytics-reason="retry of a failed read; the read hook reports its own outcome"

@@ -507,7 +507,7 @@ again in the background.
 | | What is on the screen |
 |---|---|
 | no answer yet | a placeholder of the form's shape: no field, no method, no code cell |
-| the read failed, or 15 s without an answer | a message with "Try again"; it is repeated by itself after 1, 2, 4 … 60 s, when the network returns and when the tab is looked at, while a form is on the screen |
+| the read failed, or 15 s without an answer | a message with "Try again"; it is repeated by itself after 1, 2, 4 … 60 s (a request without an answer may still be answered until it is 45 s old; the pause starts then), when the network returns and when the tab is looked at, while a form is on the screen |
 | an answer | the form; a later read that fails or changes something does not touch a form somebody has pressed or typed in, nor a settings card somebody has started in |
 
 The answer is kept beside your `QueryClient`, with the runtime. A host that calls
@@ -526,7 +526,8 @@ void queryClient.invalidateQueries({ queryKey: authQueryKeys.capabilities() });
 It is read again at once where a widget that needs it is mounted, otherwise by the
 next one. In the pause after a failed read nothing is asked, whoever asks and
 whatever the host clears; only "Try again" (`retry()` of `useCapabilitiesGate`), the
-network returning and the tab being looked at end the pause. An invalidation inside
+network returning and the tab being looked at end the pause. A request without an answer
+is ended before its 45 s by "Try again" alone. An invalidation inside
 the pause is not repeated when it ends: the next look at the tab or the next widget
 that mounts reads again.
 

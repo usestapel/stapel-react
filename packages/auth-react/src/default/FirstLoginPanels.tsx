@@ -251,6 +251,13 @@ function MfaEnrollBody(props: {
   const { bag } = props;
   const s = bag.state;
 
+  if (s.step === "completing") {
+    return (
+      <Flex vertical align="center" data-testid="mfa-enroll-panel">
+        <Spin />
+      </Flex>
+    );
+  }
   if (s.step === "idle" || s.step === "exchanging") {
     return (
       <Flex vertical gap="middle" align="center" data-testid="mfa-enroll-panel">
@@ -265,13 +272,19 @@ function MfaEnrollBody(props: {
     return (
       <Flex vertical gap="middle" data-testid="mfa-enroll-panel">
         <Alert type="error" showIcon title={formatError(s.error)} />
-        <Typography.Text type="secondary">
-          {t(AUTH_I18N_KEYS.mfaEnrollRestartHint)}
-        </Typography.Text>
+        {bag.retry ? (
+          <Button onClick={bag.retry} data-analytics="flow">
+            {t(AUTH_I18N_KEYS.uiRetry)}
+          </Button>
+        ) : (
+          <Typography.Text type="secondary">
+            {t(AUTH_I18N_KEYS.mfaEnrollRestartHint)}
+          </Typography.Text>
+        )}
       </Flex>
     );
   }
-  if (s.step === "completing" || s.step === "authenticated") {
+  if (s.step === "authenticated") {
     return (
       <Result status="success" title={t(AUTH_I18N_KEYS.mfaEnrollSuccess)} />
     );

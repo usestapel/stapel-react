@@ -117,14 +117,14 @@ export interface AuthApi {
   readonly client: StapelClient;
 
   // Capabilities & identity
-  capabilities(): Promise<Capabilities>;
+  capabilities(options?: Pick<StapelRequestOptions, "signal">): Promise<Capabilities>;
   me(): Promise<StapelUser>;
   /**
    * With `tokens` the request names that session itself, in the header and the
    * body, whatever the client holds. `null`: by the cookies alone. In both cases
    * a 401 is final. Without an argument it is sent like any other request.
    */
-  logout(tokens?: AuthTokens | null): Promise<StatusResponse>;
+  logout(tokens?: AuthTokens | null, sessionId?: string): Promise<StatusResponse>;
   /**
    * What the caller's own tokens say about themselves (stapel-auth 0.43.0).
    *
@@ -376,13 +376,18 @@ export function createAuthApi(client: StapelClient): AuthApi {
   return {
     client,
 
-    capabilities: () => client.get("/capabilities/"),
+    capabilities: (options) => client.get("/capabilities/", options),
     me: () => client.get("/me/"),
     jwtStatus: () => client.get("/jwt/status/"),
-    logout: (tokens) =>
+    logout: (tokens, sessionId) =>
       client.post(
         "/logout/",
-        tokens?.refresh ? ({ refresh_token: tokens.refresh } satisfies LogoutBody) : undefined,
+        tokens?.refresh || sessionId
+          ? ({
+              ...(tokens?.refresh && { refresh_token: tokens.refresh }),
+              ...(sessionId && { session_id: sessionId }),
+            } satisfies LogoutBody)
+          : undefined,
         mutating({
           ...(tokens !== undefined && { omitToken: true }),
           ...(tokens?.access && { headers: { Authorization: `Bearer ${tokens.access}` } }),

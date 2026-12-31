@@ -4,9 +4,10 @@ import type { AuthTokens, QrType } from "../api/types.js";
 import { validRedirectUrl } from "../api/urls.js";
 import { createFlowMachine } from "@stapel/core";
 import type { FlowMachine } from "@stapel/core";
-import { toFlowError } from "./errors.js";
+import { NO_ANSWER, toFlowError } from "./errors.js";
 import type { FlowError } from "./errors.js";
 import { toSignInError } from "./signInCall.js";
+import { REFRESH_UNAVAILABLE } from "@stapel/core";
 import type { RefreshOutcome } from "@stapel/core";
 
 /** The grant arrived and the session refused it (`AuthSession.setTokens`
@@ -59,6 +60,9 @@ export interface QrLoginFlow {
    * Generate a QR and begin the poll loop. `redirectUrl` is a relative path
    * (`/...`), sent as it resolves; blank names none. Anything else goes to
    * `error` and nothing is sent.
+   *
+   * After a sign-in whose person the server did not name (`auth.error.no_answer`)
+   * it asks for them again, with the tokens it was given, before a new code.
    */
   start(
     type: QrType,
@@ -101,7 +105,8 @@ export interface QrLoginFlowDeps {
    * (its user-resolution 401'd), and that answer used to be thrown away: the
    * flow announced `fulfilled`, the panel drew a success, and the person was
    * not signed in — the exact silence this flow is most often blamed for.
-   * A `null` outcome now lands in `error` like any other failure.
+   * A `null` outcome lands in `error` like any other failure, and so does
+   * `"unavailable"`, where nobody said whose the tokens are.
    */
   readonly onAuthenticated?: (
     tokens: AuthTokens
@@ -124,6 +129,24 @@ export function createQrLoginFlow(deps: QrLoginFlowDeps): QrLoginFlow {
     redirectUrl: string;
     allowUnauth: boolean | undefined;
   } | null = null;
+
+  /** Delivered tokens whose person the server has yet to name. */
+  let unnamed: AuthTokens | null = null;
+
+  /** Hands the tokens over; `fulfilled` only when the session has them. */
+  async function adopt(tokens: AuthTokens): Promise<void> {
+    const before = machine.getState();
+    const outcome = await deps.onAuthenticated?.(tokens);
+    if (machine.getState() !== before) return;
+    if (outcome === null) {
+      machine.to({ step: "error", error: SESSION_NOT_ADOPTED });
+    } else if (outcome === REFRESH_UNAVAILABLE) {
+      unnamed = tokens;
+      machine.to({ step: "error", error: NO_ANSWER });
+    } else {
+      machine.to({ step: "fulfilled", tokens });
+    }
+  }
 
   function clearTimer(): void {
     if (timer !== null) {
@@ -163,15 +186,13 @@ export function createQrLoginFlow(deps: QrLoginFlowDeps): QrLoginFlow {
               ? { access: status.access_token, refresh: status.refresh_token }
               : null;
           if (tokens) {
-            const outcome = await deps.onAuthenticated?.(tokens);
-            if (outcome === null) {
-              // The grant arrived and was refused on adoption — "signed in"
-              // would be a lie, and saying nothing was the old behaviour.
-              machine.to({ step: "error", error: SESSION_NOT_ADOPTED });
-              break;
-            }
+            await adopt(tokens);
+          } else if (after.type === "login_request") {
+            // This device was to be signed in, and there is nothing to do it with.
+            machine.to({ step: "error", error: SESSION_NOT_ADOPTED });
+          } else {
+            machine.to({ step: "fulfilled", tokens });
           }
-          machine.to({ step: "fulfilled", tokens });
           break;
         }
         case "expired":
@@ -207,6 +228,13 @@ export function createQrLoginFlow(deps: QrLoginFlowDeps): QrLoginFlow {
       return;
     }
     params = { type, redirectUrl: target, allowUnauth: allowUnauthenticatedScanner };
+    const delivered = unnamed;
+    unnamed = null;
+    if (delivered !== null && type === "login_request") {
+      machine.to({ step: "generating", type });
+      await adopt(delivered);
+      return;
+    }
     await machine.run(
       { step: "generating", type },
       () => deps.api.qrGenerate(type, target, allowUnauthenticatedScanner),
@@ -231,6 +259,7 @@ export function createQrLoginFlow(deps: QrLoginFlowDeps): QrLoginFlow {
   function dispose(): void {
     clearTimer();
     params = null;
+    unnamed = null;
     machine.to({ step: "idle" });
   }
 

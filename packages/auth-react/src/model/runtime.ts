@@ -16,6 +16,7 @@ import {
 import type { VerificationController } from "../flows/verificationFlow.js";
 import { createAuthSession } from "./session.js";
 import type { AuthSession, TeardownReason } from "./session.js";
+import { noteHeaders, serverAhead, serverTime } from "./answerHeaders.js";
 import { signInAfterSignOut } from "./signOut.js";
 import type { AuthPhoneOptions } from "./usePhoneCountry.js";
 import type { AuthCapabilitiesOptions } from "./capabilities.js";
@@ -57,6 +58,11 @@ export interface CreateAuthRuntimeOptions {
   readonly baseUrl: string;
   readonly fetch?: typeof globalThis.fetch;
   readonly storage?: PersistStorage;
+  /**
+   * `localStorage` key of the note of an unconfirmed sign-out: the same in every
+   * application of the origin that shares the session. Default `"stapel.sign-out"`.
+   */
+  readonly signOutKey?: string;
   readonly analytics?: Analytics | null;
   /**
    * Cookie mode (httponly JWT cookies) vs header/bearer.
@@ -217,7 +223,7 @@ export function createAuthRuntime(
   // `refreshApi` option for the full reasoning.
   const refreshClient = createStapelClient({
     baseUrl: options.baseUrl,
-    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    fetch: noteHeaders(options.fetch, getApi),
     credentials: refreshCredentials,
     // See `sessionHolder`'s doc above — read-only, no refresh seam.
     getToken: () => sessionHolder.current?.getAccessToken() ?? null,
@@ -243,7 +249,10 @@ export function createAuthRuntime(
     api: getApi,
     refreshApi,
     signOutRepeatApi,
+    serverTime: (any) => serverTime(getApi(), any),
+    serverAhead: () => serverAhead(getApi()),
     ...(options.storage !== undefined ? { storage: options.storage } : {}),
+    ...(options.signOutKey !== undefined ? { signOutKey: options.signOutKey } : {}),
     cookieMode,
     ...(options.bootstrapProbe !== undefined
       ? { bootstrapProbe: options.bootstrapProbe }
@@ -269,9 +278,14 @@ export function createAuthRuntime(
       : {}),
   });
 
+  // A step-up that nobody finishes ends with the session it was for.
+  session.getSessionManager().registerLogoutHook(() => {
+    if (verification.machine.getState().step !== "idle") verification.cancel();
+  });
+
   const client = createStapelClient({
     baseUrl: options.baseUrl,
-    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    fetch: noteHeaders(options.fetch, getApi),
     ...(credentials !== undefined ? { credentials } : {}),
     getToken: () => session.getAccessToken(),
     onAuthRefresh: () => session.onAuthRefresh(),

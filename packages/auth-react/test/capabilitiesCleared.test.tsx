@@ -16,7 +16,7 @@ import { AuthPanel } from "../src/default/index.js";
 import { AuthProvider, authQueryKeys, createAuthRuntime, useCapabilities } from "../src/index.js";
 import type { AuthRuntime } from "../src/index.js";
 import { registerAuthI18n } from "../src/i18n/keys.js";
-import { holdClock, pass, turn, until } from "./clock.js";
+import { evenPauses, holdClock, pass, turn, until } from "./clock.js";
 import { BASE, testUser } from "./helpers.js";
 import { document_, holdCapabilities, mount, serveTheRest } from "./capabilitiesHarness.js";
 import type { Capabilities, Mounted } from "./capabilitiesHarness.js";
@@ -26,6 +26,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterAll(() => server.close());
 let caps: Capabilities;
 beforeEach(() => {
+  evenPauses();
   serveTheRest(server);
   caps = holdCapabilities(server);
 });
@@ -399,8 +400,8 @@ describe("one api", () => {
       .fn(async () => document_() as never)
       .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve as never)));
     const view = mount(<AuthPanel />, { read });
-    // 15 s without an answer, a pause, and the answer to the second request.
-    await pass(16_100);
+    // 45 s without an answer, a pause, and the answer to the second request.
+    await pass(46_100);
     expect(form()).not.toBeNull();
     answer({ ...older, login: { ...older.login, email: false }, methods: older.methods.slice(1) });
     await pass(0);

@@ -308,6 +308,15 @@ export const authI18nBundleEs: I18nDictionary = {
   "auth.qr.confirm.declined": "Inicio de sesión rechazado. No se compartió nada.",
   "auth.qr.confirm.no_key":
     "Este enlace no lleva ningún código de acceso. Vuelve a escanear el código QR.",
+  "auth.error.no_answer": "El servidor no ha respondido. Inténtalo de nuevo.",
+  "auth.sign_out.unconfirmed": "El servidor aún no ha confirmado el cierre de sesión.",
+  "auth.sign_out.incomplete": "Has cerrado la sesión en este navegador. El servidor no lo ha confirmado.",
+  "auth.sign_out.incomplete_check":
+    "Para comprobarlo, vuelve a iniciar sesión y mira la lista de sesiones: si la anterior sigue ahí, ciérrala.",
+  "auth.sign_out.refused": "El servidor ha rechazado cerrar la sesión. Puede que siga abierta en este navegador.",
+  "auth.sign_out.unknown": "En este navegador sigue abierta una sesión, quizá la que has cerrado.",
+  "auth.sign_out.finish": "Terminar de cerrar sesión",
+  "auth.sign_out.stay": "Seguir en la cuenta",
   "auth.qr.error.session_not_adopted":
     "El otro dispositivo aprobó el inicio de sesión, pero este no pudo adoptar la sesión. Prueba otra vez con el código.",
 
