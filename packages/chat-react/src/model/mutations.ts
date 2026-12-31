@@ -78,7 +78,8 @@ export interface SendMessageVariables {
   /** Quoted message id; must belong to this conversation. */
   readonly replyTo?: string;
   /**
-   * Stored attachments, as `{key, type}` — the key being the OPAQUE CDN ref
+   * Stored attachments, as `{key, type}` (a file also with its `name` and
+   * `bytes`) — the key being the OPAQUE CDN ref
    * the bytes already live under. `mutate` uploads nothing: the bytes are
    * stored and all that travels is the reference. A message whose files are
    * not stored yet goes through `sendFiles` of `MessageComposer`. A map
@@ -263,7 +264,8 @@ export function useFileSender(conversationId: string): FileSender {
  * without waiting for a poll — and the socket's fan-out copy of the same row
  * is then a duplicate that `mergeMessage` drops.
  *
- * Attachments travel as `{key, type}` and nothing else: the bytes are already
+ * Attachments travel as references (`{key, type}`, a file with its `name` and
+ * `bytes`): the content is already
  * in the CDN under an opaque reference by the time this runs, and stapel-chat
  * resolves every key's render metadata itself through `cdn.describe_many`, so
  * the row that comes back carries the geometry the bubble paints with. That is

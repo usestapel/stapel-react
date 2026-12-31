@@ -167,7 +167,7 @@ export interface MessageComposerProps {
    * can attach things.
    *
    * Absent, the composer is text-only and `bag.attachments` is `null`. Given,
-   * the draft list is live and `send()` posts `{key, type}` beside the body.
+   * the draft list is live and `send()` posts `payload` beside the body.
    * It is a function rather than an import because uploading needs a CDN
    * runtime and upload rights, which are the HOST's wiring — and because the
    * headless entry of this pair must not pull another pair's client into a
@@ -454,7 +454,11 @@ function ConversationBox(props: MessageComposerProps): ReactNode {
         { body: body.trim(), ...(replyTo !== null ? { replyTo } : {}) },
         files
           .slice(0, maxAttachments)
-          .map((file) => ({ file, type: options.type ?? attachmentTypeForFile(file) })),
+          .map((file) => ({
+            file,
+            type: options.type ?? attachmentTypeForFile(file),
+            recording: options.type === "audio",
+          })),
         upload,
         (message) => onSent?.(message.seq)
       )

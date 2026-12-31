@@ -106,6 +106,19 @@ export function readAttachments(
 }
 
 /**
+ * The `name` and `bytes` a send carries for an uploaded file: what the uploader
+ * answered about the stored asset, else the chosen file's own. The server takes
+ * the name from the sender alone.
+ */
+export function sentFileFacts(
+  file: File,
+  descriptor: Partial<Attachment> | null | undefined
+): { readonly name?: string; readonly bytes: number } {
+  const name = descriptor?.name || file.name;
+  return { ...(name ? { name } : {}), bytes: descriptor?.bytes ?? file.size };
+}
+
+/**
  * A stable React key for an attachment: its CDN reference, or — for a type
  * that is not a stored object (a map point) — its type and position.
  */

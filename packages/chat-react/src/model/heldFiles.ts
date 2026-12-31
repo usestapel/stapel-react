@@ -11,14 +11,22 @@ import { StapelApiError, isStapelApiError } from "@stapel/core";
 import type { Attachment } from "../api/types.js";
 import type { AttachmentUpload } from "../headless/useAttachmentDraft.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
+import { sentFileFacts } from "./attachments.js";
 
 export interface FileToSend {
   readonly file: File;
   /** The registry type it is sent as. */
   readonly type: string;
+  /** A voice take: it is sent as `{key, type}`, without the file's name. */
+  readonly recording?: boolean;
 }
 
-type StoredFile = { readonly key: string; readonly type: string };
+type StoredFile = {
+  readonly key: string;
+  readonly type: string;
+  readonly name?: string;
+  readonly bytes?: number;
+};
 
 interface HeldFiles {
   readonly files: readonly (FileToSend & { stored: StoredFile | null })[];
@@ -132,9 +140,9 @@ export async function storeFiles(
   const uploads = Promise.allSettled(
     entry.files.map(async (item) => {
       if (item.stored !== null) return;
-      const { file, type } = item;
-      const { key } = await entry.upload({ file, type, signal, onPhase: () => undefined });
-      item.stored = { key, type };
+      const { file, type, recording } = item;
+      const { key, descriptor } = await entry.upload({ file, type, signal, onPhase: () => undefined });
+      item.stored = { key, type, ...(recording === true ? {} : sentFileFacts(file, descriptor)) };
     })
   );
   // An uploader may not honour the signal; the message does not wait for it.

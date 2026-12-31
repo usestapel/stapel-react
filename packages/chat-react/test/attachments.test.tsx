@@ -617,7 +617,7 @@ describe("the pending list and what reaches the wire", () => {
     });
     expect(sent[0]).toEqual({
       body: "look",
-      attachments: [{ key: "product/image-hash", type: "image" }],
+      attachments: [{ key: "product/image-hash", type: "image", name: "photo.png", bytes: 5 }],
       client_msg_id: expect.any(String) as string,
     });
   });
@@ -664,7 +664,7 @@ describe("the pending list and what reaches the wire", () => {
     });
     expect(sent[0]).toEqual({
       body: "",
-      attachments: [{ key: "product/h", type: "image" }],
+      attachments: [{ key: "product/h", type: "image", name: "photo.png", bytes: 5 }],
       client_msg_id: expect.any(String) as string,
     });
   });

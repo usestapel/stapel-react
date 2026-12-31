@@ -257,8 +257,8 @@ describe("on the screen", () => {
     await again.done();
     await waitFor(() => expect(r.posts).toHaveLength(1));
     expect(r.rows.A.at(-1)?.attachments).toEqual([
-      { key: "image/1.png", type: "image" },
-      { key: "image/2.png", type: "image" },
+      { key: "image/1.png", type: "image", name: "1.png", bytes: 1 },
+      { key: "image/2.png", type: "image", name: "2.png", bytes: 1 },
     ]);
   });
 

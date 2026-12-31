@@ -5,7 +5,7 @@
  * bytes go to the CDN on their own schedule, and the message goes to stapel-chat
  * when the person presses send. This hook is the join, and it owns exactly the
  * state that join needs — the per-file phase, what came back, what failed, and
- * the `{key, type}` list `SendMessageRequest.attachments[]` wants.
+ * the list `SendMessageRequest.attachments[]` wants.
  *
  * ── The upload is a SEAM, not an import ───────────────────────────────────
  *
@@ -41,7 +41,7 @@ import { actionAvailable, actionBlocked } from "@stapel/core";
 import type { ActionAvailability } from "@stapel/core";
 import type { Attachment } from "../api/types.js";
 import type { AttachmentMedium } from "../model/attachments.js";
-import { attachmentMedium } from "../model/attachments.js";
+import { attachmentMedium, sentFileFacts } from "../model/attachments.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { CHAT_DEFAULT_MAX_ATTACHMENTS } from "../model/limits.js";
 
@@ -129,8 +129,16 @@ export interface AttachmentDraftBag {
   readonly settled: ActionAvailability;
   /** Whether anything is attached at all (an attachment-only message is legal). */
   readonly hasAttachments: boolean;
-  /** Exactly what `SendMessageRequest.attachments[]` wants. */
-  readonly payload: readonly { readonly key: string; readonly type: string }[];
+  /**
+   * Exactly what `SendMessageRequest.attachments[]` wants. A file carries its
+   * `name` and `bytes`; a recording (added as `audio`) is `{key, type}`.
+   */
+  readonly payload: readonly {
+    readonly key: string;
+    readonly type: string;
+    readonly name?: string;
+    readonly bytes?: number;
+  }[];
 }
 
 export interface AttachmentAddOptions {
@@ -193,6 +201,7 @@ export function useAttachmentDraft(
   /** The bytes and the abort handle, kept OUT of state — neither renders. */
   const sources = useRef(new Map<string, File>());
   const controllers = useRef(new Map<string, AbortController>());
+  const recordings = useRef(new Set<string>());
   const previews = useRef(new Map<string, string>());
   const alive = useRef(true);
   const uploadRef = useRef(options.upload);
@@ -278,6 +287,7 @@ export function useAttachmentDraft(
           const id = nextDraftId();
           const type = addOptions?.type ?? attachmentTypeForFile(file);
           sources.current.set(id, file);
+          if (addOptions?.type === "audio") recordings.current.add(id);
           let previewUrl: string | null = null;
           if (type === "image" || type === "gif") {
             // A picture shows itself the instant it is picked, long before any
@@ -389,6 +399,15 @@ export function useAttachmentDraft(
       .filter(
         (item): item is AttachmentDraftItem & { key: string } => item.key !== null
       )
-      .map((item) => ({ key: item.key, type: item.type })),
+      .map((item) => {
+        const file = sources.current.get(item.id);
+        return {
+          key: item.key,
+          type: item.type,
+          ...(file === undefined || recordings.current.has(item.id)
+            ? {}
+            : sentFileFacts(file, item.descriptor)),
+        };
+      }),
   };
 }

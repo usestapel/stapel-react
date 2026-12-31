@@ -169,7 +169,7 @@ describe("the confirm preview", () => {
     });
     const body = sent[0] as { body: string; attachments: { key: string; type: string }[] };
     expect(body.body).toBe("look");
-    expect(body.attachments).toEqual([{ key: "image/stored", type: "image" }]);
+    expect(body.attachments).toEqual([{ key: "image/stored", type: "image", name: "a.png", bytes: 3 }]);
   });
 
   it("the caption keeps the composer keymap: Ctrl/⌘+Enter break the line, Enter is Send", async () => {

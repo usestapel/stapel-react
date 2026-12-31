@@ -171,7 +171,7 @@ describe("a box that keeps its text until delivery, changed since the send", () 
     await pause();
     act(() => box().send());
     await waitFor(() => expect(s.rows).toHaveLength(3));
-    expect(s.sends.at(-1)?.attachments).toEqual([{ key: "image/two.png", type: "image" }]);
+    expect(s.sends.at(-1)?.attachments).toEqual([{ key: "image/two.png", type: "image", name: "two.png", bytes: 1 }]);
     expect(s.sends.at(-1)?.client_msg_id).not.toBe(s.sends[0]?.client_msg_id);
   });
 
