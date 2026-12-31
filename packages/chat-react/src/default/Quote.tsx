@@ -7,8 +7,9 @@ import type { ReactElement } from "react";
 import { useT, useTPlural } from "@stapel/core";
 import { Image } from "@stapel/image";
 import { attachmentToImage } from "../model/attachments.js";
+import { useChatRuntime } from "../model/context.js";
 import { chatQuoteLine } from "../model/quotes.js";
-import type { ChatQuote } from "../model/quotes.js";
+import type { ChatQuote, ChatQuoteWords } from "../model/quotes.js";
 import { chatClass } from "./chatSkin.js";
 import { useApiBase } from "./useApiBase.js";
 
@@ -16,12 +17,18 @@ export function QuoteContent(props: {
   readonly quote: ChatQuote;
   /** The original's author, already named; `null` when the original is not loaded. */
   readonly author: string | null;
+  /** The thread's conversation and names, for a quoted system line. */
+  readonly words?: Pick<ChatQuoteWords, "conversation" | "nameOf">;
 }): ReactElement {
   const t = useT();
   const tPlural = useTPlural();
   const base = useApiBase();
+  const { slots } = useChatRuntime();
   const { quote } = props;
-  const line = chatQuoteLine(quote, t, tPlural);
+  const line = chatQuoteLine(quote, t, tPlural, {
+    ...props.words,
+    ...(slots.systemLine !== undefined ? { systemLine: slots.systemLine } : {}),
+  });
   return (
     <>
       {quote.thumbnail === null ? null : (

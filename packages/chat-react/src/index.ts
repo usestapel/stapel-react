@@ -464,7 +464,13 @@ export type { AttachmentMedium } from "./model/attachments.js";
 // What a reply's quote says about its original: the text, or the kind with
 // its detail, a thumbnail for a picture or a clip, and the original's state.
 export { chatQuote, chatQuoteLine } from "./model/quotes.js";
-export type { ChatQuote, ChatQuoteKind, ChatQuoteLine, ChatQuoteState } from "./model/quotes.js";
+export type {
+  ChatQuote,
+  ChatQuoteKind,
+  ChatQuoteLine,
+  ChatQuoteState,
+  ChatQuoteWords,
+} from "./model/quotes.js";
 // A shared map point (stapel-chat 0.16.0, `LOCATION_ATTACHMENTS`) and the
 // static map behind it.
 export {

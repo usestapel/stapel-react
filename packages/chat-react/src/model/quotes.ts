@@ -10,6 +10,8 @@
  *   "Video 0:14", "Voice message 0:14", the file's name, the location's title
  *   (or "Location") — and a count family for several attachments;
  * - a picture or a clip also lends a thumbnail (its first one);
+ * - a system line says what the thread and the conversation list say for it
+ *   (`model/systemLines.ts`), never its code;
  * - a deleted, hidden or moved original says so, and draws nothing of what it
  *   had;
  * - an original this client has not loaded says "Earlier message", and one
@@ -31,6 +33,8 @@ import { CHAT_I18N_KEYS } from "../i18n/keys.js";
 import { attachmentClock, attachmentMedium, isAnimated, readAttachments } from "./attachments.js";
 import { readLocation } from "./location.js";
 import { chatMessageState } from "./messageState.js";
+import type { ChatSystemLine, ChatSystemLineSlot } from "./slots.js";
+import { systemLineShown } from "./systemLines.js";
 
 /** Where the original stands, as far as this client can tell. */
 export type ChatQuoteState =
@@ -77,6 +81,18 @@ export interface ChatQuote {
   readonly name: string | null;
   /** The first picture or clip, to draw a thumbnail of. */
   readonly thumbnail: Attachment | null;
+  /** A system line's body as written, for {@link chatQuoteLine} to word. */
+  readonly systemBody?: string;
+}
+
+/** What {@link chatQuoteLine} words a system line with, beyond `t`. */
+export interface ChatQuoteWords {
+  /** The thread's conversation, handed to `systemLine`. */
+  readonly conversation?: ChatSystemLine["conversation"];
+  /** A participant's name, for a system line that names one. */
+  readonly nameOf?: (userId: string) => string | null;
+  /** The host's `slots.systemLine`. */
+  readonly systemLine?: ChatSystemLineSlot;
 }
 
 /** The quote's content line, worded. */
@@ -176,6 +192,9 @@ export function chatQuote(
   const senderId = original.sender_id ?? null;
   const state = chatMessageState(original);
   if (state !== "visible") return { ...empty, senderId, state };
+  if (original.kind === "system") {
+    return { ...empty, senderId, state, systemBody: original.body };
+  }
 
   const attachments = readAttachments(original);
   const text = original.body.replace(/\s+/g, " ").trim();
@@ -243,14 +262,29 @@ const COUNTED: ReadonlySet<ChatQuoteKind> = new Set(["photos", "videos", "files"
 
 /**
  * The content line of `quote`, localized: the text when the original has
- * words, otherwise the kind (with its name, or its length as the detail).
+ * words, otherwise the kind (with its name, or its length as the detail). A
+ * system line reads as the thread words it.
  */
 export function chatQuoteLine(
   quote: ChatQuote,
   t: TranslateFn,
-  tPlural: PluralTranslateFn
+  tPlural: PluralTranslateFn,
+  words: ChatQuoteWords = {}
 ): ChatQuoteLine {
   if (quote.state !== "visible") return { label: t(STATE_KEY[quote.state]), detail: null };
+  if (quote.systemBody !== undefined) {
+    const said = systemLineShown(
+      quote.systemBody,
+      {
+        t,
+        tPlural,
+        conversation: words.conversation,
+        nameOf: words.nameOf ?? (() => null),
+      },
+      words.systemLine
+    );
+    return { label: said.replace(/\s+/g, " ").trim(), detail: null };
+  }
   if (quote.text !== "") return { label: quote.text, detail: null };
   if (quote.kind === null) return { label: t(CHAT_I18N_KEYS.messageQuoteMissing), detail: null };
   if (COUNTED.has(quote.kind)) {

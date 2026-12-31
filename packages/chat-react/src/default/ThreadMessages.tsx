@@ -30,6 +30,7 @@ import { readAttachments, attachmentMedium } from "../model/attachments.js";
 import { chatMessageNoticeKey } from "../model/messageState.js";
 import { useDeleteMessage } from "../model/moderation.js";
 import { chatQuote } from "../model/quotes.js";
+import type { ChatQuoteWords } from "../model/quotes.js";
 import type { ChatOutboxMessage } from "../model/outbox.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import { useChatRuntime } from "../model/context.js";
@@ -274,6 +275,8 @@ interface BubbleProps {
   readonly quoteGone?: boolean;
   /** A jump to the original is in progress. */
   readonly quoteBusy?: boolean;
+  /** What a quoted system line is worded with. */
+  readonly quoteWords?: Pick<ChatQuoteWords, "conversation" | "nameOf">;
   readonly onQuote?: (messageId: string) => void;
   /** Attachments to draw when the row has none of its own yet (a pending send). */
   readonly pendingAttachments?: readonly Partial<Attachment>[];
@@ -332,6 +335,7 @@ export function MessageBubble(props: BubbleProps): ReactElement {
           gone={props.quoteGone === true}
           preview={props.quotePreview ?? null}
           busy={props.quoteBusy === true}
+          {...(props.quoteWords !== undefined ? { words: props.quoteWords } : {})}
           {...(props.onQuote !== undefined ? { onQuote: props.onQuote } : {})}
         />
       ) : null}
@@ -395,11 +399,18 @@ function BubbleQuote(props: {
   readonly gone: boolean;
   readonly busy: boolean;
   readonly preview?: ReplyPreview | null;
+  readonly words?: Pick<ChatQuoteWords, "conversation" | "nameOf">;
   readonly onQuote?: (messageId: string) => void;
 }): ReactElement {
   const quote = chatQuote(props.quoted, { gone: props.gone, preview: props.preview ?? null });
   const author = quote.state === "unloaded" || quote.state === "gone" ? null : props.name;
-  const content = <QuoteContent quote={quote} author={author} />;
+  const content = (
+    <QuoteContent
+      quote={quote}
+      author={author}
+      {...(props.words !== undefined ? { words: props.words } : {})}
+    />
+  );
   if (quote.state === "gone" || props.onQuote === undefined) {
     return (
       <div className={chatClass.quote} data-clickable="false" data-testid="chat-bubble-quote">
@@ -803,6 +814,9 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
     if (senderId == null) return null;
     return directory.lookup(senderId)?.displayName ?? t(CHAT_I18N_KEYS.personSomeone);
   };
+  const personName = (userId: string): string | null =>
+    directory.lookup(userId)?.displayName ?? null;
+  const quoteWords = { conversation: props.conversation, nameOf: personName };
   const { jump } = props;
   const flash = useJumpArrival(list, jump, props.messages);
   const jumpTo = jump.jump;
@@ -885,7 +899,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
             t,
             tPlural,
             conversation: props.conversation,
-            nameOf: (userId) => directory.lookup(userId)?.displayName ?? null,
+            nameOf: personName,
           },
           slots.systemLine
         );
@@ -935,6 +949,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
             quotePreview={message.reply_preview ?? null}
             quoteGone={message.reply_to != null && jump.gone.has(message.reply_to)}
             quoteBusy={jump.phase === "seeking" && jump.target === message.reply_to}
+            quoteWords={quoteWords}
             onQuote={jumpTo}
           />
         }
@@ -968,6 +983,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
           quotePreview={message.reply_preview ?? null}
           quoteGone={message.reply_to != null && jump.gone.has(message.reply_to)}
           quoteBusy={jump.phase === "seeking" && jump.target === message.reply_to}
+          quoteWords={quoteWords}
           onQuote={jumpTo}
           pendingAttachments={
             line.variables.descriptors ?? ((line.variables.attachments ?? []) as readonly Partial<Attachment>[])
