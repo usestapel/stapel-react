@@ -4,7 +4,7 @@
  * The consumer re-asks `authorize()` every `AUTHORIZE_CACHE_S` on an open
  * socket. Losing access answers `error{code=unauthorized}` and closes 4403;
  * an authorizer that raised closes 1011. The terminal set is
- * {4403, 4404, 4410}; 4401 is a session refresh, never terminal. These two
+ * {4403, 4404, 4409, 4410}; 4401 is a session refresh, never terminal. These two
  * closes must stay apart: a 4403 retried is a loop against a verdict, and a
  * 1011 treated as a verdict strands a member behind a transient fault.
  */
@@ -71,8 +71,8 @@ async function live(): Promise<ChatServer> {
 }
 
 describe("the periodic re-authorization", () => {
-  it("the client's terminal set is the server's: 4403, 4404, 4410 and not 4401", () => {
-    expect([...TERMINAL_CLOSE_CODES].sort()).toEqual([4403, 4404, 4410]);
+  it("the client's terminal set is the server's: 4403, 4404, 4409, 4410 and not 4401", () => {
+    expect([...TERMINAL_CLOSE_CODES].sort()).toEqual([4403, 4404, 4409, 4410]);
   });
 
   it("lost access on a long-open socket is a verdict: named, and never retried", async () => {
