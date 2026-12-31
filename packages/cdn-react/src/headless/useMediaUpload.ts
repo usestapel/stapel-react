@@ -184,8 +184,19 @@ function extensionForMime(mime: string): string {
   const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
   switch (base) {
     case "audio/webm":
-    case "video/webm":
       return ".webm";
+    // WebM cannot hold H.264 or HEVC, and stapel-cdn refuses such a `.webm`
+    // with a 400; Matroska holds them.
+    case "video/webm":
+      return /codecs\s*=\s*"?[^";]*\b(h264|avc1|avc3|hevc|hvc1|hev1)\b/i.test(mime)
+        ? ".mkv"
+        : ".webm";
+    case "video/x-matroska":
+      return ".mkv";
+    case "video/quicktime":
+      return ".mov";
+    case "video/3gpp":
+      return ".3gp";
     case "audio/ogg":
     case "video/ogg":
       return ".ogg";

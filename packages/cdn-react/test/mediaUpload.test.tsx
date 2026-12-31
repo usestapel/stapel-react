@@ -124,6 +124,27 @@ describe("a Blob is not a File, and the gate reads File.name", () => {
     expect(named.type).toBe("audio/webm");
   });
 
+  it.each([
+    ["video/webm;codecs=h264", ".mkv"],
+    ['video/webm;codecs="avc1.42E01E,opus"', ".mkv"],
+    ["video/webm; codecs=AVC3.640028", ".mkv"],
+    ["video/webm;codecs=vp9,hevc", ".mkv"],
+    ['VIDEO/WEBM;CODECS="HVC1.1.6.L93.B0"', ".mkv"],
+    ["video/webm;codecs=hev1", ".mkv"],
+    ["video/x-matroska", ".mkv"],
+    ["video/x-matroska;codecs=avc1,opus", ".mkv"],
+    ["video/webm", ".webm"],
+    ["video/webm;codecs=vp8,opus", ".webm"],
+    ["video/webm;codecs=vp09.00.10.08", ".webm"],
+    ["video/webm;codecs=av01.0.04M.08", ".webm"],
+    ["video/quicktime", ".mov"],
+    ["video/3gpp", ".3gp"],
+  ])("names a %s recording %s, which the video intake takes", (type, extension) => {
+    const named = asFile(new Blob(["x"], { type }), undefined);
+    expect(named.name).toBe(`upload${extension}`);
+    expect(CDN_DEFAULT_LIMITS.video.extensions).toContain(extension);
+  });
+
   it("prefers the caller's name — it is what the server stores and a document renders", () => {
     const named = asFile(new Blob(["x"], { type: "audio/ogg" }), "voice-2026.ogg");
     expect(named.name).toBe("voice-2026.ogg");
