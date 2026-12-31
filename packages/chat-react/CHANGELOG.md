@@ -1,5 +1,32 @@
 # @stapel/chat-react
 
+## 0.33.1
+
+### Patch Changes
+
+- a3b8d70: A reply quoting a system line that is loaded in the thread showed the line's
+  code, ids included. The quote now says what the thread and the conversation
+  list say: the host's `slots.systemLine` words, then this package's, then
+  "System message" for an unknown code (prose as written). Seen in the tagged
+  releases 0.26.0 through 0.33.0.
+
+  For a host drawing quotes itself: `chatQuote` of a system line now has an empty
+  `text` and carries the body in `systemBody`; `chatQuoteLine` words it, and takes
+  an optional fourth argument (`ChatQuoteWords`) with the host's `systemLine`, the
+  conversation and `nameOf`.
+
+- 5e5130f: A sent file arrives with its name and size. Before, the send carried only
+  `{key, type}`, so the receiver saw an unnamed document: files added through
+  `useAttachmentDraft` / `MessageComposerBag.attachments` in
+  `@stapel/chat-react` 0.19.0 through 0.33.0, and files sent with
+  `MessageComposerBag.sendFiles` (the default skin's attach menu) in 0.32.0 and
+  0.33.0. The `name` and `bytes` the uploader answers in `descriptor` are sent,
+  else the chosen file's own. Voice messages are sent as before.
+
+  The type of `AttachmentDraftBag.payload` gains optional `name` and `bytes`.
+
+  Hosts have nothing to do. Messages already sent stay without a name.
+
 ## 0.33.0
 
 ### Minor Changes
