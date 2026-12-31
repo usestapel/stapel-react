@@ -114,7 +114,8 @@ function open(answers: readonly Me[], { user, tokens = PAIR_X, cookieMode = true
 }
 
 const said = (): string | null | undefined => screen.queryByTestId(STEP)?.firstElementChild?.textContent;
-const press = (): boolean => fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+const goOn = (): HTMLElement => screen.getByRole("button", { name: /Continue/ });
+const press = (): boolean => fireEvent.click(goOn());
 
 async function reach(): Promise<void> {
   const field = await screen.findByPlaceholderText("you@example.com");
@@ -130,6 +131,8 @@ async function shows(t: ReturnType<typeof open>, email: string, held: StapelUser
   expect(t.onAuthenticated).not.toHaveBeenCalled();
   expect(said()).toBe(`You are signed in as ${email}`);
   expect(t.runtime.session.getState().user).toEqual(held);
+  // antd ends the button's loading one render after the text, and drops a press until then.
+  await waitFor(() => expect(goOn().className).not.toContain("btn-loading"));
 }
 
 async function goesOn(t: ReturnType<typeof open>, user: StapelUser): Promise<void> {
