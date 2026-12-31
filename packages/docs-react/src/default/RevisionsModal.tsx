@@ -148,6 +148,12 @@ function RevisionPreview(props: {
 }
 
 export function RevisionsModal(props: RevisionsModalProps): ReactElement {
+  // The chosen revision, the pending rollback and the typed name all belong to
+  // one document.
+  return <RevisionsDialog key={props.documentId} {...props} />;
+}
+
+function RevisionsDialog(props: RevisionsModalProps): ReactElement {
   const t = useT();
   const { locale } = useI18n();
   const api = useDocsApi();

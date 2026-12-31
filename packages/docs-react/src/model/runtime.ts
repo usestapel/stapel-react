@@ -12,9 +12,9 @@ import type { DocsApi } from "../api/docsApi.js";
  * client), preserving the client-injection fork seam (frontend-standard
  * §7.2). Auth token/refresh and the verification-403 seam are supplied by the
  * host's auth runtime on the shared client — this pair does not re-implement
- * them. The runtime's fetch/credentials/defaultHeaders are ALSO forwarded to
- * the pair's raw-bytes surface (`api/content.ts`), which cannot ride the JSON
- * client.
+ * them. The runtime's fetch/credentials/defaultHeaders are also passed to the
+ * pair's raw-bytes surface (`api/content.ts`), which builds a core client of
+ * its own for reads in order to keep the `Response`.
  */
 export type DocsRuntime = ModuleRuntime<DocsApi>;
 
