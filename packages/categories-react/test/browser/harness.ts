@@ -21,13 +21,22 @@ export function launch(executablePath: string): Promise<Browser> {
   return chromium.launch({ executablePath, args: ["--no-proxy-server"], timeout: LOAD_TIMEOUT });
 }
 
+let served = 0;
+
+/** A directory of its own for each server: the test files run beside each other,
+ * and two servers writing one directory break each other's React. */
+function cacheDir(): string {
+  served += 1;
+  return `${PACKAGE}node_modules/.vite-browser/${process.env["VITEST_POOL_ID"] ?? "0"}-${String(served)}`;
+}
+
 export async function servePage(source = `${PACKAGE}src`): Promise<ViteDevServer> {
   const server = await createServer({
     configFile: false,
     root: PAGE,
     mode: "development",
     logLevel: "error",
-    cacheDir: `${PACKAGE}node_modules/.vite-browser`,
+    cacheDir: cacheDir(),
     server: { host: "127.0.0.1", fs: { strict: false }, hmr: false, watch: null },
     esbuild: { jsx: "automatic" },
     resolve: { alias: [{ find: /^@tiles/, replacement: source }], dedupe: ["react", "react-dom"] },
