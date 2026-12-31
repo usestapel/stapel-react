@@ -201,6 +201,8 @@ describe("the surface hydrates from /content bytes and stays live", () => {
   });
 
   it("leaving the document sends the edits still waiting out the debounce", async () => {
+    const token = `h.${btoa(JSON.stringify({ user_id: 1 }))}.s`;
+    registerAuthSeam({ getToken: () => token, onAuthRefresh: () => Promise.resolve(null) });
     contentRoute(serverState("draft"), 1);
     const posted: { updates: string[] }[] = [];
     server.use(
@@ -229,6 +231,7 @@ describe("the surface hydrates from /content bytes and stays live", () => {
     view.unmount();
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]?.updates).toHaveLength(1);
+    registerAuthSeam(null);
   });
 
   describe("edits belong to the session they were typed in", () => {
@@ -236,7 +239,7 @@ describe("the surface hydrates from /content bytes and stays live", () => {
       registerAuthSeam(null);
     });
 
-    async function typed(authorization: { token: string | null }) {
+    async function typed(authorization: { token: string | Promise<string> | null }) {
       registerAuthSeam({
         getToken: () => authorization.token,
         onAuthRefresh: () => Promise.resolve(null),
@@ -279,9 +282,12 @@ describe("the surface hydrates from /content bytes and stays live", () => {
       return manager;
     };
 
+    const named = (user: number, serial = 0) =>
+      `h.${btoa(JSON.stringify({ user_id: user, serial }))}.s`;
+
     it("leaving after a sign-out sends nothing", async () => {
       const manager = signedIn();
-      const auth = { token: "t1" as string | null };
+      const auth = { token: named(1) as string | null };
       const { posted, view, reads } = await typed(auth);
       auth.token = null;
       await act(() => manager.logout());
@@ -318,12 +324,43 @@ describe("the surface hydrates from /content bytes and stays live", () => {
     });
 
     it("leaving under a renewed token of the same user sends them", async () => {
-      const jwt = (serial: number) => `h.${btoa(JSON.stringify({ user_id: 1, serial }))}.s`;
-      const auth = { token: jwt(1) };
+      const auth = { token: named(1) };
       const { posted, view } = await typed(auth);
-      auth.token = jwt(2);
+      auth.token = named(1, 2);
       view.unmount();
-      await waitFor(() => expect(posted).toEqual([`Bearer ${jwt(2)}`]));
+      await waitFor(() => expect(posted).toEqual([`Bearer ${named(1, 2)}`]));
+    });
+
+    const unnamed: [string, () => string | Promise<string> | null][] = [
+      ["no token (cookie mode)", () => null],
+      ["an opaque token", () => "opaque"],
+      ["an async token", () => Promise.resolve(named(1))],
+    ];
+
+    it.each(unnamed)("%s: nothing is sent on leaving", async (_, make) => {
+      const { posted, view } = await typed({ token: make() });
+      view.unmount();
+      await quiet();
+      expect(posted).toEqual([]);
+    });
+
+    it.each(unnamed)("%s: an open editor sends as before", async (_, make) => {
+      const { posted, sessions } = await typed({ token: make() });
+      await act(() => (sessions[0] as YDocSession).flushNow());
+      expect(posted).toHaveLength(1);
+    });
+
+    it.each([
+      ["typed under one user id, left under another", named(1), named(2)],
+      ["typed with a named token, left without one", named(1), null],
+      ["typed without a token, left with a named one", null, named(1)],
+    ])("%s: nothing is sent on leaving", async (_, typing, leaving) => {
+      const auth = { token: typing };
+      const { posted, view } = await typed(auth);
+      auth.token = leaving;
+      view.unmount();
+      await quiet();
+      expect(posted).toEqual([]);
     });
   });
 

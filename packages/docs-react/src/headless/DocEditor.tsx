@@ -71,8 +71,10 @@ export interface DocEditorBag {
  *
  * Everything under this component belongs to one document: a new `documentId`
  * remounts `children`. The editor owns its text while it is mounted, so two
- * editors of one document do not share it. Unsaved text it leaves behind is
- * kept in memory and shown again when that document is opened again; a save
+ * editors of one document do not share it. Where the access token is a JWT
+ * that names the user, unsaved text it leaves behind is kept in memory and
+ * shown again when that document is opened again; otherwise (cookie mode, an
+ * opaque or async token) the document opens with the server's text. A save
  * under way finishes for its own document. All of it, mounted editors
  * included, is dropped when the session ends (sign-out, a lost session, a
  * guest or another account signing in), on `queryClient.clear()` and on a

@@ -25,7 +25,7 @@ const docs = new Map<string, { text: string; seq: number }>();
 const puts: { id: string; body: string; ifMatch: string }[] = [];
 let gate: Promise<void> = Promise.resolve();
 let headGate: Promise<void> = Promise.resolve();
-let token: string | null = null;
+let token: string | Promise<string> | null = null;
 
 const doc = (id: string) => {
   let found = docs.get(id);
@@ -42,7 +42,7 @@ beforeEach(() => {
   docs.clear();
   puts.length = 0;
   gate = headGate = Promise.resolve();
-  token = null;
+  token = jwt("1");
   registerAuthSeam({ getToken: () => token, onAuthRefresh: () => Promise.resolve(null) });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const id = /documents\/([^/?]+)/.exec(String(url))?.[1] ?? "";
@@ -309,6 +309,55 @@ describe("unsaved text stays in memory only", () => {
     await act(async () => release());
     await waitFor(() => expect(left.size).toBe(0));
     expect(doc("a").text).toBe("two");
+  });
+});
+
+describe("text is kept for a reopening only where the token names the user", () => {
+  const unnamed: [string, () => string | Promise<string> | null][] = [
+    ["no token (cookie mode)", () => null],
+    ["an opaque token", () => "opaque"],
+    ["an async token", () => Promise.resolve(jwt("1"))],
+    ["a JWT without a user id", () => `h.${btoa("{}")}.s`],
+  ];
+
+  it.each(unnamed)("%s: the document opens with the server's text", async (_, make) => {
+    token = make();
+    const page = setup();
+    const view = render(page.ui("a"));
+    await page.shows("a", "A");
+    page.type("a", "unsaved");
+    view.rerender(page.ui("a"));
+    expect(page.bag("a").value).toBe("unsaved");
+    view.rerender(page.ui());
+    expect(stayOf(page.queryClient).left.size).toBe(0);
+    view.rerender(page.ui("a"));
+    await page.shows("a", "A");
+    expect(page.bag("a").dirty).toBe(false);
+  });
+
+  it.each(unnamed)("%s: kept text waits for the token that names the user", async (_, make) => {
+    const page = setup();
+    const view = render(page.ui("a"));
+    await page.shows("a", "A");
+    page.type("a", "unsaved");
+    view.rerender(page.ui());
+    token = make();
+    view.rerender(page.ui("a"));
+    await page.shows("a", "A");
+    view.rerender(page.ui());
+    token = jwt("1", 2);
+    view.rerender(page.ui("a"));
+    await page.shows("a", "unsaved");
+  });
+
+  it("an open editor keeps its text without a token", async () => {
+    token = null;
+    const page = setup();
+    render(<StrictMode>{page.ui("a")}</StrictMode>);
+    await page.shows("a", "A");
+    page.type("a", "unsaved");
+    await act(() => page.queryClient.refetchQueries());
+    expect(page.bag("a").value).toBe("unsaved");
   });
 });
 

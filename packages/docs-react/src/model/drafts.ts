@@ -1,7 +1,7 @@
 /**
  * Unsaved editor state. A mounted editor owns its text; when it leaves a
  * document with something unsaved, the text waits here for the next editor of
- * that document. Held beside the `QueryClient`, in memory only: never in the
+ * that document, if the access token names the person. Held beside the `QueryClient`, in memory only: never in the
  * query cache, which hosts persist. Everything goes when the session ends.
  */
 import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
@@ -79,22 +79,21 @@ function renew(book: Book, session: DocsSession): void {
   });
 }
 
-/** The user id in a JWT access token; `null` when there is none to read. */
-function personIn(token: unknown): string | null {
+/**
+ * The user id the current access token names; `null` when the package cannot
+ * tell who the person is: no token (cookie mode), one that is not a readable
+ * JWT, or one that has to be waited for. What outlives an editor (text kept for
+ * a reopening, edits sent on leaving) works only where this answers.
+ */
+export function knownPerson(): string | null {
   try {
     const { user_id: id, sub } = JSON.parse(
-      atob(String(token).split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/") ?? "")
+      atob(String(getAuthSeam()?.getToken()).split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/") ?? "")
     ) as { user_id?: unknown; sub?: unknown };
     return String(id ?? sub ?? "") || null;
   } catch {
     return null;
   }
-}
-
-/** Who a request would be sent as: the user id, else the token itself. */
-export async function sender(): Promise<string | null | undefined> {
-  const token = await getAuthSeam()?.getToken();
-  return personIn(token) ?? token;
 }
 
 function watch(book: Book, manager: SessionManager): void {
@@ -133,10 +132,9 @@ function bookOf(queryClient: QueryClient): Book {
     });
   }
   // What announces itself to nobody: a session manager put in place later, and
-  // a token that names another person. A token that has to be waited for cannot
-  // be read here.
+  // a token that names another person.
   const manager = getActiveSessionManager() ?? book.manager;
-  const person = personIn(getAuthSeam()?.getToken()) ?? book.person;
+  const person = knownPerson() ?? book.person;
   if ((book.manager ?? manager) !== manager || (book.person ?? person) !== person) {
     renew(book, { signedOut: false });
   }
@@ -189,12 +187,16 @@ export interface OwnDraft {
   write(change: (state: EditorState) => EditorState): void;
 }
 
+/** What was left of this document, for a person the package can tell. */
+const leftFor = ({ left }: Stay, documentId: string): Draft | undefined =>
+  knownPerson() === null ? undefined : left.get(documentId);
+
 /** The text of one mounted editor: what was left of this document, or a new
  * one. `stay` and `documentId` must not change over the caller's life. */
 export function useOwnDraft(stay: Stay, documentId: string): OwnDraft {
   const queryClient = useQueryClient();
   const { left } = stay;
-  const [own, setOwn] = useState(() => left.get(documentId) ?? newDraft());
+  const [own, setOwn] = useState(() => leftFor(stay, documentId) ?? newDraft());
   const [, render] = useState(own.state);
 
   useLayoutEffect(() => {
@@ -203,12 +205,13 @@ export function useOwnDraft(stay: Stay, documentId: string): OwnDraft {
       .build(queryClient, { queryKey: MARKER, gcTime: Infinity });
     // The editor before may have left in this very commit, or another one
     // opening with us may have been first to take what was left.
-    const waiting = left.get(documentId);
+    const waiting = leftFor(stay, documentId);
     if (waiting === undefined ? own.held : waiting !== own) {
       setOwn(waiting ?? newDraft());
       return undefined;
     }
-    left.delete(documentId);
+    // What was not given back stays for who it was kept for.
+    if (left.get(documentId) === own) left.delete(documentId);
     own.held = true;
     own.notify = () => {
       render(own.state);
@@ -217,9 +220,9 @@ export function useOwnDraft(stay: Stay, documentId: string): OwnDraft {
     return () => {
       own.held = false;
       own.notify = null;
-      if (isUnsaved(own)) left.set(documentId, own);
+      if (isUnsaved(own) && knownPerson() !== null) left.set(documentId, own);
     };
-  }, [queryClient, left, documentId, own]);
+  }, [queryClient, stay, left, documentId, own]);
 
   return {
     own,

@@ -1,12 +1,13 @@
 /** A draft belongs to one document: changing `documentId` in place must never
  * show, or save, one document's text as another's. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   I18nProvider,
   createI18n,
   createSessionManager,
+  registerAuthSeam,
 } from "@stapel/core";
 import type { ReactElement } from "react";
 import { createDocsRuntime } from "../src/model/runtime.js";
@@ -16,7 +17,14 @@ import type { DocEditorBag } from "../src/headless/DocEditor.js";
 import { DocSurface } from "../src/default/index.js";
 import { registerDocsI18n } from "../src/i18n/keys.js";
 
+// A token that names the user: what kept text needs to come back.
+beforeEach(() => {
+  const token = `h.${btoa(JSON.stringify({ user_id: "1" }))}.s`;
+  registerAuthSeam({ getToken: () => token, onAuthRefresh: () => Promise.resolve(null) });
+});
+
 afterEach(() => {
+  registerAuthSeam(null);
   cleanup();
   vi.unstubAllGlobals();
 });

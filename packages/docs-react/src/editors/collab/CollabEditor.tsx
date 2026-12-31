@@ -49,7 +49,7 @@ import { DOCS_I18N_KEYS } from "../../i18n/keys.js";
 import { useDocsApi } from "../../model/context.js";
 import { useDocStream } from "../../model/stream.js";
 import type { DocStreamBag } from "../../model/stream.js";
-import { sender, stayOf, useStay } from "../../model/drafts.js";
+import { knownPerson, stayOf, useStay } from "../../model/drafts.js";
 import { createYDocSession, REMOTE_ORIGIN } from "./session.js";
 import type { CollabTransport, YDocSession } from "./session.js";
 import { COLLAB_PEER_NAMES, collabPeersLookLoaded, loadCollabPeers } from "./yjsPeer.js";
@@ -126,9 +126,10 @@ export function createCollabDocEditor(
       // Signed out under an open editor: nothing to ask for until a sign-in.
       if (person.signedOut && person !== openedIn.current) return undefined;
       let leaving = false;
-      let typedBy: ReturnType<typeof sender> | null = null;
-      const maySend = async (): Promise<boolean> =>
-        (!leaving || (await typedBy) === (await sender())) &&
+      // Who typed everything still waiting; `null` when that is not one person.
+      let typedBy: string | null = null;
+      const maySend = (): boolean =>
+        (!leaving || (typedBy !== null && typedBy === knownPerson())) &&
         stayOf(queryClient).session === person;
       void (async (): Promise<void> => {
         try {
@@ -147,7 +148,7 @@ export function createCollabDocEditor(
               };
             },
             append: async (batch) => {
-              if (!(await maySend())) throw new Error("the session these edits belong to is over");
+              if (!maySend()) throw new Error("the session these edits belong to is over");
               return apiRef.current.postUpdate(documentId, {
                 updates: [...batch.updates],
                 client_id: batch.client_id,
@@ -167,11 +168,10 @@ export function createCollabDocEditor(
             session.destroy();
             return;
           }
-          // Who typed the oldest edit still waiting.
           session.doc.on("update", (_update: Uint8Array, origin: unknown) => {
-            if (origin !== REMOTE_ORIGIN && session.pendingUpdates <= 1) {
-              typedBy = sender();
-            }
+            if (origin === REMOTE_ORIGIN) return;
+            const by = knownPerson();
+            typedBy = session.pendingUpdates <= 1 || typedBy === by ? by : null;
           });
           modulesRef.current = { peers, cm };
           sessionRef.current = session;
@@ -193,7 +193,8 @@ export function createCollabDocEditor(
       return () => {
         cancelled = true;
         // Edits still inside the debounce window go out to their own document
-        // before the session is torn down, if the same person is still there.
+        // before the session is torn down, if the token still names the person
+        // who typed them.
         leaving = true;
         const session = sessionRef.current;
         if (session !== null) {
