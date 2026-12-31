@@ -102,7 +102,7 @@ empty bubble. Upsert by id; sort by `payloadSeq`; resume by `envelopeSeq`.
 | 4403 **pre-accept** | one delayed retry, then hold | `origin` |
 | 4403 **on an open socket** | terminal | `forbidden` |
 | 4404 | terminal | `stream_unknown` |
-| 4409 | terminal | `account_mismatch` — the session belongs to another account |
+| 4409 | terminal | `session`, reason `account_mismatch` |
 | 4410 / `kick` frame | terminal | `revoked` |
 | 4400 / 4408 / 4413 / 4503 / 1006 / 1012 | backoff + full jitter, forever | — |
 

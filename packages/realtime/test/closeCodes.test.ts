@@ -210,14 +210,15 @@ describe("backoff", () => {
 });
 
 describe("4409: the session belongs to another account", () => {
-  it("is terminal: no reconnect, no session refresh, a named refusal", () => {
+  it("is terminal: no reconnect, no session refresh, a named reason", () => {
     expect(closeDisposition(CLOSE_ACCOUNT_MISMATCH)).toBe("terminal");
     expect(closeCodeName(4409)).toBe("account_mismatch");
 
     const h = harness();
     h.socket.serverClose(4409);
     expect(h.subscription.status().state).toBe("refused");
-    expect(h.subscription.status().refusal).toBe("account_mismatch");
+    expect(h.subscription.status().refusal).toBe("session");
+    expect(h.subscription.status().reason).toBe("account_mismatch");
     expect(h.client.getState().refused).toBe(true);
     expect(h.client.getState().degradation?.reason).toBe("account_mismatch");
     expect(h.clock.pending.filter((t) => !t.cancelled)).toHaveLength(0);
@@ -235,8 +236,8 @@ describe("4409: the session belongs to another account", () => {
       session: { refresh },
     });
     const subscription = client.subscribe(STREAM);
-    transport.last().serverClose(4409, "account_mismatch");
-    expect(subscription.status().refusal).toBe("account_mismatch");
+    transport.last().serverClose(4409);
+    expect(subscription.status().refusal).toBe("session");
     expect(subscription.status().reason).toBe("account_mismatch");
     expect(clock.pending.filter((t) => !t.cancelled)).toHaveLength(0);
     expect(refresh).not.toHaveBeenCalled();

@@ -75,7 +75,6 @@ const REFUSALS: Record<RealtimeRefusal, { readonly id: string; readonly retry: R
   origin: { id: "origin", retry: "futile" },
   forbidden: { id: "forbidden", retry: "futile" },
   stream_unknown: { id: "stream-unknown", retry: "futile" },
-  account_mismatch: { id: "account-mismatch", retry: "futile" },
   revoked: { id: "revoked", retry: "futile" },
   unsupported: { id: "unsupported", retry: "futile" },
 };

@@ -70,6 +70,7 @@ import {
   CLOSE_FORBIDDEN,
   CLOSE_REVOKED,
   CLOSE_STREAM_UNKNOWN,
+  closeCodeName,
   closeDisposition,
 } from "./closeCodes.js";
 import {
@@ -113,10 +114,10 @@ export type RealtimeConnectionState =
  * | kind | close | what it actually is | who fixes it |
  * |---|---|---|---|
  * | `session` | 4401, after a refresh and one reconnect | the credential is dead | the person signs in again |
+ * | `session` | 4409, at once, `reason: "account_mismatch"` | the session belongs to another account now | the host: reload as the signed-in account |
  * | `origin` | 4403 **before the handshake was accepted** | `STAPEL_WS_ALLOWED_ORIGINS` is empty or does not list this page's origin (core's gate runs before the token is even read) | an operator, in deployment config |
  * | `forbidden` | 4403 on an ACCEPTED socket | `authorize()` said no for this stream | the owner grants access |
  * | `stream_unknown` | 4404 | the URL names no servable stream | a developer |
- * | `account_mismatch` | 4409 | the session belongs to another account now | the host: reload for the signed-in account |
  * | `revoked` | 4410 / a `kick` frame | rights withdrawn mid-socket | the owner |
  * | `unsupported` | — | this environment has no `WebSocket` (SSR, node) | nothing to fix |
  *
@@ -131,7 +132,6 @@ export type RealtimeRefusal =
   | "origin"
   | "forbidden"
   | "stream_unknown"
-  | "account_mismatch"
   | "revoked"
   | "unsupported";
 
@@ -474,7 +474,7 @@ interface Connection {
 function refusalForClose(code: number, connection: Connection): RealtimeRefusal {
   if (code === CLOSE_STREAM_UNKNOWN) return "stream_unknown";
   if (code === CLOSE_REVOKED) return "revoked";
-  if (code === CLOSE_ACCOUNT_MISMATCH) return "account_mismatch";
+  if (code === CLOSE_ACCOUNT_MISMATCH) return "session";
   if (code === CLOSE_FORBIDDEN) {
     return connection.everOpened || connection.sawUnauthorized ? "forbidden" : "origin";
   }
@@ -1148,7 +1148,14 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
               scheduleReconnect(connection, readString(reason));
               return;
             }
-            refuse(connection, refusal, readString(reason));
+            refuse(
+              connection,
+              refusal,
+              // `session` alone would read as an expired one, so a 4409 that
+              // came without words still says which it is.
+              readString(reason) ??
+                (code === CLOSE_ACCOUNT_MISMATCH ? closeCodeName(code) : undefined)
+            );
             return;
           }
           if (disposition === "reauthenticate") {
