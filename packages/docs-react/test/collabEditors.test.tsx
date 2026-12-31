@@ -195,6 +195,37 @@ describe("the surface hydrates from /content bytes and stays live", () => {
     await waitFor(() => expect(surface.textContent).toContain("hello world"));
   });
 
+  it("leaving the document sends the edits still waiting out the debounce", async () => {
+    contentRoute(serverState("draft"), 1);
+    const posted: { updates: string[] }[] = [];
+    server.use(
+      http.get(`${BASE}/documents/d-1/updates`, () =>
+        HttpResponse.json({ head_seq: 1, updates: [] })
+      ),
+      http.post(`${BASE}/documents/d-1/updates`, async ({ request }) => {
+        posted.push((await request.json()) as (typeof posted)[number]);
+        return HttpResponse.json({ head_seq: 2 });
+      })
+    );
+    let session: YDocSession | null = null;
+    const Editor = createCollabDocEditor({
+      loadPeer: loadPeers,
+      loadCodeMirrorPeer: loadCodeMirror,
+      debounceMs: 60_000,
+      fallbackRefetchInterval: 10_000,
+      onSession: (created) => {
+        session = created;
+      },
+    });
+    const view = render(wrap(<Editor bag={bag("d-1")} />));
+    await screen.findByTestId("docs-editor-collab");
+
+    (session as unknown as YDocSession).text().insert(5, "!");
+    view.unmount();
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]?.updates).toHaveLength(1);
+  });
+
   it("a local Y edit batches to POST /updates with the session's client identity", async () => {
     contentRoute(serverState("draft"), 1);
     const posted: { updates: string[]; client_id: string; client_seq: number }[] = [];

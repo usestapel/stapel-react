@@ -170,7 +170,14 @@ export function createCollabDocEditor(
       })();
       return () => {
         cancelled = true;
-        sessionRef.current?.destroy();
+        // Edits still inside the debounce window go out to their own document
+        // before the session is torn down.
+        const session = sessionRef.current;
+        if (session !== null) {
+          void session.flushNow().finally(() => {
+            session.destroy();
+          });
+        }
         sessionRef.current = null;
         modulesRef.current = null;
       };
