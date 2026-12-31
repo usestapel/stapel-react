@@ -21,6 +21,8 @@ export const CLOSE_FORBIDDEN = 4403;
 export const CLOSE_STREAM_UNKNOWN = 4404;
 /** No `pong` inside the heartbeat window. */
 export const CLOSE_HEARTBEAT_TIMEOUT = 4408;
+/** The session belongs to another account than the one this socket was opened for. */
+export const CLOSE_ACCOUNT_MISMATCH = 4409;
 /** Rights withdrawn while connected — a `kick` frame precedes this close. */
 export const CLOSE_REVOKED = 4410;
 /** The client could not keep up and the per-socket send queue overflowed. */
@@ -40,6 +42,7 @@ export const CLOSE_CODE_NAMES: Readonly<Record<number, string>> = {
   [CLOSE_FORBIDDEN]: "forbidden",
   [CLOSE_STREAM_UNKNOWN]: "stream_unknown",
   [CLOSE_HEARTBEAT_TIMEOUT]: "heartbeat_timeout",
+  [CLOSE_ACCOUNT_MISMATCH]: "account_mismatch",
   [CLOSE_REVOKED]: "revoked",
   [CLOSE_OVERFLOW]: "overflow",
   [CLOSE_DATA_HOME_UNAVAILABLE]: "data_home_unavailable",
@@ -57,6 +60,7 @@ export const CLOSE_CODE_NAMES: Readonly<Record<number, string>> = {
 export const TERMINAL_CLOSE_CODES: ReadonlySet<number> = new Set<number>([
   CLOSE_FORBIDDEN,
   CLOSE_STREAM_UNKNOWN,
+  CLOSE_ACCOUNT_MISMATCH,
   CLOSE_REVOKED,
 ]);
 

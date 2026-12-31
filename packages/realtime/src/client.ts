@@ -66,6 +66,7 @@
 import { backoffDelay, defaultSchedule } from "./backoff.js";
 import type { BackoffOptions, Cancel, Schedule } from "./backoff.js";
 import {
+  CLOSE_ACCOUNT_MISMATCH,
   CLOSE_FORBIDDEN,
   CLOSE_REVOKED,
   CLOSE_STREAM_UNKNOWN,
@@ -115,6 +116,7 @@ export type RealtimeConnectionState =
  * | `origin` | 4403 **before the handshake was accepted** | `STAPEL_WS_ALLOWED_ORIGINS` is empty or does not list this page's origin (core's gate runs before the token is even read) | an operator, in deployment config |
  * | `forbidden` | 4403 on an ACCEPTED socket | `authorize()` said no for this stream | the owner grants access |
  * | `stream_unknown` | 4404 | the URL names no servable stream | a developer |
+ * | `account_mismatch` | 4409 | the session belongs to another account now | the host: reload for the signed-in account |
  * | `revoked` | 4410 / a `kick` frame | rights withdrawn mid-socket | the owner |
  * | `unsupported` | — | this environment has no `WebSocket` (SSR, node) | nothing to fix |
  *
@@ -129,6 +131,7 @@ export type RealtimeRefusal =
   | "origin"
   | "forbidden"
   | "stream_unknown"
+  | "account_mismatch"
   | "revoked"
   | "unsupported";
 
@@ -471,6 +474,7 @@ interface Connection {
 function refusalForClose(code: number, connection: Connection): RealtimeRefusal {
   if (code === CLOSE_STREAM_UNKNOWN) return "stream_unknown";
   if (code === CLOSE_REVOKED) return "revoked";
+  if (code === CLOSE_ACCOUNT_MISMATCH) return "account_mismatch";
   if (code === CLOSE_FORBIDDEN) {
     return connection.everOpened || connection.sawUnauthorized ? "forbidden" : "origin";
   }

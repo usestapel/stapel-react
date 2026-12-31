@@ -102,6 +102,7 @@ empty bubble. Upsert by id; sort by `payloadSeq`; resume by `envelopeSeq`.
 | 4403 **pre-accept** | one delayed retry, then hold | `origin` |
 | 4403 **on an open socket** | terminal | `forbidden` |
 | 4404 | terminal | `stream_unknown` |
+| 4409 | terminal | `account_mismatch` — the session belongs to another account |
 | 4410 / `kick` frame | terminal | `revoked` |
 | 4400 / 4408 / 4413 / 4503 / 1006 / 1012 | backoff + full jitter, forever | — |
 
@@ -159,7 +160,7 @@ A pair renders it beside the content it affects — never in a tooltip, because 
 reason nobody hovers is a reason nobody reads:
 
 ```tsx
-// Only an expired session is worth a retry. 4403/4404/4410 are verdicts (see
+// Only an expired session is worth a retry. 4403/4404/4409/4410 are verdicts (see
 // `closeDisposition`), and a Reconnect button on a verdict turns the reader
 // into a load generator for a host that has already said no.
 const RETRYABLE: Partial<Record<RealtimeRefusal, true>> = { session: true };

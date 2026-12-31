@@ -88,6 +88,10 @@ const demoBundleEn: Record<string, string> = {
   "demo.realtime.badge.refused-stream-unknown.body":
     "This conversation no longer exists.",
 
+  "demo.realtime.badge.refused-account-mismatch.title": "Signed in as someone else",
+  "demo.realtime.badge.refused-account-mismatch.body":
+    "This browser is now signed in to another account. Reload the page to continue with it.",
+
   "demo.realtime.badge.refused-unsupported.title": "Live updates unavailable",
   "demo.realtime.badge.refused-unsupported.body":
     "This browser cannot keep a live connection open.",

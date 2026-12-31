@@ -3,6 +3,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import {
+  CLOSE_ACCOUNT_MISMATCH,
   CLOSE_CODE_NAMES,
   DEFAULT_MAX_DELAY_MS,
   TERMINAL_CLOSE_CODES,
@@ -38,6 +39,7 @@ describe("the close-code table", () => {
       4403: "forbidden",
       4404: "stream_unknown",
       4408: "heartbeat_timeout",
+      4409: "account_mismatch",
       4410: "revoked",
       4413: "overflow",
       4503: "data_home_unavailable",
@@ -47,7 +49,7 @@ describe("the close-code table", () => {
 
   it("keeps 4401 OUT of the terminal set — that was the whole defect", () => {
     // close_codes.py:70-72
-    expect([...TERMINAL_CLOSE_CODES].sort()).toEqual([4403, 4404, 4410]);
+    expect([...TERMINAL_CLOSE_CODES].sort()).toEqual([4403, 4404, 4409, 4410]);
     expect(TERMINAL_CLOSE_CODES.has(4401)).toBe(false);
     expect(closeDisposition(4401)).toBe("reauthenticate");
   });
@@ -55,6 +57,7 @@ describe("the close-code table", () => {
   it.each([
     [4403, "terminal"],
     [4404, "terminal"],
+    [4409, "terminal"],
     [4410, "terminal"],
     [4400, "reconnect"],
     [4408, "reconnect"],
@@ -203,5 +206,39 @@ describe("backoff", () => {
     // that dropped together does not come back as one wave.
     expect(backoffDelay(5, undefined, () => 0.25)).toBe(4_000);
     expect(backoffDelay(5, undefined, () => 0)).toBe(1);
+  });
+});
+
+describe("4409: the session belongs to another account", () => {
+  it("is terminal: no reconnect, no session refresh, a named refusal", () => {
+    expect(closeDisposition(CLOSE_ACCOUNT_MISMATCH)).toBe("terminal");
+    expect(closeCodeName(4409)).toBe("account_mismatch");
+
+    const h = harness();
+    h.socket.serverClose(4409);
+    expect(h.subscription.status().state).toBe("refused");
+    expect(h.subscription.status().refusal).toBe("account_mismatch");
+    expect(h.client.getState().refused).toBe(true);
+    expect(h.client.getState().degradation?.reason).toBe("account_mismatch");
+    expect(h.clock.pending.filter((t) => !t.cancelled)).toHaveLength(0);
+    expect(h.transport.sockets).toHaveLength(1);
+  });
+
+  it("is final before the handshake is accepted too", () => {
+    const refresh = vi.fn(async () => true);
+    const transport = fakeTransport();
+    const clock = manualClock();
+    const client = createRealtimeClient({
+      url: "wss://api.example.test/ws/chat/7",
+      webSocket: transport.factory,
+      schedule: clock.schedule,
+      session: { refresh },
+    });
+    const subscription = client.subscribe(STREAM);
+    transport.last().serverClose(4409, "account_mismatch");
+    expect(subscription.status().refusal).toBe("account_mismatch");
+    expect(subscription.status().reason).toBe("account_mismatch");
+    expect(clock.pending.filter((t) => !t.cancelled)).toHaveLength(0);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

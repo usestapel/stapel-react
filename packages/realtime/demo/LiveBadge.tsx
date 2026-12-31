@@ -66,7 +66,7 @@ interface BadgeState {
  *
  * Only an expired session can: everything else is a verdict about the
  * deployment, the stream or the person, and the runtime's own close-code table
- * calls 4403/4404/4410 terminal for the same reason. A badge that offers a
+ * calls 4403/4404/4409/4410 terminal for the same reason. A badge that offers a
  * retry on a terminal refusal turns a person into the load generator for a
  * host that has already said no.
  */
@@ -75,6 +75,7 @@ const REFUSALS: Record<RealtimeRefusal, { readonly id: string; readonly retry: R
   origin: { id: "origin", retry: "futile" },
   forbidden: { id: "forbidden", retry: "futile" },
   stream_unknown: { id: "stream-unknown", retry: "futile" },
+  account_mismatch: { id: "account-mismatch", retry: "futile" },
   revoked: { id: "revoked", retry: "futile" },
   unsupported: { id: "unsupported", retry: "futile" },
 };
