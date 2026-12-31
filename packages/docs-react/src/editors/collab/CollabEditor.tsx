@@ -206,6 +206,9 @@ export function createCollabDocEditor(
     }, [status, headSeq]);
 
     // ── mount CodeMirror with the yCollab binding ──────────────────────────
+    // `contentLoading`: a chrome may hold a skeleton where the host element
+    // goes, and the session can be ready before that skeleton leaves.
+    const contentLoading = props.bag.isLoading;
     useEffect(() => {
       const host = hostRef.current;
       const modules = modulesRef.current;
@@ -232,7 +235,7 @@ export function createCollabDocEditor(
       return () => {
         view.destroy();
       };
-    }, [status, readOnly]);
+    }, [status, readOnly, contentLoading]);
 
     const body =
       status === "ready" ? (

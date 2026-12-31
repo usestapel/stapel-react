@@ -214,6 +214,12 @@ export function createCodeMirrorDocEditor(
     // Mount the view once the engine is here. `readOnly` is a dependency on
     // purpose: reconfiguring a compartment for a flag that flips about once
     // per document is more machinery than a re-mount is worth.
+    //
+    // `contentLoading` is one too: a chrome may hold a skeleton where the host
+    // element goes until the content is read, and when the engine is ready
+    // first this is the only change that brings the effect back to it. It is
+    // the first read's flag, so a refetch does not re-mount.
+    const contentLoading = props.bag.isLoading;
     useEffect(() => {
       const host = hostRef.current;
       if (modules === null || host === null) return undefined;
@@ -240,7 +246,7 @@ export function createCodeMirrorDocEditor(
         viewRef.current = null;
         view.destroy();
       };
-    }, [modules, readOnly]);
+    }, [modules, readOnly, contentLoading]);
 
     // Adopt a value that changed OUTSIDE the editor (first load, reload, an
     // override save, a source/rich-mode switch). A value the editor itself
