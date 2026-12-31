@@ -94,7 +94,7 @@ export function DocSurface(props: DocSurfaceProps): ReactElement {
     const Editor = explicit ?? surfaceFor(doc.editor_hint);
     if (Editor === null) return <Card documentId={doc.id} />;
     return (
-      <DocEditor documentId={doc.id}>
+      <DocEditor key={doc.id} documentId={doc.id}>
         {(bag) => (
           <Editor
             bag={bag}

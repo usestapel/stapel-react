@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useLayoutEffect } from "react";
 import type { ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toStapelApiError } from "@stapel/core";
 import type { StapelApiError } from "@stapel/core";
 import type { SaveConflict } from "../api/types.js";
 import { useDocsApi } from "../model/context.js";
 import { useDocumentContent } from "../model/queries.js";
 import { useSaveContent } from "../model/mutations.js";
+import { docsQueryKeys } from "../model/queryKeys.js";
+import { useDocumentDraft } from "../model/drafts.js";
+import type { EditorBaseline, EditorState } from "../model/drafts.js";
 
 /** Render-prop bag for {@link DocEditor} — also what every registered editor
  * component receives (see `registerDocEditor`). */
@@ -63,88 +68,135 @@ export interface DocEditorBag {
  * or 412 becomes the bag's `conflict` state — typed data, not an exception —
  * and `overrideSave()` re-reads the fresh head and lands this editor's value
  * as a new revision on top of it.
+ *
+ * Everything under this component belongs to one document: a new `documentId`
+ * remounts `children`. Unsaved text is kept in memory per document (in the
+ * `QueryClient`, so `queryClient.clear()` drops it) and shown again when that
+ * document is opened again; a save under way finishes for its own document.
+ * It does not survive a page reload.
  */
 export function DocEditor(props: {
   documentId: string;
   children: (bag: DocEditorBag) => ReactNode;
 }): ReactNode {
+  // The key is what keeps an editor's own state (undo history, a parsed table,
+  // a seeded engine) from following the person into another document.
+  return <DocumentEditor key={props.documentId} {...props} />;
+}
+
+/** The state as it stands over the latest content read. A clean editor follows
+ * the read; a draft stays on the text it was typed over, so a save over
+ * somebody else's newer text is a conflict rather than a silent overwrite. */
+function adopt(state: EditorState, read: EditorBaseline | null): EditorState {
+  if (read === null) return state;
+  const { baseline, draft } = state;
+  if (draft === null || baseline === null) return { ...state, baseline: read };
+  if (draft === read.text && !state.saving) {
+    return { ...state, baseline: read, draft: null };
+  }
+  return read.text === baseline.text ? { ...state, baseline: read } : state;
+}
+
+function DocumentEditor(props: {
+  documentId: string;
+  children: (bag: DocEditorBag) => ReactNode;
+}): ReactNode {
   const api = useDocsApi();
+  const queryClient = useQueryClient();
   const contentQuery = useDocumentContent(props.documentId);
   const saveMutation = useSaveContent(props.documentId);
+  const drafts = useDocumentDraft(props.documentId);
 
-  const [baseline, setBaseline] = useState<{
-    readonly text: string;
-    readonly seq: number | null;
-  } | null>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<SaveConflict | null>(null);
-  const [syncedAt, setSyncedAt] = useState(0);
+  const data = contentQuery.data;
+  const read =
+    data === undefined ? null : { text: data.text, seq: data.headSeq };
+  const current = adopt(drafts.state, read);
+  const { baseline, draft, conflict } = current;
 
-  // Adopt freshly-read content as the baseline (render-phase state
-  // adjustment — the React-sanctioned derived-state pattern; no effect
-  // needed). A dirty draft is NEVER clobbered by a background refetch; a
-  // draft that equals the new baseline stops being a draft.
-  if (contentQuery.data !== undefined && contentQuery.dataUpdatedAt !== syncedAt) {
-    setSyncedAt(contentQuery.dataUpdatedAt);
-    setBaseline({
-      text: contentQuery.data.text,
-      seq: contentQuery.data.headSeq,
-    });
-    if (draft !== null && draft === contentQuery.data.text) setDraft(null);
-  }
+  // A draft the server caught up with is dropped for good, so a later read
+  // cannot bring it back.
+  const settled = draft === null && drafts.state.draft !== null;
+  useLayoutEffect(() => {
+    if (settled) drafts.write((state) => adopt(state, read));
+  });
 
   const value = draft ?? baseline?.text ?? "";
-  const contentType = contentQuery.data?.mimeType ?? null;
+  const contentType = data?.mimeType ?? null;
 
-  function runSave(ifMatchSeq: number): void {
-    const body = draft ?? baseline?.text ?? "";
-    saveMutation.mutate(
-      {
+  async function runSave(seq: number | null): Promise<void> {
+    if (drafts.read().saving) return;
+    drafts.write((state) => ({
+      ...adopt(state, read),
+      saving: true,
+      saveError: null,
+    }));
+    try {
+      const body = drafts.read().draft ?? drafts.read().baseline?.text ?? "";
+      // `null` = override: re-read the CURRENT head, so the save is an
+      // informed one and lands as a new revision (nothing leaves history).
+      const ifMatchSeq =
+        seq ?? (await api.getDocument(props.documentId)).head_seq;
+      const result = await saveMutation.mutateAsync({
         body,
         ifMatchSeq,
         ...(contentType !== null ? { contentType } : {}),
-      },
-      {
-        onSuccess: (result) => {
-          if (result.status === "saved") {
-            setBaseline({ text: body, seq: result.headSeq });
-            setDraft(null);
-            setConflict(null);
-          } else {
-            setConflict(result.conflict);
-          }
-        },
+      });
+      if (result.status !== "saved") {
+        drafts.write((state) => ({
+          ...state,
+          saving: false,
+          conflict: result.conflict,
+        }));
+        return;
       }
-    );
+      // The cached read would otherwise still hold the text before this save
+      // when the document is opened again.
+      queryClient.setQueryData(
+        docsQueryKeys.content(props.documentId),
+        (cached: typeof data) =>
+          cached && { ...cached, text: body, headSeq: result.headSeq }
+      );
+      drafts.write((state) => ({
+        ...state,
+        saving: false,
+        conflict: null,
+        baseline: { text: body, seq: result.headSeq },
+        // Text typed while the save was under way stays a draft.
+        draft: state.draft === body ? null : state.draft,
+      }));
+    } catch (thrown) {
+      drafts.write((state) => ({
+        ...state,
+        saving: false,
+        saveError: toStapelApiError(thrown),
+      }));
+    }
   }
 
   return props.children({
     documentId: props.documentId,
     value,
     setValue: (next) => {
-      setDraft(next);
+      drafts.write((state) => {
+        const latest = adopt(state, read);
+        const unchanged = !latest.saving && next === latest.baseline?.text;
+        return { ...latest, draft: unchanged ? null : next };
+      });
     },
     save: () => {
-      if (baseline?.seq == null || saveMutation.isPending) return;
-      runSave(baseline.seq);
+      if (baseline?.seq == null) return;
+      void runSave(baseline.seq);
     },
     overrideSave: () => {
-      if (saveMutation.isPending) return;
-      void (async () => {
-        // Re-read the CURRENT head — the override is an informed save at the
-        // new sequence, landing as a new revision (nothing is overwritten out
-        // of history).
-        const fresh = await api.getDocument(props.documentId);
-        runSave(fresh.head_seq);
-      })();
+      void runSave(null);
     },
     dirty: draft !== null && draft !== (baseline?.text ?? ""),
     isLoading: contentQuery.isLoading,
-    isSaving: saveMutation.isPending,
+    isSaving: current.saving,
     conflict,
     headSeq: baseline?.seq ?? null,
-    isError: contentQuery.isError || saveMutation.isError,
-    error: contentQuery.error ?? saveMutation.error ?? null,
+    isError: contentQuery.isError || current.saveError !== null,
+    error: contentQuery.error ?? current.saveError,
     reload: () => {
       void contentQuery.refetch();
     },
