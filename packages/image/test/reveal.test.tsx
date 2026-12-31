@@ -114,11 +114,10 @@ describe("<Image> reveal", () => {
     setDocumentHidden(true);
     stubDeadFrames();
 
-    render(renderImage());
-    const img = await loadedImage();
-    // Flush the reveal effect only — no timers are advanced, so nothing but
-    // the effect itself can be what made the image visible.
-    await act(async () => {});
+    // `act` runs the effects, the ones they lead to included, and advances no
+    // timer: nothing but an effect can be what made the image visible.
+    await act(async () => void render(renderImage()));
+    const img = screen.getByAltText("photo");
 
     expect(img.style.opacity).toBe("1");
     expect(img.style.transition).toBe("");
@@ -128,9 +127,8 @@ describe("<Image> reveal", () => {
     vi.stubGlobal("requestAnimationFrame", undefined);
     vi.stubGlobal("cancelAnimationFrame", undefined);
 
-    render(renderImage());
-    const img = await loadedImage();
-    await act(async () => {});
+    await act(async () => void render(renderImage()));
+    const img = screen.getByAltText("photo");
 
     expect(img.style.opacity).toBe("1");
   });
