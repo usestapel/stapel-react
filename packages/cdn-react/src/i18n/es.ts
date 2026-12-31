@@ -40,6 +40,10 @@ export const cdnI18nBundleEs: I18nDictionary = {
     "Este servidor no puede procesar imágenes {extension} ahora mismo",
   "error.503.image_sanitizer_busy":
     "El procesamiento de imágenes está ocupado; inténtalo de nuevo en breve",
+  "error.503.video_not_processed":
+    "Este vídeo no se ha podido procesar ahora; inténtalo de nuevo en breve",
+  "error.503.video_tool_unavailable":
+    "Este servidor no puede procesar vídeos en este momento",
 
   // UI copy.
   "cdn.error.unknown": "Algo ha fallado en esta subida",

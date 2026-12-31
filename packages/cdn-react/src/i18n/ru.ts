@@ -45,6 +45,10 @@ export const cdnI18nBundleRu: I18nDictionary = {
     "Сервер сейчас не может обработать изображения {extension}",
   "error.503.image_sanitizer_busy":
     "Обработка изображений занята, повторите попытку чуть позже",
+  "error.503.video_not_processed":
+    "Это видео сейчас не удалось обработать, повторите попытку чуть позже",
+  "error.503.video_tool_unavailable":
+    "Этот сервер сейчас не может обрабатывать видео",
 
   // UI copy.
   "cdn.error.unknown": "С этой загрузкой что-то пошло не так",
