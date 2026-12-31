@@ -263,7 +263,10 @@ describe("<LocationField/> — one tap, and the ladder behind it", () => {
     await waitFor(() => {
       expect(screen.getByTestId("geo-field-permission-fallback")).toBeTruthy();
     });
-    expect(screen.queryByTestId("stapel-permission-allow")).toBeNull();
+    // The first step leaves with an animation, so not in the same moment.
+    await waitFor(() => {
+      expect(screen.queryByTestId("stapel-permission-allow")).toBeNull();
+    });
     fireEvent.click(screen.getByTestId("geo-field-permission-fallback"));
     await waitFor(() => {
       expect(screen.getByTestId("geo-map")).toBeTruthy();
