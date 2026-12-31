@@ -2,7 +2,7 @@
 
 The client half of stapel-realtime: ONE reconnect/resume WebSocket runtime for every Stapel pair. Wire envelope v1 ({v,type,stream,payload,seq}) with the two sequences kept apart by name — `envelopeSeq` is the resume cursor, `payloadSeq` is the module's ordering key. Answers the server's heartbeat so 4408 never fires, resumes by hello{last_seq} per stream, dedups the replay/live overlap, multiplexes several streams over one socket, and reads close codes as the fleet canon does: 4403/4404/4409/4410 are refusals (never retried), 4401 in cookie mode is a session that needs refreshing (core's SessionManager seam, then ONE reconnect, then a visible refusal), everything else is exponential backoff with full jitter and no silent give-up. Framework-free at the root; `./react` adds RealtimeProvider/useStream/useRealtimeState.
 
-No backend Django module of its own — this is the frontend RUNTIME every @stapel/<module>-react pair is built on top of: client + error envelope, session/refresh seam, TanStack Query layer, i18n engine, analytics seam, flow-machine primitive, encrypted repositories. A pair depends on this and never re-implements what is exported here.
+No backend Django module of its own — this is the SOCKET runtime a pair reaches for instead of writing its own: wire envelope v1, the fleet close-code table, resume by envelope seq, backoff, and the React provider/hooks. A pair that opens a socket depends on this and never re-implements it.
 
 ## Exports (call these, never hand-roll the equivalent) — see full
 signatures/JSDoc in the package README and src/index.ts.
