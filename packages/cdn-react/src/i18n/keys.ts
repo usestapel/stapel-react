@@ -136,6 +136,8 @@ export const CDN_I18N_KEYS = {
   errorImageNotSanitizable: "error.400.image_not_sanitizable",
   errorImageTooManyPixels: "error.400.image_too_many_pixels",
   errorImageSanitizerBusy: "error.503.image_sanitizer_busy",
+  errorVideoNotProcessed: "error.503.video_not_processed",
+  errorVideoToolUnavailable: "error.503.video_tool_unavailable",
 } as const;
 
 /**

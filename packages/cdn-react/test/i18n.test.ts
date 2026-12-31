@@ -77,6 +77,12 @@ describe("backend error codes", () => {
       "max",
     ]);
     expect(CDN_ERRORS["error.503.image_sanitizer_busy"].status).toBe(503);
+    // stapel-cdn 0.37: a video that was not processed can be sent again; a
+    // server without the tool cannot take any.
+    expect(explainCdnError("error.503.video_not_processed")).toBe("retry");
+    expect(explainCdnError("error.503.video_tool_unavailable")).toBe(
+      "contact_support"
+    );
     // A code this module does not own has no remediation to offer.
     expect(explainCdnError("cdn.upload.blocked.full")).toBeUndefined();
   });

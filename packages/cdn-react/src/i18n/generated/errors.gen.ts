@@ -98,6 +98,8 @@ export const CDN_ERRORS = {
   "error.503.image_decoder_unavailable": { status: 503, params: ["extension"], remediation: "contact_support", en: "This server cannot process {extension} images right now" },
   "error.503.image_sanitizer_busy": { status: 503, params: [], remediation: "retry", en: "Image processing is busy, please retry shortly" },
   "error.503.mandate_unavailable": { status: 503, params: [], remediation: "retry", en: "Cannot verify workspace mandate right now" },
+  "error.503.video_not_processed": { status: 503, params: [], remediation: "retry", en: "This video could not be processed right now, please retry shortly" },
+  "error.503.video_tool_unavailable": { status: 503, params: [], remediation: "contact_support", en: "This server cannot process videos right now" },
 } as const;
 
 export type CdnErrorCode = keyof typeof CDN_ERRORS;
@@ -167,6 +169,8 @@ export const CDN_ERROR_CODES: readonly CdnErrorCode[] = [
   "error.503.image_decoder_unavailable",
   "error.503.image_sanitizer_busy",
   "error.503.mandate_unavailable",
+  "error.503.video_not_processed",
+  "error.503.video_tool_unavailable",
 ];
 
 /**
@@ -238,4 +242,6 @@ export const cdnErrorBundleEn: Record<CdnErrorCode, string> = {
   "error.503.image_decoder_unavailable": "This server cannot process {extension} images right now",
   "error.503.image_sanitizer_busy": "Image processing is busy, please retry shortly",
   "error.503.mandate_unavailable": "Cannot verify workspace mandate right now",
+  "error.503.video_not_processed": "This video could not be processed right now, please retry shortly",
+  "error.503.video_tool_unavailable": "This server cannot process videos right now",
 };

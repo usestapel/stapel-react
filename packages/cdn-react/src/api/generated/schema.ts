@@ -36,7 +36,8 @@ export interface paths {
          *     **Private and protected objects.** URLs to their bytes are returned only to
          *     the caller holding the ref (its uploader) or a service caller
          *     (`STAPEL_CDN["PRIVATE_URL_AUDIENCE"]`). Anyone else gets the snapshot's
-         *     metadata with `meta_reason: "not_authorized"` and no URL — the batch is not
+         *     metadata with `meta_reason: "not_authorized"` and no URL, and of a private video
+         *     no `preview_b64` — the batch is not
          *     refused, so public items in it still describe. A front end draws someone
          *     else's private media through the service that decides who may see it.
          *
@@ -202,13 +203,20 @@ export interface paths {
          *     The token (``stapel_cdn.protected.signed_url``) is minted only for
          *     internal readers — ``cdn.describe`` with ``{"clean": true}`` is a comm
          *     Function — and names one path inside the protected tree. Anyone holding
-         *     it may fetch until it expires (``SIGNED_MEDIA_TTL_SECONDS``): that is what
-         *     lets a vision provider fetch the clean copy by URL. Expired, forged and
+         *     it may fetch until it expires: that is what lets a vision provider fetch
+         *     the clean copy by URL. The lifetime follows the kind of the file:
+         *     ``SIGNED_VIDEO_TTL_SECONDS`` for a private video and its poster,
+         *     ``SIGNED_AUDIO_TTL_SECONDS`` for a recording, ``SIGNED_MEDIA_TTL_SECONDS``
+         *     for everything else. Expired, forged and
          *     unknown tokens all answer the same 404.
          *
          *     A generic file (a document, an archive) is served with
-         *     ``Content-Disposition: attachment`` and its original name; images, video
-         *     and voice notes are served ``inline``.
+         *     ``Content-Disposition: attachment`` and its original name: a browser
+         *     ignores ``<a download>`` on a cross-origin URL. Images, video and voice
+         *     notes are served ``inline``.
+         *
+         *     A single ``Range`` is answered with 206, so a player can start and seek,
+         *     and 416 when it lies outside the file (``stapel_cdn.serving``).
          */
         get: operations["cdn_signed_media"];
         put?: never;
@@ -427,12 +435,9 @@ export interface paths {
          *     **What happens on upload:**
          *     1. File hash (SHA-256) is calculated for deduplication
          *     2. If file already exists, returns existing video data (200 OK)
-         *     3. If new file, creates video record
-         *     4. Variant generation via FFmpeg (TODO: not yet implemented)
-         *
-         *     **Planned variants:**
-         *     - 16p, 32p - animated thumbnails
-         *     - 240p, 480p, 720p, 1080p, 2160p - video resolutions
+         *     3. The first picture and sound track are written to a new container without metadata.
+         *        A file that cannot be read as a video answers 400; 503 may be sent again later
+         *     4. The video is private, with links that expire, until a holder claims it
          *
          *     **Request format:** `multipart/form-data` with `file` field
          *
@@ -476,7 +481,10 @@ export interface components {
             original_filename: string;
             file_extension: string;
             mime_type?: string;
-            /** @description File size in bytes */
+            /**
+             * Format: int64
+             * @description File size in bytes
+             */
             readonly original_size: number;
             /**
              * Format: double
@@ -498,6 +506,7 @@ export interface components {
                 mime: string;
                 /** @description Lowercase, dot-prefixed. */
                 ext: string;
+                /** Format: int64 */
                 bytes: number;
                 width?: number | null;
                 height?: number | null;
@@ -519,6 +528,16 @@ export interface components {
                 /** @description stapel_cdn.metadata.REASONS; null when ok. */
                 meta_reason?: string | null;
                 variants?: Record<string, never>[];
+                /**
+                 * @description Only on a video whose place its holders decide. `private`: the links are signed and expire.
+                 * @enum {string}
+                 */
+                visibility?: "public" | "private";
+                /**
+                 * Format: date-time
+                 * @description Beside `visibility`: when the links of this snapshot stop working; null for lasting ones and where there are none.
+                 */
+                urls_expire_at?: string | null;
             };
             /** @description List of references: service/entity_type/entity_id */
             refs?: string[];
@@ -578,6 +597,7 @@ export interface components {
                     mime: string;
                     /** @description Lowercase, dot-prefixed. */
                     ext: string;
+                    /** Format: int64 */
                     bytes: number;
                     width?: number | null;
                     height?: number | null;
@@ -599,6 +619,16 @@ export interface components {
                     /** @description stapel_cdn.metadata.REASONS; null when ok. */
                     meta_reason?: string | null;
                     variants?: Record<string, never>[];
+                    /**
+                     * @description Only on a video whose place its holders decide. `private`: the links are signed and expire.
+                     * @enum {string}
+                     */
+                    visibility?: "public" | "private";
+                    /**
+                     * Format: date-time
+                     * @description Beside `visibility`: when the links of this snapshot stop working; null for lasting ones and where there are none.
+                     */
+                    urls_expire_at?: string | null;
                 };
             };
             /**
@@ -637,7 +667,10 @@ export interface components {
             original_filename: string;
             file_extension: string;
             mime_type?: string;
-            /** @description File size in bytes */
+            /**
+             * Format: int64
+             * @description File size in bytes
+             */
             readonly original_size: number;
             /** @description URL prefix: file/<hash> */
             readonly prefix: string;
@@ -654,6 +687,7 @@ export interface components {
                 mime: string;
                 /** @description Lowercase, dot-prefixed. */
                 ext: string;
+                /** Format: int64 */
                 bytes: number;
                 width?: number | null;
                 height?: number | null;
@@ -675,6 +709,16 @@ export interface components {
                 /** @description stapel_cdn.metadata.REASONS; null when ok. */
                 meta_reason?: string | null;
                 variants?: Record<string, never>[];
+                /**
+                 * @description Only on a video whose place its holders decide. `private`: the links are signed and expire.
+                 * @enum {string}
+                 */
+                visibility?: "public" | "private";
+                /**
+                 * Format: date-time
+                 * @description Beside `visibility`: when the links of this snapshot stop working; null for lasting ones and where there are none.
+                 */
+                urls_expire_at?: string | null;
             };
             /** @description List of references: service/entity_type/entity_id */
             refs?: string[];
@@ -719,7 +763,10 @@ export interface components {
             readonly prefix: string;
             readonly original_width: number;
             readonly original_height: number;
-            /** @description File size in bytes */
+            /**
+             * Format: int64
+             * @description File size in bytes
+             */
             readonly original_size: number;
             /**
              * Format: uri
@@ -823,6 +870,7 @@ export interface components {
                 mime: string;
                 /** @description Lowercase, dot-prefixed. */
                 ext: string;
+                /** Format: int64 */
                 bytes: number;
                 width?: number | null;
                 height?: number | null;
@@ -844,6 +892,16 @@ export interface components {
                 /** @description stapel_cdn.metadata.REASONS; null when ok. */
                 meta_reason?: string | null;
                 variants?: Record<string, never>[];
+                /**
+                 * @description Only on a video whose place its holders decide. `private`: the links are signed and expire.
+                 * @enum {string}
+                 */
+                visibility?: "public" | "private";
+                /**
+                 * Format: date-time
+                 * @description Beside `visibility`: when the links of this snapshot stop working; null for lasting ones and where there are none.
+                 */
+                urls_expire_at?: string | null;
             };
             /** @description Whether variants have been generated */
             readonly is_processed: boolean;
@@ -908,6 +966,16 @@ export interface components {
              *     ]
              */
             new_hashes: string[];
+            /**
+             * @description Account in whose name the entity holds the files; null or absent when the caller does not say
+             * @example 42
+             */
+            owner_id?: string | null;
+            /**
+             * @description Whether the entity keeps its videos private; null or absent leaves it to the service
+             * @example true
+             */
+            private?: boolean | null;
         };
         /** @description CDN reference sync result. */
         RefSyncResponse: {
@@ -928,6 +996,13 @@ export interface components {
              *     ]
              */
             errors: string[];
+            /**
+             * @description Videos that stay private although this claim is a public one; absent when there are none
+             * @example [
+             *       "video/hash1"
+             *     ]
+             */
+            withheld?: string[] | null;
         };
         /** @description Structured error returned by all Stapel API endpoints. */
         StapelError: {
@@ -970,7 +1045,10 @@ export interface components {
             file_extension: string;
             readonly original_width: number | null;
             readonly original_height: number | null;
-            /** @description File size in bytes */
+            /**
+             * Format: int64
+             * @description File size in bytes
+             */
             readonly original_size: number;
             /**
              * Format: double
@@ -1006,6 +1084,7 @@ export interface components {
                 mime: string;
                 /** @description Lowercase, dot-prefixed. */
                 ext: string;
+                /** Format: int64 */
                 bytes: number;
                 width?: number | null;
                 height?: number | null;
@@ -1027,6 +1106,16 @@ export interface components {
                 /** @description stapel_cdn.metadata.REASONS; null when ok. */
                 meta_reason?: string | null;
                 variants?: Record<string, never>[];
+                /**
+                 * @description Only on a video whose place its holders decide. `private`: the links are signed and expire.
+                 * @enum {string}
+                 */
+                visibility?: "public" | "private";
+                /**
+                 * Format: date-time
+                 * @description Beside `visibility`: when the links of this snapshot stop working; null for lasting ones and where there are none.
+                 */
+                urls_expire_at?: string | null;
             };
             /** @description Whether metadata/variants have been generated */
             readonly is_processed: boolean;
@@ -1037,6 +1126,15 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+            /** @description `private`: the links are signed and expire. `public`: they do not. Only on a video whose place its holders decide. */
+            readonly visibility?: string;
+            /**
+             * Format: date-time
+             * @description When the signed links of this answer stop working; null for lasting ones.
+             */
+            readonly urls_expire_at?: string | null;
+            /** @description Whether the stored original was written without its metadata. */
+            readonly metadata_removed?: boolean;
         };
         /** @description Successful video upload. */
         VideoUploadResponse: {
@@ -1374,6 +1472,15 @@ export interface operations {
                     "application/octet-stream": string;
                 };
             };
+            /** @description The byte range a single `Range` header asked for. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1381,6 +1488,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StapelError"];
                 };
+            };
+            /** @description The range lies outside the file; no body. */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -1724,6 +1838,14 @@ export interface operations {
                 };
             };
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StapelError"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

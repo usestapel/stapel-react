@@ -4,7 +4,7 @@
   "version": "0.11.3",
   "backend": {
     "module": "stapel-cdn",
-    "contract": ">=0.35 <0.37"
+    "contract": ">=0.35 <0.39"
   },
   "layers": [
     "api",
@@ -476,6 +476,16 @@
       "status": 503,
       "params": [],
       "remediation": "retry"
+    },
+    "error.503.video_not_processed": {
+      "status": 503,
+      "params": [],
+      "remediation": "retry"
+    },
+    "error.503.video_tool_unavailable": {
+      "status": 503,
+      "params": [],
+      "remediation": "contact_support"
     }
   },
   "events": {
@@ -742,7 +752,9 @@
     "error.500.internal",
     "error.503.image_decoder_unavailable",
     "error.503.image_sanitizer_busy",
-    "error.503.mandate_unavailable"
+    "error.503.mandate_unavailable",
+    "error.503.video_not_processed",
+    "error.503.video_tool_unavailable"
   ],
   "exports": {
     "runtime": [
