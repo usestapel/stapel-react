@@ -366,39 +366,44 @@ function Clip(props: {
     );
   }
   if (playing && !media.failed) {
+    // The player fills the tile's own frame. A `<video>` sized in percentages
+    // of the bubble adds nothing to its min-content width, and a media bubble
+    // is exactly that wide: the frame is what states the size.
     return (
-      <video
-        controls
-        autoPlay
-        playsInline
-        preload="auto"
-        {...(poster === undefined ? {} : { poster })}
-        src={source}
-        aria-label={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
-        style={{ ...frame, display: "block" }}
-        onPlay={media.want}
-        onPause={(event) => {
-          media.pause(event.currentTarget);
-        }}
-        onSeeking={(event) => {
-          media.seeking(event.currentTarget);
-        }}
-        onRateChange={(event) => {
-          media.rateChange(event.currentTarget);
-        }}
-        onLoadedMetadata={(event) => {
-          media.loadedMetadata(event.currentTarget);
-        }}
-        onTimeUpdate={(event) => {
-          media.timeUpdate(event.currentTarget);
-        }}
-        onEnded={media.ended}
-        onError={(event) => {
-          // Both put the tile back: paused, its play button is the next try.
-          if (media.error(event.currentTarget) !== "reloading") setPlaying(false);
-        }}
-        data-testid="chat-attachment-video-player"
-      />
+      <div style={frame}>
+        <video
+          controls
+          autoPlay
+          playsInline
+          preload="auto"
+          {...(poster === undefined ? {} : { poster })}
+          src={source}
+          aria-label={t(CHAT_I18N_KEYS.attachmentVideoAlt)}
+          style={{ display: "block", width: "100%", height: "100%" }}
+          onPlay={media.want}
+          onPause={(event) => {
+            media.pause(event.currentTarget);
+          }}
+          onSeeking={(event) => {
+            media.seeking(event.currentTarget);
+          }}
+          onRateChange={(event) => {
+            media.rateChange(event.currentTarget);
+          }}
+          onLoadedMetadata={(event) => {
+            media.loadedMetadata(event.currentTarget);
+          }}
+          onTimeUpdate={(event) => {
+            media.timeUpdate(event.currentTarget);
+          }}
+          onEnded={media.ended}
+          onError={(event) => {
+            // Both put the tile back: paused, its play button is the next try.
+            if (media.error(event.currentTarget) !== "reloading") setPlaying(false);
+          }}
+          data-testid="chat-attachment-video-player"
+        />
+      </div>
     );
   }
   return (

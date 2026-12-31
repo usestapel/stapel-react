@@ -411,6 +411,36 @@ describe("each medium gets its own arm", () => {
     expect(player.getAttribute("poster")).toBe("https://cdn.test/p.webp");
   });
 
+  it("a playing clip keeps the box its poster tile had", () => {
+    render(
+      <Localized>
+        <MessageAttachments
+          message={withAttachments(
+            attachment({ key: "video/x", type: "video", href: "https://cdn.test/clip.mp4" })
+          )}
+        />
+      </Localized>
+    );
+    const tile = screen.getByTestId("chat-attachment-video");
+    const box = (node: HTMLElement): readonly string[] => [
+      node.style.width,
+      node.style.maxWidth,
+      node.style.aspectRatio,
+    ];
+    const still = box(tile);
+    expect(still[0]).toMatch(/px$/);
+    fireEvent.click(screen.getByTestId("chat-attachment-video-play"));
+    const player = screen.getByTestId("chat-attachment-video-player");
+    // jsdom lays nothing out, so this pins the styles. The pixel width belongs
+    // to the box around the player: a `<video>` with a percentage width or
+    // max-width adds nothing to a `min-content` bubble, which then closes to 0.
+    const frame = player.parentElement;
+    if (frame === null) throw new Error("the player has no frame");
+    expect(box(frame)).toEqual(still);
+    expect(box(player)).toEqual(["100%", "", ""]);
+    expect(player.style.height).toBe("100%");
+  });
+
   it("a voice message is the waveform, its length, and one control", () => {
     render(
       <Localized>
