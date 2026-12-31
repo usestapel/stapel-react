@@ -561,6 +561,12 @@ custom chat composer.
 - `realtime.socketUrl: null` turns the socket half off for a deployment that has
   no sockets (WSGI, no channel layer). Everything keeps working on the timer —
   and SAYS so (`degraded.reason === "no_socket"`).
+- `slots.systemLine` words a host's own system codes and `slots.attachmentKind`
+  its own attachment kinds, as text, for the inbox row (and the thread, for
+  system lines). See `src/model/slots.ts`. A system code nobody words reads
+  "System message"; prose in a system line is shown as written, cut to one line
+  of 140 characters on the inbox row. A slot that throws or answers with no
+  string counts as no words (`console.error`, once).
 - The headless layer is fully replaceable (copy-and-own); the antd skin is a
   separate entry point nobody has to import.
 

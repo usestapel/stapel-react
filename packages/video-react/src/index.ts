@@ -269,6 +269,10 @@ export type {
   LobbyLiveness,
 } from "./model/lobby.js";
 
+// ── model (the call's line in a conversation) ────────────────────────────────
+export { videoSystemLine } from "./model/systemLine.js";
+export type { VideoSystemLine } from "./model/systemLine.js";
+
 // ── nav (the scripted-fullstack navigation contract) ────────────────────────
 export { navEntries, ADMIN_ROOT_ID } from "./nav/manifest.js";
 

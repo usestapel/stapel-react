@@ -88,19 +88,17 @@ export interface ConversationThreadPanelProps {
    * SAY WHAT A SYSTEM LINE MEANS.
    *
    * A system message's body is written by whichever module wrote the line,
-   * for a reader that does not exist yet: the call surface posts
-   * `video.call.ended:188`, and this panel printed exactly that at a person,
-   * under a "system message" label, in every language. The pair cannot do
-   * better on its own — the vocabulary belongs to the module that emitted the
+   * as a code: the call surface posts `video.call.ended:188`. The pair has no
+   * words for another module's codes — the vocabulary belongs to the module that emitted the
    * line (and to the deployment that installed it), and a chat renderer that
    * grew a table of other modules' event names would be a copy going stale
    * from the day it was written.
    *
    * So the host, which knows which modules it installed, is handed the row
    * and draws the sentence: "Call · 3:08". Called only for `kind: "system"`,
-   * and in place of the body — a host returning `undefined` or `null` for a
-   * line it does not recognise gets the body back, which is what every host
-   * gets today.
+   * and in place of the pair's words — for a line the host returns `undefined`
+   * or `null` for, the thread says `slots.systemLine`'s words or the pair's
+   * own, and failing both "System message" for a code, prose as written.
    */
   renderSystemMessage?: (message: ChatMessage) => ReactNode;
   /**

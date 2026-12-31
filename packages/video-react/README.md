@@ -132,6 +132,26 @@ earlier backend gives a second tab its own token for a call in progress.
 or tab: its `call.accepted` frame named another session, or a token request
 answered `video_call_other_session`. The pair draws nothing for it.
 
+## The call's line in a chat
+
+A finished call leaves a system line in its conversation, as a code:
+`video.call.missed`, `video.call.declined`, `video.call.ended:<seconds>`.
+`videoSystemLine` words them — "Missed call", "Call declined", "Call · 3:08" —
+in the engine's language, and answers `null` for any other code. It fits
+`@stapel/chat-react`'s `slots.systemLine` as it is, for the thread and the list
+of conversations, without either package importing the other:
+
+```tsx
+import { videoSystemLine } from "@stapel/video-react";
+
+createChatRuntime({ baseUrl, slots: { systemLine: videoSystemLine } });
+```
+
+The words are this package's i18n keys: register `registerVideoI18n` (and
+`registerVideoI18nRu` / `registerVideoI18nEs`) on the same engine the chat uses.
+The line names nobody, so it reads the same in a private and a group
+conversation.
+
 ## Install
 
 ```

@@ -24,6 +24,7 @@ import { useChatRuntime } from "../model/context.js";
 import { noPeopleSlot } from "../model/slots.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
+import { readSystemMarker } from "../model/systemLines.js";
 
 /**
  * The OTHER people in a conversation, in wire order.
@@ -56,6 +57,24 @@ export function threadPeopleIds(
   conversation: Conversation | undefined
 ): readonly string[] {
   return (conversation?.participants ?? []).map((participant) => participant.user_id);
+}
+
+/**
+ * {@link conversationPeopleIds} plus whoever a row's system line is about — a
+ * participant its code names, the reader included, as in the thread.
+ */
+export function inboxPeopleIds(
+  conversations: readonly Conversation[],
+  viewerId: string | null
+): readonly string[] {
+  const seen = new Set(conversationPeopleIds(conversations, viewerId));
+  for (const conversation of conversations) {
+    const argument = readSystemMarker(conversation.last_message?.body ?? "")?.argument;
+    if (argument != null && threadPeopleIds(conversation).includes(argument)) {
+      seen.add(argument);
+    }
+  }
+  return [...seen];
 }
 
 /** Every id a page of rows will need, de-duplicated, in first-seen order. */

@@ -28,7 +28,8 @@
  * failure copy on every first paint.
  */
 import type { ReactNode } from "react";
-import type { Subject } from "../api/types.js";
+import type { PluralTranslateFn, TranslateFn } from "@stapel/core";
+import type { Conversation, Subject } from "../api/types.js";
 
 /**
  * A person, as a chat row needs them. Deliberately four fields: chat draws a
@@ -156,6 +157,49 @@ export interface ChatThreadActionSlotProps {
  */
 export type ChatThreadActionSlot = (props: ChatThreadActionSlotProps) => ReactNode;
 
+/** A system line, as far as both the thread and the inbox row know it. */
+export interface ChatSystemLine {
+  /** The whole body, `video.call.missed:42`. */
+  readonly body: string;
+  /** What precedes the first colon. */
+  readonly marker: string;
+  /** What follows it, or `null`. */
+  readonly argument: string | null;
+  /** The conversation the line is in; `undefined` until it has been read. */
+  readonly conversation: Conversation | undefined;
+  /** A participant's name, or `null` when this deployment cannot say it. */
+  nameOf(userId: string): string | null;
+  readonly t: TranslateFn;
+  readonly tPlural: PluralTranslateFn;
+}
+
+/**
+ * The words for a host's own system codes, as text: the thread draws them and
+ * so does the inbox row, its accessible name included. `null` or `undefined`
+ * leaves the line to the pair. `<ConversationThreadPanel renderSystemMessage>`
+ * still wins in the thread where a host draws something richer there.
+ */
+export type ChatSystemLineSlot = (line: ChatSystemLine) => string | null | undefined;
+
+/** An attachment kind the pair has no word for. */
+export interface ChatAttachmentKind {
+  /** `last_message.attachment_kind`, e.g. `sticker`. */
+  readonly kind: string;
+  /** How many attachments the message carries. */
+  readonly count: number;
+  readonly t: TranslateFn;
+  readonly tPlural: PluralTranslateFn;
+}
+
+/**
+ * The words for a deployment's own attachment kinds on the inbox row, count
+ * included. Without them the row says "Attachment". Not asked about the
+ * pair's own kinds, whose words are i18n keys.
+ */
+export type ChatAttachmentKindSlot = (
+  attachment: ChatAttachmentKind
+) => string | null | undefined;
+
 /**
  * Every host-supplied seam, in one bag on the runtime. Each is optional and
  * each absence has a stated rendering — see the types above.
@@ -165,4 +209,6 @@ export interface ChatSlots {
   readonly subjectCard?: ChatSubjectCardSlot;
   readonly report?: ChatThreadActionSlot;
   readonly block?: ChatThreadActionSlot;
+  readonly systemLine?: ChatSystemLineSlot;
+  readonly attachmentKind?: ChatAttachmentKindSlot;
 }

@@ -16,7 +16,10 @@ export type Schemas = components["schemas"];
 // ── aliases (the stapel-chat schemas this pair uses) ─────────────────────────
 
 /** A conversation (thread) as the list/detail endpoints return it. */
-export type Conversation = Schemas["ConversationResponse"];
+export type Conversation = Schemas["ConversationResponse"] & {
+  /** {@link LastMessage}, with the fields newer than the generated schema. */
+  readonly last_message?: LastMessage | null;
+};
 /** One participant of a conversation (role + read marker). */
 export type Participant = Schemas["ParticipantResponse"];
 /** A single message. `seq` is the total order — never sort by `created_at`. */
@@ -62,7 +65,15 @@ export type ChatActivityStateInfo = Schemas["ActivityStateInfo"];
  * `preview_reason` says WHICH (see {@link LastMessagePreviewReason} and
  * `model/previews.ts`).
  */
-export type LastMessage = Schemas["LastMessageResponse"];
+export type LastMessage = Schemas["LastMessageResponse"] & {
+  /** A system line's event code, `code` or `code:argument`; `""` otherwise. */
+  readonly body?: string;
+  /**
+   * What was attached: `photo`, `audio`, `video`, `file`, `location`, `gif`,
+   * `mixed`, a kind the deployment defines itself, or `""` for nothing.
+   */
+  readonly attachment_kind?: string;
+};
 /** POST /conversations request body. */
 export type CreateConversationRequest = Schemas["CreateConversationRequest"];
 /** POST /conversations/{id}/messages request body. */

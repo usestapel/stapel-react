@@ -186,6 +186,8 @@ export const videoI18nBundleRu: I18nDictionary = {
   "video.call.state.ended": "Звонок",
   "video.call.state.failed": "Не удалось соединить",
   "video.call.state.unknown": "Звонок",
+  "video.call.line.missed": "Пропущенный звонок",
+  "video.call.line.declined": "Звонок отклонён",
 
   "video.call.hang_up": "Завершить",
   "video.call.mute": "Выключить микрофон",

@@ -339,13 +339,11 @@ describe("the departure line in the transcript", () => {
   it("leaves another module's marker alone", async () => {
     // `video.call.ended:188` is @stapel/video-react's vocabulary. A chat
     // renderer that grew a table of other modules' event names would be a copy
-    // going stale from the day it was written — so it falls through to the
-    // host's `renderSystemMessage`, and failing that to the body.
+    // going stale from the day it was written — so it is the host's to word,
+    // and failing that the line says what it is without the code.
     renderThreadWith({ body: "video.call.ended:188" });
     await waitFor(() =>
-      expect(screen.getByTestId("chat-system-body").textContent).toBe(
-        "video.call.ended:188"
-      )
+      expect(screen.getByTestId("chat-system-body").textContent).toBe("System message")
     );
   });
 });

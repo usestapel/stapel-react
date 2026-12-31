@@ -715,6 +715,8 @@
     "video.call.incoming.audio",
     "video.call.incoming.title",
     "video.call.incoming.video",
+    "video.call.line.declined",
+    "video.call.line.missed",
     "video.call.media_session_artist",
     "video.call.mic_blocked",
     "video.call.mic_failed",
@@ -945,6 +947,7 @@
       "videoErrorBundleEn",
       "videoI18nBundleEn",
       "videoQueryKeys",
+      "videoSystemLine",
       "waitingParticipants"
     ],
     "types": [
@@ -1016,6 +1019,7 @@
       "VideoFlowSpec",
       "VideoI18nKey",
       "VideoRuntime",
+      "VideoSystemLine",
       "WaitingPerson"
     ]
   }

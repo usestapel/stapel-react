@@ -85,6 +85,10 @@ generated `llms.txt` (agent context) and `manifest.json` (machine catalog).
 - Flow deps are injected through `create<X>Flow(deps)` factories.
 - The headless layer is fully replaceable (copy-and-own).
 
+- `videoSystemLine` (`src/model/systemLine.ts`): the words of the module's three
+  chat lines, shaped to fit a chat's `systemLine` slot by structure. A code the
+  server starts writing gets its arm there.
+
 ## Open, and written down rather than papered over
 
 1. The nav entry hangs off `admin.root`, which no package in this monorepo

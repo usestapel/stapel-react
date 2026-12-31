@@ -180,6 +180,8 @@ export const videoI18nBundleEs: I18nDictionary = {
   "video.call.state.ended": "Llamada",
   "video.call.state.failed": "No se pudo conectar",
   "video.call.state.unknown": "Llamada",
+  "video.call.line.missed": "Llamada perdida",
+  "video.call.line.declined": "Llamada rechazada",
 
   "video.call.hang_up": "Colgar",
   "video.call.mute": "Silenciar",

@@ -172,6 +172,10 @@ export type {
 export { UNRESOLVED_PEOPLE, noPeopleSlot } from "./model/slots.js";
 export type {
   ChatPeopleDirectory,
+  ChatAttachmentKind,
+  ChatAttachmentKindSlot,
+  ChatSystemLine,
+  ChatSystemLineSlot,
   ChatPeopleSlot,
   ChatPeopleSlotProps,
   ChatPerson,
@@ -224,6 +228,7 @@ export type {
 // `last_message` projection), localized — including the three cases where the
 // projection has no words to give, which 0.8.4 tells apart by name.
 export { inboxPreviewLine, previewReason } from "./model/previews.js";
+export type { InboxPreviewWords } from "./model/previews.js";
 export {
   // LEAVING (stapel-chat 0.8.5). `DELETE /conversations/{id}` is the caller
   // leaving and not a delete: the thread goes off THEIR list and nothing else
@@ -333,6 +338,7 @@ export {
   CHAT_SYSTEM_LINE_LABELS,
   readSystemMarker,
   systemLineText,
+  systemLineWords,
 } from "./model/systemLines.js";
 export type { ChatSystemMarker } from "./model/systemLines.js";
 // Browser notifications for messages that land while the tab is hidden. It

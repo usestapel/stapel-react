@@ -109,6 +109,10 @@ export const CHAT_I18N_KEYS = {
    * exact thing this whole contour exists to keep off the screen.
    */
   personSomeone: "chat.person.someone",
+  /** Several attachments of a kind the reply quote has no plural for. */
+  listVoices: "chat.list.voices",
+  listGifs: "chat.list.gifs",
+  listLocations: "chat.list.locations",
   /** Prefix on a preview of the reader's OWN last line. */
   listPreviewOwn: "chat.list.preview_own",
   /**
@@ -524,6 +528,12 @@ export const chatI18nBundleEn: I18nDictionary = {
   "chat.list.retry": "Try again",
   "chat.list.unread": "{count} unread",
   "chat.list.open": "Open",
+  "chat.list.voices.one": "{count} voice message",
+  "chat.list.voices.other": "{count} voice messages",
+  "chat.list.gifs.one": "{count} GIF",
+  "chat.list.gifs.other": "{count} GIFs",
+  "chat.list.locations.one": "{count} location",
+  "chat.list.locations.other": "{count} locations",
 
   "chat.list.search.label": "Search conversations",
   "chat.list.search.placeholder": "Name, listing or message",

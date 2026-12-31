@@ -46,9 +46,11 @@
  * been said here", which is a DIFFERENT row's sentence (`last_message: null`)
  * and the one thing this file must not tell in place of another.
  */
-import type { TranslateFn } from "@stapel/core";
-import type { LastMessage, LastMessagePreviewReason } from "../api/types.js";
+import type { PluralTranslateFn, TranslateFn } from "@stapel/core";
+import type { Conversation, LastMessage, LastMessagePreviewReason } from "../api/types.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
+import type { ChatAttachmentKindSlot, ChatSystemLineSlot } from "./slots.js";
+import { hostWords, ownEntry, systemLineShown } from "./systemLines.js";
 
 /** The reason keyed by its i18n sentence — the whole rule, as a table. */
 const REASON_KEY: Readonly<Record<LastMessagePreviewReason, string>> = {
@@ -73,9 +75,63 @@ export function previewReason(
   last: LastMessage | null | undefined
 ): LastMessagePreviewReason | undefined {
   const reason = last?.preview_reason;
-  return reason !== null && reason !== undefined && reason in REASON_KEY
+  return typeof reason === "string" && ownEntry(REASON_KEY, reason) !== undefined
     ? (reason as LastMessagePreviewReason)
     : undefined;
+}
+
+/** What words one attachment and several of each kind the server names. */
+const KIND_KEYS: Readonly<Record<string, readonly [one: string, many: string]>> = {
+  photo: [CHAT_I18N_KEYS.quotePhoto, CHAT_I18N_KEYS.quotePhotos],
+  // The thread's word: the server does not tell a recording from a sound file.
+  audio: [CHAT_I18N_KEYS.quoteVoice, CHAT_I18N_KEYS.listVoices],
+  video: [CHAT_I18N_KEYS.quoteVideo, CHAT_I18N_KEYS.quoteVideos],
+  file: [CHAT_I18N_KEYS.quoteFile, CHAT_I18N_KEYS.quoteFiles],
+  location: [CHAT_I18N_KEYS.quoteLocation, CHAT_I18N_KEYS.listLocations],
+  gif: [CHAT_I18N_KEYS.quoteGif, CHAT_I18N_KEYS.listGifs],
+};
+
+/** What {@link inboxPreviewLine} words a line with, beyond `t`. */
+export interface InboxPreviewWords {
+  /** Without it, several attachments read "Attachment". */
+  readonly tPlural?: PluralTranslateFn;
+  /** The row's conversation, handed to `systemLine`. */
+  readonly conversation?: Conversation;
+  /** A participant's name, for a system line that names one. */
+  readonly nameOf?: (userId: string) => string | null;
+  /** The host's `slots.systemLine`. */
+  readonly systemLine?: ChatSystemLineSlot;
+  /** The host's `slots.attachmentKind`. */
+  readonly attachmentKind?: ChatAttachmentKindSlot;
+}
+
+/**
+ * What was attached, in words with the count — or `null` when there is nothing
+ * to say it with: no `attachment_kind` on the wire, or a kind without words.
+ */
+export function inboxAttachmentWords(
+  last: LastMessage | null | undefined,
+  t: TranslateFn,
+  words: InboxPreviewWords = {}
+): string | null {
+  const kind = last?.attachment_kind;
+  if (last === null || last === undefined || typeof kind !== "string" || kind === "") return null;
+  const count = attachmentCount(last, 1);
+  const { tPlural } = words;
+  if (kind === "mixed") {
+    // A mix is two or more; a smaller number is not one to print.
+    return count < 2 ? null : (tPlural?.(CHAT_I18N_KEYS.quoteAttachments, { count }) ?? null);
+  }
+  const keys = ownEntry(KIND_KEYS, kind);
+  if (keys !== undefined) {
+    return count > 1 ? (tPlural?.(keys[1], { count }) ?? null) : t(keys[0]);
+  }
+  return hostWords(words.attachmentKind, { kind, count, t, tPlural: pluralOr(t, tPlural) });
+}
+
+/** A host's words are promised a `tPlural`; without one, the `other` form. */
+function pluralOr(t: TranslateFn, tPlural: PluralTranslateFn | undefined): PluralTranslateFn {
+  return tPlural ?? ((key, params) => t(`${key}.other`, params));
 }
 
 /**
@@ -92,13 +148,18 @@ export function previewReason(
 export function inboxPreviewLine(
   last: LastMessage | null | undefined,
   viewerId: string | null,
-  t: TranslateFn
+  t: TranslateFn,
+  words: InboxPreviewWords = {}
 ): string {
   if (last === null || last === undefined) return "";
 
-  // The server's own answer, first and last. Deleted, attachment or system —
-  // three cases, three sentences, no inference from `kind`.
+  // The server's own answer, first and last: the reason names the case, and
+  // the newer fields say what was attached or which event it was.
   const reason = previewReason(last);
+  if (reason === "attachment") {
+    return inboxAttachmentWords(last, t, words) ?? t(REASON_KEY[reason]);
+  }
+  if (reason === "system") return systemPreview(last, t, words);
   if (reason !== undefined) return t(REASON_KEY[reason]);
 
   const preview = last.body_preview ?? null;
@@ -107,7 +168,7 @@ export function inboxPreviewLine(
        the row is back to what `kind` can and cannot say: a system marker with
        no words is one, and everything else is the old attachment-or-tombstone
        ambiguity drawn as the commoner of the two. */
-    if (last.kind === "system") return t(CHAT_I18N_KEYS.listPreviewSystem);
+    if (last.kind === "system") return systemPreview(last, t, words);
     return t(CHAT_I18N_KEYS.listPreviewAttachment);
   }
 
@@ -119,6 +180,33 @@ export function inboxPreviewLine(
   return own
     ? t(CHAT_I18N_KEYS.listPreviewOwn, { text: preview })
     : preview;
+}
+
+/** A system line with no label of its own, worded as the thread words it. */
+function systemPreview(last: LastMessage, t: TranslateFn, words: InboxPreviewWords): string {
+  return systemLineShown(
+    typeof last.body === "string" ? last.body : "",
+    {
+      t,
+      tPlural: pluralOr(t, words.tPlural),
+      conversation: words.conversation,
+      nameOf: words.nameOf ?? (() => null),
+    },
+    words.systemLine,
+    oneLine
+  );
+}
+
+/** The length the server cuts `body_preview` to, the ellipsis included. */
+const LINE_MAX = 140;
+
+/** Prose as `body_preview` carries it: one line, cut. */
+function oneLine(prose: string): string {
+  const flat = prose.trim().replace(/\s+/g, " ");
+  const characters = Array.from(flat);
+  return characters.length > LINE_MAX
+    ? `${characters.slice(0, LINE_MAX - 1).join("")}\u2026`
+    : flat;
 }
 
 /**
@@ -249,7 +337,7 @@ export function inboxPreviewMarks(
 
   const glyphs: string[] = [];
   for (const type of types) {
-    const glyph = TYPE_GLYPH[type] ?? GENERIC_GLYPH;
+    const glyph = ownEntry(TYPE_GLYPH, type) ?? GENERIC_GLYPH;
     if (!glyphs.includes(glyph)) glyphs.push(glyph);
     if (glyphs.length === MAX_GLYPHS) break;
   }

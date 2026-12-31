@@ -21,7 +21,7 @@ import type {
 } from "react";
 import { Dropdown, Flex, Spin } from "antd";
 import type { MenuProps } from "antd";
-import { STAPEL_UI_KEYS, useErrorDisplay, useT } from "@stapel/core";
+import { STAPEL_UI_KEYS, useErrorDisplay, useT, useTPlural } from "@stapel/core";
 import { spacing } from "@stapel/tokens-antd";
 import { SkinConfirm, SkinDialog } from "@stapel/tokens-antd/skin";
 import type { Attachment, ChatMessage, Conversation, ReplyPreview } from "../api/types.js";
@@ -32,7 +32,8 @@ import { useDeleteMessage } from "../model/moderation.js";
 import { chatQuote } from "../model/quotes.js";
 import type { ChatOutboxMessage } from "../model/outbox.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
-import { systemLineText } from "../model/systemLines.js";
+import { useChatRuntime } from "../model/context.js";
+import { systemLineShown } from "../model/systemLines.js";
 import {
   dayLabelKind,
   messageReceipt,
@@ -778,6 +779,8 @@ export interface ThreadMessagesProps extends MessageActionHandlers {
 /** The thread's lines as a messenger draws them. */
 export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
   const t = useT();
+  const tPlural = useTPlural();
+  const { slots } = useChatRuntime();
   const { conversationId, viewerId, locale, directory } = props;
   const list = useRef<HTMLDivElement | null>(null);
   const { outbox } = props;
@@ -876,7 +879,16 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
     if (item.system) {
       const said =
         props.renderSystemMessage?.(message) ??
-        systemLineText(message.body, t, (userId) => directory.lookup(userId)?.displayName ?? null);
+        systemLineShown(
+          message.body,
+          {
+            t,
+            tPlural,
+            conversation: props.conversation,
+            nameOf: (userId) => directory.lookup(userId)?.displayName ?? null,
+          },
+          slots.systemLine
+        );
       rendered.push(
         <div
           key={message.id}
@@ -886,7 +898,7 @@ export function ThreadMessages(props: ThreadMessagesProps): ReactElement {
           data-seq={message.seq}
           data-flash={flash === message.id ? "true" : undefined}
         >
-          <span data-testid="chat-system-body">{said ?? message.body}</span>
+          <span data-testid="chat-system-body">{said}</span>
         </div>
       );
       previousOwn = null;

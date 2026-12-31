@@ -401,11 +401,10 @@ describe("<ConversationThreadPanel renderSystemMessage> — whose vocabulary is 
   /**
    * A system line's body is written by whichever module wrote it, for a
    * reader that does not exist yet: the call surface posts
-   * `video.call.ended:188` and this panel printed exactly that at a person,
-   * in every language, under a "system message" label. The chat pair cannot
-   * do better on its own — the vocabulary is another module's, and a table of
-   * other modules' event names kept here would go stale the day it was
-   * written — so the host, which knows what it installed, draws the sentence.
+   * `video.call.ended:188`. The chat pair has no words for it — the vocabulary
+   * is another module's, and a table of other modules' event names kept here
+   * would go stale the day it was written — so the host, which knows what it
+   * installed, draws the sentence.
    */
   const SYSTEM_PAGE = {
     "GET /messages": {
@@ -432,7 +431,7 @@ describe("<ConversationThreadPanel renderSystemMessage> — whose vocabulary is 
     };
   }
 
-  it("prints the raw line when no host slot is passed — what it always did", async () => {
+  it("says System message, not the code, when no host slot is passed", async () => {
     render(
       <TestHarness server={mockServer(systemRoutes())} realtime={{ socketUrl: null }}>
         <ConversationThreadPanel conversationId={CONVERSATION_ID} viewerId={BUYER} />
@@ -441,9 +440,7 @@ describe("<ConversationThreadPanel renderSystemMessage> — whose vocabulary is 
     await waitFor(() =>
       expect(screen.getByTestId("chat-system-body")).toBeTruthy()
     );
-    expect(screen.getByTestId("chat-system-body").textContent).toBe(
-      "video.call.ended:188"
-    );
+    expect(screen.getByTestId("chat-system-body").textContent).toBe("System message");
   });
 
   it("draws the host's sentence in place of the line", async () => {
@@ -473,7 +470,7 @@ describe("<ConversationThreadPanel renderSystemMessage> — whose vocabulary is 
     expect(new Set(seen)).toEqual(new Set(["video.call.ended:188"]));
   });
 
-  it("falls back to the body for a line the host does not recognise", async () => {
+  it("says System message for a code the host does not recognise", async () => {
     render(
       <TestHarness server={mockServer(systemRoutes())} realtime={{ socketUrl: null }}>
         <ConversationThreadPanel
@@ -484,9 +481,7 @@ describe("<ConversationThreadPanel renderSystemMessage> — whose vocabulary is 
       </TestHarness>
     );
     await waitFor(() =>
-      expect(screen.getByTestId("chat-system-body").textContent).toBe(
-        "video.call.ended:188"
-      )
+      expect(screen.getByTestId("chat-system-body").textContent).toBe("System message")
     );
   });
 

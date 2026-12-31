@@ -166,6 +166,11 @@ export const VIDEO_I18N_KEYS = {
   callStateFailed: "video.call.state.failed",
   callStateUnknown: "video.call.state.unknown",
 
+  /** The call's line in a conversation (`videoSystemLine`). A finished call
+   * with talk time reads `callStateEnded` with the clock beside it. */
+  callLineMissed: "video.call.line.missed",
+  callLineDeclined: "video.call.line.declined",
+
   // ── 1:1 calls: the call itself ───────────────────────────────────────────
   callHangUp: "video.call.hang_up",
   callMute: "video.call.mute",
@@ -401,6 +406,8 @@ export const videoI18nBundleEn: I18nDictionary = {
   "video.call.state.ended": "Call",
   "video.call.state.failed": "Could not be connected",
   "video.call.state.unknown": "Call",
+  "video.call.line.missed": "Missed call",
+  "video.call.line.declined": "Call declined",
 
   "video.call.hang_up": "Hang up",
   "video.call.mute": "Mute",

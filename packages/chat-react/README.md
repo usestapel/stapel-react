@@ -394,7 +394,57 @@ and drawn as «<имя> покинул(а) диалог» (the name through the 
 «Собеседник» when nothing can name them). `participants[].left_at` carries the
 durable half, so the thread header says they left instead of claiming they are
 online. A marker belonging to another module — `video.call.ended:188` — is
-still the host's to draw through `renderSystemMessage`.
+still the host's to word, through `slots.systemLine`.
+
+**A host's own system codes have one registration, in words.** The thread draws
+them and so does the inbox row, its accessible name included:
+
+```tsx
+import type { ChatAttachmentKindSlot, ChatSystemLineSlot } from "@stapel/chat-react";
+
+const systemLine: ChatSystemLineSlot = ({ marker, conversation, t }) => {
+  if (marker !== "video.call.missed") return null;
+  return t(conversation?.kind === "group" ? "app.call.missed_group" : "app.call.missed");
+};
+
+// A kind of attachment the deployment defines on the server.
+const attachmentKind: ChatAttachmentKindSlot = ({ kind, count, tPlural }) =>
+  kind === "sticker" ? tPlural("app.chat.stickers", { count }) : null;
+
+createChatRuntime({ baseUrl, slots: { systemLine, attachmentKind } });
+```
+
+`systemLine` also gets `body`, `argument` and `nameOf(userId)`, which names a
+participant of that conversation. `renderSystemMessage` still wins in the thread
+where a host draws a node of its own there; it does not reach the list.
+
+The call codes of stapel-video have their words in `@stapel/video-react`
+(`registerVideoI18n`, plus its `ru` / `es` bundles). Neither package imports the
+other; the function fits the slot as it is:
+
+```tsx
+import { videoSystemLine } from "@stapel/video-react";
+
+createChatRuntime({ baseUrl, slots: { systemLine: videoSystemLine } });
+```
+
+With codes of your own as well:
+`systemLine: (line) => videoSystemLine(line) ?? myWords(line)`.
+
+A code nobody words reads "System message", in the thread and in the list, never
+the code itself. A code is a name of two or more parts (`video.call.ended`,
+`order_paid`, `ORDER_PAID`), then optionally a colon and an argument that does
+not begin with a space. Any other system line is prose and is shown as written;
+the list draws it on one line of at most 140 characters. A slot that throws or
+answers with no string counts as no words, and is reported with `console.error`
+once.
+
+Known limits:
+
+- A bare `example.com` or `v1.2` reads as a code; one word without a separator
+  reads as prose.
+- The list asks the `people` seam about a code's argument only when the whole
+  argument is a participant's id, not an id inside a longer one.
 
 **A line with no words says WHICH kind of no words it is.** `preview_reason`
 (stapel-chat 0.8.4) is the discriminator: `deleted` → "Message deleted",
@@ -406,6 +456,11 @@ somebody had deleted — right for the common case, and a lie about their words
 for the other. `kind` decides nothing about this line any more; the only place
 it is still read is the arm for a 0.8.3 server, which sends no reason at all
 (see `src/model/previews.ts`).
+
+With a stapel-chat that sends `body` and `attachment_kind` in `last_message`,
+those two sentences say more: a system line is worded as in the thread, and an
+attachment by its kind and number ("Voice message", "3 photos"). "System
+message" and "Attachment" remain for what nothing has words for.
 
 ## Attachments and voice messages
 

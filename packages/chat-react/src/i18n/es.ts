@@ -94,6 +94,12 @@ export const chatI18nBundleEs: I18nDictionary = {
   "chat.list.retry": "Reintentar",
   "chat.list.unread": "{count} sin leer",
   "chat.list.open": "Abrir",
+  "chat.list.voices.one": "{count} mensaje de voz",
+  "chat.list.voices.other": "{count} mensajes de voz",
+  "chat.list.gifs.one": "{count} GIF",
+  "chat.list.gifs.other": "{count} GIF",
+  "chat.list.locations.one": "{count} ubicación",
+  "chat.list.locations.other": "{count} ubicaciones",
 
   "chat.list.search.label": "Buscar conversaciones",
   "chat.list.search.placeholder": "Nombre, anuncio o mensaje",

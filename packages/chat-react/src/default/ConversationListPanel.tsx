@@ -102,11 +102,13 @@ import {
   useErrorDisplay,
   useI18n,
   useT,
+  useTPlural,
 } from "@stapel/core";
 import type { LinkComponent } from "@stapel/core";
 import type { Conversation, Subject } from "../api/types.js";
 import { ConversationList } from "../headless/ConversationList.js";
 import {
+  inboxAttachmentWords,
   inboxPreviewLine,
   inboxPreviewMarks,
   previewReason,
@@ -114,6 +116,7 @@ import {
 import { inboxFilterActive } from "../model/inboxQuery.js";
 import type { ChatInboxView } from "../model/inboxQuery.js";
 import { conversationLeftAt } from "../model/membership.js";
+import { useChatRuntime } from "../model/context.js";
 import { useKnownPerson } from "../model/sendBook.js";
 import type { ChatPeopleDirectory } from "../model/slots.js";
 import { CHAT_I18N_KEYS } from "../i18n/keys.js";
@@ -124,7 +127,8 @@ import { ChatSkinTheme } from "./theme.js";
 import {
   CounterpartyAvatar,
   PeopleScope,
-  conversationPeopleIds,
+  inboxPeopleIds,
+  threadPeopleIds,
   useCounterpartyLabel,
 } from "./people.js";
 import { SubjectRowSummary, readSubjectCard } from "./subjectCard.js";
@@ -508,7 +512,21 @@ function ConversationRow(props: {
   // characters; the ellipsis here is for the width of THIS pane, which the
   // server cannot know, and for the one long unbroken word a cap does not
   // help with.
-  const previewText = inboxPreviewLine(props.row.last_message, viewerId, t);
+  const tPlural = useTPlural();
+  const { slots } = useChatRuntime();
+  const lineWords = {
+    tPlural,
+    conversation: row,
+    // Participants only, which is whom the thread can name.
+    nameOf: (userId: string) =>
+      threadPeopleIds(row).includes(userId)
+        ? (directory.lookup(userId)?.displayName ?? null)
+        : null,
+    ...(slots.systemLine !== undefined ? { systemLine: slots.systemLine } : {}),
+    ...(slots.attachmentKind !== undefined ? { attachmentKind: slots.attachmentKind } : {}),
+  };
+  const previewText = inboxPreviewLine(props.row.last_message, viewerId, t, lineWords);
+  const attached = inboxAttachmentWords(props.row.last_message, t, lineWords);
   // ONE MARK PER TYPE (stapel-chat 0.10.0). The projection now names the kinds
   // the last message carries, so the row that used to draw one paperclip for a
   // photo, a voice note and a PDF alike draws a picture, a microphone and a
@@ -520,7 +538,10 @@ function ConversationRow(props: {
   // line is the caption and whose picture mark is the only thing saying there
   // is a photo. Announcing them in both arms is how a reader hears
   // "paperclip Attachment": the same fact, twice, in one row.
-  const marksAreSpoken = previewReason(props.row.last_message) !== undefined;
+  const reason = previewReason(props.row.last_message);
+  const marksAreSpoken = reason !== undefined;
+  // No `+N` beside a sentence that already says the number.
+  const overflow = reason === "attachment" && attached !== null ? 0 : previewMarks.overflow;
 
   const meta =
     previewText === "" ? undefined : (
@@ -540,11 +561,11 @@ function ConversationRow(props: {
               ? { "aria-hidden": true }
               : {
                   role: "img",
-                  "aria-label": t(CHAT_I18N_KEYS.listPreviewAttachment),
+                  "aria-label": attached ?? t(CHAT_I18N_KEYS.listPreviewAttachment),
                 })}
           >
             {`${previewMarks.glyphs.join("")}${
-              previewMarks.overflow > 0 ? `+${previewMarks.overflow}` : ""
+              overflow > 0 ? `+${overflow}` : ""
             } `}
           </span>
         )}
@@ -695,7 +716,10 @@ function ConversationRow(props: {
       // may contain the other (see `ConversationRowMenu`). `align: start` so
       // the menu sits on the identity line and does not centre itself against
       // a two-line row with a subject strip under it.
-      style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: spacing[1] }}
+      //
+      // `flex`: the list item is a flex line, and without it the row is only as
+      // wide as its words — the date stands behind the text and the text is cut.
+      style={{ flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "flex-start", gap: spacing[1] }}
     >
       <div style={{ flex: "1 1 auto", minWidth: 0 }}>
         {openRow(inside, row.id, openHref, onOpen)}
@@ -863,7 +887,7 @@ function InboxRows(props: {
   // a hex here would be right in exactly one of the two theme modes.
   const { token } = antdTheme.useToken();
   return (
-    <PeopleScope userIds={conversationPeopleIds(rows, viewerId)}>
+    <PeopleScope userIds={inboxPeopleIds(rows, viewerId)}>
       {(directory) => (
         <List<Conversation>
           style={{ marginTop: spacing[4] }}
