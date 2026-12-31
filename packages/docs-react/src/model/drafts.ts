@@ -1,13 +1,14 @@
 /**
- * Unsaved editor state, one entry per document, kept in memory so it outlives
- * the editor showing it. The box lives in the host's QueryClient: clearing the
- * cache (sign-out, account switch) drops every draft with the content it was
- * typed over.
+ * Unsaved editor state. A mounted editor owns its text; when it leaves a
+ * document with something unsaved, the text waits here for the next editor of
+ * that document. Held beside the `QueryClient`, in memory only: never in the
+ * query cache, which hosts persist. Everything goes when the session ends.
  */
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
-import type { StapelApiError } from "@stapel/core";
+import { getActiveSessionManager, getAuthSeam } from "@stapel/core";
+import type { SessionManager, StapelApiError } from "@stapel/core";
 import type { SaveConflict } from "../api/types.js";
 
 export interface EditorBaseline {
@@ -24,6 +25,146 @@ export interface EditorState {
   readonly saveError: StapelApiError | null;
 }
 
+/** One editor's state. The object itself moves from the editor that leaves to
+ * the one that opens, so a save under way reaches whoever holds it. */
+interface Draft {
+  readonly id: number;
+  state: EditorState;
+  held: boolean;
+  notify: (() => void) | null;
+}
+
+/** One person's uninterrupted session, compared by identity. */
+export interface DocsSession {
+  /** Nobody has signed in since the one before ended. */
+  readonly signedOut: boolean;
+}
+
+/** What is kept between two points at which everything is forgotten. */
+export interface Stay {
+  readonly id: number;
+  readonly session: DocsSession;
+  /** Text no mounted editor holds, by document id. */
+  readonly left: Map<string, Draft>;
+}
+
+interface Book {
+  stay: Stay;
+  manager: SessionManager | null;
+  /** The user id the access token names, once one has. */
+  person: string | null;
+  readonly listeners: Set<() => void>;
+}
+
+const books = new WeakMap<QueryClient, Book>();
+let ids = 0;
+
+const newStay = (session: DocsSession): Stay => ({
+  id: (ids += 1),
+  session,
+  left: new Map(),
+});
+
+/** Holds no data, so it is neither persisted nor fetched: its removal is how
+ * `queryClient.clear()` is noticed. */
+const MARKER = ["docs-drafts"] as const;
+
+function renew(book: Book, session: DocsSession): void {
+  book.stay = newStay(session);
+  // May run inside a render, where nobody else can be updated.
+  queueMicrotask(() => {
+    book.listeners.forEach((notify) => {
+      notify();
+    });
+  });
+}
+
+/** The user id in a JWT access token; `null` when there is none to read. */
+function personIn(token: unknown): string | null {
+  try {
+    const { user_id: id, sub } = JSON.parse(
+      atob((token as string).split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))
+    ) as { user_id?: unknown; sub?: unknown };
+    return String(id ?? sub ?? "") || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Who a request would be sent as: the user id, else the token itself. */
+export async function sender(): Promise<string | null | undefined> {
+  const token = await getAuthSeam()?.getToken();
+  return personIn(token) ?? token;
+}
+
+function watch(book: Book, manager: SessionManager): void {
+  let before = manager.getStatus();
+  const end = (signedOut: boolean): void => {
+    if (book.manager === manager) renew(book, { signedOut });
+  };
+  manager.registerLogoutHook(() => {
+    end(true);
+  });
+  // Also a guest who signs in: that may be anybody.
+  manager.subscribe((status) => {
+    const signedOut = status === "unauthenticated";
+    // The hook above has already ended the one that is signed out.
+    if (before !== "initializing" && !(signedOut && book.stay.session.signedOut)) {
+      end(signedOut);
+    }
+    before = status;
+  });
+}
+
+function bookOf(queryClient: QueryClient): Book {
+  let book = books.get(queryClient);
+  if (book === undefined) {
+    const created: Book = {
+      stay: newStay({ signedOut: false }),
+      manager: null,
+      person: null,
+      listeners: new Set(),
+    };
+    books.set(queryClient, (book = created));
+    queryClient.getQueryCache().subscribe(({ type, query }) => {
+      if (type === "removed" && query.queryKey[0] === MARKER[0]) {
+        renew(created, created.stay.session);
+      }
+    });
+  }
+  // What announces itself to nobody: a session manager put in place later, and
+  // a token that names another person. A token that has to be waited for cannot
+  // be read here.
+  const manager = getActiveSessionManager() ?? book.manager;
+  const person = personIn(getAuthSeam()?.getToken()) ?? book.person;
+  if ((book.manager ?? manager) !== manager || (book.person ?? person) !== person) {
+    renew(book, { signedOut: false });
+  }
+  if (manager !== null && book.manager !== manager) watch(book, manager);
+  book.manager = manager;
+  book.person = person;
+  return book;
+}
+
+/** The current stay: a different object once everything has been forgotten. */
+export const stayOf = (queryClient: QueryClient): Stay => bookOf(queryClient).stay;
+
+export function useStay(): Stay {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const { listeners } = bookOf(queryClient);
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+    [queryClient]
+  );
+  const snapshot = (): Stay => stayOf(queryClient);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
 const EMPTY: EditorState = {
   baseline: null,
   draft: null,
@@ -32,60 +173,60 @@ const EMPTY: EditorState = {
   saveError: null,
 };
 
-/** A class instance on purpose: a persisted cache restores it as a plain
- * object, which is discarded rather than trusted. */
-class Drafts {
-  readonly states = new Map<string, EditorState>();
-  readonly listeners = new Set<() => void>();
-}
+const isUnsaved = ({ state }: Draft): boolean => state.draft !== null || state.saving;
 
-const KEY = ["docs-drafts"] as const;
+const newDraft = (): Draft => ({
+  id: (ids += 1),
+  state: EMPTY,
+  held: false,
+  notify: null,
+});
 
-function draftsOf(queryClient: QueryClient): Drafts {
-  const found = queryClient.getQueryData(KEY);
-  if (found instanceof Drafts) return found;
-  const created = new Drafts();
-  queryClient.setQueryDefaults(KEY, { gcTime: Infinity });
-  queryClient.setQueryData(KEY, created);
-  return created;
-}
-
-export interface DocumentDraft {
-  readonly state: EditorState;
-  /** The latest state, for code that runs after a render. */
-  read(): EditorState;
+export interface OwnDraft {
+  /** `state` is always the latest; `id` changes when the editor takes over
+   * another text. */
+  readonly own: { readonly id: number; readonly state: EditorState };
   write(change: (state: EditorState) => EditorState): void;
 }
 
-export function useDocumentDraft(documentId: string): DocumentDraft {
+/** The text of one mounted editor: what was left of this document, or a new
+ * one. `stay` and `documentId` must not change over the caller's life. */
+export function useOwnDraft(stay: Stay, documentId: string): OwnDraft {
   const queryClient = useQueryClient();
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      const own = draftsOf(queryClient).listeners;
-      own.add(notify);
-      const unwatch = queryClient.getQueryCache().subscribe((event) => {
-        if (event.type === "removed" && event.query.queryKey[0] === KEY[0]) notify();
-      });
-      return () => {
-        own.delete(notify);
-        unwatch();
-      };
-    },
-    [queryClient]
-  );
-  const snapshot = (): EditorState =>
-    draftsOf(queryClient).states.get(documentId) ?? EMPTY;
-  const state = useSyncExternalStore(subscribe, snapshot, snapshot);
-  // Bound to the box of this render: a save that outlives a cache clear writes
-  // into the dropped box, not into the next account's.
-  const drafts = draftsOf(queryClient);
-  const read = (): EditorState => drafts.states.get(documentId) ?? EMPTY;
+  const { left } = stay;
+  const [own, setOwn] = useState(() => left.get(documentId) ?? newDraft());
+  const [, render] = useState(own.state);
+
+  useLayoutEffect(() => {
+    queryClient
+      .getQueryCache()
+      .build(queryClient, { queryKey: MARKER, gcTime: Infinity });
+    // The editor before may have left in this very commit, or another one
+    // opening with us may have been first to take what was left.
+    const waiting = left.get(documentId);
+    if (waiting === undefined ? own.held : waiting !== own) {
+      setOwn(waiting ?? newDraft());
+      return undefined;
+    }
+    left.delete(documentId);
+    own.held = true;
+    own.notify = () => {
+      render(own.state);
+    };
+    own.notify();
+    return () => {
+      own.held = false;
+      own.notify = null;
+      if (isUnsaved(own)) left.set(documentId, own);
+    };
+  }, [queryClient, left, documentId, own]);
+
   return {
-    state,
-    read,
+    own,
     write: (change) => {
-      drafts.states.set(documentId, change(read()));
-      for (const notify of drafts.listeners) notify();
+      own.state = change(own.state);
+      own.notify?.();
+      if (left.get(documentId) === own && !isUnsaved(own)) left.delete(documentId);
     },
   };
 }

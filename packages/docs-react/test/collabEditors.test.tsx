@@ -17,10 +17,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
-import { I18nProvider, createI18n } from "@stapel/core";
+import {
+  I18nProvider,
+  createI18n,
+  createSessionManager,
+  registerAuthSeam,
+} from "@stapel/core";
 import * as Y from "yjs";
 import { yCollab } from "y-codemirror.next";
 import { createDocsRuntime } from "../src/model/runtime.js";
@@ -224,6 +229,102 @@ describe("the surface hydrates from /content bytes and stays live", () => {
     view.unmount();
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]?.updates).toHaveLength(1);
+  });
+
+  describe("edits belong to the session they were typed in", () => {
+    afterEach(() => {
+      registerAuthSeam(null);
+    });
+
+    async function typed(authorization: { token: string | null }) {
+      registerAuthSeam({
+        getToken: () => authorization.token,
+        onAuthRefresh: () => Promise.resolve(null),
+      });
+      contentRoute(serverState("draft"), 1);
+      const posted: (string | null)[] = [];
+      let reads = 0;
+      server.events.removeAllListeners();
+      server.events.on("request:start", ({ request }) => {
+        if (request.url.endsWith("/content")) reads += 1;
+      });
+      server.use(
+        http.get(`${BASE}/documents/d-1/updates`, () =>
+          HttpResponse.json({ head_seq: 1, updates: [] })
+        ),
+        http.post(`${BASE}/documents/d-1/updates`, ({ request }) => {
+          posted.push(request.headers.get("Authorization"));
+          return HttpResponse.json({ head_seq: 2 });
+        })
+      );
+      const sessions: YDocSession[] = [];
+      const Editor = createCollabDocEditor({
+        loadPeer: loadPeers,
+        loadCodeMirrorPeer: loadCodeMirror,
+        debounceMs: 60_000,
+        fallbackRefetchInterval: 10_000,
+        onSession: (created) => sessions.push(created),
+      });
+      const view = render(wrap(<Editor bag={bag("d-1")} />));
+      await screen.findByTestId("docs-editor-collab");
+      sessions[0]?.text().insert(5, "!");
+      return { posted, sessions, view, reads: () => reads };
+    }
+    const quiet = () => act(() => new Promise<void>((done) => setTimeout(done, 80)));
+    const signedIn = () => {
+      const manager = createSessionManager({
+        initialStatus: "authenticated",
+        doRefresh: () => Promise.resolve(null),
+      });
+      return manager;
+    };
+
+    it("leaving after a sign-out sends nothing", async () => {
+      const manager = signedIn();
+      const auth = { token: "t1" as string | null };
+      const { posted, view, reads } = await typed(auth);
+      auth.token = null;
+      await act(() => manager.logout());
+      view.unmount();
+      await quiet();
+      expect(posted).toEqual([]);
+      expect(reads()).toBe(1);
+    });
+
+    it("an editor left open reads the document again for the next session", async () => {
+      const manager = signedIn();
+      const { posted, sessions, view, reads } = await typed({ token: null });
+      await act(() => manager.logout());
+      await quiet();
+      expect(reads()).toBe(1);
+      expect(screen.queryByTestId("docs-editor-collab")).toBeNull();
+      act(() => manager.markAuthenticated());
+      await screen.findByTestId("docs-editor-collab");
+      expect(sessions).toHaveLength(2);
+      expect(sessions[1]?.text().toString()).toBe("draft");
+      await act(() => (sessions[0] as YDocSession).flushNow());
+      view.unmount();
+      await quiet();
+      expect(posted).toEqual([]);
+    });
+
+    it("leaving under another token sends nothing", async () => {
+      const auth = { token: "t1" };
+      const { posted, view } = await typed(auth);
+      auth.token = "t2";
+      view.unmount();
+      await quiet();
+      expect(posted).toEqual([]);
+    });
+
+    it("leaving under a renewed token of the same user sends them", async () => {
+      const jwt = (serial: number) => `h.${btoa(JSON.stringify({ user_id: 1, serial }))}.s`;
+      const auth = { token: jwt(1) };
+      const { posted, view } = await typed(auth);
+      auth.token = jwt(2);
+      view.unmount();
+      await waitFor(() => expect(posted).toEqual([`Bearer ${jwt(2)}`]));
+    });
   });
 
   it("a local Y edit batches to POST /updates with the session's client identity", async () => {

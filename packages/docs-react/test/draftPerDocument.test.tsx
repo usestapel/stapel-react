@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { I18nProvider, createI18n } from "@stapel/core";
+import {
+  I18nProvider,
+  createI18n,
+  createSessionManager,
+} from "@stapel/core";
 import type { ReactElement } from "react";
 import { createDocsRuntime } from "../src/model/runtime.js";
 import { DocsProvider } from "../src/headless/DocsProvider.js";
@@ -217,6 +221,28 @@ describe.each<Surface>(["headless", "skin"])("draft per document (%s)", (surface
     page.type("B1");
     page.type("B12");
     expect(page.area()).toBe(before);
+  });
+
+  it("starts from the server's text after a sign-out", async () => {
+    const manager = createSessionManager({
+      initialStatus: "authenticated",
+      doRefresh: () => Promise.resolve(null),
+    });
+    const server = backend();
+    const page = mount(surface);
+    await page.shows("B");
+    page.go("a");
+    await page.shows("A");
+    page.type("unsaved");
+    await act(() => manager.logout());
+    await page.shows("A");
+    expect(page.dirty()).toBe(false);
+    page.go("b");
+    act(() => manager.markAuthenticated());
+    page.go("a");
+    await page.shows("A");
+    expect(page.dirty()).toBe(false);
+    expect(server.puts).toEqual([]);
   });
 
   it("forgets drafts when the host clears the query cache", async () => {
