@@ -18,4 +18,4 @@ A voice message or a video that stops loading is tried again, and a poster shows
 
 **Known limit**
 
-- The retry starts when the browser reports a media error. A browser that keeps waiting instead of reporting one is not retried; in a test with WebKit, a link that stopped working in the middle of playback did not raise an error.
+- The retry starts when the browser reports a media error. A browser that keeps waiting instead of reporting one is not retried; in a test with WebKit, a link that expired in the middle of playback did not raise an error, so the player is not reloaded there. Safari itself, on a Mac or an iPhone, was not tested.
