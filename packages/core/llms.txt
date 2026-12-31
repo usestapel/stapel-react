@@ -23,8 +23,10 @@ signatures/JSDoc in the package README and src/index.ts.
 - REFRESH_HANDOFF_WINDOW_MS
 - REFRESH_INFLIGHT_MARKER_KEY
 - REFRESH_UNAVAILABLE
+- SESSION_LOCK_NAME
 - SHELL_SLOT_IDS
 - STAPEL_UI_KEYS
+- SessionChangedError
 - SiteProvider
 - SlotPlaceholder
 - StapelApiError
@@ -33,10 +35,12 @@ signatures/JSDoc in the package README and src/index.ts.
 - TRANSPORT_ERROR_CODE
 - TestIdsContext
 - VERIFICATION_TOKEN_HEADER
+- accountMerged
 - actionAvailable
 - actionBlocked
 - actionBlockedByFailure
 - bothLoaded
+- closeSession
 - codeCarriesTechnicalDetail
 - coreErrorBundle
 - coreErrorKeyCandidates
@@ -80,6 +84,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - isLoadLoading
 - isLoadReady
 - isMandateResolved
+- isSessionChangedError
 - isStapelApiError
 - keepPreviousLoad
 - loadFailed
@@ -140,6 +145,7 @@ signatures/JSDoc in the package README and src/index.ts.
 - useT
 - useTPlural
 - useTestIds
+- withSessionLock
 
 ### types
 - ActionAvailability

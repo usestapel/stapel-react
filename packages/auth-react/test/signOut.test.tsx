@@ -622,7 +622,7 @@ describe.each([true, false])("around a sign-out (cookie mode: %s)", (cookieMode)
     await pass(1_001);
     expect(server.to("/logout/")).toHaveLength(1);
     expect(done).toBe(true);
-    expect(order).toEqual(what === "hook" ? ["logout"] : ["event", "logout"]);
+    expect(order).toEqual(what === "hook" ? ["logout", "event"] : ["event", "logout"]);
     expect(session.getSessionManager().getStatus()).toBe("unauthenticated");
     expect(vi.getTimerCount()).toBe(0);
   });

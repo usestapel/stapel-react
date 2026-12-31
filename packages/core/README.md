@@ -458,6 +458,129 @@ const i18n = createI18n({
 // on logout: await query.purgePersistedCache();
 ```
 
+### A request is made for one person
+
+Tell the client whose screen it is, and it names that account with the requests
+to the page's own origin (`X-Stapel-Expected-Account`). A server that checks the
+header answers 409 `error.409.account_mismatch` before it does anything, when
+somebody else is signed in by then:
+
+```ts
+const client = createStapelClient({
+  baseUrl: "/api/",
+  onAuthRefresh: refreshSession,
+  getAccountId: () => user?.id ?? null,
+  onAccountMismatch: async () => {
+    const me = await client.get<{ id: string }>("/me/", { omitAccount: true });
+    return me.id;
+  },
+});
+```
+
+The two belong together. `getAccountId` is synchronous, and taken once, when a
+request starts. `onAccountMismatch` asks the server who is signed in now. It has
+to let the session refresh, as the client above does, and its own call needs
+`omitAccount`: without it the call waits for itself, until the limit of 15
+seconds. The same person: the request is repeated once, by itself. Anybody else:
+it is not repeated, and rejects with `SessionChangedError`:
+
+```ts
+import { isSessionChangedError } from "@stapel/core";
+
+try {
+  await client.post("/notes/", note);
+} catch (error) {
+  if (isSessionChangedError(error)) return; // not "signed out": read the present state
+  throw error;
+}
+```
+
+The same error ends a request that would be repeated after a refresh or a step-up
+when the account is another one by then, or its token is gone. Refetch what ended
+this way: a retry rule that leaves 4xx alone does not ask again. The auth seam takes
+the same two members, for every module's client.
+
+Every wait ends:
+
+- A refresh: a request waits for the session manager's `doRefresh` at most 30
+  seconds, then ends with its 401, and nobody is signed out. Whoever asks while
+  the page starts, a request too, waits until the first refresh has ended: at most 120
+  seconds for another page's renewal and 120 for its own. The refresh stays the one
+  under way, and a late answer is taken over; the same session starts another when it
+  has ended, or 120 seconds after `doRefresh` began. The 30 seconds include the wait
+  for another page's renewal.
+- `onAccountMismatch`: 15 seconds. When it gives no answer or fails, the request
+  ends with its 409.
+- A logout hook: 5 seconds, then the sign-out goes on.
+- The first refresh of a page waits at most 3 seconds for the one of the page before.
+- The caller's `signal` ends the wait for `getToken`, `onAuthRefresh` and
+  `onAccountMismatch`.
+- Without a limit: `getToken`, an `onAuthRefresh` of your own and a step-up, which
+  may wait for the person, `whenReady()` while the first refresh of a page has had
+  no verdict, and, for whoever asked while the page starts, an `onSessionLost` that
+  does not end. In a seam of yours, reject rather than never settle.
+
+A new session does not wait for the refresh of the earlier one, and the outcome that
+one's `doRefresh` returns late changes nothing in it. A `doRefresh` that itself calls
+`sessionLost()`, marks a status or stores tokens checks first that the session is
+still the one it was called for and that no later refresh has begun. New is a session
+after a sign-out, a guest who becomes a member, and, with `getAccountId`, another
+person. A `doRefresh` that finds the other kind of session should return that status
+and leave the marking to the manager.
+
+A named read that is refused twice, or ends in a 401 that is not the answer to
+what was sent, is asked once more without
+credentials: what is public is still answered.
+
+- Not named: requests with `omitToken`, `omitAccount` or an `Authorization` header
+  of their own, a renewal (a path that ends in `/token/refresh/`, with or without the
+  last slash), and those to another origin. A host that sets the header in an interceptor of its own leaves
+  `token/refresh/` out too. For another origin set
+  `accountHeader: "always"`, once the service has stapel-core 0.108.0 or newer and
+  `x-stapel-expected-account` in its CORS list.
+- A service checks the header when it has stapel-core 0.108.0 or newer and its JWT
+  middleware or cookie authentication class; `capabilities.expected_account: true`
+  in the service's `GET <prefix>api/version/` says so.
+- An address of the page's own origin that redirects to another one: `omitAccount`.
+  A request that changes something also needs a client with
+  `requestedWithHeader: false`: the browser takes `X-Requested-With` along.
+- A guest signed in to an existing account, and the server merged the two:
+  `accountMerged(guestId, memberId)` lets what the guest began go on.
+
+Requests that change something (POST, PUT, PATCH, DELETE) carry
+`X-Requested-With: XMLHttpRequest`, to the page's own origin and to that of
+`baseUrl`. One that the call or `defaultHeaders` sets is kept. For an API on another
+origin whose CORS list lacks `x-requested-with`, set `requestedWithHeader: false`, on
+the client or in `createModuleRuntime`.
+
+A host that loads a new page when the person changes closes the session first.
+Every request on its way rejects at once, and none is sent until the page is
+gone, except those with `omitToken`, which is how a sign-in is sent then:
+
+```ts
+import { closeSession, withSessionLock } from "@stapel/core";
+
+await withSessionLock(async () => {
+  const open = closeSession(); // before the new session is written
+  try {
+    await signIn({ omitToken: true });
+    location.replace("/");
+  } catch (error) {
+    open(); // the page stays; what was ended is not sent again
+    throw error;
+  }
+});
+```
+
+In this order: a renewal that was already sent is not stopped by `closeSession()`, and
+its turn ends there. Closed first, `withSessionLock` does not wait for it, and its
+answer may still change the cookies after the sign-in.
+
+Wait for a sign-out of the server before closing: its request would be ended too.
+If the navigation does not happen (it was cancelled, or was a download), call
+`open()`. A page that comes back from the back-forward cache while closed is
+loaded anew.
+
 ## Session substrate & user-data hygiene (frontend-core-architecture-v2 §43)
 
 Authentication state and user data on the client are the two places where a
@@ -524,12 +647,73 @@ const sessionManager = createSessionManager({
 });
 ```
 
+**One renewal at a time in one browser.** The pages of one origin share the
+cookies, so they renew one after another, under the Web Lock
+`stapel.session-refresh`. A page that had to wait renews too, in its turn, with the
+cookies as they are then. When another person has signed in meanwhile, its waiting
+request is repeated as that person, unless `getAccountId` and `onAccountMismatch` are
+given, the id was known when the request began, and the service checks the header. Nothing to set up; these options exist:
+
+```ts
+const sessionManager = createSessionManager({
+  doRefresh,
+  refreshLockName: "shop.session-refresh", // the same in all applications that share the session
+  refreshLimitMs: 120_000, // longer than your proxies wait for the service
+  mayRefresh: () => !signOutIsUnfinished(), // asked right before a renewal; `false`: none is sent
+});
+```
+
+- Without the lock renew: a page whose requests carry a token from `getToken`, a
+  browser without Web Locks and a server. The last request of a client with
+  `onAuthRefresh` counts, for every session manager of the page; before the first
+  one the page takes the lock.
+- Many tabs and a slow service: who waits longer than 30 seconds for the turn gets
+  their 401, and nobody is signed out.
+- A lock that is not given within `refreshLimitMs` is not waited for any longer. A
+  page loaded anew waits for it once more.
+- Two independent sessions on one origin need two names.
+- `onSessionLost` should not wait for the person: what it waits for holds the turn of
+  the other pages, up to 120 seconds.
+
+A sign-in and a sign-out change the cookies too. Whoever sends them takes the same
+turn, for which `withSessionLock` waits at most 5 seconds:
+
+```ts
+import { withSessionLock } from "@stapel/core";
+
+await withSessionLock(() => signInClient.post("/login/", credentials));
+```
+
+What runs in it must not wait for a refresh of the session: send it through a
+client without `onAuthRefresh`. Inside `doRefresh`, or inside itself,
+`withSessionLock` waits its 5 seconds for nothing. Give the name of the lock as
+the second argument when you have set one.
+
 ### 401 handling lives in the client, not in services (§43.2)
 
 `createStapelClient`'s 401 path: `onAuthRefresh` (wire it to
 `SessionManager.refresh()`) → retry the request exactly once → still 401 →
 the session is lost. No library writes its own 401 branch — enforced by
 `stapel/no-adhoc-401` (`@stapel/eslint-plugin`).
+
+What the code of the 401 decides:
+
+| Code | Refreshed and repeated once |
+|---|---|
+| `error.401.unauthorized`, `sign_in_required`, `qr_auth_required` | always, when the session can be renewed |
+| `error.401.invalid_credentials`, `refresh_invalid`, `refresh_not_provided`, `refresh_revoked`, `share_passcode_required`, `gdpr.closure_token_invalid`, `gdpr.closure_token_expired` | never: it is the answer to what was sent |
+| any other, or none | yes, except with `checksProof` |
+
+Set `checksProof: true` on a call that carries a password, a one-time code or a
+single-use token:
+
+```ts
+await client.post("/pin/verify/", { pin }, { checksProof: true });
+```
+
+A `ReadableStream` body is never sent twice: after the refresh the call ends with
+its 401, and a request for a step-up reaches the caller as its 403, without
+`onVerificationChallenge`.
 
 ### Logout-hook registry (§43.3)
 

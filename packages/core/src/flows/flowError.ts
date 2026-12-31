@@ -1,4 +1,5 @@
-import { StapelApiError } from "../errors.js";
+import { isSessionChangedError } from "../closeSession.js";
+import { StapelApiError, toStapelApiError } from "../errors.js";
 import { interpolate } from "../i18n.js";
 import {
   DETAIL_ERROR_FALLBACK,
@@ -70,6 +71,7 @@ export function toFlowError(
   fallbackCode = "stapel.error.unknown"
 ): FlowError {
   if (isFlowError(error)) return error;
+  if (isSessionChangedError(error)) return toFlowError(toStapelApiError(error));
   if (error instanceof StapelApiError) {
     return {
       code: error.code,

@@ -6,6 +6,9 @@ export type {
   StapelRequestOptions,
   HttpMethod,
 } from "./client.js";
+// A request is made for one person (account.ts, closeSession.ts).
+export { SessionChangedError, closeSession, isSessionChangedError } from "./closeSession.js";
+export { accountMerged } from "./account.js";
 export { StapelApiError, parseErrorEnvelope } from "./errors.js";
 export type { StapelErrorEnvelope } from "./errors.js";
 // One dialect: narrow a caught value through these, never through a cast
@@ -247,6 +250,8 @@ export type {
   SessionManagerEventMap,
   SessionEventName,
 } from "./session.js";
+// one turn at a time for whoever changes the session's cookies.
+export { withSessionLock, SESSION_LOCK_NAME } from "./sessionLock.js";
 export {
   useSessionReady,
   useActiveSessionReady,

@@ -1,3 +1,4 @@
+import { askAccount } from "./account.js";
 import type { StapelClientOptions } from "./client.js";
 import type { VerificationChallengeHandler } from "./verification.js";
 
@@ -16,6 +17,10 @@ export interface AuthSeam {
   /** The `onAuthRefresh` contract of `StapelClientOptions`. */
   readonly onAuthRefresh: () => Promise<string | null | undefined>;
   readonly onVerificationChallenge?: VerificationChallengeHandler;
+  /** The `getAccountId` contract of `StapelClientOptions`. */
+  readonly getAccountId?: () => string | null;
+  /** The `onAccountMismatch` contract of `StapelClientOptions`. */
+  readonly onAccountMismatch?: () => Promise<string | null>;
 }
 
 let activeSeam: AuthSeam | null = null;
@@ -32,7 +37,11 @@ export function getAuthSeam(): AuthSeam | null {
 /** Client options that follow whatever seam is registered when a request runs. */
 export const authSeamOptions: Pick<
   StapelClientOptions,
-  "getToken" | "onAuthRefresh" | "onVerificationChallenge"
+  | "getToken"
+  | "onAuthRefresh"
+  | "onVerificationChallenge"
+  | "getAccountId"
+  | "onAccountMismatch"
 > = {
   getToken: () => getAuthSeam()?.getToken() ?? null,
   onAuthRefresh: async () => (await getAuthSeam()?.onAuthRefresh()) ?? null,
@@ -40,4 +49,6 @@ export const authSeamOptions: Pick<
     (await getAuthSeam()?.onVerificationChallenge?.(challenge)) ?? {
       retry: false,
     },
+  getAccountId: () => getAuthSeam()?.getAccountId?.() ?? null,
+  onAccountMismatch: () => askAccount(getAuthSeam()),
 };

@@ -14,7 +14,7 @@
 import { createContext, useContext } from "react";
 import type { Context, ReactElement, ReactNode } from "react";
 import { createStapelClient } from "./client.js";
-import type { StapelClient } from "./client.js";
+import type { StapelClient, StapelClientOptions } from "./client.js";
 import type { Analytics } from "./analytics/types.js";
 import { getActiveSessionManager } from "./session.js";
 import { authSeamOptions } from "./authSeam.js";
@@ -40,6 +40,10 @@ export interface CreateModuleRuntimeOptions {
   readonly baseUrl: string;
   readonly fetch?: typeof globalThis.fetch;
   readonly credentials?: RequestCredentials;
+  /** The `accountHeader` option of `StapelClientOptions`. */
+  readonly accountHeader?: StapelClientOptions["accountHeader"];
+  /** The `requestedWithHeader` option of `StapelClientOptions`. */
+  readonly requestedWithHeader?: boolean;
   readonly analytics?: Analytics | null;
   /** Extra headers merged into every request (e.g. a tenant id). */
   readonly defaultHeaders?: Record<string, string>;
@@ -72,6 +76,12 @@ export function createModuleRuntime<TApi>(
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.credentials !== undefined
       ? { credentials: options.credentials }
+      : {}),
+    ...(options.accountHeader !== undefined
+      ? { accountHeader: options.accountHeader }
+      : {}),
+    ...(options.requestedWithHeader !== undefined
+      ? { requestedWithHeader: options.requestedWithHeader }
       : {}),
     ...(options.defaultHeaders !== undefined
       ? { defaultHeaders: options.defaultHeaders }

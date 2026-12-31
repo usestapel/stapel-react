@@ -18,8 +18,24 @@
  * refresh-only client for exactly this). `refresh()` below is single-flight
  * coalescing, not recursion protection — if `doRefresh`'s own network call
  * re-enters `refresh()` through the same client, it awaits the very promise
- * it is nested inside and deadlocks.
+ * it is nested inside: the request ends with its 401 after 30 seconds.
  */
+
+import { readAccountId } from "./account.js";
+import { getAuthSeam } from "./authSeam.js";
+import { isSessionClosed } from "./closeSession.js";
+import {
+  needsSessionLock,
+  SESSION_LOCK_LIMIT_MS,
+  SESSION_LOCK_NAME,
+  takeSessionLock,
+} from "./sessionLock.js";
+import { within } from "./wait.js";
+
+/** Nobody waits longer for a refresh; it stays the one under way. */
+const REFRESH_WAIT_MS = 30_000;
+/** A sign-out goes on without a logout hook that takes longer. */
+const LOGOUT_HOOK_LIMIT_MS = 5_000;
 
 /**
  * `"initializing"` (owner-diagnosed live incident, 2026-07-17 — a QR
@@ -143,7 +159,9 @@ export interface SessionManagerEventMap {
   "session:lost": { readonly reason: SessionLostReason };
   "session:logout": { readonly reason: SessionLogoutReason };
   /**
-   * A refresh could not reach a verdict (see {@link REFRESH_UNAVAILABLE}).
+   * `refresh()` answers `false` without a verdict of the server on the session
+   * that is there: no answer came (see {@link REFRESH_UNAVAILABLE}), the answer
+   * was for an earlier session, or the session is closed (`closeSession`).
    * The session is untouched. Hosts can use this to show an "offline /
    * reconnecting" affordance — the one thing they must NOT do is treat it as
    * a session loss.
@@ -202,6 +220,27 @@ export interface CreateSessionManagerOptions {
    * top of someone else's rotation.
    */
   readonly readSessionHint?: () => SessionStatus | null;
+  /**
+   * May a renewal begin? Asked right before `doRefresh`, after every wait. On
+   * `false`, or when it throws, nothing is sent and the session is left as it
+   * is, as with {@link REFRESH_UNAVAILABLE}. For a page that knows of a sign-out
+   * which the server has not confirmed yet.
+   */
+  readonly mayRefresh?: () => boolean;
+  /**
+   * The Web Lock under which the pages of one origin renew one at a time.
+   * Default {@link SESSION_LOCK_NAME}. Every application of the origin that
+   * shares the session needs the same name; two independent sessions on one
+   * origin need two.
+   */
+  readonly refreshLockName?: string;
+  /**
+   * A `doRefresh` without an answer by then counts as
+   * {@link REFRESH_UNAVAILABLE}, and another may start; the lock is neither held
+   * nor waited for any longer. Default 120 s, also for a value that is no
+   * positive number. It has to be longer than the proxies before the service wait.
+   */
+  readonly refreshLimitMs?: number;
 }
 
 export interface SessionManager {
@@ -247,6 +286,13 @@ export interface SessionManager {
    * (bounded by `refreshHandoffWindowMs`) and may then skip `doRefresh`
    * entirely; every other call — including a settled session's 401 refresh —
    * behaves exactly as it always has.
+   *
+   * A refresh belongs to the session it was asked for in. Once that session was
+   * signed out of, or `getAccountId` of the auth seam names another person, its
+   * outcome changes nothing and those who asked get `false`; the next session
+   * gets a refresh of its own. That is the outcome `doRefresh` returns: what it
+   * marks or stores by itself is for it to check. While the session is closed (`closeSession`)
+   * nothing is refreshed.
    */
   refresh(): Promise<boolean>;
 
@@ -336,7 +382,25 @@ export function createSessionManager(
   const logoutHooks = new Set<LogoutHook>();
 
   // Single-flight coalescing (see `refresh()` doc above).
-  let inFlight: Promise<boolean> | null = null;
+  /** `null`: no verdict for those who asked. */
+  let inFlight: Promise<boolean | null> | null = null;
+  let inFlightIsOver: () => boolean = () => false;
+  /** The wait for it that requests share at present. */
+  let awaited: { refreshing: Promise<boolean | null>; starting: boolean; answer: Promise<boolean> } | null = null;
+  /** The account the refresh under way was asked for; `undefined`: none is. */
+  let refreshingFor: string | null | undefined;
+  /** Lets the next refresh of any page begin. */
+  let freeLock = (): void => {};
+  /** The clean-up of a session that has ended still runs. */
+  let cleaningUp = false;
+  /** Whose session that was; `null`: not known. */
+  let endedAccount: string | null = null;
+
+  const session = { serial: isSignedIn(status) ? 1 : 0, live: isSignedIn(status), kinds: 0 };
+  /** The session that was lost, not signed out of. */
+  let lostSerial = -1;
+  /** The handlers of `session:refresh-unavailable` are being told. */
+  let telling = false;
 
   // ── the cross-reload half of it (D413) ────────────────────────────────────
   const handoffWindowMs = options.refreshHandoffWindowMs ?? REFRESH_HANDOFF_WINDOW_MS;
@@ -431,7 +495,8 @@ export function createSessionManager(
    * after a boot ever pays this.
    */
   async function awaitHandoff(deadline: number): Promise<void> {
-    const remaining = deadline - Date.now();
+    // No longer than the window, also when the clock was set back meanwhile.
+    const remaining = Math.min(deadline - Date.now(), handoffWindowMs);
     if (remaining <= 0) return;
     await new Promise<void>((resolve) => {
       let done = false;
@@ -460,6 +525,12 @@ export function createSessionManager(
       }
     });
   }
+
+  // ── one renewal at a time in all pages of the origin ──────────────────────
+  const lockName = options.refreshLockName ?? SESSION_LOCK_NAME;
+  const hostLimitMs = options.refreshLimitMs ?? 0;
+  // Not beyond what a timer holds.
+  const limitMs = Math.min(hostLimitMs > 0 ? hostLimitMs : SESSION_LOCK_LIMIT_MS, 2 ** 31 - 1);
 
   // Logout-in-progress guard (owner-diagnosed live incident, 2026-07-17 —
   // see `sessionLost`'s doc comment on the interface above). Set
@@ -497,6 +568,31 @@ export function createSessionManager(
     for (const listener of statusListeners) listener(status);
   }
 
+  /** `setStatus`, and whether a session has ended or another one has begun. */
+  function settle(next: SessionStatus): void {
+    // The refresh of the session that is being cleaned up has landed: unless
+    // another person is known to be there, nobody has signed in.
+    if (cleaningUp && refreshingFor !== undefined && isSignedIn(next)) {
+      const now = accountOf(manager);
+      const before = refreshingFor ?? endedAccount;
+      if (now === null || (before !== null && !isAnother(before, now))) return;
+    }
+    if (!isSignedIn(next)) lostSerial = -1;
+    else if (!session.live) session.serial += 1;
+    session.live = isSignedIn(next);
+    setStatus(next);
+  }
+
+  /**
+   * `settle` for a mark from outside. A guest who becomes a member (or the
+   * reverse) is a new session, also without a sign-out between them, unless the
+   * refresh under way says at its end that it was the one to find that out.
+   */
+  function mark(next: SessionStatus): void {
+    if (session.live && isSignedIn(next) && next !== status) session.kinds += 1;
+    settle(next);
+  }
+
   function emit<K extends SessionEventName>(
     event: K,
     payload: SessionManagerEventMap[K]
@@ -530,24 +626,44 @@ export function createSessionManager(
     // stops the rest from running — `.map()` itself would otherwise throw
     // immediately on the first synchronous throw, before `allSettled` sees it.
     await Promise.allSettled(
-      hooks.map((hook) => Promise.resolve().then(() => hook(reason)))
+      hooks.map((hook) =>
+        Promise.resolve().then(() =>
+          within(LOGOUT_HOOK_LIMIT_MS, () => hook(reason), () => undefined)
+        )
+      )
     );
   }
 
   async function teardown(
     logoutReason: SessionLogoutReason,
     lostReason?: SessionLostReason
-  ): Promise<void> {
+  ): Promise<boolean> {
+    session.live = false;
+    lostSerial = logoutReason === "lost" ? session.serial : -1;
     dropSessionKey();
-    await runLogoutHooks(logoutReason);
-    setStatus("unauthenticated");
+    cleaningUp = true;
+    endedAccount = accountOf(manager);
+    const cleanedUp = runLogoutHooks(logoutReason);
+    // What was marked before the hooks have begun is cleared by them too.
+    await Promise.resolve();
+    const { serial } = session;
+    await cleanedUp;
+    cleaningUp = false;
+    // A session that began during the clean-up is not the one that ended.
+    const superseded = session.serial !== serial;
+    if (!superseded) {
+      session.live = false;
+      setStatus("unauthenticated");
+    }
     if (logoutReason === "logout") {
       emit("session:logout", { reason: "logout" });
     } else {
+      if (superseded) return false;
       const reason = lostReason ?? "unknown";
       emit("session:lost", { reason });
       await options.onSessionLost?.(reason);
     }
+    return true;
   }
 
   async function sessionLost(reason: SessionLostReason = "unknown"): Promise<boolean> {
@@ -555,8 +671,7 @@ export function createSessionManager(
     // An explicit logout() already owns tearing this session down — see the
     // interface doc comment and `logout()` below.
     if (loggingOut) return false;
-    await teardown("lost", reason);
-    return true;
+    return teardown("lost", reason);
   }
 
   async function logout(): Promise<void> {
@@ -568,9 +683,62 @@ export function createSessionManager(
     }
   }
 
+  /**
+   * `false` for those who asked in the session `serial` and got no verdict of the
+   * server: the event tells them. Not once that session is lost, and not when
+   * nobody is signed in. A handler that asks again at once is not told again.
+   */
+  function noVerdict(serial: number): false {
+    if (!telling && (session.live || status === "initializing") && lostSerial !== serial) {
+      telling = true;
+      try {
+        emit("session:refresh-unavailable", { status });
+      } finally {
+        telling = false;
+      }
+    }
+    return false;
+  }
+
+  /** Closed: nothing is asked or taken over, but a start that waits is let go. */
+  function whileClosed(outcome: RefreshOutcome): null {
+    if (status === "initializing") {
+      settle(outcome === null || outcome === REFRESH_UNAVAILABLE ? "unauthenticated" : outcome);
+    }
+    return null;
+  }
+
   function refresh(): Promise<boolean> {
-    if (inFlight) return inFlight;
-    const p = (async () => {
+    if (isSessionClosed()) return Promise.resolve(whileClosed(null) ?? noVerdict(session.serial));
+    const starting = status === "initializing";
+    if (inFlight) {
+      if (!inFlightIsOver()) return awaitRefresh(inFlight, starting);
+      // The next session does not wait for the refresh of the one before.
+      if (!session.live) return Promise.resolve(false);
+      freeLock();
+    }
+    // Before anything of the host's runs: what asks again there joins this one.
+    let run = (_answer: Promise<boolean | null>): void => {};
+    inFlightIsOver = () => false;
+    const answered = new Promise<boolean | null>((resolve) => (run = resolve));
+    const mine: Promise<boolean | null> = answered.finally(() => {
+      if (inFlight !== mine) return;
+      inFlight = null;
+      refreshingFor = undefined;
+    });
+    inFlight = mine;
+    const asked = { ...session, account: accountOf(manager) };
+    /** The session that asked is over: another one is there, or a sign-out. */
+    const isOver = (): boolean => {
+      if (!asked.live) return false;
+      if (session.serial !== asked.serial) return true;
+      if (!session.live) return lostSerial !== asked.serial;
+      if (session.kinds !== asked.kinds) return true;
+      return isAnother(asked.account, accountOf(manager));
+    };
+    inFlightIsOver = isOver;
+    refreshingFor = undefined;
+    run((async () => {
       // The cross-reload guard, consumed once (D413): only a BOOT PROBE —
       // this manager's first refresh, fired while it still has no idea
       // whether a session exists — after a boot that FOUND a live marker ever
@@ -590,29 +758,59 @@ export function createSessionManager(
           // the credential this manager would have presented is the one that
           // rotation just replaced, and presenting it is what got sessions
           // revoked.
-          setStatus(hint);
+          settle(hint);
           return true;
         }
         // No hint seam wired, but something else settled us while we waited
         // (an `adopt()`/`restore()`, the host's own bootstrap).
         if (status === "authenticated" || status === "anonymous") return true;
       }
-      let outcome: RefreshOutcome = null;
-      // The marker is this document's claim on the rotation, for whatever
-      // document loads next.
-      writeMarker();
+      let outcome: RefreshOutcome;
+      const before = status;
+      const free = needsSessionLock() ? await takeSessionLock(lockName, limitMs, limitMs) : (): void => {};
+      freeLock = free;
       try {
-        outcome = await options.doRefresh();
+        if (isSessionClosed()) return whileClosed(null);
+        // While this waited, the session that asked has ended, or none was found.
+        if (isOver() || (!session.live && (asked.live || status !== before))) {
+          return null;
+        }
+        if (options.mayRefresh?.() === false) {
+          outcome = REFRESH_UNAVAILABLE;
+        } else {
+          refreshingFor = asked.account;
+          // The marker is this document's claim on the rotation, for whatever
+          // document loads next.
+          writeMarker();
+          outcome = await within(
+            limitMs,
+            () => options.doRefresh(),
+            () => REFRESH_UNAVAILABLE
+          );
+        }
       } catch {
         // An exception is not a verdict about the credential — see
         // REFRESH_UNAVAILABLE. Tearing the session down here turned any bug
         // in the refresh path into a forced logout.
         outcome = REFRESH_UNAVAILABLE;
       } finally {
+        free();
         // Settled either way: success, verdict, or no answer at all. A marker
         // outliving its refresh is the failure mode this guard must not have.
-        clearMarker();
+        // The mark of a later refresh is not this one's to clear.
+        if (inFlight === mine) clearMarker();
       }
+      if (isSessionClosed()) return whileClosed(outcome);
+      // Asked for by nobody: what it found is its own result, unless a session
+      // that began meanwhile says otherwise.
+      const began = !asked.live && session.live && outcome !== status;
+      // The mark of the other kind was the refresh's own, or says the same.
+      const found =
+        session.live &&
+        session.serial === asked.serial &&
+        outcome === status &&
+        !isAnother(asked.account, accountOf(manager));
+      if ((isOver() && !found) || (began && outcome !== REFRESH_UNAVAILABLE)) return null;
       if (outcome === REFRESH_UNAVAILABLE) {
         // No verdict: leave the session EXACTLY as it was. `false` still goes
         // back to the caller (its request really did not get a token), but
@@ -621,7 +819,7 @@ export function createSessionManager(
         return false;
       }
       if (outcome !== null) {
-        setStatus(outcome);
+        settle(outcome);
         emit("session:refreshed", { status: outcome });
         return true;
       }
@@ -630,11 +828,31 @@ export function createSessionManager(
       // "unauthenticated", so this is a no-op idempotent re-check.
       await sessionLost();
       return false;
-    })();
-    inFlight = p.finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    })());
+    return awaitRefresh(mine, starting);
+  }
+
+  /**
+   * All who come within one wait share it; who comes after it begins another.
+   * Who asks while the page starts acts on the verdict, and waits for the end.
+   */
+  function awaitRefresh(refreshing: Promise<boolean | null>, starting: boolean): Promise<boolean> {
+    if (awaited?.refreshing === refreshing && awaited.starting === starting) return awaited.answer;
+    const { serial } = session;
+    const ended = starting
+      ? refreshing
+      : within(
+          REFRESH_WAIT_MS,
+          () => refreshing,
+          () => null
+        );
+    const answer = ended
+      .then((ok) => ok ?? noVerdict(serial))
+      .finally(() => {
+        if (awaited?.answer === answer) awaited = null;
+      });
+    awaited = { refreshing, starting, answer };
+    return answer;
   }
 
   const manager: SessionManager = {
@@ -656,9 +874,9 @@ export function createSessionManager(
         set?.delete(handler as (payload: unknown) => void);
       };
     },
-    markAuthenticated: () => setStatus("authenticated"),
-    markAnonymous: () => setStatus("anonymous"),
-    markUnauthenticated: () => setStatus("unauthenticated"),
+    markAuthenticated: () => mark("authenticated"),
+    markAnonymous: () => mark("anonymous"),
+    markUnauthenticated: () => settle("unauthenticated"),
     refresh,
     sessionLost,
     logout,
@@ -707,6 +925,16 @@ export function __setActiveSessionManager(manager: SessionManager): void {
 export function getActiveSessionManager(): SessionManager | null {
   return activeSessionManager;
 }
+
+const isSignedIn = (status: SessionStatus): boolean =>
+  status === "authenticated" || status === "anonymous";
+
+const isAnother = (one: string | null, other: string | null): boolean =>
+  one !== null && other !== null && one !== other;
+
+/** The auth seam speaks for the active manager. */
+const accountOf = (manager: SessionManager): string | null =>
+  manager === activeSessionManager ? readAccountId(getAuthSeam()) : null;
 
 /**
  * Register a wipe callback for when a `SessionManager` becomes active, even
