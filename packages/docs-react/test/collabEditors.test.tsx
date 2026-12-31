@@ -17,15 +17,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
-import {
-  I18nProvider,
-  createI18n,
-  createSessionManager,
-  registerAuthSeam,
-} from "@stapel/core";
+import { I18nProvider, createI18n, registerAuthSeam } from "@stapel/core";
 import * as Y from "yjs";
 import { yCollab } from "y-codemirror.next";
 import { createDocsRuntime } from "../src/model/runtime.js";
@@ -200,17 +195,19 @@ describe("the surface hydrates from /content bytes and stays live", () => {
     await waitFor(() => expect(surface.textContent).toContain("hello world"));
   });
 
-  it("leaving the document sends the edits still waiting out the debounce", async () => {
-    const token = `h.${btoa(JSON.stringify({ user_id: 1 }))}.s`;
+  it.each([
+    ["cookie mode", null],
+    ["a readable token", `h.${btoa(JSON.stringify({ user_id: 1 }))}.s`],
+  ])("%s: nothing is sent on leaving", async (_, token) => {
     registerAuthSeam({ getToken: () => token, onAuthRefresh: () => Promise.resolve(null) });
     contentRoute(serverState("draft"), 1);
-    const posted: { updates: string[] }[] = [];
+    const posted: unknown[] = [];
     server.use(
       http.get(`${BASE}/documents/d-1/updates`, () =>
         HttpResponse.json({ head_seq: 1, updates: [] })
       ),
       http.post(`${BASE}/documents/d-1/updates`, async ({ request }) => {
-        posted.push((await request.json()) as (typeof posted)[number]);
+        posted.push(await request.json());
         return HttpResponse.json({ head_seq: 2 });
       })
     );
@@ -229,139 +226,9 @@ describe("the surface hydrates from /content bytes and stays live", () => {
 
     (session as unknown as YDocSession).text().insert(5, "!");
     view.unmount();
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]?.updates).toHaveLength(1);
+    await new Promise<void>((done) => setTimeout(done, 80));
+    expect(posted).toEqual([]);
     registerAuthSeam(null);
-  });
-
-  describe("edits belong to the session they were typed in", () => {
-    afterEach(() => {
-      registerAuthSeam(null);
-    });
-
-    async function typed(authorization: { token: string | Promise<string> | null }) {
-      registerAuthSeam({
-        getToken: () => authorization.token,
-        onAuthRefresh: () => Promise.resolve(null),
-      });
-      contentRoute(serverState("draft"), 1);
-      const posted: (string | null)[] = [];
-      let reads = 0;
-      server.events.removeAllListeners();
-      server.events.on("request:start", ({ request }) => {
-        if (request.url.endsWith("/content")) reads += 1;
-      });
-      server.use(
-        http.get(`${BASE}/documents/d-1/updates`, () =>
-          HttpResponse.json({ head_seq: 1, updates: [] })
-        ),
-        http.post(`${BASE}/documents/d-1/updates`, ({ request }) => {
-          posted.push(request.headers.get("Authorization"));
-          return HttpResponse.json({ head_seq: 2 });
-        })
-      );
-      const sessions: YDocSession[] = [];
-      const Editor = createCollabDocEditor({
-        loadPeer: loadPeers,
-        loadCodeMirrorPeer: loadCodeMirror,
-        debounceMs: 60_000,
-        fallbackRefetchInterval: 10_000,
-        onSession: (created) => sessions.push(created),
-      });
-      const view = render(wrap(<Editor bag={bag("d-1")} />));
-      await screen.findByTestId("docs-editor-collab");
-      sessions[0]?.text().insert(5, "!");
-      return { posted, sessions, view, reads: () => reads };
-    }
-    const quiet = () => act(() => new Promise<void>((done) => setTimeout(done, 80)));
-    const signedIn = () => {
-      const manager = createSessionManager({
-        initialStatus: "authenticated",
-        doRefresh: () => Promise.resolve(null),
-      });
-      return manager;
-    };
-
-    const named = (user: number, serial = 0) =>
-      `h.${btoa(JSON.stringify({ user_id: user, serial }))}.s`;
-
-    it("leaving after a sign-out sends nothing", async () => {
-      const manager = signedIn();
-      const auth = { token: named(1) as string | null };
-      const { posted, view, reads } = await typed(auth);
-      auth.token = null;
-      await act(() => manager.logout());
-      view.unmount();
-      await quiet();
-      expect(posted).toEqual([]);
-      expect(reads()).toBe(1);
-    });
-
-    it("an editor left open reads the document again for the next session", async () => {
-      const manager = signedIn();
-      const { posted, sessions, view, reads } = await typed({ token: null });
-      await act(() => manager.logout());
-      await quiet();
-      expect(reads()).toBe(1);
-      expect(screen.queryByTestId("docs-editor-collab")).toBeNull();
-      act(() => manager.markAuthenticated());
-      await screen.findByTestId("docs-editor-collab");
-      expect(sessions).toHaveLength(2);
-      expect(sessions[1]?.text().toString()).toBe("draft");
-      await act(() => (sessions[0] as YDocSession).flushNow());
-      view.unmount();
-      await quiet();
-      expect(posted).toEqual([]);
-    });
-
-    it("leaving under another token sends nothing", async () => {
-      const auth = { token: "t1" };
-      const { posted, view } = await typed(auth);
-      auth.token = "t2";
-      view.unmount();
-      await quiet();
-      expect(posted).toEqual([]);
-    });
-
-    it("leaving under a renewed token of the same user sends them", async () => {
-      const auth = { token: named(1) };
-      const { posted, view } = await typed(auth);
-      auth.token = named(1, 2);
-      view.unmount();
-      await waitFor(() => expect(posted).toEqual([`Bearer ${named(1, 2)}`]));
-    });
-
-    const unnamed: [string, () => string | Promise<string> | null][] = [
-      ["no token (cookie mode)", () => null],
-      ["an opaque token", () => "opaque"],
-      ["an async token", () => Promise.resolve(named(1))],
-    ];
-
-    it.each(unnamed)("%s: nothing is sent on leaving", async (_, make) => {
-      const { posted, view } = await typed({ token: make() });
-      view.unmount();
-      await quiet();
-      expect(posted).toEqual([]);
-    });
-
-    it.each(unnamed)("%s: an open editor sends as before", async (_, make) => {
-      const { posted, sessions } = await typed({ token: make() });
-      await act(() => (sessions[0] as YDocSession).flushNow());
-      expect(posted).toHaveLength(1);
-    });
-
-    it.each([
-      ["typed under one user id, left under another", named(1), named(2)],
-      ["typed with a named token, left without one", named(1), null],
-      ["typed without a token, left with a named one", null, named(1)],
-    ])("%s: nothing is sent on leaving", async (_, typing, leaving) => {
-      const auth = { token: typing };
-      const { posted, view } = await typed(auth);
-      auth.token = leaving;
-      view.unmount();
-      await quiet();
-      expect(posted).toEqual([]);
-    });
   });
 
   it("a local Y edit batches to POST /updates with the session's client identity", async () => {

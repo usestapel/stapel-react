@@ -1,12 +1,11 @@
 /** A draft belongs to one document: changing `documentId` in place must never
  * show, or save, one document's text as another's. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   I18nProvider,
   createI18n,
-  createSessionManager,
   registerAuthSeam,
 } from "@stapel/core";
 import type { ReactElement } from "react";
@@ -16,12 +15,6 @@ import { DocEditor } from "../src/headless/DocEditor.js";
 import type { DocEditorBag } from "../src/headless/DocEditor.js";
 import { DocSurface } from "../src/default/index.js";
 import { registerDocsI18n } from "../src/i18n/keys.js";
-
-// A token that names the user: what kept text needs to come back.
-beforeEach(() => {
-  const token = `h.${btoa(JSON.stringify({ user_id: "1" }))}.s`;
-  registerAuthSeam({ getToken: () => token, onAuthRefresh: () => Promise.resolve(null) });
-});
 
 afterEach(() => {
   registerAuthSeam(null);
@@ -126,6 +119,7 @@ function mount(surface: Surface) {
     ) as HTMLButtonElement;
   return {
     queryClient,
+    unmount: view.unmount,
     area,
     go: (id: string) => view.rerender(ui(id)),
     shows: (text: string) => waitFor(() => expect(area()?.value).toBe(text)),
@@ -147,7 +141,7 @@ describe.each<Surface>(["headless", "skin"])("draft per document (%s)", (surface
   it.each([
     ["cached", true],
     ["uncached", false],
-  ])("keeps a's text out of b (%s b), and brings it back for a", async (_, cached) => {
+  ])("keeps a's text out of b (%s b), and drops it", async (_, cached) => {
     const server = backend();
     const page = mount(surface);
     await page.shows("B");
@@ -161,23 +155,12 @@ describe.each<Surface>(["headless", "skin"])("draft per document (%s)", (surface
     await page.save();
     // Headless `save()` on a clean editor still PUTs b's own text.
     expect(server.puts.filter((p) => p.body !== "B")).toEqual([]);
-    server.puts.length = 0;
-
-    if (!cached) page.queryClient.removeQueries({ queryKey: ["docs"] });
     page.go("a");
-    await page.shows("draft of a");
-    expect(page.dirty()).toBe(true);
-    await page.save();
-    await waitFor(() => expect(page.dirty()).toBe(false));
-    expect(server.puts.map((p) => [p.id, p.body])).toEqual([["a", "draft of a"]]);
-    page.go("b");
-    await page.shows("B");
-    page.go("a");
-    await page.shows("draft of a");
+    await page.shows("A");
     expect(page.dirty()).toBe(false);
   });
 
-  it("finishes a save under way for a, keeping what was typed after it", async () => {
+  it("finishes a save under way for a", async () => {
     const server = backend();
     const page = mount(surface);
     await page.shows("B");
@@ -186,39 +169,56 @@ describe.each<Surface>(["headless", "skin"])("draft per document (%s)", (surface
     page.type("sent");
     const release = server.hold();
     await page.save();
-    page.type("sent and more");
     page.go("b");
     await page.shows("B");
     page.type("draft of b");
     await act(async () => release());
     await waitFor(() => expect(server.doc("a").text).toBe("sent"));
     expect(page.area()?.value).toBe("draft of b");
-    page.go("a");
-    await page.shows("sent and more");
     expect(page.dirty()).toBe(true);
-    await page.save();
-    await waitFor(() => expect(server.doc("a").text).toBe("sent and more"));
     expect(server.doc("b").text).toBe("B");
   });
 
-  it("does not move a kept draft onto a head somebody else saved", async () => {
+  it("keeps what was typed while a save was under way", async () => {
     const server = backend();
     const page = mount(surface);
     await page.shows("B");
-    page.go("a");
-    await page.shows("A");
-    page.type("mine");
-    page.go("b");
+    page.type("sent");
+    const release = server.hold();
+    await page.save();
+    page.type("sent and more");
+    await act(async () => release());
+    await waitFor(() => expect(server.doc("b").text).toBe("sent"));
+    await page.shows("sent and more");
+    expect(page.dirty()).toBe(true);
+    await page.save();
+    await waitFor(() => expect(server.doc("b").text).toBe("sent and more"));
+  });
+
+  it("does not move a draft onto a head somebody else saved", async () => {
+    const server = backend();
+    const page = mount(surface);
     await page.shows("B");
-    Object.assign(server.doc("a"), { text: "theirs", seq: 2 });
-    await act(() => page.queryClient.invalidateQueries());
-    page.go("a");
-    await page.shows("mine");
+    page.type("mine");
+    Object.assign(server.doc("b"), { text: "theirs", seq: 2 });
     await act(() => page.queryClient.invalidateQueries());
     await page.save();
     await waitFor(() => expect(server.puts).toHaveLength(1));
     expect(server.puts[0]?.ifMatch?.replace(/"/g, "")).toBe("1");
-    expect(server.doc("a").text).toBe("theirs");
+    expect(server.doc("b").text).toBe("theirs");
+    expect(page.area()?.value).toBe("mine");
+  });
+
+  it("an editor whose text was typed back follows the next read", async () => {
+    const server = backend();
+    const page = mount(surface);
+    await page.shows("B");
+    page.type("B1");
+    page.type("B");
+    Object.assign(server.doc("b"), { text: "theirs", seq: 2 });
+    await act(() => page.queryClient.invalidateQueries());
+    await page.shows("theirs");
+    expect(page.dirty()).toBe(false);
   });
 
   it("does not remount while typing", async () => {
@@ -231,39 +231,22 @@ describe.each<Surface>(["headless", "skin"])("draft per document (%s)", (surface
     expect(page.area()).toBe(before);
   });
 
-  it("starts from the server's text after a sign-out", async () => {
-    const manager = createSessionManager({
-      initialStatus: "authenticated",
-      doRefresh: () => Promise.resolve(null),
-    });
+  it.each([
+    ["cookie mode", null],
+    ["a readable token", `h.${btoa(JSON.stringify({ user_id: "1" }))}.s`],
+  ])("%s: nothing comes back and nothing is sent on leaving", async (_, token) => {
+    registerAuthSeam({ getToken: () => token, onAuthRefresh: () => Promise.resolve(null) });
     const server = backend();
     const page = mount(surface);
     await page.shows("B");
+    page.type("left in b");
     page.go("a");
     await page.shows("A");
-    page.type("unsaved");
-    await act(() => manager.logout());
-    await page.shows("A");
-    expect(page.dirty()).toBe(false);
+    page.type("left in a");
     page.go("b");
-    act(() => manager.markAuthenticated());
-    page.go("a");
-    await page.shows("A");
+    await page.shows("B");
     expect(page.dirty()).toBe(false);
+    page.unmount();
     expect(server.puts).toEqual([]);
-  });
-
-  it("forgets drafts when the host clears the query cache", async () => {
-    backend();
-    const page = mount(surface);
-    await page.shows("B");
-    page.go("a");
-    await page.shows("A");
-    page.type("first account");
-    page.go("b");
-    await page.shows("B");
-    act(() => page.queryClient.clear());
-    page.go("a");
-    await page.shows("A");
   });
 });

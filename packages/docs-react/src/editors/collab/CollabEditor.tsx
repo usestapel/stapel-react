@@ -35,7 +35,6 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@stapel/core";
 import type {
   DocEditorAdapterProps,
@@ -49,8 +48,7 @@ import { DOCS_I18N_KEYS } from "../../i18n/keys.js";
 import { useDocsApi } from "../../model/context.js";
 import { useDocStream } from "../../model/stream.js";
 import type { DocStreamBag } from "../../model/stream.js";
-import { knownPerson, stayOf, useStay } from "../../model/drafts.js";
-import { createYDocSession, REMOTE_ORIGIN } from "./session.js";
+import { createYDocSession } from "./session.js";
 import type { CollabTransport, YDocSession } from "./session.js";
 import { COLLAB_PEER_NAMES, collabPeersLookLoaded, loadCollabPeers } from "./yjsPeer.js";
 import type { CollabPeerModules, CollabPeersLoader } from "./yjsPeer.js";
@@ -113,24 +111,11 @@ export function createCollabDocEditor(
     const streamRef = useRef<DocStreamBag | null>(null);
     const apiRef = useRef(api);
     apiRef.current = api;
-    const queryClient = useQueryClient();
-    // The session the edits are typed in: a new one starts from the server's
-    // state, and nothing typed before goes out under it.
-    const person = useStay().session;
-    const openedIn = useRef(person);
 
     // ── load the engines, build the session, hydrate ───────────────────────
     useEffect(() => {
       let cancelled = false;
       setStatus("loading");
-      // Signed out under an open editor: nothing to ask for until a sign-in.
-      if (person.signedOut && person !== openedIn.current) return undefined;
-      let leaving = false;
-      // Who typed everything still waiting; `null` when that is not one person.
-      let typedBy: string | null = null;
-      const maySend = (): boolean =>
-        (!leaving || (typedBy !== null && typedBy === knownPerson())) &&
-        stayOf(queryClient).session === person;
       void (async (): Promise<void> => {
         try {
           const [peers, cm] = await Promise.all([load(), loadCm()]);
@@ -147,14 +132,12 @@ export function createCollabDocEditor(
                 headSeq: content.headSeq ?? 0,
               };
             },
-            append: async (batch) => {
-              if (!maySend()) throw new Error("the session these edits belong to is over");
-              return apiRef.current.postUpdate(documentId, {
+            append: (batch) =>
+              apiRef.current.postUpdate(documentId, {
                 updates: [...batch.updates],
                 client_id: batch.client_id,
                 client_seq: batch.client_seq,
-              });
-            },
+              }),
           };
           const session = createYDocSession({
             yjs: peers.yjs,
@@ -168,11 +151,6 @@ export function createCollabDocEditor(
             session.destroy();
             return;
           }
-          session.doc.on("update", (_update: Uint8Array, origin: unknown) => {
-            if (origin === REMOTE_ORIGIN) return;
-            const by = knownPerson();
-            typedBy = session.pendingUpdates <= 1 || typedBy === by ? by : null;
-          });
           modulesRef.current = { peers, cm };
           sessionRef.current = session;
           setHeadSeq(seq);
@@ -192,20 +170,11 @@ export function createCollabDocEditor(
       })();
       return () => {
         cancelled = true;
-        // Edits still inside the debounce window go out to their own document
-        // before the session is torn down, if the token still names the person
-        // who typed them.
-        leaving = true;
-        const session = sessionRef.current;
-        if (session !== null) {
-          void session.flushNow().finally(() => {
-            session.destroy();
-          });
-        }
+        sessionRef.current?.destroy();
         sessionRef.current = null;
         modulesRef.current = null;
       };
-    }, [documentId, person, queryClient]);
+    }, [documentId]);
 
     // ── the stream (socket where served, ?since= poll everywhere) ──────────
     const stream = useDocStream(documentId, {
